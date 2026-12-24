@@ -4,6 +4,7 @@ import { evidenceLines as selectEvidence, NO_RECORDED_ANSWER, NO_RECORDED_ANSWER
 import { chatLabel, chatLanguage, type ChatLanguage } from "./language";
 import { resolveItem } from "./items";
 import { answerMarketQuestion, marketChatEvidence } from "./market-question";
+import { PLACE_NAMES } from "./place-names";
 import type { ChatProviderPreset } from "./providers";
 import type { AnswerSources } from "@kb/answer-sources";
 import { dropRatePair } from "@kb/drop-rate-question";
@@ -406,84 +407,35 @@ const FLIGHT_WORD = /\b(?:fly|flights?|volar|vuelos?|vols?)\b/i;
 const FLIGHT_REFERENCE = /(?<!\p{L})(?:(?:fly|flights?|get|go|travel) there|all[aá]|all[ií]|ah[ií]|y aller)(?!\p{L})/iu;
 const FLIGHT_QUALIFIER = /(?<!\p{L})(?:factions?|facci[oó]n|side|bando|unlock(?:ed)?|desbloquea(?:r(?:lo|la)?)?|d[ée]bloqu(?:er|[ée]))(?!\p{L})/iu;
 
-/** A flight point or master, as each language names it. */
-const FLIGHT_POINT = "(?:flight (?:point|master|path)s?|(?:puntos?|maestr[oa]s?) de vuelo|(?:points?|ma[iî]tres?) de vol)";
-/** "for the Alliance" between the flight point and its place. */
-const FLIGHT_SIDE = "(?: (?:for|de|para|pour) (?:(?:the|la) |l['\u2019])?(?:Alliance|Alianza|Horde|Horda))?";
-
 /** The checked flight point: its place, and the region the game files put it in. */
-interface CheckedFlight { place: RegExp; region?: RegExp }
+interface CheckedFlight { place: string; region?: string }
 
-/** One name as a whole word, in any case; "The Barrens" is also written "Barrens". */
-const wholeName = (name: string) => new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/^the /i, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu");
+/** A pattern for one name as a whole word, in any case; "The Barrens" is also written "Barrens". */
+const nameSource = (name: string) => `(?<![\\p{L}\\p{N}])${name.replace(/^the /i, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`;
+const wholeName = (name: string) => new RegExp(nameSource(name), "iu");
+const PLACES = new RegExp(PLACE_NAMES.map(nameSource).join("|"), "giu");
 
-const ARTICLE = "(?:(?:the|el|la|los|las|le|les) |l['\u2019])";
-/** "for the Alliance", "Horde players": who uses the flight point, never where it is. */
-const SIDE = /(?:(?<!\p{L})(?:for|of|by|to|de|para|pour|a|[aà]) )?(?:(?<!\p{L})(?:(?:[Tt]he|[Ll]a) |[Ll]['\u2019]))?(?<!\p{L})(?:Alliance|Alianza|Horde|Horda)(?!\p{L})/gu;
-/** Every word that can put a flight point somewhere. What follows one must be the checked place or its region. */
-const LOCATION = new RegExp("(?<!\\p{L})(?:(?:at|in|inside|within|near|nearby|by|of|off|on|over|outside|beside|behind|above|below|under|beneath|beyond|past|across|along|around|between|opposite|next|close|from|north|south|east|west"
-  + "|en|cerca|junto|fuera|afuera|dentro|detr[aá]s|frente|al|del?|desde|sobre|tras|entre|alrededor|norte|sur|oeste"
-  + "|[aà]|aux?|dans|chez|pr[eè]s|proche|hors|dehors|devant|derri[eè]re|sous|d[ue]s?|depuis|nord|sud|ouest)(?: (?:to|of|from|de|a|du))?(?: |$)|d['\u2019])", "giu");
-/** What may follow such a word without naming a place: "at level 10", "in the town", "in the game files". */
-const NOT_A_PLACE = /^(?:for|side|bando|your|its|this|that|which|there|here|it|level|least|any|all|both|each|either|town|village|city|zone|area|region|map|game files|tu|su|este|esta|nivel|all[ií]|aqu[ií]|ambas|dos|pueblo|ciudad|zona|regi[oó]n|mapa|archivos|juego|vuelo|ton|ta|son|sa|votre|ce|cet|cette|niveau|l[aà]|ici|deux|ville|r[eé]gion|carte|fichiers|jeu|vol|\d+)(?!\p{L})/iu;
-/** "is", ":", "(" or a short last ", …" right after the flight point: what comes next says what or where it is. */
-const STATES = /^(?: (?:is|are|was|es|est[aá]|son|est|sont)(?!\p{L})|\s*[:(\u2013\u2014-]|\s*,(?=\s*(?:[^\s,]+\s*){1,3}$))+\s*/iu;
-/** The words after that which do not name a place. Any other word may be one: "is booty bay". */
-const NO_NAME = /^(?:$|\s*[,.;!?)]|an?|una?|une|please|thanks|right|por favor|gracias|s['\u2019]il|merci|destinad[oa]|destin[eé]e?|not|no|pas|only|s[oó]lo|solamente|seulement|also|tambi[eé]n|aussi|still|just|now|listed|marked|shown|located|found|situated|available|open|free|unlocked|locked|unconfirmed|neutral|shared|used|for|which|that|where|if|the (?:only|one|closest|nearest)|ubicad[oa]|situad[oa]|disponible|abierto|gratis|(?:des)?bloqueado|sin confirmar|compartido|para|que|donde|el (?:[uú]nico|m[aá]s)|situ[eé]e?|ouvert|gratuit|(?:d[eé])?bloqu[eé]|non confirm[eé]|partag[eé]|r[eé]serv[eé]|neutre|pour|qui|o[uù]|le (?:seul|plus))(?!\p{L})/iu;
-/** Where the sentence moves on: another subject, a destination, or a next step. */
-const MOVES_ON = new RegExp(`(?<!(?:next|close)),? (?:(?:and|but|y|pero|et|mais) (?=${ARTICLE}?(?:\\p{Lu}|${FLIGHT_POINT}))|(?:then|if|to|luego|si|hasta|puis|vers) (?!(?:the |le |l['\u2019])?(?:north|south|east|west|nord|sud|est|ouest)(?!\\p{L})))`, "u");
+/** "or" and "not" in the chat's three languages. */
+const OR_NOT = /(?<!\p{L})(?:x?or|nor|not|cannot|neither|never|no|o|u|ni|nunca|ou|non|ne|pas|jamais|ning[uú]n[ao]?|aucune?)(?!\p{L})|n't(?!\p{L})|(?<!\p{L})n'/iu;
+/** Capitalised words that are not places. */
+const NOT_A_PLACE = /^(?:The|El|La|Los|Las|Le|Les|Alliance|Alianza|Horde|Horda|WoW|Forever|Everloot|Flights?|Points?|Masters?|Paths?|Puntos?|Vuelos?|Vols?)$/u;
 
 /**
- * Whether the text after a flight point may put it somewhere other than the checked place or its region. The first
- * place named decides, and wording that cannot be read as the checked place counts as elsewhere.
+ * Whether a sentence is about a flight and this place alone. One that names a second place, or says "or" or "not", does
+ * not qualify: which place the flight belongs to is then open to reading, and no label is better than a wrong one. A
+ * capitalised word counts as a place unless it opens the sentence or is known not to be one.
  */
-function maybeElsewhere(after: string, { place, region }: CheckedFlight): boolean {
-  const checked = (at: string) => [place, region].some((name) => name && at.search(name) === 0);
-  const bare = (at: string) => at.replace(new RegExp(`^${ARTICLE}`, "iu"), "");
-  const clause = after.replace(SIDE, "for").split(MOVES_ON)[0]!;
-  const located = [...clause.matchAll(LOCATION)].map((hit) => ({ index: hit.index, at: bare(clause.slice(hit.index + hit[0].length)) }))
-    .find(({ at }) => at.trim() && !NOT_A_PLACE.test(at));
-  const name = /(?<![\p{L}'\u2019])\p{Lu}\p{L}+/u.exec(clause);
-  const stated = STATES.exec(clause);
-  if (stated) {
-    const at = clause.slice(stated[0].length);
-    if (checked(bare(at))) return false;
-    // A location word here is read below, with the place it names.
-    if (!NO_NAME.test(at) && located?.index !== stated[0].length && at.search(LOCATION) !== 0) return true;
-  }
-  if (located && (!name || located.index < name.index)) return !checked(located.at);
-  return !!name && !checked(clause.slice(name.index)) && !checked(bare(clause.slice(name.index)));
-}
-
-/** Whether a sentence ties a flight to this place. A flight word and the place in one sentence is not enough: the flight may go elsewhere. */
-function namesFlight(text: string, flight: CheckedFlight): boolean {
-  const place = `${ARTICLE}?${flight.place.source}`;
-  // "South of Lakeshire is a flight point" is not about Lakeshire's own.
-  const subject = `(?<!(?<!\\p{L})(?:of|near|outside|beyond|past|from|by|to|de|d['\u2019]|del|du) ?(?:the |la |l['\u2019])?)${flight.place.source}`;
-  // The flight point or the flight's end is said to be at the place.
-  const there = new RegExp([
-    // "flight point at Lakeshire", "punto de vuelo en Lakeshire", "point de vol à Lakeshire".
-    `${FLIGHT_POINT}${FLIGHT_SIDE}(?: (?:is|est[aá]|est))? (?:at|in|en|[aà]) ${place}(?! (?:or|o|ou) )`,
-    // "fly to Lakeshire", "volar de Booty Bay a Lakeshire", "vol pour Lakeshire". Only a starting point may stand between, and "punto de vuelo para" is not a flight.
-    `(?<!\\p{L}|(?:puntos?|maestr[oa]s?|points?|ma[iî]tres?) de )(?:fly|flights?|volar|vuel[oa]s?|vol(?:er|s)?)(?: (?:from|desde|de|depuis) (?:(?! (?:to|and|then|a|hasta|hacia|para|y|luego|[aà]|vers|pour|et|puis) )[^,:])+)? (?:to|a|hasta|hacia|para|[aà]|vers|pour|jusqu['\u2019][aà]) ${place}`,
-  ].join("|"), "iu");
-  // The place and the flight point stand together; a location that follows must agree.
-  const beside = new RegExp([
-    // "Lakeshire flight point", "Lakeshire's flight master"; "Lakeshire flight to Booty Bay" goes elsewhere.
-    `${place}(?:['\u2019]s)? (?:${FLIGHT_POINT}|flights?)(?!\\p{L})(?! (?:to|from|points?|masters?|paths?)(?!\\p{L}))`,
-    // "punto de vuelo de Lakeshire", "point de vol de Lakeshire", "point de vol d'Auberdine".
-    `${FLIGHT_POINT}${FLIGHT_SIDE} (?:de |d['\u2019])${place}`,
-    // "The flight point for Lakeshire"; "the closest flight point for Lakeshire" and "Booty Bay's flight point for Lakeshire" are elsewhere.
-    `^[\\s\u00bf#>-]*(?:(?:the|an?|is|there|where|which|what|use|take|el|un|es|hay|usa|toma|cu[aá]l|d[oó]nde|est[aá]|le|est|il y a|y a-t-il|o[uù]|quel|utilise|prends) )*${FLIGHT_POINT}${FLIGHT_SIDE} (?:for|para|pour) ${place}`,
-    // "Lakeshire: flight point in Redridge Mountains", "Lakeshire has a flight master".
-    `${subject}(?: ?:| is| has| es| tiene| est| a)(?: (?:an?|the|its|un|el|le|destination))* ${FLIGHT_POINT}(?!\\p{L})`,
-    // "Lakeshire serves Alliance players who unlocked the flight point."
-    `${subject} (?:serves|sirve|dessert)(?!\\p{L})(?:(?! (?:and|but|y|pero|et|mais) )[^,:])* (?:the|its|el|su|le|son) ${FLIGHT_POINT}(?!\\p{L})`,
-  ].join("|"), "giu");
+function namesFlight(text: string, { place, region = "" }: CheckedFlight): boolean {
+  const named = wholeName(place);
+  const own = `${place} ${region}`;
+  // "South of Lakeshire" and "outside Lakeshire" are a second place without a name.
+  const beside = new RegExp(`(?<!\\p{L})(?:(?:north|south|east|west|out|norte|sur|este|oeste|nord|sud|est|ouest|cerca|fuera|afueras|pr[eè]s|hors) (?:of |de |d')|(?:near|outside|beside) )${nameSource(place)}`, "iu");
   // Links and emphasis are read as their text.
-  const plain = text.replace(/\[([^\][]*)\]\([^()\s]*\)/g, "$1").replace(/[*_`]/g, "").replace(/[^\S\n]+/g, " ");
-  return plain.split(/\n|[.!?;]\s+/).some((sentence) => there.test(sentence)
-    || [...sentence.matchAll(beside)].some((hit) => !maybeElsewhere(sentence.slice(hit.index + hit[0].length), flight)));
+  const plain = text.replace(/\[([^\][]*)\]\([^()\s]*\)/g, "$1").replace(/[*_`]/g, "").replace(/\u2019/g, "'");
+  return plain.split(/\n|[.!?;]\s+/).some((sentence) => FLIGHT_WORD.test(sentence) && named.test(sentence)
+    && !OR_NOT.test(sentence) && !beside.test(sentence)
+    && [...sentence.matchAll(PLACES)].every(([name]) => wholeName(name).test(own))
+    && [...sentence.matchAll(/(?<=\p{L}.*)(?<![\p{L}\p{N}])\p{Lu}\p{L}+/gu)].every(([word]) => NOT_A_PLACE.test(word) || wholeName(word).test(own)));
 }
 
 /** Records a tool call and its checked context for the reply. */
@@ -500,7 +452,7 @@ async function runTool(o: AnswerOptions, name: string, input: Record<string, unk
       if (destination) {
         const named = wholeName(destination);
         const region = /:\s*(?:destination flight master in|punto de vuelo en|point de vol à)\s+(.+?)(?:, listed for | para | pour |[.;]|$)/iu.exec(flight.claim)?.[1];
-        const checked = { place: named, region: region ? wholeName(region) : undefined };
+        const checked = { place: destination.replace(/\u2019/g, "'"), region: region?.replace(/\u2019/g, "'") };
         const asked = o.evidenceQuestion ?? "";
         const asksAboutFlight = FLIGHT_WORD.test(asked);
         const followUp = asksAboutFlight

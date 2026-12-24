@@ -374,37 +374,61 @@ test.each([
   expect((await contextualFlight(fly, about, "?", draft)).text).toBe(draft);
 });
 
+// One rule for all three languages: a sentence that names a second place, or says "or" or "not", gets no label, even
+// when it is right about the checked place.
 test.each([
+  ["en", "The Lakeshire flight point is in Lakeshire or Booty Bay."],
+  ["es", "El punto de vuelo de Lakeshire está en Lakeshire o Booty Bay."],
+  ["fr", "Le point de vol de Lakeshire est à Lakeshire ou Booty Bay."],
+  ["en", "The Lakeshire flight point is not at Lakeshire but at Booty Bay."],
+  ["es", "El punto de vuelo de Lakeshire no está en Lakeshire, sino en Booty Bay."],
+  ["fr", "Le point de vol de Lakeshire n\u2019est pas à Lakeshire mais à Booty Bay."],
+  ["en", "The flight point at Lakeshire isn\u2019t there."],
+  ["es", "No hay punto de vuelo en Lakeshire."],
+  ["fr", "Aucun point de vol à Lakeshire."],
+  ["en", "Lakeshire flight point: for the Alliance or the Horde."],
+  ["en", "Theramore is the flight point for Lakeshire."],
+  ["en", "The flight point for Lakeshire is Ariden\u2019s Camp."],
+  ["en", "The Lakeshire flight point is at goldshire."],
   ["en", "Booty Bay has quests, and the flight point at Lakeshire is for the Alliance."],
-  ["en", "Lakeshire: destination flight master in Redridge Mountains, listed for Alliance."],
+  ["en", "Lakeshire: flight point in the Redridge Mountains, near Stormwind."],
+  ["en", "The Lakeshire flight point is for the Alliance, and Booty Bay has its own flight point."],
+  ["en", "The Lakeshire flight point is for the Alliance, and the flight point at Booty Bay is for both factions."],
+  ["en", "The Lakeshire flight point is just outside Lakeshire."],
+  ["en", "The flight point at Lakeshire connects to the flight point at Booty Bay."],
   ["en", "You can fly from Booty Bay to **Lakeshire** if you unlocked it."],
-  ["en", "Alliance players can use [Lakeshire](https://everloot.app/map?zone=1433)'s flight master."],
   ["es", "Booty Bay tiene misiones, y el punto de vuelo de Lakeshire es para la Alianza."],
-  ["es", "Lakeshire: punto de vuelo en Redridge Mountains para la Alianza."],
   ["es", "Puedes volar desde Booty Bay hasta Lakeshire si lo desbloqueaste."],
   ["fr", "Booty Bay a des quêtes, et le point de vol de Lakeshire est pour l\u2019Alliance."],
-  ["fr", "Lakeshire : point de vol à Redridge Mountains pour l\u2019Alliance."],
   ["fr", "Tu peux prendre un vol de Booty Bay à Lakeshire si tu l\u2019as débloqué."],
+] as const)("gives no label to a sentence with a second place, \"or\" or \"not\" (%s): %s", async (language, draft) => {
+  const { fly, about } = lakeshireFollowUp[language];
+  expect((await contextualFlight(fly, about, "?", draft)).text).toBe(draft);
+});
+
+test.each([
+  ["en", "Lakeshire: destination flight master in Redridge Mountains, listed for Alliance."],
+  ["en", "Alliance players can use [Lakeshire](https://everloot.app/map?zone=1433)'s flight master."],
+  ["es", "Lakeshire: punto de vuelo en Redridge Mountains para la Alianza."],
+  ["fr", "Lakeshire : point de vol à Redridge Mountains pour l\u2019Alliance."],
   ["en", "The flight point for Lakeshire is in Redridge Mountains."],
   ["en", "The flight point for Lakeshire is listed for the Alliance."],
   ["en", "Lakeshire: flight point at Lakeshire, for the Alliance."],
-  ["en", "Lakeshire: flight point in the Redridge Mountains, near Stormwind."],
   ["en", "Lakeshire has a flight point in the town."],
-  ["en", "The Lakeshire flight point is just outside Lakeshire."],
   ["en", "The Lakeshire flight point is open to Alliance players who unlocked it."],
   ["en", "The Lakeshire flight point (Alliance) is in the Redridge Mountains."],
   ["en", "the lakeshire flight point is in redridge mountains"],
-  ["en", "The Lakeshire flight point is for the Alliance, and the flight point at Booty Bay is for both factions."],
   ["es", "El punto de vuelo de Lakeshire está disponible para la Alianza si lo desbloqueaste."],
   ["fr", "Le point de vol de Lakeshire est réservé à l\u2019Alliance."],
   ["en", "The Lakeshire flight point is on the Alliance side."],
   ["fr", "Le point de vol de Lakeshire est destiné à l\u2019Alliance."],
-  ["en", "The Lakeshire flight point is for the Alliance, and Booty Bay has its own flight point."],
-  ["en", "The flight point at Lakeshire connects to the flight point at Booty Bay."],
   ["es", "El punto de vuelo para Lakeshire está en Redridge Mountains."],
   ["es", "El punto de vuelo de Lakeshire es de la Alianza."],
   ["fr", "Le point de vol pour Lakeshire est à Redridge Mountains."],
   ["fr", "Le point de vol de Lakeshire est pour l\u2019Alliance, à Redridge Mountains."],
+  ["en", "The Lakeshire flight point is accessible to Alliance players who unlocked it."],
+  ["es", "El punto de vuelo de Lakeshire es exclusivo de la Alianza."],
+  ["fr", "Le point de vol de Lakeshire est utilisable par l\u2019Alliance."],
 ] as const)("labels an answer whose flight belongs to the checked place (%s): %s", async (language, draft) => {
   const { fly, about, label } = lakeshireFollowUp[language];
   expect((await contextualFlight(fly, about, "?", draft)).text).toBe(`**${label}.**\n\n${draft}`);
@@ -1521,12 +1545,14 @@ describe("the free model (Everloot free)", () => {
 });
 
 const auberdine = "Auberdine: destination flight master in Darkshore, listed for Alliance. Use this point if unlocked.";
+const refuge = "Marshal's Refuge: destination flight master in Un'Goro Crater, listed for Alliance. Use this point if unlocked.";
 const crossroads = "The Crossroads: destination flight master in The Barrens, listed for Horde. Use this point if unlocked.";
 
 test.each([
   ["fr", auberdine, "Où est le point de vol d\u2019Auberdine ?", "Le point de vol d\u2019Auberdine est pour l\u2019Alliance."],
   ["fr", auberdine, "Parle-moi du point de vol d'Auberdine.", "Le point de vol d'Auberdine est à Darkshore."],
   ["en", crossroads, "Where is the crossroads flight point?", "The flight point at the Crossroads is for the Horde."],
+  ["en", refuge, "Tell me about the Marshal\u2019s Refuge flight point.", "The Marshal\u2019s Refuge flight point is in Un\u2019Goro Crater."],
   ["en", crossroads, "Is there a flight point in The Crossroads?", "The Crossroads flight point is in the Barrens."],
 ] as const)("keeps the label on a faction follow-up about the checked flight point (%s): %s %s", async (language, claim, first, draft) => {
   const { faction, label } = lakeshireFollowUp[language];
