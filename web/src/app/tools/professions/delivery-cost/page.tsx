@@ -42,16 +42,27 @@ type Result = { option: number; item: number | null; name: ShownItemName | null;
 
 /** `filled` on a form drawn with something entered by hand; a crate's ID when drawn for a crate, blank on an empty form. */
 const BY_HAND = "hand";
-const TYPED = /^(?:entry|payout|favor|unit\d+)$/;
 const BY_HAND_FIELD = /^(?:entry|payout|favor|entryItem|(?:item|quantity|unit)\d+)$/;
 const holds = (raw: Search, fields: RegExp) => Object.entries(raw).some(([key, value]) => fields.test(key) && first(value));
+
+/** What a change of crate drops, by the fields that hold it. */
+const DROPS: [string, RegExp][] = [
+  ["crate or writ price", /^entry$/], ["material prices", /^unit\d+$/], ["coin reward", /^payout$/], ["Favor", /^favor$/],
+  ["writ item ID", /^entryItem$/], ["materials", /^item\d+$/], ["quantities", /^quantity\d+$/],
+];
+/** What the visitor put in themselves: whatever is not what the form was drawn with. */
+const typedInto = (raw: Search, drawn: Search) => {
+  const typed = Object.keys(raw).filter((key) => first(raw[key]) !== first(drawn[key]));
+  return DROPS.filter(([, fields]) => typed.some((key) => fields.test(key))).map(([what]) => what);
+};
+const list = new Intl.ListFormat("en-GB");
 
 /**
  * What the form says once its crate is applied. A newly picked crate fills in its own bundles. `filled` says what the
  * fields were drawn for: values typed for one crate or writ are not the next one's, so a change drops them, and `cleared`
  * names what went. On an empty form the crate and its price can be entered together, so those prices stay.
  */
-function withCrate(raw: Search): { search: Search; crate?: Crate; cleared: Crate | "hand" | "bundles" | null } {
+function withCrate(raw: Search): { search: Search; crate?: Crate; cleared: { from?: Crate; what: string[] } | null } {
   const choice = raw.crate === undefined ? null : first(raw.crate);
   const picked = CRATES.find((c) => c.id === choice);
   const drawn = first(raw.filled);
@@ -61,11 +72,11 @@ function withCrate(raw: Search): { search: Search; crate?: Crate; cleared: Crate
   if (before === picked) return { search: raw, crate: picked, cleared: null };
   const dropped = before !== undefined || drawn === BY_HAND;
   const kept = Object.entries(raw).filter(([key]) => /^(?:realm|house|calculate)$/.test(key) || (!dropped && /^(?:entry|payout|favor)$/.test(key)));
+  const gone = Object.fromEntries(Object.entries(raw).filter(([key]) => !kept.some(([k]) => k === key)));
+  const what = typedInto(gone, before ? crateSearch(before) : {});
   return {
     search: { ...Object.fromEntries(kept), ...(picked && crateSearch(picked)) }, crate: picked,
-    cleared: before ? (holds(raw, TYPED) ? before : null)
-      : dropped ? (holds(raw, BY_HAND_FIELD) ? "hand" : null)
-      : holds(raw, /^(?:entryItem|(?:item|quantity|unit)\d+)$/) ? "bundles" : null,
+    cleared: what.length ? { from: before, what } : null,
   };
 }
 
@@ -79,6 +90,8 @@ const badCount = (value: string) => value !== "" && integer(value) === null ? "E
 const badId = (value: string) => value !== "" && positive(value) === null ? "Enter an item ID, a whole number." : null;
 const badQuantity = (value: string) => positive(value) === null ? "Enter a quantity, 1 or more." : null;
 
+const fieldId = (name: string) => `delivery-${name}`;
+
 /** One labelled field, with its hint and, after a calculation that could not read it, what is wrong with it. */
 function Field({ name, label, search, hint, error, money }: {
   name: string; label: string; search: Search; hint?: string; error?: string | null; money?: boolean;
@@ -88,7 +101,7 @@ function Field({ name, label, search, hint, error, money }: {
   return <div className="min-w-0">
     <label className="grid gap-1 text-cell text-fg-2">
       {label}
-      <Input name={name} {...kind} defaultValue={first(search[name])} aria-invalid={error ? true : undefined}
+      <Input id={fieldId(name)} name={name} {...kind} className="scroll-mt-32" defaultValue={first(search[name])} aria-invalid={error ? true : undefined}
         aria-describedby={[error && `${name}-error`, hint && `${name}-hint`].filter(Boolean).join(" ") || undefined} />
     </label>
     {error && <p id={`${name}-error`} className="mt-1 text-meta text-warning">{error}</p>}
@@ -160,7 +173,8 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
       [`item${b.option}`, badId(b.item)], [`quantity${b.option}`, badQuantity(b.quantity)], [`unit${b.option}`, badMoney(b.unit)],
     ])),
   } : {};
-  const invalid = Object.values(errors).some(Boolean);
+  const wrong = Object.entries(errors).flatMap(([name, error]) => error ? [{ name, error }] : []);
+  const invalid = wrong.length > 0;
 
   const rows: Result[] = calculated && !invalid ? bundles.map((b) => {
     const item = positive(b.item);
@@ -178,6 +192,11 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
   const cheapest = (r: Result) => lowest !== null && r.cost === lowest;
   const shownBundles = Math.max(1, bundles.at(-1)?.option ?? 0);
   const drawnFor = crate?.id ?? (holds(search, BY_HAND_FIELD) ? BY_HAND : "");
+  const labels: Record<string, string> = { entryItem: "Writ item ID", entry: crate ? "Empty crate price" : "Writ price", payout: "Coin reward", favor: "Merchant’s Favor earned" };
+  const labelOf = (name: string) => {
+    const [, part, option] = /^(item|quantity|unit)(\d+)$/.exec(name) ?? [];
+    return part ? `Bundle ${option}, ${part === "item" ? "material item ID" : part === "quantity" ? "quantity" : "price per unit"}` : labels[name];
+  };
   const field = (name: string, label: string, more?: { hint?: string; money?: boolean }) => <Field name={name} label={label} search={search} error={errors[name]} {...more} />;
   const bundleRows = options.map(({ option, item, name }) => <fieldset key={option} className={`grid gap-3 border-t border-line pt-3 ${name ? "grid-cols-2" : "sm:grid-cols-3"}`}>
     <legend className="pr-2 text-control text-fg">Bundle {option}{name && <> · <NameText name={name} /></>}</legend>
@@ -233,17 +252,15 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
             </select>
           </label>
           <input type="hidden" name="filled" value={drawnFor} />
-          {cleared && <p role="status" className="text-sm text-fg-2">{cleared === "hand" ? "The prices, reward and materials you entered by hand were cleared."
-            : cleared === "bundles" ? "The materials you entered by hand were replaced by this crate’s."
-            : `The prices and reward you entered for ${crateLabel(cleared.id, nameOf(Number(cleared.id)))} were cleared.`}</p>}
+          {cleared && <p role="status" className="text-sm text-fg-2">{`What you entered ${cleared.from ? `for ${crateLabel(cleared.from.id, nameOf(Number(cleared.from.id)))}` : "by hand"} was cleared: ${list.format(cleared.what)}.`}</p>}
         </div>
         <Disclosure as="h2" summary="Prices, reward and bundles" open={adjust} wide>
           <p className="text-sm">Enter prices like 1g 27s 2c, or a plain number of copper. Enter 0 for anything you already have. A blank price uses a recent Everloot market value.</p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {crate ? <input type="hidden" name="entryItem" value={crate.id} /> : field("entryItem", "Writ item ID")}
-            {field("entry", crate ? "Empty crate price" : "Writ price", { money: true })}
-            {field("payout", "Coin reward", { money: true, hint: "Needed for the cost after reward" })}
-            {field("favor", "Merchant’s Favor earned", { hint: "Needed for the net per Favor" })}
+            {crate ? <input type="hidden" name="entryItem" value={crate.id} /> : field("entryItem", labels.entryItem)}
+            {field("entry", labels.entry, { money: true })}
+            {field("payout", labels.payout, { money: true, hint: "Needed for the cost after reward" })}
+            {field("favor", labels.favor, { hint: "Needed for the net per Favor" })}
           </div>
           <p className="text-sm">{crate
             ? <>Each bundle is one way to fill {crateName ? <NameText name={{ ...crateName, name: crateLabel(crate.id, crateName) }} /> : crateLabel(crate.id, null)}.</>
@@ -255,7 +272,15 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
       </form>
     </Card>
     {calculated && <div id="delivery-result" className="scroll-mt-24">
-      {invalid && <p role="alert" className="text-sm text-warning">Check the fields marked above. Enter prices like 1g 27s 2c, or a plain number of copper. Favor, item IDs and quantities are whole numbers. Leave an unknown reward or price blank.</p>}
+      {invalid && <div className="space-y-2 text-sm">
+        <p role="alert" className="text-warning">Nothing was calculated yet. Fix {wrong.length === 1 ? "this field" : "these fields"}, then calculate again.</p>
+        {/* The page lands here, past the form, so each one leads back to its field. */}
+        <ul>{wrong.map(({ name, error }) => <li key={name}>
+          <a href={`#${fieldId(name)}`} className="inline-flex min-h-11 items-center lnk sm:min-h-8">{labelOf(name)}</a>
+          <span className="text-fg-2"> · {error}</span>
+        </li>)}</ul>
+        <p className="text-fg-2">Leave an unknown reward or price blank.</p>
+      </div>}
       {!invalid && !bundles.length && <p role="status" className="text-sm text-fg-2">Choose a crate, or enter at least one material bundle.</p>}
       {rows.length > 0 && <section aria-labelledby="delivery-estimate" className="space-y-3">
         <SectionHeading id="delivery-estimate">Estimated totals</SectionHeading>

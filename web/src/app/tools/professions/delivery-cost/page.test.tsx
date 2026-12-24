@@ -291,7 +291,7 @@ test("a price typed with the first crate counts, and changing the crate drops it
   const typed = { calculate: "1", realm: "forever-pvp", house: "horde", entry: "3s", payout: "9s", favor: "15" };
   const firstCrate = await page({ ...typed, crate: "248690" });
   expect(firstCrate.querySelector<HTMLInputElement>("input[name=entry]")!.value).toBe("3s");
-  expect(firstCrate.body.textContent).not.toContain("were cleared");
+  expect(firstCrate.body.textContent).not.toContain("was cleared");
   const sent = formValues(firstCrate.documentElement.outerHTML);
   const next = await page({ ...sent, unit1: "7s", crate: "248682" });
   expect(formValues(next.documentElement.outerHTML)).toEqual({
@@ -299,7 +299,7 @@ test("a price typed with the first crate counts, and changing the crate drops it
     item1: "2447", quantity1: "20", unit1: "", item2: "765", quantity2: "20", unit2: "", item3: "2449", quantity3: "10", unit3: "",
     item4: "785", quantity4: "10", unit4: "", item5: "2450", quantity5: "10", unit5: "",
   });
-  expect(next.querySelector("form [role=status]")!.textContent).toBe("The prices and reward you entered for Earthly Expert Herbs were cleared.");
+  expect(next.querySelector("form [role=status]")!.textContent).toBe("What you entered for Earthly Expert Herbs was cleared: crate or writ price, material prices, coin reward and Favor.");
   // Nothing typed, nothing to say.
   const quiet = await page({ ...sent, ...blanks, crate: "248682" });
   expect(quiet.querySelector("form [role=status]")).toBeNull();
@@ -345,19 +345,35 @@ test("a crate picked over a priced writ drops the writ's prices and says so", as
   for (const name of ["entry", "payout", "favor", "unit1"]) expect(value(crate, name)).toBe("");
   expect(value(crate, "item1")).toBe("3357");
   expect(value(crate, "quantity1")).toBe("20");
-  expect(notice(crate)).toBe("The prices, reward and materials you entered by hand were cleared.");
+  expect(notice(crate)).toBe("What you entered by hand was cleared: crate or writ price, material prices, coin reward, Favor, materials and quantities.");
   // Sent once more, the crate stands and there is nothing left to say.
   expect(notice(await send(crate, {}))).toBeNull();
 });
 
-test("on an empty form a crate and its price go in together; materials typed with it are named as replaced", async () => {
+test("a crate's edited quantities and added bundles are never dropped without a word", async () => {
+  const crate = await send(await page(), { crate: "248690" });
+  const edited = await send(crate, { quantity1: "37" });
+  expect(value(edited, "quantity1")).toBe("37");
+  expect(notice(edited)).toBeNull();
+  const next = await send(edited, { crate: "248682" });
+  expect(value(next, "quantity1")).toBe("20");
+  expect(notice(next)).toBe("What you entered for Earthly Expert Herbs was cleared: quantities.");
+  const added = await send(await send(crate, { item5: "5000", quantity5: "3" }), { crate: "" });
+  expect(value(added, "item1")).toBe("");
+  expect(notice(added)).toBe("What you entered for Earthly Expert Herbs was cleared: materials and quantities.");
+  // The crate's own bundles are not something the visitor entered.
+  expect(notice(await send(crate, { crate: "248682" }))).toBeNull();
+  expect(notice(await send(crate, { crate: "" }))).toBeNull();
+});
+
+test("on an empty form a crate and its price go in together; materials typed with it are named as cleared", async () => {
   const priced = await send(await page(), { crate: "248690", entry: "3s", payout: "9s", favor: "15" });
   expect(["entry", "payout", "favor"].map((name) => value(priced, name))).toEqual(["3s", "9s", "15"]);
   expect(notice(priced)).toBeNull();
   const both = await send(await page(), { crate: "248690", entry: "3s", quantity1: "2", unit1: "7s" });
   expect(value(both, "entry")).toBe("3s");
   expect(value(both, "unit1")).toBe("");
-  expect(notice(both)).toBe("The materials you entered by hand were replaced by this crate’s.");
+  expect(notice(both)).toBe("What you entered by hand was cleared: material prices and quantities.");
 });
 
 test("choosing to enter materials by hand holds, whatever item ID the writ field has", async () => {
@@ -386,6 +402,11 @@ test("a value the form cannot read comes back in an open section with what is wr
   for (const field of marked) expect(field.closest("details")).toBe(adjust(sent));
   expect(value(sent, "entry")).toBe("bad");
   expect(value(sent, "payout")).toBe("9s");
-  expect(sent.querySelector("#delivery-result [role=alert]")!.textContent).toContain("Check the fields marked above.");
+  // The page lands on the result, past the form: the first stops from there lead back to each wrong field.
+  const result = sent.getElementById("delivery-result")!;
+  expect(result.querySelector("[role=alert]")!.textContent).toContain("Nothing was calculated yet. Fix these fields");
+  const links = [...result.querySelectorAll("a")];
+  expect(links.map((a) => a.textContent)).toEqual(["Writ price", "Merchant’s Favor earned", "Bundle 1, quantity", "Bundle 1, price per unit"]);
+  expect(links.map((a) => sent.getElementById(a.getAttribute("href")!.slice(1)))).toEqual(marked);
   expect((await send(sent, { entry: "3s", favor: "", quantity1: "1", unit1: "1s" })).querySelector("[aria-invalid]")).toBeNull();
 });
