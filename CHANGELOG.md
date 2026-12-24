@@ -465,6 +465,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Blizzard auction pages read a whole auction house at once. If the newest prices cannot be read, they show the last ones that were, with the time.
 - Site: item compare shows the item level difference and the same player-reported numbers as the tooltips, marked unconfirmed until three installs agree, and both items fit on a phone. Weapon tooltips say "Damage not confirmed yet" instead of question marks.
 - Site: armory character and compare pages no longer show an item level or Gear Score that the worn gear proves wrong. The number then comes from the known item levels, or the page says too few are known, and no gear rank is shown for it. A number that cannot be checked yet stays, with a note.
+- Site: armory reads no longer store a far too low item level and Gear Score for a character whose item levels are mostly missing. The last number stays while the worn gear can still give it; else none is stored, so such a character does not pull down ranks and guild averages.
 - Site: French Glint conversations show French dictation controls and default to French speech recognition.
 - Site: Glint keeps archive-only NPC levels historical when a follow-up question names the NPC.
 - Site: Glint adds French chat controls, sourced flight lookups, archive labels, and model fallbacks.
