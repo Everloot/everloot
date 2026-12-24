@@ -119,7 +119,7 @@ test("a faction only the game files know keeps an empty meter for player reports
   expect(out).toContain("The game files list it.");
   expect(out).toContain("The name is shown from the game files; players have not reported it yet.");
   expect(out).not.toContain("It has no agreed name yet");
-  expect(out).toContain("found in game files, unconfirmed");
+  expect(out).toContain("Found in game files, unconfirmed");
   expect(out).not.toContain("Not reported");
   expect(factOf(out, "Track this")).toContain('href="/tools/collections"');
   expect((await meta("529-argent-dawn")).description).toContain("Found in game files, unconfirmed");
@@ -132,7 +132,7 @@ test("a faction two installs reported shows a meter at two, and stays unconfirme
   const out = await html("529-argent-dawn");
   expect(factOf(out, "Player reports")).toContain('data-agreement="2"');
   expect(factOf(out, "Player reports")).toContain("2 of 3");
-  expect(out).toContain("found in game files, unconfirmed");
+  expect(out).toContain("Found in game files, unconfirmed");
   expect(out).not.toContain("3 of 3 installs agree");
 });
 

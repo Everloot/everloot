@@ -171,7 +171,7 @@ test("progression cards use the small released map art and keep held-back artwor
   });
   const assets: Pick<SiteAssets, "loadingScreens"> = { loadingScreens: new Map([[33, thumbnail(33, false)], [249, thumbnail(249, true)]]) };
   const instances = characterProgression(progressionCatalogue(null), null);
-  const html = renderToStaticMarkup(<ProgressionSummary data={noKills} instances={instances} now={new Date("2026-12-03")} thumbnailFor={(id) => {
+  const html = renderToStaticMarkup(<ProgressionSummary data={{ synced: true, summary: { cleared: 0, total: 5 }, instances: [] }} instances={instances} now={new Date("2026-12-03")} thumbnailFor={(id) => {
     const art = loadingArt(assets, id);
     return art?.small?.url ?? art?.url;
   }} />);
@@ -180,6 +180,13 @@ test("progression cards use the small released map art and keep held-back artwor
   expect(html).not.toContain("249-small.webp");
   expect(html).toContain("Shadowfang Keep");
   expect(html).toContain("Boss checklist");
+});
+
+test("with no public kill history Progression is one line that claims no zero, with a link to the full list", () => {
+  const html = renderToStaticMarkup(<ProgressionSummary data={noKills} instances={[]} now={new Date("2026-12-20")} />);
+  expect(html).toContain("No public kill history.");
+  expect(html).toContain('href="#progress"');
+  expect(html).not.toMatch(/<li|<img|role="tab"|0 \/ /);
 });
 
 test("a synced dungeon card shows partial boss progress and its recorded dates", () => {
