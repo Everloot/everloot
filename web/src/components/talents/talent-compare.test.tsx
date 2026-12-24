@@ -3,6 +3,7 @@ import { act, useLayoutEffect, type ReactElement, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ACCOUNT_CHANGED_EVENT } from "@/components/AccountControls";
 import { TALENT_CLASSES } from "@/lib/talents/catalogs";
 import type { ClassTalentChanges } from "@/lib/talents/freshness";
 import { classTalentChanges } from "@/lib/talents/freshness-records";
@@ -318,7 +319,74 @@ test("the compare page exists for each of the nine classes only, built once; any
   expect(html).toMatch(/<h1[^>]*>.*Compare WoW Forever Druid Talent Plans.*<\/h1>/);
   expect(html).toContain('id="compare-a"');
   expect(html).toContain('href="/tools/talents/druid"');
-  expect(html).not.toContain("data-comparison");
+  // Without an address to read, the page shows its example, named as one, and no plan of the reader's.
+  expect(html).toMatch(/data-example.*Example: Balance first against Feral Combat first.*Not builds to play\..*data-comparison/);
+  expect(html).not.toMatch(/Loaded as made|value="[^"]+"/);
+});
+
+const example = { a: { name: "Left first", code: code(X), order: null }, b: { name: "Right first", code: code(Y), order: null } };
+
+test("the example makes way for the address's plans, and for the ones compared", async () => {
+  const shown = () => container.querySelector("[data-example]") !== null;
+  const page = <TalentCompare catalog={tree} changes={changes} example={example} />;
+  await act(async () => root.render(page));
+  expect(shown()).toBe(true);
+  // An example is not announced as a result, and leaves the boxes and the address alone.
+  expect(status()).toBe("");
+  expect([field("a").value, field("b").value, window.location.hash]).toEqual(["", "", ""]);
+  await type("a", code(P));
+  await type("b", code(P));
+  await compare();
+  expect(shown()).toBe(false);
+  expect(status()).toMatch(/^The two plans are identical/);
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  window.history.replaceState(null, "", `${PAGE}#a=${code(X)}&b=${code(Y)}`);
+  await act(async () => root.render(page));
+  expect(shown()).toBe(false);
+  expect(container.querySelectorAll("[data-comparison]")).toHaveLength(1);
+});
+
+const [ANN, BEA] = ["7a000000-0000-4000-8000-00000000000a", "7b000000-0000-4000-8000-00000000000b"];
+test("saved builds are read only when asked for, keep their spend order, and leave with their account", async () => {
+  let who: string | null = ANN;
+  const asked: string[] = [];
+  const mine: Record<string, object[]> = {
+    [ANN]: [
+      { id: "0b6f1c1e-3f43-4a4e-9a51-3d2a1f0c9e11", name: "Raid", classSlug: "mage", code: code(P), order: t(P, leftFirst), code2: code(X), order2: null },
+      { id: "0b6f1c1e-3f43-4a4e-9a51-3d2a1f0c9e12", name: "Bear", classSlug: "druid", code: code(P, { classSlug: "druid" }), code2: null },
+    ],
+    [BEA]: [],
+  };
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    asked.push(url);
+    if (url === "/api/auth/me") return Response.json({ user: who && { id: who, name: "Player#1", entitlements: [] } });
+    if (!who) return Response.json({ error: "Sign in" }, { status: 401 });
+    expect(new Headers(init?.headers).get("x-everloot-expected-owner")).toBe(who);
+    return Response.json({ characters: [], builds: mine[who] });
+  }));
+  await open("");
+  expect(asked).toEqual([]);
+  await act(async () => { [...container.querySelectorAll("button")].find((b) => b.textContent === "Use a saved build")!.click(); });
+  const list = () => container.querySelector('[aria-label="Your saved Mage builds"]');
+  await vi.waitFor(async () => { await act(async () => {}); expect(list()).not.toBeNull(); });
+  expect(items(list()!, "li > span")).toEqual(["Raid", "Raid, set 2"]);
+  const use = (label: string) => act(async () => container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click());
+  await use("Use Raid as plan A");
+  await use("Use Raid, set 2 as plan B");
+  expect([field("a").value, field("b").value]).toEqual([code(P), code(X)]);
+  await compare();
+  // The order came along with the code: the address carries it for plan A, and plan B had none.
+  expect(new URLSearchParams(window.location.hash.slice(1)).get("ao")).toBe(t(P, leftFirst));
+  expect(window.location.hash).not.toContain("bo=");
+
+  who = BEA;
+  await act(async () => { window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT)); });
+  await vi.waitFor(async () => { await act(async () => {}); expect(container.textContent).toContain("You have no saved Mage builds yet."); });
+  expect(list()).toBeNull();
+  who = null;
+  await act(async () => { window.dispatchEvent(new Event(ACCOUNT_CHANGED_EVENT)); });
+  await vi.waitFor(async () => { await act(async () => {}); expect(container.textContent).toContain("Sign in to use the builds you saved."); });
 });
 
 test("the compare pages are noindex, point at their class page and stay out of the sitemap", async () => {
