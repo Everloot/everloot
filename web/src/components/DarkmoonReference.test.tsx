@@ -1,7 +1,11 @@
+import { createRequire } from "node:module";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import DarkmoonItemNote from "@/app/database/items/[id]/DarkmoonItemNote";
 import DarkmoonGuide from "@/app/guides/darkmoon-faire/page";
+import { lostOnPhone } from "@/test/phone-facts";
+
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: Document } } };
 
 test("a turn-in item explains its use with its source and uncertainty", () => {
   const html = renderToStaticMarkup(<DarkmoonItemNote name="Small Furry Paw" />);
@@ -29,4 +33,11 @@ test("the reference includes all source turn-ins without claiming verified rewar
   expect(html).toContain("/search?q=Vibrant%20Plume");
   expect(html).not.toContain("0.2799");
   expect(html).not.toContain("16-slot");
+});
+
+test("on a phone every turn-in keeps its counts, level and maximum under the item", () => {
+  const { document } = new JSDOM(renderToStaticMarkup(<DarkmoonGuide />)).window;
+  expect(document.querySelectorAll("tbody tr")).toHaveLength(20);
+  expect(lostOnPhone(document.querySelector("table")!)).toEqual([]);
+  expect(document.querySelector("caption")!.textContent).toContain("unverified in Forever");
 });

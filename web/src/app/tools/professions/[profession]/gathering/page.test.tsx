@@ -1,7 +1,9 @@
+import { createRequire } from "node:module";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { trailFor } from "@/lib/breadcrumbs";
+import { lostOnPhone } from "@/test/phone-facts";
 
 const store = vi.hoisted(() => ({ loadCorpus: vi.fn() }));
 vi.mock("@/lib/upload-store", async (importOriginal) => ({
@@ -182,4 +184,26 @@ test("the trail runs through the Herbalism page, and the metadata names the guid
   const metadata = await generateMetadata({ params: Promise.resolve({ profession: "herbalism" }) });
   expect(metadata.title).toContain("Herbalism Gathering Guide");
   expect(String(metadata.alternates?.canonical)).toContain("/tools/professions/herbalism/gathering");
+});
+
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: Document } } };
+const tableIn = (html: string, name: string) => new JSDOM(html).window.document.querySelector(`[data-section="${name}"] table`)!;
+
+test("on a phone a skinned creature keeps its lowest skill and what it was skinned for", async () => {
+  store.loadCorpus.mockResolvedValue(corpusOf(three.map((installId) => (
+    { kind: "loot", eventId: `${installId}:skin`, installId, capturedAt: at, lootType: "skinning", sourceEvidence: "loot-api", sourceNpcId: 6, gatherSkill: 25, items: [{ itemId: 2934, count: 1 }] }))));
+  const table = tableIn(await render("skinning"), "creatures");
+  expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
+  expect(lostOnPhone(table)).toEqual([]);
+});
+
+test("on a phone a placed trainer keeps its position and map; one nobody placed says so once, with no empty fact", async () => {
+  store.loadCorpus.mockResolvedValue(corpusOf(trainer(three)));
+  const placed = tableIn(await render(), "trainers");
+  expect(lostOnPhone(placed)).toEqual([]);
+  expect(placed.querySelector(".dt-meta a[href]")).not.toBeNull();
+  store.loadCorpus.mockResolvedValue(corpusOf(trainer(three).filter((r) => r.kind === "trainer_seen")));
+  const unplaced = tableIn(await render(), "trainers").querySelector(".dt-meta")!;
+  expect([...unplaced.querySelectorAll("[data-phone-facts] > div")].map((d) => d.textContent!.replace(/\s+/g, " ").trim()))
+    .toEqual(["Ranks seen Unrecorded", "Zone Not placed yet", "Installs 3"]);
 });
