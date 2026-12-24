@@ -43,7 +43,9 @@ export default async function RecentFactsPage() {
   if (!file) noStore();
   // The names the fact pages and the home panel show, not the activity file's "Item #249881" fallback.
   const entries = file ? await withPageNames(file.entries.slice(0, SHOWN)) : [];
-  const { icons, unknown } = await shownItemIcons(entries.filter((e) => e.kind === "item").map((e) => e.id));
+  // Every item in the view has an agreed name or a public drop, so its icon may show (`showsTip`) without asking the
+  // corpus again: this page reads stored files only.
+  const { icons, unknown } = await shownItemIcons(entries.filter((e) => e.kind === "item").map((e) => e.id), Promise.resolve({ showsTip: () => true }));
   const icon = (e: PublicFact) => (e.kind === "item" ? icons.get(e.id) ?? unknown : null);
   const total = file?.entries.length ?? 0;
   return <Container><EdgeDegraded when={!file} /><article>

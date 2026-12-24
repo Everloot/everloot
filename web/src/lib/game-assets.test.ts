@@ -183,9 +183,9 @@ function countingShard(shard: Record<string, Record<string, unknown>>) {
 test("the item lists' levels: the numbers each listed item's tooltip has, for its ids only, and none where there is no tooltip", async () => {
   const a = parseSiteManifest(siteManifest, BASE)!;
   const levels = await loadItemLevels(a, [9, 25, 9, 4000, -1], memoryStore(privateFiles));
-  expect([...levels]).toEqual([[9, { level: 5, required: 0, binding: 0 }], [25, { level: 2, required: 5, binding: 2 }]]);
   const tips = await loadItemTips(a, [9, 25], memoryStore(privateFiles));
-  for (const [id, x] of levels) expect(x).toEqual({ level: tips.get(id)!.level, required: tips.get(id)!.required, binding: tips.get(id)!.binding });
+  expect([...levels]).toEqual([[9, { level: 5, required: 0, binding: 0, name: tips.get(9)!.name }], [25, { level: 2, required: 5, binding: 2, name: tips.get(25)!.name }]]);
+  for (const [id, x] of levels) expect(x).toEqual({ level: tips.get(id)!.level, required: tips.get(id)!.required, binding: tips.get(id)!.binding, name: tips.get(id)!.name });
   // As with the tooltips: a bad record, another build, no bucket, no manifest or no ids give none. (A build's files never
   // change, so its levels are kept per build: each case below starts without them.)
   forgetItemLevels();

@@ -4,15 +4,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 
 const store = vi.hoisted(() => ({ loadCorpus: vi.fn() }));
-const files = vi.hoisted(() => ({ matched: null as { names: Map<number, { name: string }> } | null }));
+const files = vi.hoisted(() => ({ tips: new Map<number, string>() }));
 vi.mock("@/lib/upload-store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/upload-store")>()),
   uploadStore: { loadCorpus: store.loadCorpus },
 }));
-vi.mock("@/lib/shown-item-names", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/shown-item-names")>()),
-  loadShownNames: async () => ({ matched: files.matched }),
-}));
+// The tooltip files, for the ids asked for only: what a row prints for an item players have not agreed a name for.
+vi.mock("@/lib/game-assets", async (importOriginal) => {
+  const facts = async (_assets: unknown, ids: number[]) => new Map(ids.filter((id) => files.tips.has(id)).map((id) => [id, { name: files.tips.get(id), level: 1, required: 0, binding: 0, lines: [], why: [], color: "#fff", icon: null, label: "" }]));
+  return { ...(await importOriginal<typeof import("@/lib/game-assets")>()), loadItemLevels: facts, loadItemTips: facts };
+});
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); } }));
 
@@ -36,7 +37,7 @@ const page = async (q: Record<string, string> = {}) => {
 };
 
 beforeEach(() => {
-  files.matched = null;
+  files.tips = new Map();
   store.loadCorpus.mockResolvedValue({ uploads: 3, dataAsOf: at, records: [
     // An object nobody has named, looted most often; a named creature; a creature seen empty.
     ...[0, 1, 2].flatMap((n) => looted({ sourceObjectId: 35591 }, [1, 2, 3, 4, 5], n)),
@@ -66,11 +67,27 @@ test("the search finds a source by name, and an item by id or by the name its pa
   // Item 5 would be past the third line; asked for, it leads.
   expect(byId.rows[0]![1]).toMatch(/^\/database\/items\/5/);
   expect((await page({ q: "35591" })).sources).toHaveLength(1);
-  files.matched = { names: new Map([[2, { name: "Linen Cloth" }]]) };
+  files.tips = new Map([[2, "Linen Cloth"], [5, "Copper Spindle"]]);
   expect((await page({ q: "linen" })).sources).toHaveLength(2);
   const none = await page({ q: "nothing like this" });
   expect(none.html).not.toMatch(/href="\/database\/(npcs|objects)\//);
   expect(none.html).toContain("nothing like this");
+});
+
+test("an item no one has agreed a name for is found by the very name its row prints", async () => {
+  files.tips = new Map([[5, "Copper Spindle"]]);
+  const { rows, doc } = await page({ q: "Copper Spindle" });
+  expect(rows).toHaveLength(1);
+  expect(rows[0]![1]).toMatch(/^\/database\/items\/5/);
+  expect(doc.querySelector('tbody a[href^="/database/items/5"]')!.textContent).toBe("Copper Spindle");
+});
+
+test("the item sort goes by the printed name", async () => {
+  // Object 35591 leads with item 1, the guard with item 2: by id the object is first, by name the guard.
+  files.tips = new Map([[1, "Zinc Bar"], [2, "Amber Shard"], [3, "Zinc Bar"], [4, "Zinc Bar"], [5, "Zinc Bar"]]);
+  const at = (s: (string | null)[], part: string) => s.findIndex((href) => href!.includes(part));
+  const { sources } = await page({ sort: "item" });
+  expect(at(sources, "/npcs/100")).toBeLessThan(at(sources, "/objects/35591"));
 });
 
 test("a sort link keeps the search, a searched list is not the page to index, and a page past the end is a 404", async () => {

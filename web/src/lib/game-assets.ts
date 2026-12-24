@@ -494,13 +494,13 @@ async function readItemShards(assets: SiteAssets | null, ids: readonly number[],
   return { flags, shards: shards.filter((s) => s !== null) };
 }
 
-/** An item's level, required level (0 for both: none) and bonding enum, as its tooltip gives them. */
-export interface ItemTipLevels { level: number; required: number; binding: number }
+/** An item's level, required level (0 for both: none), bonding enum and name, as its tooltip gives them. */
+export interface ItemTipLevels { level: number; required: number; binding: number; name?: string }
 // Each checked record's numbers (null: no tooltip), kept beside its checked shard, so a record is checked once per read.
 const shardLevels = new WeakMap<object, Map<number, ItemTipLevels | null>>();
 
 /**
- * For the item lists' level and binding filters and sorts: the numbers `loadItemTips` gives for each of `ids` that has
+ * For the item lists' level and binding filters and sorts, and a search by the name a tooltip gives: the facts `loadItemTips` gives for each of `ids` that has
  * a tooltip, read the same way (the same shards, the same record check), without building the tooltips, and with each
  * record checked once per read of its shard. Same caller rule as loadItemTips. Never throws.
  */
@@ -526,7 +526,7 @@ export async function loadItemLevels(assets: SiteAssets | null, ids: readonly nu
         if (levels === undefined) {
           const raw = body[String(id)];
           const r = raw === undefined ? null : ItemRecordSchema.safeParse(raw);
-          levels = r?.success ? { level: r.data.l, required: r.data.r, binding: r.data.b } : null;
+          levels = r?.success ? { level: r.data.l, required: r.data.r, binding: r.data.b, name: r.data.n } : null;
           known.set(id, levels);
         }
         found.set(id, levels);

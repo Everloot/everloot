@@ -113,7 +113,7 @@ export default async function CoveragePage(props: { searchParams?: Promise<Searc
             <p className="mt-2 mb-3 max-w-reading text-meta text-fg-2">
               The bar is the share of the facts held for a zone that three installs agree on. It says nothing of facts nobody has reported yet.
               {!q.sort && " Zones where one or two more installs would confirm the most facts are on top."}
-              {scored.length > 0 && `${scored.length === 1 ? ` ${TYPE_LABEL[scored[0]]} reads` : " The other columns read"} settled / confirmed: the share of everything expected there that players have settled, then confirmed.`}
+              {scored.length > 0 && `${scored.length === 1 ? ` ${TYPE_LABEL[scored[0]]} reads` : " The other columns read"} settled / confirmed: the share of everything expected or reported there that players have settled, then confirmed.`}
             </p>
             {noTotal.length > 0 && <p className="mb-3 max-w-reading text-meta text-fg-2">No total is known yet for {listed(noTotal.map((t) => TYPE_LABEL[t].toLowerCase().replace("npcs", "NPCs")))}, so no share of the zone is given for them.</p>}
             <p className="mb-3 max-w-reading text-meta text-muted">{report.method}</p>

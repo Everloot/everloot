@@ -46,11 +46,15 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   };
 }
 
-/** A field's confirmed facts: of the expected ones where their number is known, else of the ones players reported. */
+/**
+ * A field's confirmed facts: of the expected ones where their number is known, else of the ones players reported. Players
+ * can report more than the files expect; the total is then theirs, and says so. Entrances have a total without an
+ * expected count (the game files list them): those are known, not expected.
+ */
 function FieldConfirmed({ field: f }: { field: FieldCell }) {
-  const known = f.denominator !== null;
-  if (known && f.denominator === 0) return <span className="text-muted">None expected</span>;
-  return <span title={cellDetail(f)}><Confirmed confirmed={f.confirmed} total={f.denominator ?? f.observed} noun={known ? "expected" : "reported"} /></span>;
+  const noun = f.expected !== null && f.expected >= f.observed ? "expected" : f.expected === null && f.denominator !== null ? "known" : "reported";
+  if (f.denominator === 0) return <span className="text-muted">None expected</span>;
+  return <span title={cellDetail(f)}><Confirmed confirmed={f.confirmed} total={f.denominator ?? f.observed} noun={noun} /></span>;
 }
 
 export default async function ZoneCoveragePage(props: Props) {

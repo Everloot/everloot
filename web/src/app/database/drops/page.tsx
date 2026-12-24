@@ -4,9 +4,8 @@ import { dropTierLabel } from "@kb/drop-rollup";
 import { measureDropRate } from "@kb/drop-rate-settling";
 import { computeRollups } from "@/lib/rollup-compute";
 import { dataAgeLabel } from "@/lib/data-age";
-import { loadItemTips, loadSiteAssets } from "@/lib/game-assets";
+import { loadItemLevels, loadItemTips, loadSiteAssets } from "@/lib/game-assets";
 import { loadDropSourceNames, loadNames } from "@/lib/names";
-import { loadShownNames } from "@/lib/shown-item-names";
 import EntityLink, { entityHref } from "@/components/EntityLink";
 import Link from "@/components/Link";
 import ItemTip from "@/components/game/ItemTip";
@@ -71,9 +70,12 @@ export default async function DropsPage(props: { searchParams?: Promise<Search> 
   // The search: a source's or an item's name, or an id of either.
   const text = q.q?.toLowerCase().replace(/^#/, "");
   const id = text && /^\d{1,9}$/.test(text) ? Number(text) : null;
-  // An item players have not agreed a name for is found by the name its page shows.
-  const shownNames = text && id === null ? (await loadShownNames()).matched?.names : undefined;
-  const itemHit = (itemId: number) => (id !== null ? itemId === id : Boolean(text) && Boolean((names.items.get(itemId) ?? shownNames?.get(itemId)?.name)?.toLowerCase().includes(text!)));
+  // Game icons and tooltips, only when the asset URL is set and the upload has the items.
+  const assets = await loadSiteAssets();
+  // The name a row prints: the agreed one, else the tooltip's. A search or sort by item name asks for every item's.
+  const tipNames = (text && id === null) || q.sort?.key === "item" ? await loadItemLevels(assets, all.flatMap((s) => s.items.map((i) => i.itemId))) : null;
+  const itemName = (itemId: number) => names.items.get(itemId) ?? tipNames?.get(itemId)?.name;
+  const itemHit = (itemId: number) => (id !== null ? itemId === id : Boolean(text) && Boolean(itemName(itemId)?.toLowerCase().includes(text!)));
   const sourceHit = (s: Source) => (id !== null ? s.id === id : Boolean(s.name?.toLowerCase().includes(text!)));
   const found = !text ? all : all.filter((s) => sourceHit(s) || s.items.some((i) => itemHit(i.itemId)))
     // The item asked for leads its row, so it is never behind "more".
@@ -87,13 +89,11 @@ export default async function DropsPage(props: { searchParams?: Promise<Search> 
     if (sort!.key === "windows") return s.windows;
     if (sort!.key === "installs") return s.reporters;
     if (!top) return null;
-    if (sort!.key === "item") return names.items.get(top.itemId)?.toLowerCase() ?? `~${String(top.itemId).padStart(9, "0")}`;
+    if (sort!.key === "item") return itemName(top.itemId)?.toLowerCase() ?? `~${String(top.itemId).padStart(9, "0")}`;
     return sort!.key === "drops" ? top.drops : measureDropRate(top, stats.dataAsOf ?? "").interval?.lower ?? null;
   };
   const rows = sort ? sortRows(found, sortKey, sort.desc, (s) => s.id) : [...found].sort(usual);
   const { shown, pages } = paged(rows, { page: q.page });
-  // Game icons and tooltips, only when the asset URL is set and the upload has the items.
-  const assets = await loadSiteAssets();
   const tips = await loadItemTips(assets, shown.flatMap((s) => s.items.slice(0, SHOWN_ITEMS).map((i) => i.itemId)));
 
   const more = (s: Source) => s.items.length > SHOWN_ITEMS && (

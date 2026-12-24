@@ -132,6 +132,27 @@ test("a zone page lists its fields and the facts one or two installs short, link
   await expect(ZoneCoveragePage({ params: Promise.resolve({ zone: "99999-nowhere" }) })).rejects.toThrow("NEXT_NOT_FOUND");
 });
 
+test("a field players reported more of than the files expect counts the reported ones, by that name", async () => {
+  await stored(corpus([...westfall, ...durotar]));
+  const report = JSON.parse(bucket.body!);
+  const cells: Record<string, unknown>[] = [];
+  const walk = (x: unknown): void => { if (x && typeof x === "object") { if ("denominator" in x && "expected" in x) cells.push(x as Record<string, unknown>); Object.values(x).forEach(walk); } };
+  const show = async (cell: object) => {
+    cells.forEach((c) => Object.assign(c, cell));
+    bucket.body = JSON.stringify(report);
+    forgetCoverageSummary();
+    return html(ZoneCoveragePage({ params: Promise.resolve({ zone: "1411-durotar" }) }));
+  };
+  walk(report);
+  expect(cells.length).toBeGreaterThan(0);
+  const over = await show({ expected: 1, observed: 2, denominator: 2, confirmed: 1, settled: 0 });
+  expect(over).toContain("1 of 2 reported");
+  expect(over).not.toContain("1 of 2 expected");
+  expect(await show({ expected: 3, denominator: 3 })).toContain("1 of 3 expected");
+  // Entrances have a total from the game files without an expected count.
+  expect(await show({ expected: null, denominator: 2 })).toContain("1 of 2 known");
+});
+
 test("with no stored score the pages say storage is unreachable, never a table of zeros, and never compute it", async () => {
   store.loadCorpus.mockResolvedValue(corpus(westfall));
   for (const page of [await html(CoveragePage(search({}))), await html(ZoneCoveragePage({ params: Promise.resolve({ zone: "1436-westfall" }) }))]) {
