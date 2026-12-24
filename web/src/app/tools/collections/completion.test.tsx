@@ -50,7 +50,11 @@ beforeEach(() => {
 
 test("with no install the overview links to the agreed catalog without indicating character progress", async () => {
   const html = await render({});
-  expect(html).toContain("Look up your progress");
+  expect(html).toMatch(/<h1[^>]*>Collections</);
+  expect(html).toContain("Connect the addon");
+  expect(html).toContain('href="/upload"');
+  // The box that needs an install ID is folded until the visitor asks for it.
+  expect(html).toMatch(/<details data-disclosure="true"(?![^>]* open)[^>]*><summary[^>]*>(?:(?!<\/summary>).)*Already connected\? Open your progress/);
   expect(html).toContain("/everloot status");
   expect(html).toContain("ID in parentheses on the first line");
   expect(html).toMatch(/<details><summary[^>]*>Character key \(optional\)/);
@@ -61,6 +65,25 @@ test("with no install the overview links to the agreed catalog without indicatin
   expect(html).not.toContain("Friendly");
   expect(html).not.toContain("Closest to done");
   expect(store.loadCorpus).not.toHaveBeenCalled();
+});
+
+test("every list is a tile in one grid, whole lists first, with its own count", async () => {
+  const html = await render({});
+  const grid = html.split('aria-label="Collection lists"');
+  expect(grid).toHaveLength(2);
+  const tiles = grid[1]!.split("</ul>")[0]!.split("<li>").slice(1);
+  const wanted = [["reputation", "1 faction"], ["reputation-alliance", "1 faction"], ["titles", "1 title"], ["quests", "1 quest chain"], ["achievements-quests", "1 achievement"]];
+  expect(tiles).toHaveLength(wanted.length);
+  wanted.forEach(([view, count], i) => {
+    expect(tiles[i]).toContain(`href="/tools/collections?view=${view}"`);
+    expect(tiles[i]).toContain(`>${count}<`);
+  });
+});
+
+test("a lookup that found nothing keeps the form open with the ID that was typed", async () => {
+  const html = await render({ install: "stranger-install" });
+  expect(html).toMatch(/<details data-disclosure="true"[^>]* open=""[^>]*><summary[^>]*>(?:(?!<\/summary>).)*Already connected\? Open your progress/);
+  expect(html).toContain('value="stranger-install"');
 });
 
 test("an authorized character with collected records and no completed entries shows measured zero", async () => {

@@ -1,4 +1,5 @@
 import Link from "@/components/Link";
+import GameIcon from "@/components/game/GameIcon";
 import { Card, DataTable, Icon, LinkTabs, type Column } from "@/components/ui";
 import { achievementHref, chainHref, factionHref, titleDisplayName, titleHref } from "@/lib/completion-lists";
 import type { CompletionFacts, CompletionKind, Overview, OverviewCategory, OwnedCharacter } from "@kb/completion";
@@ -34,52 +35,44 @@ export function TotalBar({ overview }: { overview: Overview }) {
   );
 }
 
-function BarRow({ cat, q, measured, sub, standalone }: { cat: OverviewCategory; q: ViewQuery; measured: boolean; sub?: boolean; standalone?: boolean }) {
-  const href = viewHref({ ...q, view: cat.id, show: undefined });
-  if (!measured) {
-    return (
-      <li>
-        <Link href={href} className={`group flex min-h-11 items-center gap-3 rounded-control py-2 pr-2 hover:bg-canvas ${sub ? "pl-5" : "pl-2"}`}>
-          <span className={`min-w-0 flex-1 break-words text-fg underline decoration-edge underline-offset-4 group-hover:decoration-fg ${standalone ? "font-semibold" : "text-sm"}`}>{cat.label}</span>
-          <Counts done={cat.done} total={cat.total} measured={false} />
-          <Icon name="chevron" size={14} className="shrink-0 -rotate-90 text-muted group-hover:text-fg" />
-        </Link>
-      </li>
-    );
-  }
-  return (
-    <li className={`space-y-1.5 ${sub ? "pl-4" : ""}`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <Link href={href} className={`min-w-0 text-sm hover:text-fg underline decoration-edge underline-offset-4 hover:decoration-fg ${sub ? "text-fg-2" : "text-fg"}`}>
-          {cat.label}
-        </Link>
-        <Counts done={cat.done} total={cat.total} measured />
-      </div>
-      <Bar done={cat.done} total={cat.total} label={cat.label} />
-      {cat.points && <p className="text-xs text-muted">{cat.points.have.toLocaleString("en-US")} of {cat.points.of.toLocaleString("en-US")} points</p>}
-    </li>
-  );
-}
+/** What one entry of a kind is called, for a tile's count. */
+const ENTRY: Record<CompletionKind, [one: string, many: string]> = {
+  achievements: ["achievement", "achievements"], reputation: ["faction", "factions"], titles: ["title", "titles"], quests: ["quest chain", "quest chains"],
+};
+const entries = (cat: OverviewCategory) => `${cat.total.toLocaleString("en-US")} ${ENTRY[cat.kind][cat.total === 1 ? 0 : 1]}`;
 
-/** Catalog links grouped by kind, with progress bars when a character was loaded. */
-export function OverviewBars({ overview, q, measured }: { overview: Overview; q: ViewQuery; measured: boolean }) {
-  const kinds: CompletionKind[] = ["achievements", "reputation", "titles", "quests"];
+/** The whole lists first, then the achievement categories, which are many. */
+const TILE_ORDER: CompletionKind[] = ["reputation", "titles", "quests", "achievements"];
+
+/**
+ * Every category as a tile in one even grid, so a list with one category does not leave a column empty beside a long
+ * one. Each says how many entries it holds, or how far the character is.
+ */
+export function OverviewTiles({ overview, q, measured, icon }: { overview: Overview; q: ViewQuery; measured: boolean; icon: (cat: OverviewCategory) => string | null }) {
+  const cats = TILE_ORDER.flatMap((kind) => overview.categories.filter((c) => c.kind === kind && c.total > 0));
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      {kinds.map((kind) => {
-        const cats = overview.categories.filter((c) => c.kind === kind && c.total > 0);
-        if (cats.length === 0) return null;
-        const standalone = !measured && cats.length === 1 && cats[0].label === KIND_HEADING[kind];
+    <ul aria-label="Collection lists" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 lg:gap-3">
+      {cats.map((cat) => {
+        const src = icon(cat);
         return (
-          <Card key={kind} as={standalone ? "div" : "section"} aria-labelledby={standalone ? undefined : `kind-${kind}`} padding="sm" className={measured ? "space-y-4" : "space-y-2"}>
-            {!standalone && <h3 id={`kind-${kind}`} className="text-base font-semibold text-fg">{KIND_HEADING[kind]}</h3>}
-            <ul className={measured ? "space-y-4" : "divide-y divide-line"}>
-              {cats.map((c) => <BarRow key={c.id} cat={c} q={q} measured={measured} standalone={standalone} sub={kind === "reputation" && Boolean(c.group)} />)}
-            </ul>
-          </Card>
+          <li key={cat.id}>
+            <Link href={viewHref({ ...q, view: cat.id, show: undefined })} className="group flex h-full min-h-16 items-start gap-2 rounded-card border border-line bg-panel p-2.5 sm:gap-3 sm:p-3 hover:border-edge">
+              {src
+                ? <GameIcon src={src} size={36} />
+                : <span aria-hidden="true" className="inline-flex size-9 shrink-0 items-center justify-center rounded-sm border border-line bg-canvas text-muted"><Icon name="diamond" size={16} /></span>}
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-sm font-medium text-fg group-hover:underline group-hover:decoration-edge group-hover:underline-offset-4">{cat.label}</span>
+                <span className="block text-xs tabular-nums text-fg-2">
+                  {measured ? `${cat.done.toLocaleString("en-US")} of ${cat.total.toLocaleString("en-US")} · ${percent(cat.done, cat.total)}%` : entries(cat)}
+                </span>
+                {measured && <span className="mt-1.5 block"><Bar done={cat.done} total={cat.total} label={cat.label} /></span>}
+                {measured && cat.points && cat.points.of > 0 && <span className="mt-1 block text-xs text-muted">{cat.points.have.toLocaleString("en-US")} of {cat.points.of.toLocaleString("en-US")} points</span>}
+              </span>
+            </Link>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }
 
