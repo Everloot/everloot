@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createMemoryPlayerStore, type PlayerStore } from "@/lib/player-store";
+import { REALMS } from "@/data/realms";
+import { RESERVED_GUILD_SLUGS } from "@/lib/guilds";
+import { createMemoryPlayerStore, realmSlugOf, type PlayerStore } from "@/lib/player-store";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a>,
@@ -386,19 +388,20 @@ test("a badly encoded address is a 404 without a store read", async () => {
   await expect(realmPage("%E0%A4%A")).rejects.toThrow("NEXT_NOT_FOUND");
   expect(read).not.toHaveBeenCalled();
   const { generateMetadata } = await import("./[slug]/page");
-  expect((await generateMetadata({ params: Promise.resolve({ slug: "%E0%A4%A" }), searchParams: Promise.resolve({}) })).robots).toEqual({ index: false, follow: false });
+  expect(generateMetadata().robots).toEqual({ index: false, follow: false });
   await expect(guildPage("%E0%A4%A", "ember")).rejects.toThrow("NEXT_NOT_FOUND");
   await expect(guildPage("forever-pioneer", "%E0%A4%A")).rejects.toThrow("NEXT_NOT_FOUND");
 });
 
-test("a family slug still serves the family, with or without the guild switch, and reads no guild data", async () => {
+test("the retired /guilds/olympus opens the guild search with the name filled in, and reads no guild data", async () => {
   vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
   const realms = vi.spyOn(holder.store!, "guildRealms");
-  expect(await realmPage("olympus")).toContain("Olympus");
+  await expect(realmPage("olympus")).rejects.toThrow("NEXT_NOT_FOUND");
   on();
-  const html = await realmPage("olympus");
-  expect(html).toContain("Olympus");
-  expect(html).not.toContain("Guilds on");
+  for (const slug of ["olympus", "Olympus"]) await expect(realmPage(slug)).rejects.toThrow("NEXT_REDIRECT 308 /rankings?guild=Olympus#guilds");
+  // The address stays out of the realm rules, and no realm the site knows is lost to it.
+  expect(RESERVED_GUILD_SLUGS.has("olympus")).toBe(true);
+  expect(REALMS.map((r) => realmSlugOf(r.name))).not.toContain("olympus");
   expect(realms).not.toHaveBeenCalled();
   expect(holder.reads).toBe(0);
 });
@@ -496,7 +499,7 @@ test("a realm address redirects to the realm filter on the guild search, without
   await expect(realmPage("Forever-Pioneer", { page: "2" })).rejects.toThrow("NEXT_REDIRECT 308 /rankings?realm=forever-pioneer&page=2#guilds");
   expect(read).not.toHaveBeenCalled();
   const { generateMetadata } = await import("./[slug]/page");
-  expect((await generateMetadata({ params: Promise.resolve({ slug: "forever-pioneer" }), searchParams: Promise.resolve({}) })).robots).toEqual({ index: false, follow: false });
+  expect(generateMetadata().robots).toEqual({ index: false, follow: false });
   // With the switch off a realm address is a 404, as before.
   vi.unstubAllEnvs();
   await expect(realmPage("forever-pioneer")).rejects.toThrow("NEXT_NOT_FOUND");
