@@ -1,6 +1,7 @@
 import { reportHref } from "@/lib/auction-report";
 import { pageMetadata } from "@/lib/seo";
 import { reportDates, storedAuctionReport } from "@/lib/auction-report-store";
+import { reportArt } from "./report-art";
 import { ReportView } from "./view";
 export const dynamic = "force-dynamic";
 export async function generateMetadata() {
@@ -11,5 +12,5 @@ export async function generateMetadata() {
 export default async function Page() {
  const dates = await reportDates();
  const report = dates[0] ? await storedAuctionReport(dates[0]) : null;
- return <ReportView report={report} dates={dates} now={new Date()} />;
+ return <ReportView report={report} dates={dates} now={new Date()} art={report ? reportArt(report) : undefined} />;
 }

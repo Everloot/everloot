@@ -27,23 +27,29 @@ async function catalogueData() {
 export type ProgressionMember = ArmoryMember & { region: string };
 const key = (r: { region: string; slug: string }) => `${r.region}/${r.slug}`;
 
-/** Public linked histories only. The RPC checks suppression and hides; no viewer identity is read. */
-async function histories(characters: readonly { region: string; slug: string }[]) {
+/**
+ * Public linked histories only. The RPC checks suppression and hides; no viewer identity is read. Null when storage did
+ * not answer or its answer could not be read: unlike a character missing from the map, that says nothing about anyone.
+ */
+async function readHistories(characters: readonly { region: string; slug: string }[]) {
   const unique = [...new Map(characters.filter((c) => isArmoryRegion(c.region) && validArmorySlug(c.slug)).map((c) => [key(c), c])).values()]
     .sort((a, b) => key(a).localeCompare(key(b)));
   const rows: PublicHistory[] = [];
   try {
     // Bound each request, including exceptionally large armory rosters.
     for (let i = 0; i < unique.length; i += 1000) rows.push(...await progressionStore().characters(unique.slice(i, i + 1000)));
-  } catch { return new Map<string, PublicHistory["kills"]>(); }
+  } catch { return null; }
   return new Map(rows.map((r) => [key(r), r.kills]));
 }
 
+const histories = async (characters: Parameters<typeof readHistories>[0]) => await readHistories(characters) ?? new Map<string, PublicHistory["kills"]>();
+
 export async function loadCharacterProgression(region: string, slug: string) {
-  const [{ catalogue, links }, kills] = await Promise.all([catalogueData(), histories([{ region, slug }])]);
-  const history = kills.get(`${region}/${slug}`) ?? null;
+  const [{ catalogue, links }, kills] = await Promise.all([catalogueData(), readHistories([{ region, slug }])]);
+  const history = kills?.get(`${region}/${slug}`) ?? null;
   const instances = characterProgression(catalogue, history);
-  return { instances, links, summary: dungeonProgress(history), dungeons: dungeonsAndRaids(instances, history, links) };
+  const dungeons = dungeonsAndRaids(instances, history, links);
+  return { instances, links, summary: dungeonProgress(history), dungeons: kills ? dungeons : { ...dungeons, unavailable: true as const } };
 }
 
 /** Public clears of one instance; null while the switch is off or storage does not answer, so the page leaves the section out. */
