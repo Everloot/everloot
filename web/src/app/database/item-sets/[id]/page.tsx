@@ -7,6 +7,7 @@ import { isDevelopmentItemName } from "@kb/dev-item-names";
 import { categoryOf } from "@kb/item-taxonomy";
 import EntityLink from "@/components/EntityLink";
 import { Badge, DataTable, Tabs, TooltipFrame, TooltipLines, type Fact, type TabItem } from "@/components/ui";
+import { qualityNamed } from "@/components/ui/quality";
 import { trailFor } from "@/lib/breadcrumbs";
 import { classLabel, type ClassSlug } from "@/lib/class-context";
 import { loadItemSetNames, loadSiteAssets, loadSpellNames, readItemTips } from "@/lib/game-assets";
@@ -68,7 +69,7 @@ export default async function ItemSetPage(props: Props) {
   const pieces = set.items.filter((item) => !isDevelopmentItemName(pieceName(item)?.name));
   const leftovers = set.items.length - pieces.length;
   // A piece's icon: its tooltip's, or the icon of a piece the files give nothing else for (no ItemSparse row), as on its item page.
-  const { icons } = await readItemTips(assets, pieces.filter(showsTip));
+  const { icons, tips } = await readItemTips(assets, pieces.filter(showsTip));
   // A bonus in the tooltip's words where the files give them whole, else its spell name cleaned of zero-padding.
   const spellName = (spell: number) => setBonusText(spellNames?.names.get(spell), assets?.spellTips?.get(spell));
   const bonusLine = ([count, spell]: [number, number]) => `(${count}) Set: ${spellName(spell) ?? `Spell ${spell}`}`;
@@ -81,6 +82,8 @@ export default async function ItemSetPage(props: Props) {
     if (!from?.length) return <span className="text-muted">—</span>;
     return from.map((slug, i) => <span key={slug}>{i > 0 && ", "}<a href={`/database/items/${item}#${TAB[slug]}`} className={LINK}>{SOURCES.find((x) => x.slug === slug)!.label}</a></span>);
   };
+  // With no source on record for any piece the column is dashes only: it is left out and one line says so.
+  const sourced = itemSeen.unreachable || pieces.some((item) => itemSeen.from.get(item)?.length);
   const classes = itemSetClasses(set.items) as ClassSlug[] | null;
   const skill = set.skill ? { id: set.skill[0], rank: set.skill[1], name: CLIENT_SKILLS.get(set.skill[0]) ?? `Skill ${set.skill[0]}`, href: professionHrefById(set.skill[0]) } : null;
 
@@ -115,16 +118,17 @@ export default async function ItemSetPage(props: Props) {
             columns={[
               { key: "item", header: "Item", cell: ({ item }: Piece) => {
                 const n = pieceName(item);
-                return <span className="inline-flex flex-wrap items-center gap-1"><EntityLink kind="item" id={item} name={n?.name} icon={icons.get(item)} />{n?.source === "files" && <Badge tone="files" />}</span>;
+                return <span className="inline-flex flex-wrap items-center gap-1"><EntityLink kind="item" id={item} name={n?.name} icon={icons.get(item)} quality={qualityNamed(tips.get(item)?.quality)} />{n?.source === "files" && <Badge tone="files" />}</span>;
               } },
               { key: "slot", header: "Slot", cell: ({ item }: Piece) => categoryOf(CLIENT_TAXONOMY, item)?.slot?.name ?? "—" },
-              { key: "source", header: "Source", cell: ({ item }: Piece) => sourceCell(item) },
+              ...(sourced ? [{ key: "source", header: "Source", cell: ({ item }: Piece) => sourceCell(item) }] : []),
               { key: "id", header: "ID", numeric: true, cell: ({ item }: Piece) => item },
             ]}
             meta={({ item }) => [categoryOf(CLIENT_TAXONOMY, item)?.slot?.name, sourceLabels(item), `ID ${item}`].filter(Boolean).join(" · ")}
             rows={pieces.map((item) => ({ item }))}
             rowKey={({ item }) => String(item)}
           />
+          {!sourced && pieces.length > 0 && <p data-no-sources className="py-2 text-meta text-fg-2">Players have not reported where any of these pieces comes from yet.</p>}
           {leftovers > 0 && <p className="py-2 text-meta text-fg-2">{`${plural(leftovers, "piece")} the game files mark as a development item ${leftovers === 1 ? "is" : "are"} left out.`}</p>}
         </>
       ),

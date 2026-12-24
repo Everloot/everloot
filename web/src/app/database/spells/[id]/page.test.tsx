@@ -410,3 +410,16 @@ test("a spell the numbers file does not hold gets no invented tooltip lines", as
   expect(tip).not.toContain("Instant");
   expect(tip).not.toContain("School:");
 });
+
+test("a spell the files do not chain lists the class's spells of its name as ranks, and says that is what they are", async () => {
+  known([[133, "Fireball"], [143, "Fireball"], [145, "Fireball"]]);
+  const page = await render("143");
+  expect(page).toMatch(/role="tab"[^>]*>Ranks<span[^>]*> \(3\)<\/span>/);
+  expect(page).toContain("Ranks are the class&#x27;s spells of this name in level order: the files do not link them to each other.");
+  expect(page).toContain("The files list 3 spells of this name for the class; this is rank 2.");
+  expect(page).toContain('href="/database/spells/133"');
+  expect(page).toContain('href="/database/spells/145"');
+  // One spell alone of its name has no ranks to list.
+  known([[143, "Fireball"]]);
+  expect(await render("143")).not.toContain("Ranks are the class");
+});

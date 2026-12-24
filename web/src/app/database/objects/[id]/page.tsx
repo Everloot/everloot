@@ -13,6 +13,7 @@ import { loadObjectFacts, OBJECT_KIND_LABELS, objectTraits, skillRangeText } fro
 import { zoneHref } from "@/lib/zones";
 import { professionByName, professionHref } from "@/lib/professions";
 import { INDEPENDENT_INSTALLS } from "@kb/drop-rollup";
+import { DROP_SETTLE_MIN_WINDOWS } from "@kb/drop-rate-settling";
 import EntityLink from "@/components/EntityLink";
 import ItemTip from "@/components/game/ItemTip";
 import { qualityNamed } from "@/components/ui/quality";
@@ -46,14 +47,16 @@ export async function generateMetadata(props: { params: Promise<{ id: string }> 
 
 type Tips = Awaited<ReturnType<typeof loadItemTips>>;
 /** The Contains table: each item with its icon and quality colour when the game files have them, as on NPC pages. */
-const columns = (tips: Tips): Column<ObjectDrop>[] => [
+const columns = (tips: Tips, shares: boolean): Column<ObjectDrop>[] => [
   { key: "item", header: "Item", cell: (d) => <ItemTip tip={tips.get(d.itemId)}><EntityLink kind="item" id={d.itemId} name={d.itemName ?? tips.get(d.itemId)?.name} quality={qualityNamed(tips.get(d.itemId)?.quality)} /></ItemTip> },
-  { key: "windows", header: "Loot windows", numeric: true, cell: (d) => d.kills },
-  { key: "drops", header: "Drops", numeric: true, cell: (d) => d.drops },
+  { key: "seen", header: "Seen in", nowrap: true, cell: seenIn },
+  ...(shares ? [{ key: "rate", header: FREQUENCY, numeric: true, cell: (d: ObjectDrop) => (settled(d) ? percent(d.rate) : "—") }] : []),
   { key: "tier", header: "Reports", cell: (d) => dropTierLabel(d.reporters) },
-  { key: "rate", header: FREQUENCY, numeric: true, cell: (d) => percent(d.rate) },
-  { key: "installs", header: "Installs", numeric: true, cell: (d) => d.reporters },
 ];
+/** How often the item was there: "3 of 3 loots". */
+const seenIn = (d: ObjectDrop) => `${d.drops} of ${d.kills} ${d.kills === 1 ? "loot" : "loots"}`;
+/** A share means something only over enough loots; under that the count stands alone. */
+const settled = (d: ObjectDrop) => d.kills >= DROP_SETTLE_MIN_WINDOWS;
 
 /** The profession that gathers each kind; a chest needs none. */
 const GATHER_PROFESSION: Partial<Record<string, string>> = { herb: "Herbalism", ore: "Mining", fishing: "Fishing" };
@@ -91,6 +94,7 @@ export default async function ObjectPage(props: { params: Promise<{ id: string }
   const lore = !facts.unreachable && page.name ? await loreFor("object", page.objectId, page.name) : null;
   // Reported windows the rates leave out: a count under the drops, never a rate.
   const pending = !facts.unreachable && page.pendingLoot ? <p className="py-2 text-meta text-fg-2">{pendingLine(page.pendingLoot)}</p> : null;
+  const shares = page.drops.some(settled);
   // The page in three lines: what it is, what players found in it, and what is not known.
   const summary = entitySummary({
     identity: kind ? `${kind}${zones[0] ? ` in ${zones.map((z) => z.name).join(", ")}` : ""}` : "A chest, herb, ore vein or fishing pool",
@@ -134,7 +138,11 @@ export default async function ObjectPage(props: { params: Promise<{ id: string }
           id: "drops", label: "Contains", count: facts.unreachable || (!page.drops.length && (page.zero || page.queued || pending)) ? undefined : page.drops.length,
           panel: facts.unreachable ? <Unreachable />
             : <>
-              {page.drops.length ? <DataTable dense caption={`What players looted from ${title}`} columns={columns(tips)} rows={page.drops} rowKey={(d) => String(d.itemId)} />
+              {page.drops.length ? <>
+                <DataTable dense caption={`What players looted from ${title}`} columns={columns(tips, shares)} rows={page.drops} rowKey={(d) => String(d.itemId)}
+                  meta={(d) => [seenIn(d), settled(d) ? percent(d.rate) : null, dropTierLabel(d.reporters)].filter(Boolean).join(" · ")} />
+                {!page.drops.every(settled) && <p className="py-2 text-meta text-fg-2">{`Percentages show once players have looted it ${DROP_SETTLE_MIN_WINDOWS} times.`}</p>}
+              </>
                 : page.zero ? <p className="py-3 text-meta text-fg">{formatMeasuredZero(page.zero.kills)} · {dropTierLabel(page.zero.reporters)}.</p>
                 : <EmptyTab message={page.queued ? EMPTY.queued : EMPTY.drops("this object")} />}
               {pending}

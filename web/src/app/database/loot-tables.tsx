@@ -18,14 +18,19 @@ const NOTE = "py-2 text-meta text-fg-2";
 export function rateWithRange(withItem: number, windows: number, installs: number): string {
   const { rate, interval } = measureDropRate({ drops: withItem, kills: windows, reporters: installs }, "");
   if (rate === null || interval === null) return "Not recorded";
-  return `${percent(rate)} (${percent(interval.lower)}–${percent(interval.upper)})${windows < DROP_SETTLE_MIN_WINDOWS ? " · few windows" : ""}`;
+  return `${percent(rate)} (${percent(interval.lower)}–${percent(interval.upper)})${windows < DROP_SETTLE_MIN_WINDOWS ? " · small sample" : ""}`;
 }
 
+
+/** A row's chance, count and agreement in words: the line under the name on a phone, where the columns fold away. */
+function chanceLine(r: LootTableRow): string {
+  return `${rateWithRange(r.withItem, r.windows, r.installs)} · ${r.withItem} of ${r.windows} ${r.windows === 1 ? "loot" : "loots"} · ${dropTierLabel(r.installs)}`;
+}
 
 /** The method and the corpus time, under a table. */
 function Method({ dataAsOf, lead, ranges = true }: { dataAsOf: string | null; lead?: string; ranges?: boolean }) {
   const asOf = dataAsOf ? ` Data as of ${dataAsOf.slice(0, 10)}.` : "";
-  return <p className={NOTE}>{lead ? `${lead}. ` : ""}{METHOD_LINE}{ranges ? " Ranges describe the recorded sample (95% Wilson); windows may not be independent." : ""}{asOf}</p>;
+  return <p className={NOTE}>{lead ? `${lead}. ` : ""}{METHOD_LINE}{ranges ? " The range in brackets is the statistical margin for the loots recorded so far, which may not all be independent." : ""}{asOf}</p>;
 }
 
 /** Rows on one page of a loot table; a longer table pages (`?drops=2`) or shows whole (`?drops=all`). */
@@ -85,14 +90,14 @@ export function NpcLootPanel({ table, title, item, dataAsOf, sort, sortHref, pag
   }
   const columns: Column<LootTableRow>[] = [
     { key: "item", header: "Item", sortable: true, cell: (r) => item(r.itemId) },
-    { key: "with", header: "Windows with it", numeric: true, sortable: true, cell: (r) => r.withItem },
-    { key: "windows", header: "Out of", numeric: true, cell: (r) => r.windows },
+    { key: "with", header: "Times seen", numeric: true, sortable: true, cell: (r) => r.withItem },
+    { key: "windows", header: "Times looted", numeric: true, cell: (r) => r.windows },
     { key: "rate", header: FREQUENCY, numeric: true, sortable: true, cell: (r) => rateWithRange(r.withItem, r.windows, r.installs) },
     { key: "installs", header: "Reports", cell: (r) => dropTierLabel(r.installs) },
   ];
   const { shown, strip } = lootRows(table.rows, ["item", "items"], "Drop pages", pages);
   return <>
-    <DataTable dense caption={`What ${title} drops`} columns={columns} rows={shown} rowKey={(r) => String(r.itemId)} sort={sort} sortHref={sortHref} nofollow />
+    <DataTable dense caption={`What ${title} drops`} columns={columns} rows={shown} rowKey={(r) => String(r.itemId)} sort={sort} sortHref={sortHref} nofollow meta={chanceLine} />
     {strip}
     <Method dataAsOf={dataAsOf} lead={`Out of ${spanPhrase(table.span)}`} />
   </>;
@@ -117,8 +122,8 @@ export function InstanceLootPanel({ rows, title, item, boss, bossName, dataAsOf,
   const columns: Column<InstanceLootRow>[] = [
     { key: "item", header: "Item", cell: (r) => item(r.itemId) },
     ...(!bossName ? [{ key: "boss", header: "Boss", cell: (r: InstanceLootRow) => boss(r.encounterId) }] : []),
-    { key: "with", header: "Windows with it", numeric: true, cell: (r) => r.withItem },
-    { key: "windows", header: "Out of", numeric: true, cell: (r) => r.windows },
+    { key: "with", header: "Times seen", numeric: true, cell: (r) => r.withItem },
+    { key: "windows", header: "Times looted", numeric: true, cell: (r) => r.windows },
     { key: "rate", header: FREQUENCY, numeric: true, cell: (r) => rateWithRange(r.withItem, r.windows, r.installs) },
     { key: "installs", header: "Reports", cell: (r) => dropTierLabel(r.installs) },
   ];
@@ -128,7 +133,7 @@ export function InstanceLootPanel({ rows, title, item, boss, bossName, dataAsOf,
       columns={columns} rows={shown} rowKey={(r) => `${r.encounterId}-${r.sourceNpcId}-${r.itemId}`} nofollow
       meta={r => <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 pt-1">
         {!bossName && boss(r.encounterId)}
-        <span>{rateWithRange(r.withItem, r.windows, r.installs)} · {r.withItem}/{r.windows} windows · {dropTierLabel(r.installs)}</span>
+        <span>{chanceLine(r)}</span>
       </span>} />
     {strip}
     <Method dataAsOf={dataAsOf} />
@@ -153,15 +158,16 @@ export function ItemSourcesPanel({ sources, title, source, zone, dataAsOf, pages
   const columns: Column<LootTableRow>[] = [
     { key: "source", header: "Source", cell: source },
     ...(zoned ? [{ key: "zone", header: "Zone", cell: (r: LootTableRow) => zones.get(r) ?? <span className="text-muted">—</span> }] : []),
-    { key: "with", header: "Windows with it", numeric: true, cell: (r) => r.withItem },
-    { key: "windows", header: "Loot windows", numeric: true, cell: (r) => r.windows },
+    { key: "with", header: "Times seen", numeric: true, cell: (r) => r.withItem },
+    { key: "windows", header: "Times looted", numeric: true, cell: (r) => r.windows },
     { key: "rate", header: FREQUENCY, numeric: true, cell: (r) => rateWithRange(r.withItem, r.windows, r.installs) },
     { key: "installs", header: "Reports", cell: (r) => dropTierLabel(r.installs) },
-    { key: "dated", header: "Windows dated", nowrap: true, cell: (r) => datedPhrase(r).replace(/^dated /, "") || "[?]" },
+    { key: "dated", header: "Looted on", nowrap: true, cell: (r) => datedPhrase(r).replace(/^dated /, "") || "[?]" },
   ];
   const { shown, strip } = lootRows(rows, ["source", "sources"], "Source pages", pages);
   return <>
-    <DataTable dense caption={`Where ${title} drops`} columns={columns} rows={shown} rowKey={(r) => `${r.sourceNpcId ?? "o"}-${r.sourceObjectId ?? "n"}`} />
+    <DataTable dense caption={`Where ${title} drops`} columns={columns} rows={shown} rowKey={(r) => `${r.sourceNpcId ?? "o"}-${r.sourceObjectId ?? "n"}`}
+      meta={(r) => <>{chanceLine(r)}{zones.get(r) ? <> · {zones.get(r)}</> : null}{datedPhrase(r) ? ` · ${datedPhrase(r)}` : ""}</>} />
     {strip}
     <Method dataAsOf={dataAsOf} />
     {short}

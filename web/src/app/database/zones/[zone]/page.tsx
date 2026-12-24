@@ -251,14 +251,14 @@ export default async function ZonePage(props: Props) {
           {i.sources.map((s) => (
             <li key={`${s.from.kind}-${s.from.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
               {sourceLink(s)}
-              <span className="font-mono tabular-nums">{rateWithRange(s.withItem, s.windows, s.installs)} · {s.withItem} of {s.windows} windows · {s.installs} installs</span>
+              <span className="font-mono tabular-nums">{rateWithRange(s.withItem, s.windows, s.installs)} · {s.withItem} of {s.windows} {s.windows === 1 ? "loot" : "loots"} · {s.installs} installs</span>
             </li>
           ))}
         </ul>
       </details>
     )) },
-    { key: "with", header: "Windows with it", numeric: true, cell: (i) => (manySources(i) ? "–" : i.sources[0].withItem) },
-    { key: "windows", header: "Out of", numeric: true, cell: (i) => (manySources(i) ? "–" : i.sources[0].windows) },
+    { key: "with", header: "Times seen", numeric: true, cell: (i) => (manySources(i) ? "–" : i.sources[0].withItem) },
+    { key: "windows", header: "Times looted", numeric: true, cell: (i) => (manySources(i) ? "–" : i.sources[0].windows) },
     { key: "rate", header: FREQUENCY, numeric: true, cell: (i) => rateRange(i) },
     { key: "installs", header: "Installs", numeric: true, cell: (i) => (manySources(i) ? "–" : <AgreementMeter count={i.sources[0].installs} />) },
   ];
@@ -299,7 +299,7 @@ export default async function ZonePage(props: Props) {
         {items.length > 0 && <div className="px-4 pb-2 sm:px-6"><ResultStrip total={items.length} noun={items.length === 1 ? "item" : "items"} page={query.page} perPage={PER_PAGE} href={itemsHref} label="Item pages" /></div>}
         <DataTable dense caption={`Items players looted from confirmed NPCs and objects in ${zone.name}`} columns={itemColumns} rows={shownItems} rowKey={(i) => String(i.itemId)} empty={empty(EMPTY.zoneItems)} />
         {itemPages > 1 && <div className="px-4 pt-2 sm:px-6"><ResultStrip total={items.length} noun={items.length === 1 ? "item" : "items"} page={query.page} perPage={PER_PAGE} href={itemsHref} label="Item pages" below /></div>}
-        {items.length > 0 && <p className="px-4 py-2 text-meta text-fg-2 sm:px-6">{METHOD_LINE} Ranges describe the recorded sample (95% Wilson); windows may not be independent.{loot.dataAsOf ? ` Data as of ${loot.dataAsOf.slice(0, 10)}.` : ""}</p>}
+        {items.length > 0 && <p className="px-4 py-2 text-meta text-fg-2 sm:px-6">{METHOD_LINE} The range in brackets is the statistical margin for the loots recorded so far, which may not all be independent.{loot.dataAsOf ? ` Data as of ${loot.dataAsOf.slice(0, 10)}.` : ""}</p>}
       </> },
     { id: "objects", label: "Objects", count: treasures.length, panel: <DataTable dense caption={`Treasures players saw on the minimap in ${zone.name}`} columns={treasureColumns} rows={treasures} rowKey={(t) => `${t.objectId}-${t.x}-${t.y}`} empty={empty(EMPTY.zoneTreasures)} /> },
     { id: "dungeons", label: "Dungeons and raids", count: entrances.length, panel: <DataTable dense caption={`Dungeon and raid entrances in ${zone.name}`} columns={entranceColumns} rows={entrances} rowKey={(e) => `${e.names.join("|")}-${e.x}-${e.y}`} empty={empty(noEntrance)} /> },

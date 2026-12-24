@@ -9,6 +9,7 @@ import { parseSegment } from "@/lib/completion-lists";
 import { loadSiteAssets, loadSpellNames } from "@/lib/game-assets";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { pageMetadata } from "@/lib/seo";
+import { spellNumbers, spellRanks } from "@/lib/spell-card";
 import { petFamiliesBuild, petFamilyEntries, petFamilyHref } from "@/lib/world-events";
 import { CLIENT_LABEL } from "@kb/edges";
 import { EmptyTab, EntityPage, LINK } from "../../entity";
@@ -31,8 +32,19 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   };
 }
 
-/** One row per spell name the page may show (its ranks together, lowest id first); a spell with no shown name keeps its own row. */
+/** One row per spell name the page may show (its ranks together, first rank first); a spell with no shown name keeps its own row. */
 interface Ability { key: string; name: string | null; ids: number[] }
+
+/** An ability's ranks as links to their own spell pages; one rank is the ability itself. */
+function Ranks({ ability }: { ability: Ability }) {
+  if (ability.ids.length < 2) return <span className="text-muted">One rank</span>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span className="text-muted sm:hidden">Ranks</span>
+      {ability.ids.map((id, i) => <Link key={id} prefetch={false} href={`/database/spells/${id}`} aria-label={`${ability.name ?? "Spell"} rank ${i + 1}`} className={`${LINK} tabular-nums`}>{i + 1}</Link>)}
+    </span>
+  );
+}
 
 export default async function PetFamilyPage(props: Props) {
   const { id: segment } = await props.params;
@@ -42,19 +54,25 @@ export default async function PetFamilyPage(props: Props) {
   if (`/database/pet-families/${segment}` !== path) permanentRedirect(path);
   const [assets, names] = await Promise.all([loadSiteAssets(), family.spellIds.length ? loadSpellNames(CLIENT_LAYER.build.version) : null]);
   const abilities = new Map<string, Ability>();
-  for (const id of family.spellIds) {
+  // Every family's skill line carries one passive spell the game scales pets with: not an ability a hunter teaches or uses.
+  for (const id of family.spellIds.filter((spell) => !spellNumbers(spell)?.passive)) {
     const name = names?.names.get(id) ?? null;
     const key = name ?? `#${id}`;
     const row = abilities.get(key) ?? { key, name, ids: [] };
     row.ids.push(id);
     abilities.set(key, row);
   }
+  // Ranks in the order the files chain them (a later rank can have a lower id), an unchained spell by its id.
+  for (const row of abilities.values()) {
+    const chain = spellRanks(row.ids[0]!);
+    row.ids.sort((a, b) => chain.indexOf(a) - chain.indexOf(b) || a - b);
+  }
   const rows = [...abilities.values()].sort((a, b) => (a.name ?? "~").localeCompare(b.name ?? "~") || a.ids[0]! - b.ids[0]!);
   const trail = [...(trailFor("/database/pet-families") ?? []), { name: family.name, path }];
   const summary = [
     "A hunter pet family in WoW: Forever.",
     "No player report confirms pet families yet.",
-    `The game files list it, with ${family.spellIds.length} ${family.spellIds.length === 1 ? "spell" : "spells"} on its own skill line (${family.skillLine}).`,
+    rows.length ? `The game files list ${rows.length} ${rows.length === 1 ? "ability" : "abilities"} for it.` : "The game files list no abilities for it.",
     "The name is shown from the game files; players have not reported it yet.",
   ];
   return (
@@ -69,8 +87,7 @@ export default async function PetFamilyPage(props: Props) {
       box={<TooltipFrame name={family.name} label={`${family.name}, ${CLIENT_LABEL.toLowerCase()}`}><p>Hunter pet family</p></TooltipFrame>}
       facts={[
         { label: "Tamed by", value: <Link href="/classes/hunter" className={LINK}>Hunters</Link> },
-        { label: "Skill line", value: family.skillLine, numeric: true },
-        { label: "Spells", value: family.spellIds.length, numeric: true },
+        { label: "Abilities", value: rows.length, numeric: true },
         { label: "Build", value: petFamiliesBuild() ?? "Unrecorded", numeric: true },
       ]}
       summary={summary}
@@ -81,10 +98,10 @@ export default async function PetFamilyPage(props: Props) {
           panel: rows.length ? (
             <DataTable
               dense
-              caption={`Spells on the ${family.name} skill line, ${CLIENT_LABEL.toLowerCase()}`}
+              caption={`Abilities of the ${family.name} family, ${CLIENT_LABEL.toLowerCase()}`}
               columns={[
                 {
-                  key: "name", header: "Spell", cell: (a) => {
+                  key: "name", header: "Ability", cell: (a) => {
                     const icon = assets?.spellIcons.get(a.ids[0]!);
                     return (
                       <span className="inline-flex items-center gap-2">
@@ -94,12 +111,13 @@ export default async function PetFamilyPage(props: Props) {
                     );
                   },
                 },
-                { key: "ranks", header: "Spell ids", cell: (a) => <span className="font-mono text-cell-2 text-muted">{a.ids.join(", ")}</span> },
+                { key: "ranks", header: "Ranks", cell: (a) => <Ranks ability={a} /> },
               ]}
               rows={rows}
               rowKey={(a) => a.key}
+              meta={(a) => <Ranks ability={a} />}
             />
-          ) : <EmptyTab players={false} action={null} message="The game files list no spells on this family's skill line." />,
+          ) : <EmptyTab players={false} action={null} message="The game files list no abilities for this family." />,
         }]}
       />}
       openData={{ report: { type: "Hunter pet family", id: family.id, path }, text: [`${family.name} (hunter pet family ${family.id})`, ...summary, `Source: https://everloot.app${path}`].join("\n") }}

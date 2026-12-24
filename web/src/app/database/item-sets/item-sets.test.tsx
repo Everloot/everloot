@@ -18,7 +18,7 @@ vi.mock("@/lib/game-assets", async (importOriginal) => ({
   }),
   // Piece 11729 has a whole record; 11728 only an icon (no ItemSparse row), as tier pieces often do.
   readItemTips: async (_: unknown, ids: readonly number[]) => ({
-    tips: new Map(ids.filter((id) => id === 11729).map((id) => [id, { icon: "https://assets.test/icon.webp" }])),
+    tips: new Map(ids.filter((id) => id === 11729).map((id) => [id, { icon: "https://assets.test/icon.webp", quality: "Rare" }])),
     icons: new Map(ids.filter((id) => id === 11729 || id === 11728).map((id) => [id, id === 11729 ? "https://assets.test/icon.webp" : "https://assets.test/legs.webp"])),
     unreachable: false, degraded: false, indexed: true,
   }),
@@ -30,9 +30,9 @@ vi.mock("@/lib/shown-item-names", () => ({
   }),
 }));
 // Where players got each piece, under the 3-install rule the item lists' Source column uses.
-const seen = vi.hoisted(() => ({ unreachable: false }));
+const seen = vi.hoisted(() => ({ unreachable: false, none: false }));
 vi.mock("@/lib/item-seen", () => ({
-  loadItemSeen: async () => ({ seen: new Set([11729]), from: seen.unreachable ? new Map() : new Map([[11729, ["drop", "vendor"]]]), unreachable: seen.unreachable }),
+  loadItemSeen: async () => ({ seen: new Set([11729]), from: seen.unreachable || seen.none ? new Map() : new Map([[11729, ["drop", "vendor"]]]), unreachable: seen.unreachable }),
 }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); } }));
@@ -44,7 +44,7 @@ import ItemSetListPage from "./page";
 const html = async (id: string) => renderToStaticMarkup(await ItemSetPage({ params: Promise.resolve({ id }) }));
 const list = async (search: Record<string, string> = {}) => renderToStaticMarkup(await ItemSetListPage({ searchParams: Promise.resolve(search) }));
 
-beforeEach(() => { files.sets = true; seen.unreachable = false; });
+beforeEach(() => { files.sets = true; seen.unreachable = false; seen.none = false; });
 
 test("a piece the files give only an icon for still shows that icon", async () => {
   const out = await html("1");
@@ -61,6 +61,19 @@ test("each piece says where players got it, linking the item page's tab; a piece
   // Storage out of reach: unrecorded, not "no source".
   seen.unreachable = true;
   expect(await html("1")).toContain("Unrecorded");
+});
+
+test("with no source reported for any piece, one line says so in place of a column of dashes", async () => {
+  expect(await html("1")).not.toContain("data-no-sources");
+  seen.none = true;
+  const out = await html("1");
+  expect(out).not.toMatch(/<th[^>]*>(?:<[^>]*>)*Source</);
+  expect(out).toContain("Players have not reported where any of these pieces comes from yet.");
+  // Storage out of reach is not "no report": the column stays and reads Unrecorded.
+  seen.unreachable = true;
+  const down = await html("1");
+  expect(down).toContain("Unrecorded");
+  expect(down).not.toContain("data-no-sources");
 });
 
 test("a set page: the name with the unconfirmed marker, its pieces with icons and links, its bonuses with pieces needed and spell links", async () => {

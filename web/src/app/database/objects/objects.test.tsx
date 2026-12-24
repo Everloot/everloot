@@ -38,10 +38,22 @@ test("an object with loot from 3 installs lists its drops; the list page links i
   );
   expect(page).toContain("Object 1731");
   expect(page).toContain('href="/database/items/2770"');
-  expect(page).toContain("66.7%");
+  // Three loots are a count, not a share: no percentage until the object has been looted 50 times.
+  expect(page).toContain("2 of 3 loots");
+  expect(page).not.toContain("66.7%");
+  expect(page).toContain("Percentages show once players have looted it 50 times.");
   expect((await generateMetadata(props("1731"))).robots).toMatchObject({ index: true });
   expect(await html(ObjectsPage({}))).toContain('href="/database/objects/1731"');
   expect(await html(ItemPage({ params: Promise.resolve({ id: "2770" }) }))).toContain('href="/database/objects/1731"');
+});
+
+test("an object looted 50 times shows its rates, and an item from fewer loots keeps the count alone", async () => {
+  const many = Array.from({ length: 50 }, (_, i) => loot(`install-${"abc"[i % 3]}`, 1731, i % 2 ? [2770] : []));
+  store.loadCorpus.mockResolvedValue(corpus(many));
+  const page = await html(ObjectPage(props("1731")));
+  expect(page).toContain("25 of 50 loots");
+  expect(page).toContain("50.0%");
+  expect(page).not.toContain("Percentages show once");
 });
 
 test("two installs show verified drops; storage down reads unavailable, never zero", async () => {
