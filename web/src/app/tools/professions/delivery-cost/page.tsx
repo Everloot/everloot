@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { itemMarket, marketHouses } from "@kb/market";
-import Link from "@/components/Link";
-import { Badge, Card, Container, DataTable, Input, PageHeader, SectionHeading, type Column } from "@/components/ui";
+import { Badge, Card, Container, DataTable, Disclosure, Input, PageHeader, SectionHeading, type Column } from "@/components/ui";
 import Coins from "@/components/ui/Coins";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import { CLIENT_CRATES } from "@/data/game-data/client-crates";
 import { HOUSES, houseSlug, realmForSlug, realmSlug, scanDayText } from "@/lib/auction-house";
 import { realmChoice } from "@/lib/realms";
@@ -13,8 +13,9 @@ import { NAME_FROM, shownItemName, type ShownItemName } from "@/lib/items";
 import { pageMetadata } from "@/lib/seo";
 import { loadShownNames } from "@/lib/shown-item-names";
 import { uploadStore } from "@/lib/upload-store";
-import { realmHouseHref, realmHouseParams } from "../../auctions/RealmHousePicker";
+import { realmHouseParams } from "../../auctions/RealmHousePicker";
 import { STACKED_SELECT_CLASS } from "../controls";
+import { BundleRows, OpenOnInvalid } from "./bundle-fields";
 
 export const dynamic = "force-dynamic";
 const PATH = "/tools/professions/delivery-cost";
@@ -38,6 +39,24 @@ export const metadata: Metadata = pageMetadata({ title: "WoW Forever Delivery Co
 type Search = Record<string, string | string[] | undefined>;
 type Price = { copper: number | null; basis: string };
 type Result = { option: number; item: number | null; name: ShownItemName | null; cost: number | null; net: number | null; perFavor: number | null; price: Price };
+
+/**
+ * What the form says once its crate is applied. A newly picked crate fills in its own bundles. `filled` is the crate the
+ * fields were drawn for: prices typed for that one are not the next one's, so a change of crate drops them (`cleared`).
+ */
+function withCrate(raw: Search) {
+  const picked = CRATES.find((c) => c.id === first(raw.crate));
+  const before = CRATES.find((c) => c.id === first(raw.filled));
+  const switched = raw.crate !== undefined && before !== undefined && before !== picked;
+  // A link from before the crate list was a field names the crate by its item ID.
+  if (!switched && (!picked || picked === before)) return { search: raw, crate: picked ?? CRATES.find((c) => c.id === first(raw.entryItem)), cleared: null };
+  const typed = Object.entries(raw).filter(([key]) => /^(?:entry|payout|favor|unit\d+)$/.test(key));
+  const kept = Object.entries(raw).filter(([key]) => /^(?:realm|house|calculate)$/.test(key) || (!switched && /^(?:entry|payout|favor)$/.test(key)));
+  return {
+    search: { ...Object.fromEntries(kept), ...(picked && crateSearch(picked)) } as Search, crate: picked,
+    cleared: switched && typed.some(([, value]) => first(value)) ? before : null,
+  };
+}
 
 const first = (value: Search[string]) => (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
 const integer = (value: string) => /^\d{1,9}$/.test(value) ? Number(value) : null;
@@ -85,7 +104,7 @@ function quote(
 }
 
 export default async function DeliveryCostPage({ searchParams }: { searchParams: Promise<Search> }) {
-  const search = await searchParams;
+  const { search, crate, cleared } = withCrate(await searchParams);
   const { realm, house } = realmHouseParams(search);
   const calculated = first(search.calculate) === "1";
   const now = new Date();
@@ -111,8 +130,10 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
     return { copper: Math.round(value.market), basis: `Everloot market value · ${scanDayText(value.day)}` };
   };
 
+  const crates = CRATES.map((c) => ({ id: c.id, name: nameOf(Number(c.id)) }))
+    .sort((a, b) => crateLabel(a.id, a.name).localeCompare(crateLabel(b.id, b.name), "en", { numeric: true }));
+  const crateName = crate ? nameOf(Number(crate.id)) : null;
   const entryItem = first(search.entryItem);
-  const crate = CRATES.find((c) => c.id === entryItem);
   const entry = quote(first(search.entry), positive(entryItem), lookup);
   const payout = parseMoney(first(search.payout));
   const favor = positive(first(search.favor));
@@ -136,6 +157,9 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
     const net = cost === null || payout === null ? null : cost - payout;
     return { option: b.option, item, name: b.name, price: unit, cost, net, perFavor: net === null || favor === null ? null : Math.round(net / favor) };
   }) : [];
+  // Open when it holds something the visitor typed, or something the answer still needs.
+  const adjust = [search.entry, search.payout, search.favor, ...bundles.map((b) => b.unit)].some((v) => first(v))
+    || (!crate && bundles.length > 0) || (calculated && (invalid || !bundles.length || rows.some((r) => r.cost === null)));
   const lowest = rows.length > 1 && rows.every((r) => r.cost !== null) ? Math.min(...rows.map((r) => r.cost!)) : null;
   const cheapest = (r: Result) => lowest !== null && r.cost === lowest;
   const columns: Column<Result>[] = [
@@ -176,48 +200,53 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
             </label>
           </div>
         </div>
-        <div className="space-y-3">
+        <div className="space-y-2">
           <SectionHeading as="h2">Crate</SectionHeading>
-          <p className="text-sm text-fg-2">Choose a Waylaid Crate to fill in its material bundles from Forever client build {CLIENT_CRATES.build.version}. Prices, the coin reward and Favor stay blank for you to enter.</p>
-          <ul className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
-            {CRATES.map((c) => {
-              const name = nameOf(Number(c.id));
-              return <li key={c.id} className="min-w-0">
-                <Link href={realmHouseHref(PATH, crateSearch(c), realm, house)} prefetch={false} title={name && name.source !== "files" ? NAME_FROM[name.source] : undefined} className="text-fg underline underline-offset-4">{crateLabel(c.id, name)}</Link>
-                {name?.source === "files" && <> <Badge tone="files" /></>}
-              </li>;
-            })}
-          </ul>
-          <p className="text-sm text-fg-2">Enter prices like 1g 27s 2c, or a plain number of copper. Enter 0 for anything you already have.</p>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <NumberField name="entryItem" label="Empty crate or writ item ID" search={search} />
-            <MoneyField name="entry" label="Empty crate or writ price" search={search} />
-            <MoneyField name="payout" label="Coin reward" search={search} hint="Needed for the cost after reward" />
-            <NumberField name="favor" label="Merchant’s Favor earned" search={search} hint="Needed for the net per Favor" />
-          </div>
+          <p className="text-sm text-fg-2">Choose a Waylaid Crate to compare its material bundles, read from Forever client build {CLIENT_CRATES.build.version}. For a writ, enter its materials below.</p>
+          <label className="grid min-w-0 gap-1 text-cell text-fg-2 sm:max-w-md">Waylaid Crate
+            <select name="crate" className={STACKED_SELECT_CLASS} defaultValue={crate?.id ?? ""}>
+              <option value="">None, I’ll enter the materials</option>
+              {crates.map(({ id, name }) => <option key={id} value={id}>{crateLabel(id, name)}{name?.source === "files" && " (unconfirmed)"}</option>)}
+            </select>
+          </label>
+          {crate && <input type="hidden" name="filled" value={crate.id} />}
+          {cleared && <p role="status" className="text-sm text-fg-2">The prices and reward you entered for {crateLabel(cleared.id, nameOf(Number(cleared.id)))} were cleared.</p>}
         </div>
-        <div className="space-y-3">
-          <SectionHeading as="h2">Bundles</SectionHeading>
-          <p className="text-sm text-fg-2">Enter one row per alternative. For a bundle with several materials, enter their total price and set the quantity to 1. Leave a price blank to use a recent Everloot market value for its item ID.</p>
-          {crate && <p className="text-sm text-fg-2">Choose one bundle for {crateLabel(crate.id, nameOf(Number(crate.id)))}. The quantities come from Forever client build {CLIENT_CRATES.build.version}. Enter the reward from your turn-in if known.</p>}
-          {options.map(({ option, name }) => <fieldset key={option} className="grid gap-3 border-t border-line pt-3 sm:grid-cols-3">
-            <legend className="pr-2 text-control text-fg">Bundle {option}{name && <> · <NameText name={name} /></>}</legend>
-            <NumberField name={`item${option}`} label="Material item ID" search={search} />
-            <NumberField name={`quantity${option}`} label="Quantity" search={search} />
-            <MoneyField name={`unit${option}`} label="Price per unit" search={search} />
-          </fieldset>)}
-        </div>
+        <OpenOnInvalid>
+          <Disclosure as="h2" summary="Prices, reward and bundles" open={adjust} wide>
+            <p className="text-sm">Enter prices like 1g 27s 2c, or a plain number of copper. Enter 0 for anything you already have. A blank price uses a recent Everloot market value.</p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {crate ? <input type="hidden" name="entryItem" value={crate.id} /> : <NumberField name="entryItem" label="Writ item ID" search={search} />}
+              <MoneyField name="entry" label={crate ? "Empty crate price" : "Writ price"} search={search} />
+              <MoneyField name="payout" label="Coin reward" search={search} hint="Needed for the cost after reward" />
+              <NumberField name="favor" label="Merchant’s Favor earned" search={search} hint="Needed for the net per Favor" />
+            </div>
+            <p className="text-sm">{crate
+              ? <>Each bundle is one way to fill {crateName ? <NameText name={{ ...crateName, name: crateLabel(crate.id, crateName) }} /> : crateLabel(crate.id, null)}.</>
+              : "Enter one bundle per alternative. For a bundle with several materials, enter their total price and set the quantity to 1."}</p>
+            <BundleRows key={crate?.id ?? ""} filled={bundles.at(-1)?.option ?? 1}>
+              {options.map(({ option, item, name }) => <fieldset key={option} className={`grid gap-3 border-t border-line pt-3 ${name ? "grid-cols-2" : "sm:grid-cols-3"}`}>
+                <legend className="pr-2 text-control text-fg">Bundle {option}{name && <> · <NameText name={name} /></>}</legend>
+                {name ? <input type="hidden" name={`item${option}`} value={item} /> : <NumberField name={`item${option}`} label="Material item ID" search={search} />}
+                <NumberField name={`quantity${option}`} label="Quantity" search={search} />
+                <MoneyField name={`unit${option}`} label="Price per unit" search={search} />
+              </fieldset>)}
+            </BundleRows>
+          </Disclosure>
+        </OpenOnInvalid>
         <button type="submit" className="btn btn-primary">Calculate costs</button>
       </form>
     </Card>
     {calculated && <div id="delivery-result" className="scroll-mt-24">
       {invalid && <p role="alert" className="text-sm text-warning">Enter prices like 1g 27s 2c, or a plain number of copper. Favor, item IDs and quantities are whole numbers. Leave an unknown reward or price blank.</p>}
-      {!invalid && !bundles.length && <p role="status" className="text-sm text-fg-2">Enter at least one material bundle.</p>}
+      {!invalid && !bundles.length && <p role="status" className="text-sm text-fg-2">Choose a crate, or enter at least one material bundle.</p>}
       {rows.length > 0 && <section aria-labelledby="delivery-estimate" className="space-y-3">
         <SectionHeading id="delivery-estimate">Estimated totals</SectionHeading>
-        <p className="text-sm text-fg-2">Empty crate or writ · {price(entry.copper)} · {entry.basis}</p>
+        {crate && <p className="text-sm text-fg">{crateName ? <NameText name={{ ...crateName, name: crateLabel(crate.id, crateName) }} /> : crateLabel(crate.id, null)}</p>}
+        <p className="text-sm text-fg-2">{crate ? "Empty crate" : "Writ"} · {price(entry.copper)} · {entry.basis}</p>
+        {rows.some((r) => r.cost === null) && <p className="text-sm text-fg-2">Some prices are missing. Add them above, under “Prices, reward and bundles”.</p>}
         {market && house && <p className="text-sm text-fg-2">Using {market.name} · {house}</p>}
-        <DataTable caption="Estimated cost by material bundle" columns={columns} rows={rows} rowKey={(r) => String(r.option)}
+        <DataTable caption="Estimated cost by material bundle" columns={columns} rows={rows} meta={phoneFacts(columns)} rowKey={(r) => String(r.option)}
           rowClass={(r) => cheapest(r) ? "bg-accent/10" : undefined} />
       </section>}
     </div>}
