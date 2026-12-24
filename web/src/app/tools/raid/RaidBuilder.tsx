@@ -120,6 +120,8 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
   const suppressClick = useRef(false);
   // Members moved by moveMember, with where each was on screen; they glide there once the new slots are drawn.
   const glides = useRef<{ index: number; first: DOMRect }[]>([]);
+  // The visitor's own raid as the address holds it, "" while the page shows what it opened with.
+  const ownFragment = useRef("");
 
   const { size, slots } = state;
 
@@ -156,8 +158,10 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
   const load = useCallback((text: string, fromPaste: boolean) => {
     const decoded = decodeRaid(findCode(text));
     if (!decoded.ok) {
-      // An address that cannot be read leaves a blank raid beside its error, never the example. The visitor's own raid stays.
-      if (!fromPaste) setState((s) => (s.start === "sample" ? blank() : s));
+      // An address that cannot be read leaves a blank raid beside its error, never the example. The visitor's own raid
+      // stays, and goes back in the address, so a reload opens it and not the address that failed.
+      if (!fromPaste && ownFragment.current) history.replaceState(null, "", `${location.pathname}${location.search}${ownFragment.current}`);
+      else if (!fromPaste) setState((s) => (s.start === "sample" ? blank() : s));
       setMessage(decoded.error);
       return;
     }
@@ -194,6 +198,7 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
 
   useEffect(() => {
     if (!ready) return;
+    ownFragment.current = fragment;
     history.replaceState(null, "", `${location.pathname}${location.search}${fragment}`);
   }, [ready, fragment]);
 

@@ -28,7 +28,12 @@ test("an intro written for another level says so before the text, with the level
   for (const intro of [
     "A level 60 raid, entered after a level 50 quest.",
     "A level 60 40-player raid with a level 55 raid quest for characters of level 50 or higher.",
+    "This is a level 60 raid dungeon. A level 55 raid entrance quest unlocks it.",
+    "This is a level 60 raid dungeon. Its key is a level 55 dungeon quest reward.",
   ]) expect(renderToStaticMarkup(<LoreSection match={{ ...match, intro }} level={60} />)).not.toContain("another version");
+  // The place itself at another level is caught however the sentence goes on.
+  for (const intro of ["It is a level 80 raid.", "It is a level 80 raid dungeon located in the marsh.", "It was a level-80 40-player raid in Dustwallow Marsh.", "It is a level 80 raid instance, home of Onyxia", "It is a level 80 dungeon"])
+    expect(renderToStaticMarkup(<LoreSection match={{ ...match, intro }} level={60} />)).toContain("another version");
 });
 
 test("no match draws nothing", () => {

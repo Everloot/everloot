@@ -430,8 +430,30 @@ test("an unreadable link put in the address of an open tab clears the untouched 
   expect(filled()).toContain("0 of 20");
   await click(tile("Druid"));
   await click(slot(0));
+  const own = window.location.hash;
   await paste();
   expect(filled()).toContain("1 of 20");
+  expect(window.location.hash).toBe(own);
+});
+
+test("a raid the visitor emptied survives an unreadable link in the address and a reload after it", async () => {
+  await renderSample();
+  await click(size10());
+  await click(button("Clear"));
+  const own = `#raid=${encodeRaid({ size: 10, build: CURRENT_BUILD, slots: emptySlots(10) })}`;
+  await act(async () => {
+    window.history.replaceState(null, "", "/tools/raid#raid=broken");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  expect(filled()).toContain("0 of 10");
+  expect([...container.querySelectorAll('[role="status"]')].some((s) => /code|link/i.test(s.textContent ?? ""))).toBe(true);
+  expect(window.location.hash).toBe(own);
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await renderSample();
+  expect(sampleNote()).toBeNull();
+  expect(filled()).toContain("0 of 10");
+  expect(window.location.hash).toBe(own);
 });
 
 test("the first change makes the sample the visitor's own raid: no label, and in the address", async () => {

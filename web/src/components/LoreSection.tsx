@@ -3,8 +3,11 @@ import EdgeDegraded from "@/components/EdgeDegraded";
 import { Card, SectionHeading } from "@/components/ui";
 import { loreSlug, UNAVAILABLE, type LoreMatch, type Unavailable } from "@/lib/lore";
 
-/** "level 80 raid dungeon", "level-60 40-player raid"; not "level 50 raid quest". */
-const PLACE_LEVEL = /\blevel[ -](\d+)\s+(?:\d+[ -](?:man|player)\s+)?(?:raid|dungeon|instance)\b(?!\s+(?:quest|attunement|key))/gi;
+/**
+ * What a sentence says the place is: "is a level 80 raid dungeon", "was a level-60 40-player raid". The place words must
+ * end the phrase, so "a level 55 raid entrance quest" and any other thing named after a raid does not count.
+ */
+const PLACE_LEVEL = /\b(?:is|was)\s+an?\s+level[ -](\d+)\s+(?:\d+[ -](?:man|player)\s+)?(?:(?:raid|dungeon|instance)(?:\s+|(?=[.,;:()]|$)))+(?=[.,;:()]|$|(?:in|inside|within|at|on|near|under|beneath|below|for|from|of|with|that|which|where|and|located|found|set|added|introduced|designed)\b)/gi;
 
 /**
  * The "Lore" block of an entity page: the first paragraph of the matching archive page and a link to it.
