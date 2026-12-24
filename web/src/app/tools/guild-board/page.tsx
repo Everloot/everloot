@@ -6,6 +6,8 @@ import { pageMetadata } from "@/lib/seo";
 import Link from "@/components/Link";
 import { guildFactsFromRecords, handleGuildBoard } from "@kb/guild-board";
 import { STORAGE_UNREACHABLE, STORAGE_UNREACHABLE_SHORT, uploadStore } from "@/lib/upload-store";
+import { armoryOn } from "@/lib/armory";
+import { guildSearchHref } from "@/lib/armory-guilds";
 import { guildsOn, officerBoardState } from "@/lib/guilds";
 import { dataAgeLabel } from "@/lib/data-age";
 import { trailFor } from "@/lib/breadcrumbs";
@@ -65,7 +67,7 @@ export default async function GuildBoardPage(
         title={HEADING}
         lede={lede}
         meta={<span>{meta}</span>}
-        actions={<Link href="/guilds/olympus" className="btn">Olympus family record</Link>}
+        actions={(guildsOn() || armoryOn()) && <Link href={guildSearchHref()} className="btn">Find a guild</Link>}
       />
 
       <div className="space-y-8">

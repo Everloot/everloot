@@ -191,3 +191,19 @@ test("a chosen guild links its own page, only when known and never when hidden; 
   expect(hidden).toContain("asked to be hidden");
   expect(guilds.loadGuildSearch).not.toHaveBeenCalled();
 });
+
+test("the page's button opens the guild search, and is left out while the rankings show no guild section", async () => {
+  try {
+    for (const name of ["EVERLOOT_GUILDS", "EVERLOOT_ARMORY"]) {
+      vi.stubEnv("EVERLOOT_GUILDS", "");
+      vi.stubEnv("EVERLOOT_ARMORY", "");
+      expect(await page()).not.toContain("Find a guild");
+      vi.stubEnv(name, "1");
+      const html = await page();
+      expect(html, name).toContain('<a href="/rankings#guilds" class="btn">Find a guild</a>');
+      expect(html).not.toContain("olympus");
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

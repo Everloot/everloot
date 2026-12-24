@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MARKET_PRICE_FIELDS_FULL } from "@everloot/protocol";
 import InventoryValue from "./InventoryValue";
+import { moneyText } from "@/test/money";
 
 const realm = "CAMWOW US1 Realm 4 PVP";
 const attribution = {
@@ -54,7 +55,7 @@ test("submits unique IDs to the selected house in batches and values current quo
     await addInventory("do not send this text");
     await valueInventory();
     expect(fetcher).not.toHaveBeenCalled();
-    expect(host.textContent).toContain("Line 1");
+    expect(moneyText(host)).toContain("Line 1");
 
     await addInventory(`EVERLOOT-INVENTORY-1\n${Array.from({ length: 103 }, (_, i) => `${i + 1} 11`).join("\n")}\n1 6`);
     await valueInventory();
@@ -68,20 +69,20 @@ test("submits unique IDs to the selected house in batches and values current quo
       expect(request.searchParams.get("fields")).toBe("full");
       expect(request.searchParams.get("items")?.split(",")).toEqual(Array.from({ length: index === 0 ? 100 : 3 }, (_, i) => String(i + (index === 0 ? 1 : 101))));
     }
-    expect(host.textContent).toContain("Known subtotal");
-    expect(host.textContent).toContain("17s 85c");
-    expect(host.textContent).toContain("1 of 103 item types");
-    expect(host.textContent).toContain("2026-11-23");
-    expect(host.textContent).toContain("Quote too old");
-    expect(host.textContent).toContain("No public quote");
-    expect(host.textContent).toContain("Quote request unavailable");
+    expect(moneyText(host)).toContain("Known subtotal");
+    expect(moneyText(host)).toContain("17s 85c");
+    expect(moneyText(host)).toContain("1 of 103 item types");
+    expect(moneyText(host)).toContain("2026-11-23");
+    expect(moneyText(host)).toContain("Quote too old");
+    expect(moneyText(host)).toContain("No public quote");
+    expect(moneyText(host)).toContain("Quote request unavailable");
 
     await choose("inventory-house", "Neutral");
-    expect(host.textContent).not.toContain("17s 85c");
+    expect(moneyText(host)).not.toContain("17s 85c");
     expect(fetcher).toHaveBeenCalledTimes(2);
     await valueInventory();
-    expect(host.textContent).toContain("No current quotes");
-    expect(host.textContent).not.toContain("17s 85c");
+    expect(moneyText(host)).toContain("No current quotes");
+    expect(moneyText(host)).not.toContain("17s 85c");
     expect(window.location.href).toBe(initialUrl);
     expect(writeStorage).not.toHaveBeenCalled();
   } finally {
@@ -145,11 +146,11 @@ test("opens on a labelled example at the chosen market's own prices, which leave
   await opened(market, async ({ host, choose, type, asked }) => {
     const example = () => host.querySelector("[data-example]");
     expect(example()!.textContent).toContain("Example: 20 Linen Cloth and 12 Silk Cloth");
-    expect(example()!.textContent).toContain("32s 0c");
+    expect(moneyText(example()!)).toContain("Estimated total32s2 of 2 item types");
     // An example is not an answer to announce.
     expect(example()!.querySelector('[role="status"]')).toBeNull();
     await choose("inventory-house", "Neutral");
-    expect(example()!.textContent).toContain("64s 0c");
+    expect(moneyText(example()!)).toContain("Estimated total64s2 of 2 item types");
     expect(example()!.textContent).toContain("Blackwater");
     const before = asked.length;
     await type("inventory-list", "2589 1");
