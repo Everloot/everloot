@@ -189,6 +189,18 @@ export const tools: Tool[] = [
     ],
   },
   {
+    slug: "delivery-cost",
+    group: "Tools",
+    line: "Compare the material bundles for a Waylaid Crate or a Craftsman's Writ, and see what the delivery costs after its reward.",
+    href: "/tools/professions/delivery-cost",
+    title: "Delivery cost",
+    shortTitle: "Delivery cost",
+    tagline: "Compare the material bundles for a Waylaid Crate or a Craftsman's Writ, and see what the delivery costs after its reward.",
+    description: "Compare the material bundles for a Waylaid Crate or a Craftsman's Writ, and see what the delivery costs after its reward.",
+    status: "live",
+    keywords: ["wow forever waylaid crate", "wow forever craftsman's writ"],
+  },
+  {
     slug: "farming-routes",
     group: "Tools",
     line: "Compare mob farms by observed loot and Auction House prices.",

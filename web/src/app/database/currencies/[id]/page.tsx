@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 /** The site's own tool about a currency, by its id. */
 const TOOLS: Record<number, { href: string; name: string }> = {
-  3402: { href: "/tools/professions/delivery-cost", name: "What a delivery costs to make" },
+  3402: { href: "/tools/professions/delivery-cost", name: "Delivery cost" },
 };
 
 /**
