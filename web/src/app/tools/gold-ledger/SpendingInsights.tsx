@@ -1,5 +1,6 @@
 import Coins, { CoinText } from "@/components/ui/Coins";
 import { Card, DataTable, SectionHeading, type Column } from "@/components/ui";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import {
   categoryLabel, change, characterKey,
   type PeriodCategory, type PeriodStats, type Receipt, type ResaleItem, type SaleItem, type SalesSummary,
@@ -168,7 +169,7 @@ function Largest({ rows, days }: { rows: Receipt[]; days: number }) {
   return (
     <section aria-labelledby="ledger-largest">
       <SectionHeading id="ledger-largest" note={`The largest single payments in the last ${days} days.`}>Largest expenses</SectionHeading>
-      <DataTable caption="Largest payments, largest first" columns={columns} rows={rows}
+      <DataTable caption="Largest payments, largest first" columns={columns} meta={phoneFacts(columns)} rows={rows}
         rowKey={(r) => `${r.at}-${characterKey(r)}-${r.category}-${r.copper}`}
         empty={<p className="px-4 py-6 text-sm text-fg-2">No spending recorded in these days.</p>} />
     </section>
@@ -210,7 +211,7 @@ export function AuctionSales({ sales, who }: { sales: SalesSummary; who: string 
         )}
       </Card>
       {sales.items.length > 0 && (
-        <DataTable caption="Best sellers by gold received" columns={columns} rows={sales.items} rowKey={(r) => r.itemName} />
+        <DataTable caption="Best sellers by gold received" columns={columns} meta={phoneFacts(columns)} rows={sales.items} rowKey={(r) => r.itemName} />
       )}
       {sales.resale.length > 0 && <Resale rows={sales.resale} />}
     </section>
@@ -231,7 +232,7 @@ function Resale({ rows }: { rows: ResaleItem[] }) {
   return (
     <section aria-labelledby="ledger-resale" className="space-y-2">
       <SectionHeading id="ledger-resale" note="Items you both bought and sold at the auction house in these 90 days. Profit counts only units bought and sold: the average received after the cut minus the average paid, times the smaller count.">Resale</SectionHeading>
-      <DataTable caption="Resale by item, largest profit first" columns={columns} rows={rows} rowKey={(r) => r.itemName} />
+      <DataTable caption="Resale by item, largest profit first" columns={columns} meta={phoneFacts(columns)} rows={rows} rowKey={(r) => r.itemName} />
     </section>
   );
 }
