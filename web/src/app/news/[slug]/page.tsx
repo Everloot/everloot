@@ -92,7 +92,7 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
     ...(tags.length ? [{ label: "Topics", value: tags.join(", ") }] : []),
     ...(tools.size ? [{
       label: "On Everloot",
-      value: <ul className="space-y-1">{[...tools].map(([href, name]) => <li key={href}><Link href={href} className={`${LINK} hover:text-accent`}>{name}</Link></li>)}</ul>,
+      value: <ul className="space-y-1">{[...tools].map(([href, name]) => <li key={href}><Link href={href} className={LINK}>{name}</Link></li>)}</ul>,
     }] : []),
   ];
   // A source that is a Blizzard post Everloot keeps a page for links that page too. Only a source on the forums or

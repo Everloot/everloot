@@ -216,10 +216,7 @@ export default async function InstancePage(props: Props) {
   // reads as names with their unconfirmed marker, not rows of [?].
   // A row 3 installs have not reported has nothing to show in the report columns: a dash, explained once under the table.
   const DASH = <span className="text-muted">—</span>;
-  // The table's legend names the hollow diamond the name column draws beside a boss named by the game files.
-  const withFilesLegend = (note: string | undefined) => (bosses.some((b) => b.filesName)
-    ? <span><Badge tone="files" /> marks a name from the game files, not yet confirmed by players.{note && ` ${note}`}</span>
-    : note);
+  const itemFromFiles = (itemId: number) => look!(itemId).name?.source === "files";
   const bossColumns: SparseColumn<BossRow>[] = [
     // Each boss links its own page (lib/bosses.ts), by the name this table shows.
     { key: "name", header: "Boss", cell: (b) => {
@@ -319,13 +316,14 @@ export default async function InstancePage(props: Props) {
       panel: (
         <DataTable
           dense caption={`Bosses players reported in ${title}, and the ones the game files list`} columns={shownBossColumns} rows={bosses} rowKey={(b) => String(b.encounterId)}
+          fromFiles={(b) => b.filesName || topDrops(b).some((r) => itemFromFiles(r.itemId))}
           meta={anyReport || lootRows.length > 0 ? bossMeta : undefined}
-          footer={withFilesLegend(anyBossReported && bosses.some((b) => !b.boss) ? "Not confirmed yet, or — in a column, means 3 installs have not reported that boss yet."
+          footer={anyBossReported && bosses.some((b) => !b.boss) ? "Not confirmed yet, or — in a column, means 3 installs have not reported that boss yet."
             : bosses.length > 0 && !anyBossReported ? (unreachable
             ? "Players' reports cannot be shown right now; this list is the game files' own."
             : anyReport
               ? "No boss here has 3 installs reporting it yet. Kills and last seen show once one does."
-              : "No boss here has 3 installs reporting it yet. Kills, installs and last seen show once one does.") : undefined)}
+              : "No boss here has 3 installs reporting it yet. Kills, installs and last seen show once one does.") : undefined}
           empty={empty(EMPTY.bosses)}
         />
       ),
@@ -350,6 +348,7 @@ export default async function InstancePage(props: Props) {
               bossName={selectedBoss?.name}
               dataAsOf={loot?.dataAsOf ?? null}
               item={(id) => itemLink(id, true)}
+              itemFromFiles={itemFromFiles}
               boss={(id) => { const b = lootBosses.find((x) => x.encounterId === id)!; return <Link href={b.href} className={link}>{b.name}</Link>; }}
               pages={{ page: dropPage, href: (page) => lootHref(selectedBoss?.encounterId, page) }}
             />

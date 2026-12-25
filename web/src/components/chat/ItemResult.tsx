@@ -17,7 +17,7 @@ type Drops =
   | { state: "ok"; asOf: string | null; drops: Drop[]; pending: PendingCount | null };
 type Card = { state: "loading" | "missing" | "unavailable" } | { state: "ok"; card: CardContent };
 
-const link = "underline underline-offset-4 hover:text-accent";
+const link = "underline decoration-edge underline-offset-4 hover:decoration-fg";
 const count = (n: number) => n.toLocaleString("en-US");
 /** How long the card and drops may take before the answer shows them as unavailable. */
 export const LOAD_MS = 10_000;

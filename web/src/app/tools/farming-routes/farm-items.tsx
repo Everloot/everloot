@@ -54,7 +54,7 @@ export default function FarmItems({ items, market }: { items: FarmItem[]; market
     <SectionHeading id="farm-items">Items to farm</SectionHeading>
     <p className="text-meta text-fg-2">Drops from the ranked mobs, sorted by potential auction value. Prices and listed units come from Everloot scans.</p>
     {market && read.state === "loading" && <p className="text-meta text-fg-2" role="status">Loading market demand…</p>}
-    <DataTable dense columns={columns} rows={items} rowKey={(item) => String(item.id)} meta={phoneFacts(columns)} caption="Farming drops and auction demand" />
+    <DataTable dense columns={columns} rows={items} rowKey={(item) => String(item.id)} fromFiles={(item) => item.nameFromFiles} meta={phoneFacts(columns)} caption="Farming drops and auction demand" />
     {read.state === "ready" && <p className="text-meta text-fg-2">Sales estimates and days of stock use AH Ledger&apos;s US PvP Horde scans. <a className={LINK} href={read.credit.url} rel="noopener">Data from AH Ledger</a>.</p>}
     {market && read.state === "failed" && <p className="text-meta text-fg-2" role="status">Sales estimates are temporarily unavailable.</p>}
   </section>;

@@ -250,9 +250,13 @@ main p a, main .list-disc a {
   margin-left: 0.125rem;
   vertical-align: -1px;
 }
-/* Every price on the site: one face, figures that line up, never broken over two lines (components/ui/Coins.tsx). */
+/* Every price on the site: figures that line up, never broken over two lines (components/ui/Coins.tsx). Geist in text
+   and stats; Geist Mono only in a table's column. */
 .money {
-  @apply whitespace-nowrap font-mono tabular-nums;
+  @apply whitespace-nowrap tabular-nums;
+}
+td .money {
+  @apply font-mono;
 }
 /* A total with no upper limit: it may break between its coins, and inside a number only when that alone is too wide. */
 .money-wrap .money {

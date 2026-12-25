@@ -97,7 +97,7 @@ export default async function DownloadPage() {
         <p className={P}>
           <code>observed/</code> is under <a href={LICENCE_URL} rel="noopener" className={LINK}>{LICENCE}</a>. Credit it with this line, and release what you build from it under the same licence:
         </p>
-        <p className="mt-2 max-w-reading rounded-card border border-line bg-panel px-3 py-2 font-mono text-meta text-fg">{CREDIT_LINE}</p>
+        <p className="mt-2 max-w-reading rounded-card border border-line bg-panel px-3 py-2 tabular-nums text-meta text-fg">{CREDIT_LINE}</p>
         <p className={P}>
           <code>game-files/</code> is Blizzard&apos;s data and is not under that licence. Each row is {GAME_FILES_LABEL.toLowerCase()}: it is in the files of the build named above,
           which does not mean it is, or will be, in the game. Everloot is a fan project and is not affiliated with or endorsed by Blizzard. The{" "}

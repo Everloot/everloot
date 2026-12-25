@@ -53,7 +53,7 @@ export default function TalentTooltip({ anchorId, id, content, titleColor = "#ff
       style={{ width: Math.min(WIDTH, typeof window === "undefined" ? WIDTH : window.innerWidth - 2 * MARGIN), left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? "visible" : "hidden" }}
     >
       <p className="font-semibold" style={{ color: titleColor }}>{content.title}</p>
-      {content.rank && <p className="font-mono text-xs tabular-nums text-[#c8c8c8]">{content.rank}</p>}
+      {content.rank && <p className="text-xs tabular-nums text-[#c8c8c8]">{content.rank}</p>}
       {content.text ? (
         <p className="mt-1 whitespace-pre-line text-[#f0e6b4]">{content.text}</p>
       ) : (
@@ -63,7 +63,7 @@ export default function TalentTooltip({ anchorId, id, content, titleColor = "#ff
       {content.partial && <p className="mt-1 text-xs text-[#9a9a9a]">[?] marks a value the game files do not give us yet.</p>}
       {content.note && <p className="mt-1 text-xs text-[#9a9a9a]">{content.note}</p>}
       {content.lock && <p className="mt-1 text-[#ff6b5a]">{content.lock}</p>}
-      <p className="mt-2 font-mono text-[10px] text-[#8a8a8a]">{content.label}</p>
+      <p className="mt-2 tabular-nums text-[10px] text-[#8a8a8a]">{content.label}</p>
     </div>
   );
 }

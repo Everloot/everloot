@@ -29,7 +29,7 @@ export default function MountsView({ agreedSpellIds }: { agreedSpellIds: Readonl
           <dt className="text-muted">In the files</dt><dd className="text-fg"><span className="inline-flex items-baseline gap-1.5">{agreedSpellIds ? <Badge tone="files" /> : <Badge tone="files" title="From the game files">from the game files</Badge>}{rows.length}</span></dd>
         </dl>
       </Card>
-      <DataTable dense caption="Mounts players report, and the ones the game files list" columns={columns} rows={rows} rowKey={(r) => String(r.id)} />
+      <DataTable dense caption="Mounts players report, and the ones the game files list" columns={columns} rows={rows} rowKey={(r) => String(r.id)} fromFiles={(r) => r.reported === false} />
     </section>
   );
 }

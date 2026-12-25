@@ -112,7 +112,7 @@ function LinkedHero({ hero, isMain, gold, icon }: {
         {(hero.itemLevel !== null || hasGold) && (
           <div className="shrink-0 space-y-1 border-t border-line pt-3 sm:max-w-[55%] sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
             <dl className="flex flex-wrap gap-x-4 gap-y-2">
-              {hero.itemLevel !== null && <div><dt className="text-meta text-muted">Item level</dt><dd className="font-mono text-lg text-fg">{hero.itemLevel}</dd></div>}
+              {hero.itemLevel !== null && <div><dt className="text-meta text-muted">Item level</dt><dd className="tabular-nums text-lg text-fg">{hero.itemLevel}</dd></div>}
               {acquired !== undefined && <div><dt className="text-meta text-muted">Total gold acquired</dt><dd className="text-lg text-fg"><Coins copper={acquired} /></dd></div>}
               {most !== undefined && <div><dt className="text-meta text-muted">Most gold ever owned</dt><dd className="text-lg text-fg"><Coins copper={most} /></dd></div>}
             </dl>

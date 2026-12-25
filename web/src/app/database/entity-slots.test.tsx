@@ -99,7 +99,7 @@ test.each(PAGES)("the %s page fills the entity template's slots in its one order
   expect(slots).toEqual(order.filter((slot) => slots.includes(slot)));
   const footer = html.slice(html.indexOf('data-slot="footer"'));
   expect(footer).toContain("Copy for AI");
-  if (name === "NPC") expect(html.split("</header>")[0]).toContain("Report a correction");
+  if (name === "NPC") expect(html.split("</header>")[0]).toContain("Report wrong data");
   else expect(footer).toContain("Report wrong data");
 });
 

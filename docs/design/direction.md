@@ -14,7 +14,9 @@ dressing (no parchment, gold trim, glow or display type). The one character is G
 
 ## Type
 
-Geist for words, Geist Mono for **numbers, ids, builds and dates only**. A label is a word, so it is sans, even
+Geist for words, Geist Mono for **numbers, ids, builds and dates only**, and only **in table columns and charts**
+(and for what a reader types, such as a slash command). A number in text, a stat or a credit is Geist with
+`tabular-nums`: mono spaces out the comma in "14,245". A label is a word, so it is sans, even
 when the value under it is a number. One scale, in px (size/line height):
 
 | Step | Class | Size | Where |

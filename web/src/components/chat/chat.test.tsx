@@ -112,7 +112,7 @@ describe("the chat page", () => {
   test("its bottom row opens the bug report through the shared illustrated button", async () => {
     api({ signed: false });
     await render(<ChatClient />);
-    const report = button("Report a bug")!;
+    const report = button("Report a problem")!;
     expect(report.closest("footer")).not.toBeNull();
     expect(textarea().compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(report.querySelector('svg[aria-hidden="true"]')).not.toBeNull();

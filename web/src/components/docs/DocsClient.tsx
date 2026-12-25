@@ -52,7 +52,7 @@ export function OnThisPage() {
   if (headings.length < 2) return null;
   return (
     <nav aria-label="On this page" data-md-skip className="text-sm">
-      <p className="font-mono text-xs text-muted">On this page</p>
+      <p className="text-xs text-muted">On this page</p>
       <ul className="mt-2 border-l border-line">
         {headings.map((h) => (
           <li key={h.id}>

@@ -154,7 +154,7 @@ export default async function AddonProfilePage({ params }: Props) {
           trail={[...trailFor("/addons/popular")!, { name: title, path }]}
           title={title}
           lede="An addon for WoW: Forever, made by its own author. Everloot has not tested it, and neither Everloot nor the author of another addon vouches for it."
-          meta={<span className="font-mono text-xs">{unreachable ? STORAGE_UNREACHABLE_SHORT : dataAgeLabel(dataAsOf)}</span>}
+          meta={<span className="tabular-nums text-xs">{unreachable ? STORAGE_UNREACHABLE_SHORT : dataAgeLabel(dataAsOf)}</span>}
         />
 
         <div className="space-y-12">

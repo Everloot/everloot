@@ -13,7 +13,7 @@ import ItemResult from "./ItemResult";
 import Container from "@/components/ui/Container";
 import PrivateBuildForm from "./PrivateBuildForm";
 
-const link = "underline underline-offset-4 hover:text-accent";
+const link = "underline decoration-edge underline-offset-4 hover:decoration-fg";
 const field = "min-h-9 w-full rounded-control border border-line bg-panel px-2 text-sm text-fg focus:border-accent focus:outline-none";
 const section = "space-y-2";
 const sub = "text-sm font-semibold text-fg-2";

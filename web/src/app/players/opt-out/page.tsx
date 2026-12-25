@@ -27,7 +27,7 @@ export default async function OptOutPage(props: { searchParams: Promise<{ name?:
     <article className="space-y-6 max-w-xl">
       <JsonLd data={{ "@context": "https://schema.org", "@type": "WebPage", name: "Hide a character", url: absoluteUrl("/players/opt-out") }} />
       <header className="space-y-3">
-        <p className="font-mono text-xs text-muted">WoW: Forever · players</p>
+        <p className="tabular-nums text-xs text-muted">WoW: Forever · players</p>
         <h1 className="text-3xl font-bold text-fg tracking-tight">Hide a character</h1>
         <p className="text-sm text-fg-2">
           Enter the character&apos;s name and realm. Its page and its search result are removed, and Everloot does not

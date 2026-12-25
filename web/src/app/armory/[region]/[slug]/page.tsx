@@ -156,7 +156,7 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
                   <Badge tone="neutral">{c.faction}</Badge>
                   <RegionRuleset region={c.region} ruleset={c.ruleset} />
                   {c.guildName && <span>{c.guildSlug ? <Link href={armoryGuildPath(c.region, c.guildSlug)} className={link}>{c.guildName}</Link> : c.guildName}</span>}
-                  {lastLogin && <span>Last login <span className="font-mono tabular-nums">{lastLogin}</span></span>}
+                  {lastLogin && <span>Last login <span className="tabular-nums">{lastLogin}</span></span>}
                 </>}
                 actions={<>
                   <form action={`${path}/refresh`} method="post"><button type="submit" className="btn btn-sm">Update character</button></form>
@@ -171,7 +171,7 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
           <div className="space-y-3">
             {(associated || addonSeenLately) && <div data-character-links className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
               {associated && <Link href={associated.path} className={link}>{associated.sharesData ? "Shares addon data" : "Linked character"}</Link>}
-              {addonSeenLately && <span className="text-meta text-muted">Seen in addon uploads <span className="font-mono tabular-nums">{c.addonSeen}</span></span>}
+              {addonSeenLately && <span className="text-meta text-muted">Seen in addon uploads <span className="tabular-nums">{c.addonSeen}</span></span>}
             </div>}
             {refresh && refreshMessages[refresh] && <p role="status" className="text-sm text-fg-2">{refreshMessages[refresh]}</p>}
             <Card padding="custom" className="space-y-2 px-3 pt-3 pb-2 sm:px-4">

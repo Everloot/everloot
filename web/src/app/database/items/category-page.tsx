@@ -513,6 +513,7 @@ export async function CategoryPage({ classSlug, subclassKey, search }: { classSl
             // read over the category, not the filtered result, so it does not come and go from page to page or under a filter.
             columns={filledColumns(columns, pool)}
             rows={shown}
+            fromFiles={(row) => names.get(row[0])?.source === "files"}
             rowKey={(row) => String(row[0])}
             // The default order (named items first) is no one column, so no header shows an arrow for it.
             sort={order ? { key: order.key, direction: order.desc ? "desc" : "asc" } : undefined}

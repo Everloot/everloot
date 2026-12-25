@@ -397,7 +397,7 @@ test("the entrance column and its line follow the data: one line while none is c
   expect(before).not.toContain("Entrance confirmed");
   expect(before).toContain(none);
   // The files' mark is explained once, under the table.
-  expect(before).toContain("marks a name or a count from the game files that players have not confirmed yet.");
+  expect(before.match(/data-files-note/g)).toHaveLength(1);
   const entrances = ["install-a", "install-b", "install-c"].map((installId) => ({ installId, instanceMapId: 389, name: "Ragefire Chasm", instanceType: "party", mapId: 1454, x: 0.5, y: 0.5 }));
   state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances, encounters: [] } };
   const after = await list();
@@ -703,10 +703,10 @@ test("with some bosses confirmed, In short counts them of the table's rows, Inst
     // The phone line under each pending boss says "Not confirmed yet"; the legend names that text as well as the dash.
     expect(text(bosses)).toContain("Not confirmed yet");
     expect(text(bosses)).toContain("Not confirmed yet, or — in a column, means 3 installs have not reported that boss yet.");
-    // The legend also names the hollow diamond beside a boss named by the game files, drawn as the rows draw it.
+    // One line above the rows says what the hollow diamond beside a boss named by the game files means.
     expect(pending.some((r) => r.includes('data-badge="files"'))).toBe(true);
-    expect(bosses).toMatch(/data-badge="files"(?:(?!<tr)[\s\S])*?<\/span><\/span> marks a name from the game files, not yet confirmed by players\./);
-    expect(bosses.lastIndexOf('data-badge="files"')).toBeGreaterThan(bosses.lastIndexOf("</table>"));
+    expect(bosses.match(/data-files-note/g)).toHaveLength(1);
+    expect(bosses.indexOf("data-files-note")).toBeLessThan(bosses.indexOf("<table"));
   } finally {
     state.seen = { unreachable: true };
   }

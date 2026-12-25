@@ -113,7 +113,7 @@ export default function LegacyPlanner({ catalog, art }: { catalog: LegacyPerkCat
               <span className="text-meta text-muted"><Tooltip label="Point costs, the shared cap and where spend gates count are unconfirmed game-file estimates. Rank limits and known prerequisites govern this plan.">Unconfirmed</Tooltip></span>
             </div>
             <div className="space-y-2 text-meta" aria-live="polite">
-              <p className="text-fg"><span className="font-mono tabular-nums">{purchases.length}</span> {purchases.length === 1 ? "rank" : "ranks"} planned</p>
+              <p className="text-fg"><span className="tabular-nums">{purchases.length}</span> {purchases.length === 1 ? "rank" : "ranks"} planned</p>
               {planner.totals(purchases).map(({ currencyId, spent, cap }) => (
                 <div key={currencyId} className="space-y-1">
                   <p className="flex flex-wrap items-baseline justify-between gap-x-2 text-fg-2">
@@ -130,7 +130,7 @@ export default function LegacyPlanner({ catalog, art }: { catalog: LegacyPerkCat
                         className="h-2 overflow-hidden rounded-full border border-line bg-canvas">
                         <div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(spent / cap, 1) * 100}%` }} />
                       </div>
-                      {spent > cap && <p className="text-fg"><span className="font-mono">{spent - cap}</span> over estimate</p>}
+                      {spent > cap && <p className="text-fg"><span className="tabular-nums">{spent - cap}</span> over estimate</p>}
                     </>
                   )}
                 </div>

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { itemMarket, marketHouses } from "@kb/market";
 import Link from "@/components/Link";
-import { Badge, Card, Container, DataTable, Input, PageHeader, SectionHeading, type Column } from "@/components/ui";
+import { Badge, Card, Container, DataTable, FilesNote, Input, PageHeader, SectionHeading, type Column } from "@/components/ui";
 import Coins from "@/components/ui/Coins";
 import { CLIENT_CRATES } from "@/data/game-data/client-crates";
 import { HOUSES, houseSlug, realmForSlug, realmSlug, scanDayText } from "@/lib/auction-house";
@@ -179,11 +179,12 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
         <div className="space-y-3">
           <SectionHeading as="h2">Crate</SectionHeading>
           <p className="text-sm text-fg-2">Choose a Waylaid Crate to fill in its material bundles from Forever client build {CLIENT_CRATES.build.version}. Prices, the coin reward and Favor stay blank for you to enter.</p>
+          {CRATES.some((c) => nameOf(Number(c.id))?.source === "files") && <FilesNote />}
           <ul className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
             {CRATES.map((c) => {
               const name = nameOf(Number(c.id));
               return <li key={c.id} className="min-w-0">
-                <Link href={realmHouseHref(PATH, crateSearch(c), realm, house)} prefetch={false} title={name && name.source !== "files" ? NAME_FROM[name.source] : undefined} className="text-fg underline underline-offset-4">{crateLabel(c.id, name)}</Link>
+                <Link href={realmHouseHref(PATH, crateSearch(c), realm, house)} prefetch={false} title={name && name.source !== "files" ? NAME_FROM[name.source] : undefined} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{crateLabel(c.id, name)}</Link>
                 {name?.source === "files" && <> <Badge tone="files" /></>}
               </li>;
             })}
@@ -217,7 +218,7 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
         <SectionHeading id="delivery-estimate">Estimated totals</SectionHeading>
         <p className="text-sm text-fg-2">Empty crate or writ · {price(entry.copper)} · {entry.basis}</p>
         {market && house && <p className="text-sm text-fg-2">Using {market.name} · {house}</p>}
-        <DataTable caption="Estimated cost by material bundle" columns={columns} rows={rows} rowKey={(r) => String(r.option)}
+        <DataTable caption="Estimated cost by material bundle" columns={columns} rows={rows} rowKey={(r) => String(r.option)} fromFiles={(r) => r.name?.source === "files"}
           rowClass={(r) => cheapest(r) ? "bg-accent/10" : undefined} />
       </section>}
     </div>}

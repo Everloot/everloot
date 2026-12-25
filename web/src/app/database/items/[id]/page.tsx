@@ -14,7 +14,7 @@ import { itemSourceValue } from "./item-source";
 import { DisenchantPanel, showsDisenchant } from "./disenchant";
 import { loadDisenchant } from "@/lib/disenchant";
 import { bandYield } from "@kb/disenchant";
-import { RelationTarget, SameIcon } from "@/components/EntityRelations";
+import { namedByFiles, RelationTarget, SameIcon } from "@/components/EntityRelations";
 import { gameNameFor, loadItemSetNames, loadItemTips, loadQuestNames, loadSiteAssets, loadSpellNames, readItemTips, unknownItemIcon } from "@/lib/game-assets";
 import { Badge, DataTable, EvidenceLine, QUALITY_TEXT, SectionHeading, Tabs, filledTabs, qualityOf, reportedLabel, type Column, type Fact, type TabItem } from "@/components/ui";
 import { isDevelopmentItemName } from "@kb/dev-item-names";
@@ -215,7 +215,7 @@ export default async function ItemPage(props: Props) {
     return {
       id, label, count: rows.length,
       panel: rows.length
-        ? <><EvidenceLine rows={rows} now={now} /><DataTable dense caption={`${label}: ${title}`} columns={relationColumns(head, rows)} rows={rows} rowKey={(e) => `${e.evidence}-${e.toKind}-${e.toId}`} /></>
+        ? <><EvidenceLine rows={rows} now={now} /><DataTable dense caption={`${label}: ${title}`} columns={relationColumns(head, rows)} rows={rows} rowKey={(e) => `${e.evidence}-${e.toKind}-${e.toId}`} fromFiles={(e) => namedByFiles(e, nameFor, gameName) || (e.evidence !== "observed" && rows.some((r) => r.evidence === "observed"))} /></>
         : <EmptyTab message={empty} {...(files ? { players: false, action: files } : {})} />,
     };
   };
@@ -295,6 +295,7 @@ export default async function ItemPage(props: Props) {
           ]}
           rows={related}
           rowKey={(e) => `${e.rel}-${e.toId}`}
+          fromFiles={(e) => namedByFiles(e, nameFor, gameName)}
         />
       ),
     }] : []),

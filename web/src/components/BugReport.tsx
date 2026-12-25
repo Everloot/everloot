@@ -16,16 +16,16 @@ export function BugReportButton({ className = "", iconOnly = false }: { classNam
   return (
     <button
       type="button"
-      aria-label="Report a bug"
+      aria-label="Report a problem"
       aria-haspopup="dialog"
-      title="Report a bug"
+      title="Report a problem"
       className={`group inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-control text-xs text-fg-2 transition-colors hover:text-fg ${className}`}
       onClick={(event) => window.dispatchEvent(new CustomEvent(REPORT_BUG_EVENT, { detail: event.currentTarget }))}
     >
       <svg aria-hidden="true" className="size-5 shrink-0 text-muted group-hover:text-accent group-focus-visible:text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
         <path d="m9 3 1 2m5-2-1 2M8 9a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0V9Zm0 3h8m-4 0v7M4 7l4 3m12-3-4 3M3 13h5m8 0h5M4 19l4-3m12 3-4-3" />
       </svg>
-      {!iconOnly && <span>Report a bug</span>}
+      {!iconOnly && <span>Report a problem</span>}
     </button>
   );
 }
@@ -77,8 +77,8 @@ export default function BugReport() {
       }}
     >
       <div className="flex items-start justify-between gap-4">
-        <h2 id="bug-report-heading" className="text-lg font-semibold">Found a bug?</h2>
-        <button type="button" aria-label="Close bug report" className="-mr-3 -mt-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-control text-fg-2 hover:text-accent" onClick={() => dialog.current?.close()}>
+        <h2 id="bug-report-heading" className="text-lg font-semibold">Found a problem?</h2>
+        <button type="button" aria-label="Close problem report" className="-mr-3 -mt-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-control text-fg-2 hover:text-accent" onClick={() => dialog.current?.close()}>
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
         </button>
       </div>

@@ -56,7 +56,7 @@ export default function DungeonsAndRaids({ data, href }: DungeonsAndRaidsProps) 
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id="dungeons-raids" className="scroll-mt-24 text-xl font-semibold tracking-tight text-fg">Dungeons &amp; raids</h2>
         <div className="flex flex-wrap items-baseline gap-x-4 text-sm text-fg-2">
-          {data.summary && <span className="font-mono tabular-nums">{data.summary.cleared}/{data.summary.total} tracked dungeons cleared</span>}
+          {data.summary && <span className="tabular-nums">{data.summary.cleared}/{data.summary.total} tracked dungeons cleared</span>}
           {href && <a href={href} className={link}>Every instance</a>}
         </div>
       </div>
