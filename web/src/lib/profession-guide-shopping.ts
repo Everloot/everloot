@@ -232,8 +232,10 @@ export function planGuideWithShopping(
         unrouted: pool.filter(row => !optional.has(row.id) && !free(row) && !chosen.has(row.id)).map(row => row.id),
       };
       const candidate = evaluate(plan(limits, true), limits);
+      // A total must not look lower only because it leaves out more recipes with an unknown price.
+      const unknown = candidate.route.unknownTrainingCount - result.route.unknownTrainingCount;
       const better = candidate.gaps - result.gaps || candidate.unpriced - result.unpriced
-        || candidate.route.unknownTrainingCount - result.route.unknownTrainingCount || candidate.cost - result.cost;
+        || Math.max(0, unknown) || candidate.cost - result.cost || unknown;
       if (better < 0) result = candidate;
       return better < 0;
     }
