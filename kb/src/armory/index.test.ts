@@ -25,7 +25,7 @@ describe("the rank snapshot", () => {
     const calls: string[] = [];
     vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
       const url = String(input);
-      if (!url.startsWith("https://db.example.test"))
+      if (new URL(url).origin !== "https://db.example.test")
         return url.includes("/token")
           ? Response.json({ access_token: "t", expires_in: 3600 })
           : new Response(null, { status: 304 });
