@@ -154,6 +154,9 @@ test("the holiday list on 23 December: Winter Veil is running, and no past date 
   expect(out).toContain("Running now, until 2 January 2027 at 06:00");
   expect(out).toContain(NO_DATES);
   expect(out).toContain("Darkmoon Faire (Elwynn Forest)");
+  // The phone's line under the name carries the same dates, and the name still opens the page with all of them.
+  expect(out).toMatch(/class="dt-meta">[^<]*Running now, until 2 January 2027 at 06:00[^<]*ID 141</);
+  expect(out).toContain('href="/database/holidays/141-feast-of-winter-veil"');
   // Failed before: "16 April 2006", "27 January 2006", "1 May 2023", "9 September 2019".
   expect(out).not.toMatch(/\b20(?:0\d|1\d|2[0-5])\b/);
 });

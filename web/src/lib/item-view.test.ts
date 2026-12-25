@@ -17,9 +17,9 @@ vi.mock("./rollup-compute", () => ({
 }));
 vi.mock("./item-seen", () => ({ loadItemSeen: async (read?: unknown) => { reads.passed.push(read); return reads.seen; } }));
 vi.mock("@kb/item-page", () => ({ agreedItemNames: (f: { names: { itemId: number; name: string }[] }) => new Map(f.names.map((n) => [n.itemId, n.name])) }));
-vi.mock("./game-assets", () => ({ PRIVATE_UNREACHABLE: Symbol.for("unreachable"), loadItemNames: async () => reads.names }));
+vi.mock("./game-assets", () => ({ FETCH_TIMEOUT_MS: 200, PRIVATE_UNREACHABLE: Symbol.for("unreachable"), loadItemNames: async () => reads.names }));
 
-import { itemListIndex, loadCardFacts, loadListNames, loadListSeen, loadStoredListNames } from "./item-view";
+import { itemListIndex, loadCardFacts, loadIconItems, loadListNames, loadListSeen, loadStoredListNames } from "./item-view";
 import { CLIENT_TAXONOMY, categoryNamedEnough, developmentLeftovers, listItems, MIN_NAMED_SHARE, sortItems } from "./items";
 import { PER_PAGE } from "@/app/database/list-parts";
 import { buildItemView, forgetItemView, ITEM_VIEW_KEY, loadItemView, parseItemView, writeItemView } from "./item-view-store";
@@ -213,6 +213,46 @@ test("whether a plain list's page is named enough to index comes from counts alo
   }
   expect(yes).toBeGreaterThan(0);
   expect(checked - yes).toBeGreaterThan(0);
+});
+
+test("a list's icons read the stored view and the names file, never the corpus: with no view only a named item has one", async () => {
+  reads.passed.length = 0;
+  const bare = await loadIconItems();
+  expect([10, 20, 30, 50].map(bare.showsTip)).toEqual([false, false, false, true]);
+  expect(reads.passed).toEqual([]);
+  const view = await buildItemView(null, AT);
+  reads.passed.length = 0;
+  forgetItemView();
+  useCloud();
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(view))));
+  const stored = await loadIconItems();
+  expect([10, 20, 30, 50].map(stored.showsTip)).toEqual([true, true, false, true]);
+  expect(reads.passed).toEqual([]);
+});
+
+test("a list's icons wait only so long for the stored view, headers or body, and the next page still asks for it", async () => {
+  const view = JSON.stringify(await buildItemView(null, AT));
+  useCloud();
+  // Storage that never answers, one that sends its headers and then nothing, and each again where the read cannot be stopped.
+  const half = () => new Response(new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode(view.slice(0, 20))) }));
+  const stoppable = (signal?: AbortSignal | null) => new Promise<never>((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason)));
+  const signals: (AbortSignal | null | undefined)[] = [];
+  const stalled: ((init?: RequestInit) => Promise<Response>)[] = [
+    (init) => stoppable(init?.signal),
+    async (init) => new Response(new ReadableStream({ start: (c) => { c.enqueue(new Uint8Array([123])); init?.signal?.addEventListener("abort", () => c.error(init.signal!.reason)); } })),
+    () => new Promise<never>(() => {}),
+    async () => half(),
+  ];
+  for (const answer of stalled) {
+    vi.stubGlobal("fetch", async (_: Request, init?: RequestInit) => { signals.push(init?.signal); return answer(init); });
+    const { showsTip } = await loadIconItems();
+    // The names file alone decides, as with no view.
+    expect([10, 20, 50].filter(showsTip)).toEqual([50]);
+  }
+  expect(signals.map((s) => s?.aborted)).toEqual([true, true, true, true]);
+  // Nothing was kept from a read that was stopped.
+  vi.stubGlobal("fetch", async () => new Response(view));
+  expect([10, 20, 50].filter((await loadIconItems()).showsTip)).toEqual([10, 20, 50]);
 });
 
 test("without a view, loadStoredListNames gives the names file alone, at its deadline, and never reads the aggregates", async () => {
