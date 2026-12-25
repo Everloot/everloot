@@ -94,7 +94,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 const placeCell = (p: InstancePlace) => (
   <span className="inline-flex flex-wrap items-baseline gap-x-2">
     <Link href={zoneHref(p.mapId, p.zoneName)} className={link}>{p.zoneName}</Link>
-    <Link href={mapHref({ mapId: p.mapId, x: p.x, y: p.y })} className="font-mono text-xs text-muted hover:underline underline-offset-4">{p.x}, {p.y}</Link>
+    <Link href={mapHref({ mapId: p.mapId, x: p.x, y: p.y })} className="text-xs tabular-nums text-muted hover:underline underline-offset-4">{p.x}, {p.y}</Link>
   </span>
 );
 
@@ -436,7 +436,7 @@ export default async function InstancePage(props: Props) {
         {terrain.length > 0 && (
           <p className="mb-3 flex flex-wrap items-center gap-2 text-meta text-fg-2">
             {terrain.map((type) => (
-              <Link prefetch={false} key={type.slug} href={`${TERRAIN_PATH}#${type.slug}`} className="inline-flex h-6 items-center rounded-full border border-line px-2.5 font-mono text-xs text-fg-2 hover:text-fg">{type.name}</Link>
+              <Link prefetch={false} key={type.slug} href={`${TERRAIN_PATH}#${type.slug}`} className="inline-flex h-6 items-center rounded-full border border-line px-2.5 text-xs text-fg-2 hover:text-fg">{type.name}</Link>
             ))}
           </p>
         )}
