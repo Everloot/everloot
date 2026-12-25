@@ -104,8 +104,8 @@ describe("metrics math", () => {
     expect(starGain([{ at: daysAgo(2), stars: 5 }], 9)).toBeNull();
     expect(starGain(undefined, 9)).toBeNull();
     expect(starGain(history, null)).toBeNull();
-    expect(starGainLabel({ change: 10, since: daysAgo(9) })).toBe(`+10 since ${daysAgo(9).slice(0, 10)}`);
-    expect(starGainLabel({ change: -2, since: daysAgo(9) })).toBe(`-2 since ${daysAgo(9).slice(0, 10)}`);
+    expect(starGainLabel({ change: 10, since: daysAgo(9) })).toBe("+10 since Oct 11, 2026");
+    expect(starGainLabel({ change: -2, since: daysAgo(9) })).toBe("-2 since Oct 11, 2026");
   });
 });
 

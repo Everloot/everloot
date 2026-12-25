@@ -22,6 +22,7 @@ import { auctionNames, itemArt } from "../../art";
 import { Contribute, Facts, ItemLink, RealmName, count, reporterCell } from "../../parts";
 import { RealmHousePicker } from "../../RealmHousePicker";
 import { realmDisplayName } from "../../RealmName";
+import { utcDay } from "@/lib/time";
 
 type Search = Record<string, string | string[] | undefined>;
 type Props = { params: Promise<{ realm: string }>; searchParams?: Promise<Search> };
@@ -110,7 +111,7 @@ export default async function MarketChangesPage(props: Props) {
     { key: "from", header: "From", numeric: true, cell: (c) => <CoinText text={formatCopper(c.move.from.market)} /> },
     { key: "to", header: "To", numeric: true, cell: (c) => <CoinText text={formatCopper(c.move.to.market)} /> },
     { key: "change", header: "Change", numeric: true, cell: (c) => <span className={up ? "text-accent" : "text-fg"}>{percent(c.move.change)}</span> },
-    { key: "days", header: "Days compared", numeric: true, cell: (c) => `${c.move.from.day} → ${c.move.to.day}` },
+    { key: "days", header: "Days compared", numeric: true, cell: (c) => `${utcDay(c.move.from.day)} → ${utcDay(c.move.to.day)}` },
     { key: "units", header: "Units listed", numeric: true, cell: units },
     { key: "reporters", header: "Reporters", numeric: true, cell: (c) => reporterCell(c.row.value.reporters) },
     { key: "state", header: "State", nowrap: true, cell: (c) => `${noun}${c.newestExcluded ? ` (newest day ${c.newestExcluded}, not used)` : ""}` },
@@ -122,13 +123,13 @@ export default async function MarketChangesPage(props: Props) {
       columns={compared(noun, up)}
       rows={rows}
       rowKey={(c) => String(c.row.value.itemId)}
-      meta={(c) => <><CoinText text={formatCopper(c.move.from.market)} /> → <CoinText text={formatCopper(c.move.to.market)} /> · {percent(c.move.change)} · {units(c)} units · {c.move.from.day} → {c.move.to.day}</>}
+      meta={(c) => <><CoinText text={formatCopper(c.move.from.market)} /> → <CoinText text={formatCopper(c.move.to.market)} /> · {percent(c.move.change)} · {units(c)} units · {utcDay(c.move.from.day)} → {utcDay(c.move.to.day)}</>}
       footer={<span>{rows.length < total ? `${rows.length} of ${count(total, noun === "rose" ? "riser" : "faller")}` : count(total, noun === "rose" ? "riser" : "faller")} · {scope}</span>}
     />
   ) : <p className="text-cell text-fg-2">No item {noun} this week on a pair of solid days.</p>;
   const notComparedColumns: Column<NotCompared>[] = [
     { key: "item", header: "Item", cell: item },
-    { key: "day", header: "Newest day", numeric: true, cell: (c) => c.row.value.day },
+    { key: "day", header: "Newest day", numeric: true, cell: (c) => utcDay(c.row.value.day) },
     { key: "value", header: "Value that day", numeric: true, cell: (c) => <CoinText text={formatCopper(c.row.points.at(-1)!.market)} /> },
     { key: "units", header: "Units listed", numeric: true, cell: units },
     { key: "reporters", header: "Reporters", numeric: true, cell: (c) => reporterCell(c.row.value.reporters) },
@@ -136,13 +137,13 @@ export default async function MarketChangesPage(props: Props) {
   ];
   const statesPresent = changes ? NO_CHANGE_STATES.filter((s) => changes.counts[s] > 0) : [];
 
-  const baselines = (c: WeeklyChanges) => (!c.baselineDays ? "" : c.baselineDays.earliest === c.baselineDays.latest ? ` (these rows use ${c.baselineDays.earliest})` : ` (these rows use ${c.baselineDays.earliest} to ${c.baselineDays.latest})`);
+  const baselines = (c: WeeklyChanges) => (!c.baselineDays ? "" : c.baselineDays.earliest === c.baselineDays.latest ? ` (these rows use ${utcDay(c.baselineDays.earliest)})` : ` (these rows use ${utcDay(c.baselineDays.earliest)} to ${utcDay(c.baselineDays.latest)})`);
   const ownScans = (c: WeeklyChanges) => c.ownScans && " Some days are public under 3 reporters because Everloot's own installs scanned them; their reporter count says so.";
   // With no compared row there is no week end or start to name: the newest scan day says why instead.
   const period = (c: WeeklyChanges) => (c.endDay && c.startDay ? (
     <p className="text-meta text-fg-2">
-      End: <span className="text-fg">{c.endDay}</span>, each item&apos;s newest solid day (today or yesterday, UTC).
-      Start: <span className="text-fg">{c.startDay}</span>, 7 days earlier; a baseline may fall up to 3 days before that{baselines(c)}.
+      End: <span className="text-fg">{utcDay(c.endDay)}</span>, each item&apos;s newest solid day (today or yesterday, UTC).
+      Start: <span className="text-fg">{utcDay(c.startDay)}</span>, 7 days earlier; a baseline may fall up to 3 days before that{baselines(c)}.
       Each row names its own two days.{ownScans(c)}
     </p>
   ) : (
@@ -194,7 +195,7 @@ export default async function MarketChangesPage(props: Props) {
             columns={notComparedColumns}
             rows={changes.notCompared}
             rowKey={(c) => String(c.row.value.itemId)}
-            meta={(c) => <>{c.state} · {c.row.value.day} · {units(c)} units</>}
+            meta={(c) => <>{c.state} · {utcDay(c.row.value.day)} · {units(c)} units</>}
             footer={<span>{changes.notCompared.length < changes.notComparedTotal ? `${changes.notCompared.length} of ${count(changes.notComparedTotal, "item")}` : count(changes.notComparedTotal, "item")}: {statesPresent.map((s) => `${changes.counts[s].toLocaleString("en-US")} ${s}`).join(", ")} · {scope}</span>}
           />
           {statesPresent.length > 0 && (
@@ -229,7 +230,7 @@ export default async function MarketChangesPage(props: Props) {
         />
         <p className="mb-3 flex flex-wrap gap-x-4 text-sm">
           <Link href={shown ? `${realmHref({ slug })}?house=${houseSlug(shown)}` : realmHref({ slug })} className={link}>Browse prices on {realmLabel}</Link>
-          {report && changes?.endDay && <Link href={report} className={link}>Daily report for {changes.endDay}</Link>}
+          {report && changes?.endDay && <Link href={report} className={link}>Daily report for {utcDay(changes.endDay)}</Link>}
         </p>
         {stored && (
           <RealmHousePicker realms={realms} realm={slug} house={shown} href={pickHref} counts={counts} remember="save" />

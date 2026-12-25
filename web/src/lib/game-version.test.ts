@@ -18,7 +18,7 @@ describe("game versions", () => {
       expect(v.product).toBeNull();
       expect(v.note).toBeTruthy();
     }
-    expect(GAME_VERSIONS[2].note).toContain("2026-11-04");
+    expect(GAME_VERSIONS[2].note).toContain("Nov 4, 2026");
   });
 
   // A build bump regenerates the layers; one left behind would show the old build under the new label.

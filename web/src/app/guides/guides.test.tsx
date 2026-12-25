@@ -210,16 +210,16 @@ describe("a guide's page", () => {
     const text = visible(html);
     expect(dom(html).querySelector("h1")?.textContent).toBe("Frost leveling");
     expect(text).toContain("A test guide summary for the fixture tree");
-    expect(dom(html).querySelector('[data-guide-state="current"]')?.textContent).toBe("Reviewed by Kai on 2026-10-20 against game build 1.0.0.1.");
+    expect(dom(html).querySelector('[data-guide-state="current"]')?.textContent).toBe("Reviewed by Kai on Oct 20, 2026 against game build 1.0.0.1.");
     for (const heading of SECTIONS) expect([...dom(html).querySelectorAll("h2")].map((h) => h.textContent), heading).toContain(heading);
     expect(text).toContain(FILLER);
     expect(html).toContain(`href="${SOURCE.url}"`);
-    expect(text).toContain("A Blizzard post · checked on 2026-10-19");
+    expect(text).toContain("A Blizzard post · checked on Oct 19, 2026");
     // Every published version, newest first, each at its own stable anchor.
     const versions = [...dom(html).querySelectorAll('[id^="version-"]')];
     expect(versions.map((v) => v.id)).toEqual(["version-2", "version-1"]);
-    expect(visible(versions[0].outerHTML)).toContain("Version 2 (this version) Reviewed by Kai on 2026-10-20 against game build 1.0.0.1. The second set is added.");
-    expect(visible(versions[1].outerHTML)).toContain("Version 1 Reviewed by Kai on 2026-09-01 against game build 1.0.0.1. First published version.");
+    expect(visible(versions[0].outerHTML)).toContain("Version 2 (this version) Reviewed by Kai on Oct 20, 2026 against game build 1.0.0.1. The second set is added.");
+    expect(visible(versions[1].outerHTML)).toContain("Version 1 Reviewed by Kai on Sep 1, 2026 against game build 1.0.0.1. First published version.");
     expect(text).toContain("Author Robin");
     expect(html).toContain('href="/guides"');
     expect(html).toContain('href="/classes/mage"');
@@ -356,7 +356,7 @@ describe("a guide's page", () => {
     vi.setSystemTime(new Date("2027-01-05T12:00:00Z"));
     const due = dom(await page("frost-leveling")).querySelector('[data-guide-state="review-due"]')!;
     expect(due.querySelector("h2")?.textContent).toBe("Review due");
-    expect(visible(due.outerHTML)).toContain("Last reviewed 77 days ago, on 2026-10-20; a guide is due for another review after 60 days.");
+    expect(visible(due.outerHTML)).toContain("Last reviewed 77 days ago, on Oct 20, 2026; a guide is due for another review after 60 days.");
     expect((await metadata("frost-leveling")).robots).toEqual({ index: true, follow: true });
   });
 
@@ -391,7 +391,7 @@ describe("a guide's page", () => {
     const note = dom(html).querySelector('[data-guide-state="review-due"]');
     expect(note).not.toBeNull();
     expect(visible(note!.outerHTML)).toContain(gap);
-    expect(visible(note!.outerHTML)).toContain("Reviewed by Kai on 2026-10-20 against game build 1.0.0.1.");
+    expect(visible(note!.outerHTML)).toContain("Reviewed by Kai on Oct 20, 2026 against game build 1.0.0.1.");
     expect(dom(html).querySelector('[data-guide-state="stale"], [data-guide-state="broken"]')).toBeNull();
     // The gap is since the review, not since this code: no invented code history or restamped link.
     expect(dom(html).querySelector("[data-guide-changes]")).toBeNull();
@@ -561,7 +561,7 @@ describe("the guide index", () => {
     expect(listed(html)).toEqual(["warrior-tanking", "frost-leveling", "arcane-dungeons"]);
     for (const hidden of HIDDEN) expect(html, hidden).not.toContain(hidden);
     expect(html).toContain('href="/guides/frost-leveling"');
-    expect(visible(html)).toContain("Leveling · Levels 10–60 · Damage · Reviewed 2026-10-20");
+    expect(visible(html)).toContain("Leveling · Levels 10–60 · Damage · Reviewed Oct 20, 2026");
     expect(dom(html).querySelectorAll("[data-guide-state]")).toHaveLength(0);
     expect((await indexMetadata()).robots).toEqual({ index: true, follow: true });
 

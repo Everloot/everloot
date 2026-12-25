@@ -145,7 +145,7 @@ test("/addons and the tracker's Rising board print the same change for the same 
   const tracker = await html(EcosystemPage);
   for (const p of gains) {
     const label = starGainLabel(p.starGain7d!);
-    expect(label).toMatch(/^\+\d+ since \d{4}-\d{2}-\d{2}$/);
+    expect(label).toMatch(/^\+\d+ since [A-Z][a-z]{2} \d{1,2}, \d{4}$/);
     expect(leaderboard).toContain(label);
     expect(tracker).toContain(label);
   }
