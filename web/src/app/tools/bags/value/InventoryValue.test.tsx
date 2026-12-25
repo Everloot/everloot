@@ -72,7 +72,7 @@ test("submits unique IDs to the selected house in batches and values current quo
     expect(moneyText(host)).toContain("Known subtotal");
     expect(moneyText(host)).toContain("17s 85c");
     expect(moneyText(host)).toContain("1 of 103 item types");
-    expect(moneyText(host)).toContain("2026-11-23");
+    expect(moneyText(host)).toContain("Nov 23, 2026");
     expect(moneyText(host)).toContain("Quote too old");
     expect(moneyText(host)).toContain("No public quote");
     expect(moneyText(host)).toContain("Quote request unavailable");

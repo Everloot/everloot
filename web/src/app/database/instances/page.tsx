@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import { slugify } from "@kb/lore-slug";
 import ArtThumb from "@/components/game/ArtThumb";
 import { Badge, Card, Container, DataTable, DataTitle, FilterBar, ResultStrip, SectionHeading, type Column, type FilterControl, stripBelow } from "@/components/ui";
-import { longDate } from "@/data/wow-forever";
 import { DATES, POSTS } from "@/data/wow-forever-launch";
 import { postPath } from "@kb/blue-pages";
 import { publishInstant } from "@kb/news/post";
@@ -24,6 +23,7 @@ import { ENTRY_UNVERIFIED, FOREVER_RAIDS, NO_ATTUNEMENT, RAID_LAUNCH_SOURCE, RAI
 import { segment, SEGMENTS } from "@/components/ui/Segmented";
 import { INSTANCE_SORT_KEYS } from "@/lib/database-filters";
 import { instanceListHref as href } from "../list-hrefs";
+import { shortDay } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
@@ -97,7 +97,7 @@ function listingZones({ record, announcement }: Listing): Zone[] {
   return id === undefined ? [riverglades] : [{ key: zoneSlug(id, announcement.zone.name), ...zones.get(id), name: announcement.zone.name }];
 }
 
-const RAID_DAY = longDate(DATES.raids).replace(/, \d{4}$/, "");
+const RAID_DAY = shortDay(DATES.raids);
 const RAID_OPENS_AT = "2026-12-09T23:00:00Z";
 const RAID_LOOT_GUIDE = "/news/wow-forever-raid-week-boss-loot-tables";
 const RAID_LOOT_GUIDE_LIVE_AT = publishInstant("2026-12-08");

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import type { ReactNode } from "react";
-import { CLASSES, LAUNCH, longDate, NEW_COMBOS, RACES } from "@/data/wow-forever";
+import { CLASSES, LAUNCH, NEW_COMBOS, RACES } from "@/data/wow-forever";
 import { DATES, POSTS, RULESETS, RULESETS_POST, type BluePostRef } from "@/data/wow-forever-launch";
 import { latestBuildLine } from "@/lib/changes-facts";
 import { loadTimeline, postPath, timelineDegraded } from "@/lib/changes";
@@ -17,9 +17,10 @@ import { trailFor } from "@/lib/breadcrumbs";
 import { emblems, loadSiteAssets, siteAssetsFailed } from "@/lib/game-assets";
 import GameIcon from "@/components/game/GameIcon";
 import { Card, Container, DataTable, PageHeader, SectionHeading, type Column } from "@/components/ui";
+import { shortDay, utcDay } from "@/lib/time";
 
 const description =
-  "WoW Forever is Blizzard's World of Warcraft: Forever, out since November 4, 2026: first steps, rulesets, races and classes, raids, latest build.";
+  "WoW Forever is Blizzard's World of Warcraft: Forever, out since Nov 4, 2026: first steps, rulesets, races and classes, raids, latest build.";
 
 /** Rebuilt hourly so the latest build shows without a deploy. */
 export const revalidate = 3600;
@@ -32,14 +33,14 @@ const link = "text-fg underline decoration-edge underline-offset-4 hover:decorat
 const isNew = (race: string, cls: string) => NEW_COMBOS.some(([r, c]) => r === race && c === cls);
 
 /** "October 27" from an ISO day: the posts give no year, so none is shown. */
-const monthDay = (iso: string) => longDate(iso).replace(/, \d{4}$/, "");
+const monthDay = (iso: string) => shortDay(iso);
 
 const postLink = (ref: BluePostRef) => <Link href={postPath(ref)!} className={link}>Blizzard post: {ref.title}</Link>;
 
 const FAQ: { q: string; a: ReactNode }[] = [
   {
     q: "Is WoW: Forever out?",
-    a: <>Yes. It launched on {longDate(LAUNCH.date)}, at 3:00 p.m. PST, the time in Blizzard&apos;s announcement quoted above. <a href={LAUNCH.sourceUrl} rel="noopener" className={link}>{LAUNCH.sourceName}, {LAUNCH.sourceTitle}</a>.</>,
+    a: <>Yes. It launched on {utcDay(LAUNCH.date)}, at 3:00 p.m. PST, the time in Blizzard&apos;s announcement quoted above. <a href={LAUNCH.sourceUrl} rel="noopener" className={link}>{LAUNCH.sourceName}, {LAUNCH.sourceTitle}</a>.</>,
   },
   {
     q: "Is there a realm list?",
@@ -51,7 +52,7 @@ const FAQ: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Is there an RP-PvP ruleset?",
-    a: <>Yes. The RP-PvP ruleset opened with the launch on November 4. <Link href={RULESETS_POST.path} className={link}>Rulesets explained</Link>.</>,
+    a: <>Yes. The RP-PvP ruleset opened with the launch on Nov 4. <Link href={RULESETS_POST.path} className={link}>Rulesets explained</Link>.</>,
   },
   {
     q: "When does Hardcore start?",
@@ -155,12 +156,12 @@ export default async function WowForeverPage() {
           <SectionHeading id="launch">When did WoW: Forever launch?</SectionHeading>
           <div className="space-y-4">
             <p className="text-fg-2">
-              WoW: Forever is out. It launched on {longDate(LAUNCH.date)}, the date in Blizzard&apos;s announcement. This is the sentence, word for word:
+              WoW: Forever is out. It launched on {utcDay(LAUNCH.date)}, the date in Blizzard&apos;s announcement. This is the sentence, word for word:
             </p>
             <blockquote className="border-l-2 border-accent pl-4 text-lg text-fg">&ldquo;{LAUNCH.quote}&rdquo;</blockquote>
             <p className="text-sm text-muted">
               Source: <a href={LAUNCH.sourceUrl} rel="noopener" className={link}>{LAUNCH.sourceName}, {LAUNCH.sourceTitle}</a>.
-              Checked on <time dateTime={LAUNCH.checkedOn}>{longDate(LAUNCH.checkedOn)}</time>.
+              Checked on <time dateTime={LAUNCH.checkedOn}>{utcDay(LAUNCH.checkedOn)}</time>.
             </p>
           </div>
         </section>
@@ -240,11 +241,11 @@ export default async function WowForeverPage() {
             <p className="max-w-reading text-sm text-muted">
               <span className="font-semibold text-accent">New</span> marks the combinations Blizzard names as new in WoW: Forever.
               Source: <a href={RACES.sourceUrl} rel="noopener" className={link}>{RACES.sourceName}, {RACES.sourceTitle}</a>, published{" "}
-              <time dateTime={RACES.published}>{longDate(RACES.published)}</time>. Checked on{" "}
-              <time dateTime={RACES.checkedOn}>{longDate(RACES.checkedOn)}</time>. Racial traits found in game files,
+              <time dateTime={RACES.published}>{utcDay(RACES.published)}</time>. Checked on{" "}
+              <time dateTime={RACES.checkedOn}>{utcDay(RACES.checkedOn)}</time>. Racial traits found in game files,
               unconfirmed, build {RACE_TABLE.build.version}, with Blizzard&apos;s final racial changes from{" "}
               <a href={RACIAL_NOTES.sourceUrl} rel="noopener" className={link}>{RACIAL_NOTES.sourceName}, {RACIAL_NOTES.sourceTitle}</a>, published{" "}
-              <time dateTime={RACIAL_NOTES.published}>{longDate(RACIAL_NOTES.published)}</time>. How many characters play each
+              <time dateTime={RACIAL_NOTES.published}>{utcDay(RACIAL_NOTES.published)}</time>. How many characters play each
               combination: the <Link href="/census" className={link}>census</Link>.
             </p>
           </div>

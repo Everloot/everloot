@@ -5,6 +5,7 @@ import { GameCard, type CardContent } from "@/components/game/GameCard";
 import Card from "@/components/ui/Card";
 import { suggestItems, type ItemChoice, type ItemRef } from "@/lib/chat/items";
 import { pendingLine, type PendingCount } from "@kb/pending-loot";
+import { utcDay } from "@/lib/time";
 
 // An answer's item inside Chat: the site's own card (/card/item/<id>) and the drops the player-data tool
 // publishes (/api/tools/item_page), fetched fresh each time the answer is shown. Both stay on this page: nothing
@@ -105,7 +106,7 @@ function ItemCard({ id, onSave }: { id: number; onSave?: (id: number) => void })
             {drops.pending && (
               <p className="text-xs text-muted">{pendingLine(drops.pending, true)}</p>
             )}
-            {drops.asOf && <p className="text-xs text-muted">Player data as of {drops.asOf.slice(0, 10)}.</p>}
+            {drops.asOf && <p className="text-xs text-muted">Player data as of {utcDay(drops.asOf)}.</p>}
           </>
         )}
       </div>

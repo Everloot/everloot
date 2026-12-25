@@ -160,7 +160,7 @@ test("nothing uploaded yet: the empty meter and plain addon link stay, while the
       expect(page).not.toContain("NPC filters");
       expect(page).toContain("NPC shows here once 3 installs agree on it.");
       if (date.startsWith("2026-10")) {
-        expect(page).toContain("The addon starts recording when the game launches on November 4");
+        expect(page).toContain("The addon starts recording when the game launches on Nov 4");
       } else {
         expect(page).not.toContain("The addon starts recording");
       }

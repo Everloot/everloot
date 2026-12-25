@@ -21,9 +21,10 @@ import { CLIENT_CLASS_GEAR } from "@/data/game-data/client-class-gear";
 import Badge, { UNCONFIRMED_TITLE } from "@/components/ui/Badge";
 import { Container, DataTable, DataTitle, FilterBar, filledColumns, QUALITY_TEXT, ResultStrip, qualityOf, type FilterControl, type SparseColumn, stripBelow } from "@/components/ui";
 import type { Crumb } from "@/lib/jsonld";
-import { LAUNCH, LAUNCH_AT, longDate } from "@/data/wow-forever";
+import { LAUNCH, LAUNCH_AT } from "@/data/wow-forever";
 import { Respelled, LEVEL_BRACKETS, NameCell, paged, PER_PAGE, twinDetails, TwinDetail } from "../list-parts";
 import { itemListMove } from "@/lib/database-cache-key";
+import { utcDay } from "@/lib/time";
 
 type Search = Record<string, string | string[] | undefined>;
 
@@ -163,7 +164,7 @@ const ITEM_SORT_MENU: [ItemSort, string, boolean][] = [
 ];
 
 /** Why a row has no name, and when that changes: names come from the addon once players see the items. */
-const namesArrive = () => (Date.now() < Date.parse(LAUNCH_AT) ? `Their names arrive from the addon after launch on ${longDate(LAUNCH.date)}.` : "Their names arrive from the addon as players see them.");
+const namesArrive = () => (Date.now() < Date.parse(LAUNCH_AT) ? `Their names arrive from the addon after launch on ${utcDay(LAUNCH.date)}.` : "Their names arrive from the addon as players see them.");
 /** A small bordered toggle, as the filter bar's yes-only filters draw. */
 const TOGGLE = "inline-flex h-6 items-center rounded-full border border-edge px-2 text-cell-2 text-fg-2 hover:border-fg-2 hover:text-fg";
 const plural = (n: number) => `${n.toLocaleString("en-US")} item${n === 1 ? "" : "s"}`;
