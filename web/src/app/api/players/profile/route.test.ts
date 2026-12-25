@@ -51,6 +51,18 @@ it("leaves out a Gear Score the worn items prove wrong, and keeps one they canno
   expect((await (await GET(request("/armory/us/don-mofongo"))).json()).profile).toMatchObject({ itemLevel: 44, gearScore: 8 });
 });
 
+it("leaves out an item level that came from the game files, and says what the Gear Score counts", async () => {
+  const item = (slot: string, itemId: number, over = {}) => ({ slot, itemId, name: slot, level: 64, quality: "RARE", inventoryType: slot, ...over });
+  reads.character.mockResolvedValue({
+    region: "us", slug: "don-mofongo", name: "Don", surname: "Mofongo", itemLevel: 7, gearScore: 11, equippedItemLevel: 44, averageItemLevel: 44,
+    equipment: [item("HEAD", 1, { levelFromFiles: true }), item("CHEST", 2)], fetchedAt: "2026-12-09",
+  });
+  const { profile } = await (await GET(request("/armory/us/don-mofongo"))).json();
+  expect(profile.equipment).toEqual([{ slot: "HEAD", itemId: 1, name: "HEAD", level: null }, { slot: "CHEST", itemId: 2, name: "CHEST", level: 64 }]);
+  expect(profile.gearNote ?? null).toBe(profile.gearScore === null ? null : "gearScore is worked out by Everloot, not sent by Blizzard. It counts item levels from the game files, which are left out here.");
+  expect(profile.gearScore).toBe(11);
+});
+
 it("leaves missing or hidden records out without reading progression", async () => {
   reads.character.mockResolvedValue(null);
   expect((await GET(request("/armory/eu/don-mofongo"))).status).toBe(404);
