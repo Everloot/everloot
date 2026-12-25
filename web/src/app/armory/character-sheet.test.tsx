@@ -270,7 +270,9 @@ test("QA round 4: Gear Score on the character page says it is Everloot's weighte
 test("with too few known item levels the page shows no ranked item level or Gear Score, and says why", () => {
   const c = armoryCharacter({ itemLevel: null, gearScore: null });
   const facts = renderToStaticMarkup(<Head character={c} computed={{ itemLevel: false, gearScore: false, slots: 3, withheld: true, unchecked: false }} />);
-  expect(facts).toMatch(/Item level<\/dt><dd[^>]*>Too few item levels known</);
+  // The top says it plainly and marks it; How we count gives the reason.
+  expect(facts).toMatch(/Item level<\/dt><dd[^>]*>Not read yet<span aria-hidden="true"[^>]*>\*</);
+  expect(facts).toMatch(/Gear Score<\/dt><dd[^>]*>Not read yet<span aria-hidden="true"[^>]*>\*</);
   expect([marked(facts, "item-level"), marked(facts, "gear-score")]).toEqual([true, true]);
   expect(facts).toContain("Item levels are known for 3 of 17 slots");
   expect(facts).not.toContain("computed on this page");

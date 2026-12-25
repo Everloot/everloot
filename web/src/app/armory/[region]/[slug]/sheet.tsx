@@ -69,7 +69,7 @@ export function HeadNumbers({ character: c, stored, computed, ranks }: { charact
         return <div key={metric} data-head-number={metric} className="group relative min-w-0 px-2 first:pl-0 last:pr-0 sm:px-4 lg:first:pl-4">
           <dt className="text-meta text-muted">{ARMORY_BOARDS[metric].title}</dt>
           <dd className={n === null ? "text-cell-2 text-fg-2 sm:text-cell sm:leading-7" : "font-mono text-title-sm font-semibold tabular-nums text-fg sm:text-title"}>
-            {n === null ? (wrong ? "Not confirmed" : noted && computed?.withheld ? "Too few item levels known" : "Not read yet") : metric === "honorable-kills" ? metricValue(metric, n) : itemLevelValue(c, n, metricValue(metric, n))}
+            {n === null ? (wrong ? "Not confirmed" : "Not read yet") : metric === "honorable-kills" ? metricValue(metric, n) : itemLevelValue(c, n, metricValue(metric, n))}
             {noted && <><span aria-hidden="true" className="text-accent">*</span><span className="sr-only"> (see How we count)</span></>}
           </dd>
           {rank && <dd data-head-rank={metric} className="text-cell-2 tabular-nums text-fg-2 [overflow-wrap:anywhere] sm:text-meta">
