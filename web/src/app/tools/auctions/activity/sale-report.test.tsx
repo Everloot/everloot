@@ -93,8 +93,17 @@ test("reading a file keeps what was typed beside it, and the drop area shrinks b
     expect(div.textContent).toContain("The file is read in this tab and stays on your device.");
     const over = new Event("dragover", { bubbles: true, cancelable: true });
     Object.defineProperty(over, "dataTransfer", { value: { types: ["Files"] } });
-    await act(async () => { div.querySelector("[data-drop-zone]")!.dispatchEvent(over); });
+    // Anywhere in the bar counts, the privacy line included.
+    const privacy = [...div.querySelectorAll("p")].find((p) => p.textContent!.includes("stays on your device"))!;
+    await act(async () => { privacy.dispatchEvent(over); });
     expect(over.defaultPrevented).toBe(true);
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, "dataTransfer", { value: { types: ["Files"], files: [{
+      size: 200, text: async () => `EverlootDB = { ledger = { sales = { ${paid("Ore", Math.floor(Date.now() / 1000) - 1)} } } }`,
+    }] } });
+    await act(async () => { privacy.dispatchEvent(drop); });
+    expect(div.querySelector("tbody")?.textContent).toContain("Ore");
+    expect(div.querySelector("tbody")?.textContent).not.toContain("Cloth");
   } finally { await close(); }
 });
 
@@ -105,6 +114,10 @@ test("ten products show first, with the one the player came for wherever it rank
   try {
     const names = () => [...div.querySelectorAll("tbody th")].map((th) => th.textContent);
     expect(names()).toHaveLength(11);
+    expect(names().at(-1)).toBe("Zeal");
+    // Looking at another product's hours does not take it off the list.
+    const hours = div.querySelector("select")!;
+    await act(async () => { hours.value = "Item 03"; hours.dispatchEvent(new Event("change", { bubbles: true })); });
     expect(names().at(-1)).toBe("Zeal");
     const more = [...div.querySelectorAll("button")].find((b) => b.textContent === "Show all 13 products")!;
     await act(async () => more.click());
@@ -118,6 +131,9 @@ test("a chosen product with no payout in the cycle is said, beside the ranking",
   try {
     expect(div.textContent).toContain("No confirmed auction payouts for Cloth collected in this cycle.");
     expect(div.querySelector("tbody")?.textContent).toContain("Ore");
+    const hours = div.querySelector("select")!;
+    await act(async () => { hours.value = ""; hours.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(div.textContent).toContain("No confirmed auction payouts for Cloth collected in this cycle.");
   } finally { await close(); }
 });
 

@@ -68,21 +68,23 @@ export default function SaleReport({ initialName, children }: { initialName?: st
   }
 
   const ranked = report?.rank[cycle] ?? [];
-  // The product a recipe or item page sent the player here for is listed wherever it ranks.
-  const rows = all ? ranked : ranked.filter((row, i) => i < TOP || row.itemName === item);
+  // The product a recipe or item page sent the player here for is listed wherever it ranks, whatever hours are chosen.
+  const rows = all ? ranked : ranked.filter((row, i) => i < TOP || row.itemName === initialName);
   const start = report?.start[cycle];
   const peak = timing?.peak;
   const maxNotices = Math.max(1, ...(timing?.hours.map(row => row.notices) ?? []));
   return (
     <div className="grid items-start gap-4 lg:grid-cols-3">
-      <section className={`min-w-0 ${CARD} ${ledger ? "lg:col-span-3" : "space-y-4 lg:col-span-2"}`} aria-labelledby="sales-title">
+      {/* The whole card takes a dropped file, before and after one is read. */}
+      <section data-drop-zone aria-labelledby="sales-title"
+        onDragOver={event => { event.preventDefault(); if (event.dataTransfer.types.includes("Files")) setDragging(true); }}
+        onDragLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
+        onDrop={event => { event.preventDefault(); setDragging(false); const file = event.dataTransfer.files[0]; if (file) void read(file); }}
+        className={`min-w-0 ${CARD} ${ledger ? `lg:col-span-3 ${dragging ? "outline outline-2 outline-accent" : ""}` : "space-y-4 lg:col-span-2"}`}>
         <h2 id="sales-title" className={ledger ? "sr-only" : "text-lg font-semibold"}>Your auction sales</h2>
         <div className={ledger ? "flex flex-wrap items-center justify-between gap-x-4 gap-y-3" : "space-y-4"}>
-          <div data-drop-zone aria-busy={loading}
-            onDragOver={event => { event.preventDefault(); if (event.dataTransfer.types.includes("Files")) setDragging(true); }}
-            onDragLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
-            onDrop={event => { event.preventDefault(); setDragging(false); const file = event.dataTransfer.files[0]; if (file) void read(file); }}
-            className={ledger ? `order-last rounded-control ${dragging ? "outline outline-2 outline-offset-4 outline-accent" : ""}` : `rounded-card border bg-canvas px-4 py-6 text-center sm:py-8 ${dragging ? "border-accent" : "border-dashed border-edge"}`}>
+          <div aria-busy={loading}
+            className={ledger ? "order-last" : `rounded-card border bg-canvas px-4 py-6 text-center sm:py-8 ${dragging ? "border-accent" : "border-dashed border-edge"}`}>
             {!ledger && <>
               <span className="mx-auto inline-flex size-12 items-center justify-center rounded-control border border-line bg-panel text-accent">
                 <DocsIcon name="upload" className="size-6" />
@@ -119,7 +121,7 @@ export default function SaleReport({ initialName, children }: { initialName?: st
         </div>
         {start == null ? <p className="text-sm text-fg-2">This file has no current weekly reset time. Open Everloot in game and reload before reading a fresh copy.</p> : <>
           <p className="text-sm text-fg-2">Payouts collected since {utcStamp(new Date(start * 1000).toISOString())}.</p>
-          {item && ranked.length > 0 && !ranked.some(row => row.itemName === item) && <p className="text-sm text-fg-2">No confirmed auction payouts for {item} collected in this cycle.</p>}
+          {initialName && ranked.length > 0 && !ranked.some(row => row.itemName === initialName) && <p className="text-sm text-fg-2">No confirmed auction payouts for {initialName} collected in this cycle.</p>}
           {rows.length ? <table className="w-full text-sm">
             <thead><tr className="border-b border-line text-left text-th text-muted"><th scope="col" className="py-2">Product</th>
               <th scope="col" className="px-2 text-right">Paid auctions</th><th scope="col" className="text-right">Net proceeds</th></tr></thead>
