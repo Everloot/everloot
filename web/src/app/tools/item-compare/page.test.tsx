@@ -52,7 +52,7 @@ vi.mock("@/lib/edges", () => ({ loadEdges: async () => ({ observed: [], client: 
 vi.mock("./gear-acquisition", () => ({
   GearAcquisition: ({ itemId }: { itemId: number }) => <section aria-label="How to get it" data-item={itemId} />,
 }));
-vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
+vi.mock("next/link", () => ({ default: ({ href, children, "aria-current": current }: { href: string; children: ReactNode; "aria-current"?: "true" }) => <a href={href} aria-current={current}>{children}</a> }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); }, useRouter: () => ({ push: () => {} }) }));
 
 import ItemComparePage from "./page";
@@ -91,6 +91,16 @@ test("Mage headgear search keeps the worn item and shows matching eligible alter
   expect(html).not.toContain("Giantstalker");
   expect(html).not.toContain("Secret Blade");
   expect(html).not.toContain("<table");
+});
+
+test("the chosen piece carries a tick, not only a colour", async () => {
+  const html = await render({ mode: "mage-head", a: "22267", b: "18727", q: "felt hat" });
+  const list = html.split('headgear alternatives"')[1]!.split("</ul>")[0]!;
+  const chips = list.split("<li").slice(1);
+  expect(chips.filter((c) => c.includes('aria-current="true"'))).toHaveLength(1);
+  for (const c of chips) {
+    expect(c.includes("<svg")).toBe(c.includes('aria-current="true"'));
+  }
 });
 
 test("Mage headgear comparison rejects an item the class cannot equip, even from a direct link", async () => {

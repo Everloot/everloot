@@ -38,7 +38,8 @@ export interface FilterBarProps {
 
 const control = "ctl inline-flex items-center gap-1.5 whitespace-nowrap border px-3";
 const idle = "border-edge text-fg-2 hover:border-fg-2 hover:text-fg";
-const lit = "border-accent text-fg";
+/** On: an accent edge and tint; each control adds a ticked box or the chosen value, so colour is never the only sign. */
+const lit = "border-accent bg-accent/[0.14] text-fg";
 
 // Points up while its own <details> is open (a menu inside the phone sheet does not follow the sheet).
 function Chevron() {
@@ -71,6 +72,7 @@ function Menu({ c: given, rel }: { c: Extract<FilterControl, { type: "menu" }>; 
               {c.multi && <Box on={o.on} />}
               <span className={["fm-lbl", o.on && !c.multi ? "text-fg" : "", o.className ?? ""].filter(Boolean).join(" ")} style={o.style}>{o.label}</span>
               {o.count !== undefined && <span className="tabular-nums text-muted">{o.count.toLocaleString("en-US")}</span>}
+              {o.on && !c.multi && <Icon name="check" className="shrink-0 text-accent" />}
               {o.on && <span className="sr-only">(selected)</span>}
             </Link>
           </li>
@@ -95,7 +97,7 @@ function FilterSearch({ search }: { search: NonNullable<FilterBarProps["search"]
         placeholder={search.placeholder}
         className={`ctl w-full min-w-0 border bg-panel px-3 text-fg placeholder:text-muted focus:border-accent focus:outline-none sm:w-44 ${search.value ? "border-accent" : "border-edge"}`}
       />
-      <button type="submit" className={`${control} ${idle} ml-1 shrink-0 bg-panel focus-visible:border-accent`}>{search.submitLabel ?? "Filter"}</button>
+      <button type="submit" className="btn btn-sm ml-2 shrink-0 max-sm:min-h-11">{search.submitLabel ?? "Search"}</button>
     </form>
   );
 }
@@ -111,7 +113,7 @@ function Controls({ search, controls, active, clearHref, nofollow }: FilterBarPr
         : <Link key={c.key} href={c.href} rel={rel} aria-current={c.on ? "true" : undefined} className={`${control} ${c.on ? lit : idle}`}>
             <Box on={c.on} />{c.label}
           </Link>)}
-      {active > 0 && <Link href={clearHref} rel={rel} className="ctl inline-flex items-center px-2 text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Clear filters</Link>}
+      {active > 0 && <Link href={clearHref} rel={rel} className="ctl inline-flex items-center px-2 text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Clear {active} {active === 1 ? "filter" : "filters"}</Link>}
     </>
   );
 }

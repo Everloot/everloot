@@ -7,6 +7,7 @@ import { classUse } from "@/lib/class-gear";
 import { classLabel, type ClassSlug } from "@/lib/class-context";
 import { CLIENT_TAXONOMY, listItems } from "@/lib/items";
 import type { ShownNames } from "@/lib/shown-item-names";
+import Icon from "@/components/ui/Icon";
 import { houseSlug } from "@/lib/auction-house";
 import { realmHouseHref, realmHouseParams } from "@/app/tools/auctions/RealmHousePicker";
 import { GEAR_SLOTS, type GearSlot } from "./gear-slots";
@@ -85,13 +86,13 @@ export function GearPicker({ gear, search, path = PATH }: {
         Search {noun} by name
         <input type="search" name="q" maxLength={60} defaultValue={query} className="ctl min-w-0 max-w-full" />
       </label>
-      <button type="submit" className="btn">Search</button>
+      <button type="submit" className="btn btn-sm max-sm:min-h-11">Search</button>
     </form>
     {candidates.length ? <ul aria-label={`${classLabel(cls)} ${noun} alternatives`} className="flex flex-wrap gap-2">
       {candidates.map(({ id, name }) => <li key={id}>
-        <Link className="btn" prefetch={false} aria-current={chosen?.id === id ? "true" : undefined}
+        <Link className={`ctl inline-flex items-center gap-1.5 border px-3 ${chosen?.id === id ? "border-accent bg-accent/[0.14] text-fg" : "border-edge text-fg-2 hover:border-fg-2 hover:text-fg"}`} prefetch={false} aria-current={chosen?.id === id ? "true" : undefined}
           href={realmHouseHref(path, { ...context, b: String(id), q: query || undefined }, realm, realm ? house : null)}>
-          {name}
+          {chosen?.id === id && <Icon name="check" className="shrink-0 text-accent" />}{name}
         </Link>
       </li>)}
     </ul> : <p className="text-sm text-fg-2">No matching {noun} with known requirements. Try another name.</p>}

@@ -287,7 +287,7 @@ test("empty states: nothing recorded at all, or no match with the filters as rem
   expect(nomatch).toContain("No entries match these filters.");
   expect(nomatch).toContain('href="/changes?region=us"');
   expect(nomatch).toContain('href="/changes?show=hotfixes"');
-  expect(nomatch).toContain("Clear filters");
+  expect(nomatch).toContain("Clear 2 filters");
 });
 
 test("the RSS feed is Forever only, is RSS, and links each post's page on Everloot with the original kept in the item", async () => {

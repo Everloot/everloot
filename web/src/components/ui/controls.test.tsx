@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import Disclosure from "./Disclosure";
 import Field, { Input } from "./Field";
-import Segmented from "./Segmented";
+import Segmented, { segment } from "./Segmented";
 
 describe("Disclosure", () => {
   test("is a closed native details whose summary is a heading", () => {
@@ -37,5 +37,11 @@ describe("Segmented", () => {
     expect(html).toContain('role="group" aria-label="Auction house cut"');
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
     expect(html).toMatch(/aria-pressed="true"[^>]*>Subtract 5%/);
+  });
+
+  test("the chosen part has the accent line and the others do not", () => {
+    expect(segment(true)).toContain("border-b-accent");
+    expect(segment(false)).not.toContain("border-b-accent");
+    expect(segment(false)).toContain("border-b-transparent");
   });
 });

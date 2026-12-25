@@ -123,11 +123,11 @@ body:has([data-banner]) {
   margin-top: 0;
 }
 
-/* Controls on data pages (filter buttons, pager, tabs): 32 px tall with 13 px text, 40 px on phones.
+/* Controls on data pages (filter buttons, pager, tabs): 32 px tall with 13 px text, 44 px on phones.
    Put `.ctl` on the control; inputs keep 16 px text on phones so iOS does not zoom. */
 .ctl,
 .ctl:is(input, select):not([type="checkbox"]):not([type="radio"]) {
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   border-radius: 6px;
 }
 @media (min-width: 640px) {
@@ -137,6 +137,48 @@ body:has([data-banner]) {
     font-size: 13px;
     line-height: 20px;
   }
+}
+
+/* One dropdown and one search box for the whole site, with the edge, corners and fill of a filter button. The browser's
+   own list still opens; only the closed box is drawn. A page sets a width, or `min-h-11` in a form with 44 px fields.
+   A round menu (the chat's message box) and the search in the header keep their own look. */
+select:where(:not([multiple], .rounded-full)),
+:where(main) input[type="search"]:where(:not(.rounded-full)) {
+  min-height: 2.75rem;
+  border-width: 1px;
+  border-radius: 6px;
+  padding-left: 0.75rem;
+  color: rgb(var(--fg));
+}
+@media (min-width: 640px) {
+  select:where(:not([multiple], .rounded-full)),
+  :where(main) input[type="search"]:where(:not(.rounded-full)) {
+    min-height: 2rem;
+  }
+}
+select:not([multiple]):where(:not(.rounded-full)) {
+  appearance: none;
+  padding-right: 2rem;
+  background: rgb(var(--panel)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%238B8778' stroke-width='1.5'%3E%3Cpath d='M2 3.5 5 6.5 8 3.5'/%3E%3C/svg%3E") no-repeat right 0.75rem center / 10px;
+  text-overflow: ellipsis;
+}
+main input[type="search"]:not(.rounded-full) {
+  padding-left: 2.25rem;
+  background: rgb(var(--panel)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238B8778' stroke-width='1.5'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='m10.5 10.5 3.5 3.5'/%3E%3C/svg%3E") no-repeat 0.75rem center / 16px;
+}
+/* An accent edge says a value is set, so it stays; every other edge is the control edge, light under the pointer. */
+select:not([multiple]):where(:not(.rounded-full, .border-accent)),
+main input[type="search"]:where(:not(.rounded-full, .border-accent)) {
+  border-color: rgb(var(--edge));
+}
+select:not([multiple]):where(:not(.rounded-full, .border-accent)):hover:enabled,
+main input[type="search"]:where(:not(.rounded-full, .border-accent)):hover:enabled {
+  border-color: rgb(var(--fg));
+}
+select:not([multiple]):where(:not(.rounded-full)):disabled,
+main input[type="search"]:where(:not(.rounded-full)):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* The map fills the screen under the header (app/map/WorldMapView.tsx), like chat: the page does not scroll and
@@ -311,6 +353,9 @@ td:has(> .dt-meta) {
    32 px row from 640 px. */
 .fm-opt {
   @apply flex min-h-11 sm:min-h-8 items-center gap-2 rounded-control px-2 text-control text-fg-2 hover:bg-canvas hover:text-fg;
+}
+.fm-opt[aria-current] {
+  @apply bg-accent/[0.14] text-fg;
 }
 .fm-lbl {
   @apply min-w-0 flex-1 truncate;

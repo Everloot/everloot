@@ -232,7 +232,8 @@ describe("player directory", () => {
     // A custom range is its own choice in the level menu; the name and guild boxes keep the menu filters.
     expect(html).toContain("40–60");
     expect(html).toContain('type="hidden" name="class" value="HUNTER"');
-    expect(html).toContain("Clear filters");
+    // The name is not a filter to clear, and neither is the order.
+    expect(html).toContain("Clear 7 filters");
     // Searching resets the page because the form has no page field.
     expect(html).not.toContain('name="page"');
   });
