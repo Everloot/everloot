@@ -221,9 +221,26 @@ test("a name two items share is never guessed: the visitor picks, and the other 
 });
 
 test("part of a name on both sides offers each side's matches and keeps the other side's text", async () => {
+  searchNames!.set(1003, "Iron Mace").set(1004, "Steel Mace");
   const html = await render({ a: "iron", b: "steel" });
   expect(html).toContain('href="/tools/item-compare?a=1001&amp;b=steel"');
   expect(html).toContain('href="/tools/item-compare?a=iron&amp;b=1002"');
+});
+
+test("text that finds one item only is that item, without a list of one to pick from", async () => {
+  expect(await landing({ a: "Iron Swor", b: "1002" })).toBe("REDIRECT /tools/item-compare?a=1001&b=1002");
+});
+
+test("a name in front of an ID with no shown name is what counts, and the ID only when nothing goes by that name", async () => {
+  expect(await landing({ a: "Steel Sword (999)", b: "1001" })).toBe("REDIRECT /tools/item-compare?a=1002&b=1001");
+  // A near match is asked, never swapped in for the ID.
+  const near = await render({ a: "Steel Swor (999)", b: "1001" });
+  expect(near).toContain("Pick item A for “Steel Swor (999)”");
+  expect(near).toContain('href="/tools/item-compare?a=1002&amp;b=1001"');
+  expect(await landing({ a: "Secret Blade (999)", b: "1001" })).toBe("REDIRECT /tools/item-compare?a=999&b=1001");
+  // With the names unreadable, a picked item still opens by its ID.
+  searchNames = null;
+  expect(await landing({ a: "Steel Sword (1002)", b: "1001" })).toBe("REDIRECT /tools/item-compare?a=1002&b=1001");
 });
 
 test("a name edited after picking is not compared under the old ID", async () => {

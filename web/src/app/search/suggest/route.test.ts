@@ -9,8 +9,10 @@ const mocks = vi.hoisted(() => ({
   stored: null as unknown,
   shownReads: 0,
   objectReads: 0,
+  /** The names read fails outright. */
+  rejects: false,
 }));
-vi.mock("@/lib/search-names-store", () => ({ loadStoredSearchNames: async () => mocks.stored }));
+vi.mock("@/lib/search-names-store", () => ({ loadStoredSearchNames: async () => { if (mocks.rejects) throw new Error("names unreachable"); return mocks.stored; } }));
 vi.mock("@/lib/names", () => ({ loadNames: async () => mocks.agreed }));
 vi.mock("@/lib/shown-item-names", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/shown-item-names")>(),
@@ -114,4 +116,18 @@ test("item names that cannot be read are said to be unread, not an empty answer,
   const none = await GET(new Request("https://everloot.app/search/suggest?q=zzyzx&in=item"));
   expect(await none.json()).not.toHaveProperty("unread");
   expect(none.headers.get("Cache-Control")).toContain("public");
+});
+
+test("a names read that fails outright gives an item box the same unread answer; other searches still fail", async () => {
+  mocks.rejects = true;
+  try {
+    const res = await GET(new Request("https://everloot.app/search/suggest?q=destiny&in=item"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ q: "destiny", results: [], unread: true });
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(res.headers.get("CDN-Cache-Control")).toBeNull();
+    for (const q of ["?q=destiny", "?q=hogger&in=npc"]) await expect(GET(new Request(`https://everloot.app/search/suggest${q}`)), q).rejects.toThrow("names unreachable");
+  } finally {
+    mocks.rejects = false;
+  }
 });
