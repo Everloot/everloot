@@ -4,11 +4,14 @@ on:
     - cron: '17 * * * *'
   workflow_dispatch:
 permissions: {}
+# One refresh at a time, both regions included: a late eu would otherwise overlap the us of the next start, which waits.
+concurrency:
+  group: armory-refresh
+  cancel-in-progress: false
 jobs:
   crawl:
     if: github.repository == 'Everloot/everloot'
     runs-on: ubuntu-latest
-    # Both regions in a row fit between two hourly starts, even when each uses all of it.
     timeout-minutes: 25
     permissions:
       contents: read
@@ -18,9 +21,6 @@ jobs:
       max-parallel: 1
       matrix:
         region: [us, eu]
-    concurrency:
-      group: armory-${{ matrix.region }}
-      cancel-in-progress: false
     steps:
       - name: Check configuration
         id: config

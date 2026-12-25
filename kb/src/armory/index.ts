@@ -61,7 +61,11 @@ export async function armoryCrawl(
       serviceKey: required("SUPABASE_SERVICE_ROLE_KEY"),
     });
   }
-  const summary = await runCrawl({ region, budget, api, store, dryRun, details: true, log: console.log, fileLevels: sources.fileLevels });
+  const summary = await runCrawl({
+    region, budget, api, store, dryRun, details: true, log: console.log, fileLevels: sources.fileLevels,
+    // The workflow's log is public, so the run's counts are printed only on a developer's own machine.
+    report: process.env.GITHUB_ACTIONS ? undefined : (counts) => console.log(JSON.stringify(counts)),
+  });
   if (store instanceof ArmoryStore && summary.calls > 0) {
     // An optional history snapshot should never fail a finished profile refresh, whose rows are already saved. A
     // GitHub Actions warning, as for a failed purge: shown on the run, so a missing day is not hidden in a green job.
@@ -71,4 +75,5 @@ export async function armoryCrawl(
       ),
     );
   }
+  console.log(`armory ${region}: finished`);
 }

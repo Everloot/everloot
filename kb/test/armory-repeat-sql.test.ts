@@ -77,7 +77,6 @@ test.each([
   ["armory_upsert_characters", upsertCharacter("ember", "new-guild")],
   ["armory_upsert_guild", `select public.armory_upsert_guild('us', '${guild}', '${members}')`],
   ["armory_touch", "select public.armory_touch('us', 'character', array['stored','ember'])"],
-  ["armory_snapshot_ranks", "select public.armory_snapshot_ranks('us')"],
   ["armory_seed_from_players", "select public.armory_seed_from_players()"],
 ])("%s leaves the same rows when it runs twice", async (name, call) => {
   if (name === "armory_seed_from_players")
@@ -100,4 +99,13 @@ test.each([
       select 'us','character','old-'||i,'players',3,now()-interval '100 days' from generate_series(1,3) i;`);
   const { once, twice } = await onceAndTwice(call);
   expect(twice).not.toEqual(once);
+});
+
+test("armory_snapshot_ranks does nothing twice in one day, and saves a second day when the day has changed", async () => {
+  const { once, twice } = await onceAndTwice("select public.armory_snapshot_ranks('us')");
+  expect(once.armory_rank_snapshots).not.toEqual([]);
+  expect(twice).toEqual(once);
+  // The first call's day becomes yesterday, as it does for a second call after midnight.
+  await db.exec("update public.armory_rank_snapshots set captured_on = captured_on - 1; select public.armory_snapshot_ranks('us')");
+  expect((await rows()).armory_rank_snapshots).toHaveLength(2 * once.armory_rank_snapshots.length);
 });

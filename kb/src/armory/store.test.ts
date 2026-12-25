@@ -170,6 +170,7 @@ it.each<[string, (store: ArmoryStore) => Promise<unknown>]>([
   ["armory_missing", (s) => s.missing("us", "character", "a")],
   ["armory_spider_guilds", (s) => s.spiderGuilds("us", 5)],
   ["armory_purge", (s) => s.purge()],
+  ["armory_snapshot_ranks", (s) => s.snapshotRanks("us")],
 ])("sends %s once, because a second run is not the same as one", async (name, call) => {
   const t = clocked(down);
   await expect(call(t.store)).rejects.toThrow(`Armory RPC ${name} HTTP 503`);
@@ -248,7 +249,7 @@ const guildsGone = (name: string, args: { p_kind?: string }) =>
       ? Array.from({ length: 40 }, (_, i) => ({ slug: `g-${i}`, tries: 0, stored: true }))
       : name === "armory_take" || name === "armory_guild" ? [] : 0,
   );
-function crawl(isDown: (sent: number, clock: number) => boolean) {
+function crawl(isDown: (sent: number, clock: number, name: string) => boolean) {
   let clock = 0;
   const sent: { name: string; slug?: string }[] = [];
   const store = new ArmoryStore({
@@ -260,7 +261,7 @@ function crawl(isDown: (sent: number, clock: number) => boolean) {
       const name = url.split("/").at(-1)!;
       const args = JSON.parse(String(init.body));
       sent.push({ name, slug: args.p_slug });
-      return isDown(sent.length, clock) ? down() : guildsGone(name, args);
+      return isDown(sent.length, clock, name) ? down() : guildsGone(name, args);
     }) as unknown as typeof fetch,
   });
   const run = runCrawl({
@@ -285,4 +286,13 @@ it("ends a crawl with a clear error when the outage goes on", async () => {
   await expect(c.run).rejects.toThrow(/^Armory RPC armory_\w+ HTTP 503$/);
   expect(c.time()).toBeLessThanOrEqual(2 * 60_000);
   expect(c.sent.length).toBeLessThan(60);
+});
+
+it("adds no second try to a row whose first count lost its answer", async () => {
+  let lost = 0;
+  const c = crawl((_sent, _clock, name) => name === "armory_missing" && lost++ === 0);
+  await c.run;
+  expect(c.sent.filter((s) => s.name === "armory_missing")).toHaveLength(40);
+  expect(c.sent.filter((s) => s.name === "armory_retry")).toEqual([]);
+  expect(c.sent.filter((s) => s.name === "armory_record_run")).toHaveLength(1);
 });

@@ -18,7 +18,8 @@ describe("the rank snapshot", () => {
     vi.restoreAllMocks();
   });
   /** One stored character Blizzard says is unchanged: a run with one call and one saved row. */
-  async function run(snapshot: () => Response) {
+  async function run(snapshot: () => Response, actions = "true") {
+    vi.stubEnv("GITHUB_ACTIONS", actions);
     for (const key of ["BNET_CLIENT_ID", "BNET_CLIENT_SECRET", "SUPABASE_SERVICE_ROLE_KEY"]) vi.stubEnv(key, "test-key");
     vi.stubEnv("SUPABASE_URL", "https://db.example.test");
     const calls: string[] = [];
@@ -55,7 +56,15 @@ describe("the rank snapshot", () => {
   it("adds nothing to a good run", async () => {
     const { calls, lines } = await run(() => Response.json(12));
     expect(calls.at(-1)).toBe("armory_snapshot_ranks");
-    expect(lines).toHaveLength(1);
+    expect(lines).toEqual(["armory eu: finished"]);
+  });
+  it("prints the counts of a run outside the public workflow", async () => {
+    const { lines } = await run(() => Response.json(12), "");
     expect(JSON.parse(lines[0])).toMatchObject({ calls: 1, guilds: { unchanged: 1 } });
+  });
+  it("is sent once: an answer lost near midnight must not save a second day", async () => {
+    const { calls, lines } = await run(() => new Response(null, { status: 503 }));
+    expect(calls.filter((name) => name === "armory_snapshot_ranks")).toHaveLength(1);
+    expect(lines.filter((line) => line.startsWith("::warning::"))).toHaveLength(1);
   });
 });

@@ -39,7 +39,8 @@ const RUN_MS = 5 * 60_000;
  * the first try was saved: the answer can be lost after the commit. From the functions in supabase/migrations:
  * - armory_record_run and armory_retry add one to a counter; armory_missing adds one for a row that is not stored.
  * - armory_spider_guilds and armory_purge work through a limited batch: a second call takes the next batch.
- * Every other call either only reads or writes the same rows again (upserts, touches, and a once-a-day snapshot).
+ * - armory_snapshot_ranks takes its day from the database clock: a second call after midnight UTC saves a second day.
+ * Every other call either only reads or writes the same rows again (upserts and touches).
  */
 const SENT_ONCE: ReadonlySet<string> = new Set([
   "armory_record_run",
@@ -47,9 +48,10 @@ const SENT_ONCE: ReadonlySet<string> = new Set([
   "armory_missing",
   "armory_spider_guilds",
   "armory_purge",
+  "armory_snapshot_ranks",
 ]);
 /** A server error or no answer at all: what a short outage looks like. */
-const outage = (error: unknown): error is StoreError =>
+export const outage = (error: unknown): error is StoreError =>
   error instanceof StoreError &&
   (error.status === null || (error.status >= 500 && error.status <= 599));
 
