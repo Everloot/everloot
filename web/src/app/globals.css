@@ -141,9 +141,11 @@ body:has([data-banner]) {
 
 /* One dropdown and one search box for the whole site, with the edge, corners and fill of a filter button. The browser's
    own list still opens; only the closed box is drawn. A page sets a width, or `min-h-11` in a form with 44 px fields.
-   A round menu (the chat's message box) and the search in the header keep their own look. */
-select:where(:not([multiple], .rounded-full)),
-:where(main) input[type="search"]:where(:not(.rounded-full)) {
+   A round menu (the chat's message box) and the search in the header keep their own look.
+   Both classes are matched as attributes: with the class itself here, a rule elsewhere that applies that utility
+   gets a copy of these rules without the exception. */
+select:where(:not([multiple], [class~="rounded-full"])),
+:where(main) input[type="search"]:where(:not([class~="rounded-full"])) {
   min-height: 2.75rem;
   border-width: 1px;
   border-radius: 6px;
@@ -151,32 +153,32 @@ select:where(:not([multiple], .rounded-full)),
   color: rgb(var(--fg));
 }
 @media (min-width: 640px) {
-  select:where(:not([multiple], .rounded-full)),
-  :where(main) input[type="search"]:where(:not(.rounded-full)) {
+  select:where(:not([multiple], [class~="rounded-full"])),
+  :where(main) input[type="search"]:where(:not([class~="rounded-full"])) {
     min-height: 2rem;
   }
 }
-select:not([multiple]):where(:not(.rounded-full)) {
+select:not([multiple]):where(:not([class~="rounded-full"])) {
   appearance: none;
   padding-right: 2rem;
   background: rgb(var(--panel)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%238B8778' stroke-width='1.5'%3E%3Cpath d='M2 3.5 5 6.5 8 3.5'/%3E%3C/svg%3E") no-repeat right 0.75rem center / 10px;
   text-overflow: ellipsis;
 }
-main input[type="search"]:not(.rounded-full) {
+main input[type="search"]:not([class~="rounded-full"]) {
   padding-left: 2.25rem;
   background: rgb(var(--panel)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238B8778' stroke-width='1.5'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='m10.5 10.5 3.5 3.5'/%3E%3C/svg%3E") no-repeat 0.75rem center / 16px;
 }
 /* An accent edge says a value is set, so it stays; every other edge is the control edge, light under the pointer. */
-select:not([multiple]):where(:not(.rounded-full, .border-accent)),
-main input[type="search"]:where(:not(.rounded-full, .border-accent)) {
+select:not([multiple]):where(:not([class~="rounded-full"], [class~="border-accent"])),
+main input[type="search"]:where(:not([class~="rounded-full"], [class~="border-accent"])) {
   border-color: rgb(var(--edge));
 }
-select:not([multiple]):where(:not(.rounded-full, .border-accent)):hover:enabled,
-main input[type="search"]:where(:not(.rounded-full, .border-accent)):hover:enabled {
+select:not([multiple]):where(:not([class~="rounded-full"], [class~="border-accent"])):hover:enabled,
+main input[type="search"]:where(:not([class~="rounded-full"], [class~="border-accent"])):hover:enabled {
   border-color: rgb(var(--fg));
 }
-select:not([multiple]):where(:not(.rounded-full)):disabled,
-main input[type="search"]:where(:not(.rounded-full)):disabled {
+select:not([multiple]):where(:not([class~="rounded-full"])):disabled,
+main input[type="search"]:where(:not([class~="rounded-full"])):disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

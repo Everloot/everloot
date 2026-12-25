@@ -44,4 +44,12 @@ describe("Segmented", () => {
     expect(segment(false)).not.toContain("border-b-accent");
     expect(segment(false)).toContain("border-b-transparent");
   });
+
+  test("a set wider than the screen scrolls in its own frame with every name whole", () => {
+    const html = renderToStaticMarkup(
+      <Segmented label="Zones" value="a" onChange={() => {}} options={[{ value: "a", label: "Eastern Plaguelands" }, { value: "b", label: "Stranglethorn Vale" }]} />,
+    );
+    expect(html).toMatch(/data-segmented="true" class="[^"]*max-w-full overflow-x-auto/);
+    expect(html.match(/<button[^>]*class="[^"]*shrink-0/g)).toHaveLength(2);
+  });
 });
