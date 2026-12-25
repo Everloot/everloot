@@ -36,7 +36,7 @@ export interface PublicMcpConfig extends ToolOptions {
   ecosystem?: EcosystemLoader;
   /** The web route's census rollup reader, aggregate only; without it population says it is not connected. */
   census?: CensusLoader;
-  /** The web route's guild ladder reader; without it guild_search and guild_rankings are not listed. */
+  /** The web route's guild ladder reader; without it guild_search and guild_rankings say guild data is not available right now. */
   guilds?: GuildReader;
   /**
    * Tools for this caller only, decided per request from its headers and the JSON-RPC body (the site's account
@@ -53,7 +53,7 @@ export interface PublicMcpConfig extends ToolOptions {
  */
 const TOOL_OPTION_KEYS = {
   answerSources: true, catalog: true, corpus: true, market: true, auctionHistory: true, gameData: true, completion: true, changes: true, ecosystem: true, census: true,
-  coverage: true, settledSummary: true, guilds: true, recheck: true, trusted: true, storedFacts: true, recipeThresholds: true,
+  coverage: true, settledSummary: true, guilds: true, recheck: true, trusted: true, storedFacts: true, recipeThresholds: true, storedOnly: true,
 } as const satisfies Record<keyof ToolOptions, true>;
 
 /** The loaders a config carries, picked out of the mount's settings. */

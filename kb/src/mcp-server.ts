@@ -208,6 +208,8 @@ export type AnswerSourcesLoader = () => Promise<{ facts: AnswerSourcesFacts; dat
 export type CorpusLoader = () => Promise<{ records: unknown[]; dataAsOf?: string | null } | null>;
 
 const UNAVAILABLE = "Public corpus unavailable. These figures are unrecorded, not zero.";
+/** Said by a host that answers from stored facts only (ToolOptions.storedOnly) while a tool's facts cannot be read. */
+const NOT_NOW = "Not available right now. Try again later. These figures are unrecorded, not zero.";
 
 /**
  * The site's stored auction history (web/src/lib/auction-history-store.ts): one realm and item's public days, read
@@ -862,11 +864,11 @@ function uploadsConfigured(loader?: CorpusLoader): boolean {
 export async function readPage<T>(
   tool: ToolName, loader: CorpusLoader | undefined,
   page: (facts: T, dataAsOf: string | null) => { text: string; page: object; url?: string },
-  recheck: readonly RecheckScope[] = [], stored?: StoredFactsLoader,
+  recheck: readonly RecheckScope[] = [], stored?: StoredFactsLoader, unread: string = UNAVAILABLE,
 ): Promise<StructuredAnswer> {
   const read = await readTooledFacts<T>(tool, loader, recheck, stored);
   if (!read) {
-    const reason = uploadsConfigured(loader) ? UNAVAILABLE : UPLOADS_UNSET;
+    const reason = uploadsConfigured(loader) ? unread : UPLOADS_UNSET;
     return { text: reason, structured: { connected: false, dataAsOf: null, reason } };
   }
   return pageAnswer(page(read.facts, read.dataAsOf), read.dataAsOf);
@@ -938,18 +940,23 @@ export interface ToolOptions { answerSources?: AnswerSourcesLoader; catalog?: Ca
   /** Everloot's own install ids (trusted-source.ts): a browsing day one of them scanned is public under 3, as in the market rollup. */
   trusted?: ReadonlySet<string>;
   /** Per-tool facts the host worked out ahead of time (StoredFactsLoader): read before `corpus` by the page tools. */
-  storedFacts?: StoredFactsLoader }
+  storedFacts?: StoredFactsLoader;
+  /**
+   * This host answers from stored facts and nothing else: a tool whose facts are missing says it is not available
+   * right now. The uploads are never read for an answer, whatever `corpus` holds.
+   */
+  storedOnly?: true }
 
-/** The guild ladder's tools: registered only when the host lends a guild reader (EVERLOOT_GUILDS on the site). */
-export const GUILD_TOOLS: readonly McpToolName[] = ["guild_search", "guild_rankings"];
-
-/** The protocol's tools this host answers: every one, less the guild ladder's without a guild reader. */
-export function registeredToolNames(options: Pick<ToolOptions, "guilds"> = {}): McpToolName[] {
-  return MCP_TOOL_NAMES.filter((name) => options.guilds || !GUILD_TOOLS.includes(name));
+/**
+ * The protocol's tools this host answers: always every one, so a client that kept the list never finds a tool gone.
+ * A tool whose data is off or missing says so in its answer.
+ */
+export function registeredToolNames(): McpToolName[] {
+  return [...MCP_TOOL_NAMES];
 }
 
-const GUILDS_OFF = "Guild pages are not on for this server.";
-const GUILDS_UNREAD = "Guild data unavailable. It is unrecorded, not zero.";
+/** The guild ladder's answer without a guild reader (EVERLOOT_GUILDS off on the site) and when the reader cannot tell. */
+const GUILDS_UNREAD = "Guild data is not available right now. It is unrecorded, not zero.";
 const GUILD_HIDDEN = "This guild asked to be hidden. Nothing about it is shown.";
 
 /** A tool's answer: the text every client gets, and the structured content of the tool's output schema. */
@@ -970,7 +977,10 @@ const NO_DISCOVERY_SCOPES: readonly RecheckScope[] = [];
  * createKnowledgeServer and the site's GET /api/tools/{tool} are both thin wrappers over these, so
  * a tool answers the same over MCP and over plain HTTP.
  */
-export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {}): ToolHandlers {
+export function createToolHandlers(db: ReleaseSource, host: ToolOptions = {}): ToolHandlers {
+  // A stored-only host reads no uploads: an absent corpus here also keeps the public URL and local files out.
+  const options: ToolOptions = host.storedOnly ? { ...host, corpus: async () => null } : host;
+  const unread = host.storedOnly ? NOT_NOW : UNAVAILABLE;
   const recheck = options.recheck ?? NO_DISCOVERY_SCOPES;
   // A catalog that cannot be read leaves the release's answer, never an error. The failure is kept, so the loader is
   // not run again for every request, and said once.
@@ -1018,7 +1028,7 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
   const confirmedOf = (hits: readonly { id: number; kind: string }[]): Promise<ConfirmedIds | null> =>
     hits.some(isConfirmable) ? confirmedCatalog(options.completion) : Promise.resolve(null);
   const readPageIn = <T>(tool: ToolName, page: (facts: T, dataAsOf: string | null) => { text: string; page: object; url?: string }) =>
-    readPage<T>(tool, options.corpus, page, recheck, options.storedFacts);
+    readPage<T>(tool, options.corpus, page, recheck, options.storedFacts, unread);
   const readFacts = <T>(tool: ToolName, render: (facts: T) => string) => fromTooledUploads(tool, render, options.corpus, recheck, options.storedFacts);
   const handlers: ToolHandlers = {
     search_knowledge: async (args) => {
@@ -1111,8 +1121,7 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
       if (!options.recipeThresholds) return readPageIn("recipe_thresholds", render);
       const read = await options.recipeThresholds().catch(() => null);
       if (read) return pageAnswer(render(read.facts), read.dataAsOf);
-      const reason = "Recipe observations are temporarily unavailable.";
-      return { text: reason, structured: { connected: false, dataAsOf: null, reason } };
+      return notRead(NOT_NOW);
     },
     item_page: async (args) => {
       const answer = await readPageIn("item_page", (facts: ReturnType<typeof itemToolFactsFromRecords>, dataAsOf) => {
@@ -1198,7 +1207,7 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
       });
     },
     guild_search: async (args) => {
-      if (!options.guilds) return notRead(GUILDS_OFF);
+      if (!options.guilds) return notRead(GUILDS_UNREAD);
       let read: Awaited<ReturnType<GuildReader["search"]>>;
       try { read = await options.guilds.search(args.query, args.limit ?? 10); } catch { read = null; }
       if (!read) return notRead(GUILDS_UNREAD);
@@ -1209,7 +1218,7 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
       };
     },
     guild_rankings: async (args) => {
-      if (!options.guilds) return notRead(GUILDS_OFF);
+      if (!options.guilds) return notRead(GUILDS_UNREAD);
       let read: Awaited<ReturnType<GuildReader["ladder"]>>;
       try { read = await options.guilds.ladder(); } catch { read = null; }
       if (!read) return notRead(GUILDS_UNREAD);
@@ -1253,7 +1262,7 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
         if (read) browse = { points: auctionHistory(realm, args.itemId, read.facts, options.trusted).points, dataAsOf: read.dataAsOf };
       }
       if (!browse && !market) {
-        const reason = uploadsConfigured(options.corpus) ? UNAVAILABLE : UPLOADS_UNSET;
+        const reason = uploadsConfigured(options.corpus) ? unread : UPLOADS_UNSET;
         return { text: reason, structured: { connected: false, dataAsOf: null, reason } };
       }
       return pageAnswer(auctionHistoryPage(args, lookup, scanDays, browse?.points ?? null, busiest?.house ?? null), browse?.dataAsOf ?? market?.dataAsOf ?? null);
@@ -1314,7 +1323,7 @@ export function createKnowledgeServer(db: ReleaseSource, options: ToolOptions = 
       return { content: [{ type: "text" as const, text }], ...(structuredContent ? { structuredContent } : {}) };
     },
   );
-  for (const name of registeredToolNames(options)) register(name, MCP_TOOLS[name], handlers[name] as (a: unknown) => Answer | Promise<Answer>);
+  for (const name of registeredToolNames()) register(name, MCP_TOOLS[name], handlers[name] as (a: unknown) => Answer | Promise<Answer>);
   // After the public tools, so a clash with one of their names throws instead of replacing it.
   for (const extra of extraTools) register(extra.name, extra.def, extra.handler, extra.strict);
   for (const uri of MCP_RESOURCE_URIS) {

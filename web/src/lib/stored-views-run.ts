@@ -22,6 +22,7 @@ import { buildMapCellsFile, writeMapCells } from "@/lib/map-cells-store";
 import { buildCreatureHeat, writeCreatureHeat } from "@/lib/creature-heat-store";
 import { buildAgreedMounts, writeAgreedMounts } from "@/lib/agreed-mounts-store";
 import { writeGuildLadder } from "@/lib/guild-ladder-store";
+import { currentAuthority, SharingChanged, writeSharedFacts } from "@/lib/shared-facts-store";
 import { forgetAllKept } from "@/lib/kept";
 import { writeViewsRun, type ViewsRun } from "@/lib/stored-views-status";
 import { writeDailyHistory } from "@/lib/platform-history";
@@ -114,6 +115,8 @@ export interface StoredViewsResult {
   creatureHeat: (Written & { bytes?: number; grids?: number; cells?: number; oversize?: boolean }) | null;
   /** The mounts 3 installs report (#2194): what the mount pages read instead of the corpus. */
   agreedMounts: (Written & { bytes?: number }) | null;
+  /** What collection_gap and gold_ledger answer from (#2267), so a tool call never replays the uploads. */
+  sharedFacts: (Written & { bytes?: number }) | null;
   databaseActivity: (Written & { entries?: number }) | null;
   guildLadder: (Written & { bytes?: number }) | null;
   marketBoards: (Written & { bytes?: number; ms?: number }) | null;
@@ -139,6 +142,8 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   // and shared: each read runs the publication pass again. An unreachable corpus fails every view that asks for it.
   // A retried step reads it again if the shared read failed; the views after it share whatever that retry read.
   let corpusRead: Promise<Corpus> | null = null;
+  // The sharing choices as they stood just before that read, for the view that must prove they still stand.
+  let corpusAuthority: Promise<string | null> = Promise.resolve(null);
   let aggregatesRead: Promise<AggregateSet> | null = null;
   let censusRead: Promise<CensusRead> | null = null;
   const sharedFailed = { corpus: false, aggregates: false, census: false };
@@ -151,7 +156,12 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
       sharedFailed.corpus = sharedFailed.aggregates = sharedFailed.census = false;
     },
   });
-  const corpus = () => (corpusRead ??= uploadStore.loadCorpus().then((c) => {
+  const readCorpus = async () => {
+    corpusAuthority = currentAuthority().catch(() => null);
+    await corpusAuthority;
+    return uploadStore.loadCorpus();
+  };
+  const corpus = () => (corpusRead ??= readCorpus().then((c) => {
     if (c.unreachable) throw new Error("corpus unreachable");
     return c;
   }).catch((err: unknown) => {
@@ -229,6 +239,20 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   const agreedMounts = await step("agreedMounts", "agreed mounts", () =>
     writeAgreedMounts({ added, rebuild, dataAsOf }, { build: async () => buildAgreedMounts(await corpus()) }));
   releaseKept();
+  // What players chose to share for collection_gap and gold_ledger (lib/shared-facts-store.ts, #2267). Sharing choices
+  // are checked even on idle runs. If one changed since the uploads were read, a retry reads them again.
+  const sharedFacts = await step("sharedFacts", "shared facts", () => writeSharedFacts({ added, rebuild, dataAsOf }, {
+    read: async () => {
+      const read = await corpus();
+      const authority = await corpusAuthority;
+      if (authority === null) { sharedFailed.corpus = true; throw new Error("sharing choices could not be read"); }
+      return { corpus: read, authority };
+    },
+  }).catch((err: unknown) => {
+    if (err instanceof SharingChanged) sharedFailed.corpus = true;
+    throw err;
+  }));
+  releaseKept();
   const databaseActivity = await step("databaseActivity", "database activity", () => writeDatabaseActivity({ added, rebuild, dataAsOf }, {
     build: async (previous) => buildDatabaseActivity(await corpus(), new Date(), previous),
   }));
@@ -274,7 +298,7 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   releaseKept();
   const auctionReports = run.reportsDue ? await step("auctionReports", "auction reports", () => writeAuctionReports()) : null;
   releaseKept();
-  return { settled, itemView, npcFacts, aggregates, searchNames, farmAreas, instanceFacts, auctionHistory, professions, mapPins, mapCells, creatureHeat, agreedMounts, databaseActivity, rankingWeeks: rankingWeeksView, censusView, guildLadder, marketBoards, coverage, auctionReports, failed, timings };
+  return { settled, itemView, npcFacts, aggregates, searchNames, farmAreas, instanceFacts, auctionHistory, professions, mapPins, mapCells, creatureHeat, agreedMounts, sharedFacts, databaseActivity, rankingWeeks: rankingWeeksView, censusView, guildLadder, marketBoards, coverage, auctionReports, failed, timings };
 }
 
 /**

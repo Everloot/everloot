@@ -858,8 +858,9 @@ export function createUploadStore(opts: {
    * carrying a GUID and no key is skipped, so no GUID can come out of here. In the cloud it reads the cron's census day
    * files (cached for `cacheMs`), or the single file before the cron has moved it; only before the first census exists
    * does it fold every upload. Dated by the census index, so the census says when its rows were last folded.
+   * `storedOnly` (the tools) never folds: before the first census file exists the census is unreachable.
    */
-  async function loadCensus(): Promise<CensusRead> {
+  async function loadCensus({ storedOnly = false }: { storedOnly?: boolean } = {}): Promise<CensusRead> {
     try {
       if (unavailable) throw new Error("Production storage is not configured");
       if (censusCached && Date.now() - censusCached.at < cacheMs) return censusCached.read;
@@ -877,6 +878,8 @@ export function createUploadStore(opts: {
         } else if (stored?.snapshot) {
           rows = stored.snapshot.rows;
           dataAsOf = stored.snapshot.generatedAt;
+        } else if (storedOnly) {
+          throw new Error("no stored census");
         } else {
           rows = (await foldAllCensus()).rows;
         }
