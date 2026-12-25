@@ -1,10 +1,14 @@
 import { ForeverApi } from "./api.js";
-import { runCrawl } from "./crawl.js";
+import { runCrawl, type FileLevels } from "./crawl.js";
 import { ArmoryStore, type CrawlStore } from "./store.js";
 import { guildSlug } from "../guilds.js";
 
 export { ForeverApi, runCrawl, ArmoryStore };
-export async function armoryCrawl(flags: Map<string, string>): Promise<void> {
+/** `fileLevels` comes from the caller: the game files' reader is the site's (web/scripts/armory-crawl.ts). */
+export async function armoryCrawl(
+  flags: Map<string, string>,
+  sources: { fileLevels?: (itemIds: readonly number[]) => Promise<FileLevels> } = {},
+): Promise<void> {
   const region = flags.get("region");
   if (region !== "us" && region !== "eu")
     throw Error("--region must be us or eu");
@@ -57,7 +61,7 @@ export async function armoryCrawl(flags: Map<string, string>): Promise<void> {
       serviceKey: required("SUPABASE_SERVICE_ROLE_KEY"),
     });
   }
-  const summary = await runCrawl({ region, budget, api, store, dryRun, details: true, log: console.log });
+  const summary = await runCrawl({ region, budget, api, store, dryRun, details: true, log: console.log, fileLevels: sources.fileLevels });
   if (store instanceof ArmoryStore && summary.calls > 0) {
     // An optional history snapshot should never fail a finished profile refresh.
     await store.snapshotRanks(region).catch((error: unknown) => console.warn("Armory rank snapshot failed", error));

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { equipmentConditionSlots } from "@everloot/protocol/private-sync";
 import attunements from "../../../addon/data/attunements.json";
-import { trustedNumbers } from "./armory-file-levels";
+import { gearNumbersNote, trustedNumbers } from "./armory-file-levels";
 import { evaluateAttunement, type AttunementChain } from "./attunements";
 import { ownBossKills } from "./boss-kill-sync-store";
 import { ownCharacterArmory, type CharacterArmory } from "./character-armory";
@@ -80,6 +80,7 @@ export async function loadOwnerCharacterDetails(userId: string, linkId: string) 
   const { link, armory, categories, sections, bossKills } = sources;
   const { name, realm, ruleset, race, class: characterClass, faction, level, lastUploadAt } = link;
   const blizzard = armory?.character && trustedNumbers(armory.character);
+  const gearNote = armory?.character ? gearNumbersNote(armory.character, ["itemLevel", "gearScore"]) : null;
   const quests = blizzard?.details?.quests;
   const clock = new Date();
   const now = clock.getTime() / 1_000;
@@ -92,7 +93,7 @@ export async function loadOwnerCharacterDetails(userId: string, linkId: string) 
       equipmentCondition: ownerEquipmentCondition(categories),
       armory: blizzard ? {
         source: "blizzard" as const, capturedAt: blizzard.fetchedAt,
-        guild: blizzard.guildName, itemLevel: blizzard.itemLevel, gearScore: blizzard.gearScore,
+        guild: blizzard.guildName, itemLevel: blizzard.itemLevel, gearScore: blizzard.gearScore, ...(gearNote ? { gearNote } : {}),
         equipment: blizzard.equipment.map(({ slot, itemId, name, level, quality, inventoryType }) =>
           ({ slot, itemId, name, level, quality, inventoryType })),
         statistics: blizzard.details?.statistics ?? null,
