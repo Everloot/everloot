@@ -44,6 +44,8 @@ const creatureHeat = vi.hoisted(() => ({ writeCreatureHeat: vi.fn(), buildCreatu
 vi.mock("@/lib/creature-heat-store", () => creatureHeat);
 const agreedMounts = vi.hoisted(() => ({ writeAgreedMounts: vi.fn(), buildAgreedMounts: vi.fn() }));
 vi.mock("@/lib/agreed-mounts-store", () => agreedMounts);
+const shared = vi.hoisted(() => ({ writeSharedFacts: vi.fn(), currentAuthority: vi.fn() }));
+vi.mock("@/lib/shared-facts-store", () => ({ ...shared, buildSharedFacts: vi.fn(), SharingChanged: class extends Error {} }));
 const activity = vi.hoisted(() => ({ writeDatabaseActivity: vi.fn(), buildDatabaseActivity: vi.fn() }));
 vi.mock("@/lib/database-activity-store", () => ({ writeDatabaseActivity: activity.writeDatabaseActivity }));
 vi.mock("@/lib/database-activity", () => ({ buildDatabaseActivity: activity.buildDatabaseActivity }));
@@ -56,6 +58,8 @@ import { writeAuctionReports } from "@/lib/auction-report-store";
 import { writeMarketBoards } from "@/lib/market-boards";
 beforeEach(() => {
   store.loadCorpus.mockReset();
+  shared.writeSharedFacts.mockReset().mockResolvedValue({ written: false });
+  shared.currentAuthority.mockReset().mockResolvedValue("same");
   guilds.writeGuildLadder.mockReset().mockResolvedValue({ written: false });
   searchNames.writeSearchNames.mockReset().mockResolvedValue({ written: false });
   farmAreas.writeFarmAreas.mockReset().mockResolvedValue({ written: false });

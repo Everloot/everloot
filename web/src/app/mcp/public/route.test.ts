@@ -5,7 +5,7 @@ import { MCP_TOOL_NAMES, MCP_TOOLS } from "@everloot/protocol";
 import { z } from "zod";
 
 /** The keyless list with EVERLOOT_GUILDS off: the protocol's tools less the guild ladder's two. */
-const PUBLIC_NAMES = MCP_TOOL_NAMES.filter((name) => name !== "guild_search" && name !== "guild_rankings");
+const PUBLIC_NAMES = [...MCP_TOOL_NAMES];
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { MY_BUILDS_REFUSAL } from "@/lib/saved-builds";
 import { openDb } from "@kb/db";
@@ -89,6 +89,7 @@ test("a spent quota is 429 with retry-after; a quota outage fails closed", async
   const limited = await POST(initialize());
   expect(limited.status).toBe(429);
   expect(limited.headers.get("retry-after")).toBe("90");
+  expect(await limited.text()).toContain("Try again in 90 seconds");
   expect(deps.recordUsage).toHaveBeenCalledWith("mcp_public.http_rate_limited");
   deps.mcp.mockRejectedValueOnce(new Error("Quota storage unavailable"));
   expect((await POST(initialize())).status).toBe(503);

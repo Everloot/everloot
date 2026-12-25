@@ -21,12 +21,12 @@ test("every public endpoint, every MCP tool and every record kind has exactly on
   expect(new Set(API_ROUTES.map(endpointSlug)).size).toBe(API_ROUTES.length);
 });
 
-test("with EVERLOOT_GUILDS off the guild ladder's two tools have no docs page and their addresses name no tool", () => {
+test("with EVERLOOT_GUILDS off the guild ladder's two tools keep their docs page", () => {
   const hrefs = DOCS_TABS.flatMap((tab) => tab.groups.flatMap((group) => group.pages.map((page) => page.href)));
   for (const name of ["guild_search", "guild_rankings"] as const) {
-    expect(hrefs).not.toContain(toolHref(name));
-    expect(toolFromSlug(name.replaceAll("_", "-"))).toBeUndefined();
-    expect(legacyAnchors()).not.toHaveProperty(`tool-${name}`);
+    expect(hrefs).toContain(toolHref(name));
+    expect(toolFromSlug(name.replaceAll("_", "-"))).toBe(name);
+    expect(legacyAnchors()).toHaveProperty(`tool-${name}`);
   }
   expect(toolFromSlug("guild-board")).toBe("guild_board");
 });

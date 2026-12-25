@@ -25,11 +25,8 @@ test("both files list every MCP tool the protocol declares", async () => {
   }
 });
 
-test("the guild ladder's two tools are listed only while EVERLOOT_GUILDS is on, and the count follows", async () => {
-  expect(llmsTxt()).not.toContain("guild_search");
-  expect(await llmsFullTxt()).not.toContain("guild_rankings");
-  expect(llmsTxt()).toContain(`${MCP_TOOL_NAMES.length - 2} tools:`);
-  vi.stubEnv("EVERLOOT_GUILDS", "1");
+test.each(["", "1"])("every tool is listed and counted with EVERLOOT_GUILDS=%j", async (on) => {
+  vi.stubEnv("EVERLOOT_GUILDS", on);
   try {
     expect(llmsTxt()).toContain("guild_search");
     expect(llmsTxt()).toContain(`${MCP_TOOL_NAMES.length} tools:`);

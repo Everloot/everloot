@@ -483,8 +483,8 @@ export function instanceDefs(facts: InstanceFacts, asOf: Date = new Date()): Ins
 
 /**
  * What a host lends the guild tools: the site's ladder data, its guild search and one guild's page, with hidden
- * guilds already left out. A host without one (a standalone server, or the site with EVERLOOT_GUILDS off) does
- * not register guild_search and guild_rankings, and guild_board answers from the officer board only. Null from
+ * guilds already left out. A host without one (a standalone server, or the site with EVERLOOT_GUILDS off)
+ * says guild data is not available right now for guild_search and guild_rankings, and guild_board answers from the officer board only. Null from
  * any of them means the data could not be read, which is not an empty answer.
  */
 export interface GuildReader {

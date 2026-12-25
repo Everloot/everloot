@@ -62,8 +62,9 @@ export function storedToolFacts(set: AggregateSet, tool: ToolName): unknown {
       rates: set.drops.rates, measuredZeros: set.drops.measuredZeros, names: set.items.names, objects: set.items.objects,
       sightings: set.sightings, pending: set.items.pending, ...(set.world.recheck?.length ? { recheck: set.world.recheck } : {}),
     };
+    // The stored file keeps each NPC as its agreed row, not its sightings (npc-facts-store.ts).
     case "world_map_near": return {
-      npcs: set.world.npcs, vendors: set.world.vendors, recheck: set.world.recheck ?? [],
+      npcs: set.world.npcs, ...(set.world.agreedNpcs ? { agreedNpcs: set.world.agreedNpcs } : {}), vendors: set.world.vendors, recheck: set.world.recheck ?? [],
       entrances: set.instances.entrances, sightings: set.sightings,
     };
     default: return null;
@@ -83,8 +84,11 @@ async function toolFacts(tool: ToolName): Promise<{ facts: unknown; dataAsOf: st
     case "guild_board": {
       const stored = await loadStoredGuildLadder();
       if (!stored) return null;
-      // Read after the file, on every call, so a character hidden since the job ran is left out. An unreadable list keeps no name.
-      return { facts: withoutHiddenPlayers(stored.rollup.facts, await hiddenPlayersOrNull()), dataAsOf: stored.dataAsOf };
+      // Read after the file, on every call, so a character hidden since the job ran is left out. With an unreadable list
+      // nothing is shown, and an empty board would read as "nothing found", so the tool says it is not available right now.
+      // A hidden guild is the guild reader's to refuse (mcp-server.ts guild_board).
+      const hidden = await hiddenPlayersOrNull();
+      return hidden ? { facts: withoutHiddenPlayers(stored.rollup.facts, hidden), dataAsOf: stored.dataAsOf } : null;
     }
     case "collection_gap": case "gold_ledger": {
       const shared = await loadSharedFacts();

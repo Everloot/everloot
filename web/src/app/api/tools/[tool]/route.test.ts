@@ -11,6 +11,8 @@ const stored = vi.hoisted(() => ({ set: vi.fn() }));
 vi.mock("@/lib/aggregate-store", async (actual) => ({ ...(await actual<typeof import("@/lib/aggregate-store")>()), loadStoredAggregates: stored.set }));
 const professionView = vi.hoisted(() => ({ load: vi.fn() }));
 vi.mock("@/lib/profession-store", async (actual) => ({ ...(await actual<typeof import("@/lib/profession-store")>()), loadStoredProfessions: professionView.load }));
+const ladder = vi.hoisted(() => ({ load: vi.fn() }));
+vi.mock("@/lib/guild-ladder-store", async (actual) => ({ ...(await actual<typeof import("@/lib/guild-ladder-store")>()), loadStoredGuildLadder: ladder.load }));
 vi.mock("@/lib/release", () => ({ getRelease: () => (store.release.db ? store.release : null) }));
 // A handler whose store read throws (the real handlers degrade most of those to "unrecorded"), set per test.
 vi.mock("@kb/mcp-server", async (importOriginal) => {
@@ -30,6 +32,7 @@ import { GET } from "./route";
 import type { IntakeRecord } from "@everloot/protocol";
 import { anonymousAggregates } from "@/lib/aggregate-store";
 import { buildProfessions } from "@/lib/profession-store";
+import { buildGuildRollup } from "@/lib/guild-rollup";
 import { MY_BUILDS_REFUSAL } from "@/lib/saved-builds";
 import { argumentsFromQuery } from "@/lib/tool-query";
 import { searchOnly } from "@/lib/chat/agent";
@@ -48,9 +51,10 @@ beforeEach(async () => {
   store.fail = null;
   stored.set.mockReset().mockResolvedValue(null);
   professionView.load.mockReset().mockResolvedValue(null);
+  ladder.load.mockReset().mockResolvedValue(null);
   store.api.mockReset().mockResolvedValue({ allowed: true, retryAfter: 0 });
   store.mcp.mockReset().mockResolvedValue({ allowed: true, retryAfter: 0 });
-  store.loadCorpus.mockResolvedValue({ uploads: 3, records, dataAsOf: AS_OF, unreachable: false });
+  store.loadCorpus.mockReset().mockRejectedValue(new Error("a tool must not read the uploads"));
   store.loadMarket.mockResolvedValue({ state: null, dataAsOf: null });
   const db = openDb(":memory:");
   await replaceSourceRows(db, "curated", ["lore_page"], [{ kind: "lore_page", extId: "291323", name: "Thrall", body: "Warchief of the Horde.", gameVersion: "lore", sourceUrl: "https://warcraft.wiki.gg/wiki/Thrall", retrievedAt: "2023-11-13" }]);
@@ -93,7 +97,8 @@ test("the public evidence route returns a scope response instead of Forever data
   expect(body.text).toContain("This question asks about Retail WoW.");
 });
 
-test("an upload tool reads the site's store in process and answers under the uploads envelope", async () => {
+test("an upload tool reads the stored facts and answers under the uploads envelope", async () => {
+  stored.set.mockResolvedValue(anonymousAggregates({ uploads: 3, records: records as IntakeRecord[], dataAsOf: AS_OF }));
   const body = toolAnswerResponse.parse(await (await get("item_page", "?itemId=1234")).json());
   const answer = z.object(MCP_TOOLS.item_page.outputSchema).parse(body.answer);
   expect(answer).toMatchObject({ connected: true, dataAsOf: AS_OF });
@@ -101,14 +106,15 @@ test("an upload tool reads the site's store in process and answers under the upl
   expect(body.text).toContain("Data as of 2026-10-18");
 });
 
-test("with the cron's stored set, a page tool over HTTP never opens the corpus and answers the same", async () => {
-  const viaCorpus = toolAnswerResponse.parse(await (await get("entity_relations", "?kind=item&id=1234&direction=from")).json());
-  expect(viaCorpus.answer).toMatchObject({ connected: true, dataAsOf: AS_OF });
-  expect(store.loadCorpus).toHaveBeenCalled();
+test("without the stored set a page tool says it is not available right now, and with it it answers; neither opens the corpus", async () => {
+  const res = await get("entity_relations", "?kind=item&id=1234&direction=from");
+  expect(res.status).toBe(200);
+  const without = toolAnswerResponse.parse(await res.json());
+  expect(without.answer).toMatchObject({ connected: false, dataAsOf: null });
+  expect(without.text).toContain("Not available right now");
   stored.set.mockResolvedValue(anonymousAggregates({ uploads: 3, records: records as IntakeRecord[], dataAsOf: AS_OF }));
-  store.loadCorpus.mockReset().mockRejectedValue(new Error("the corpus must not be read"));
   const viaStore = toolAnswerResponse.parse(await (await get("entity_relations", "?kind=item&id=1234&direction=from")).json());
-  expect(viaStore).toEqual(viaCorpus);
+  expect(viaStore.answer).toMatchObject({ connected: true, dataAsOf: AS_OF });
   expect(viaStore.text).toContain("456");
   expect(store.loadCorpus).not.toHaveBeenCalled();
 });
@@ -184,11 +190,18 @@ test("a bad argument the handler refuses is a 400 with its message; a store fail
   log.mockRestore();
 });
 
-test("the guild ladder's tools are unknown with EVERLOOT_GUILDS off, and answer under their schema with it on", async () => {
-  const off = await get("guild_rankings");
-  expect(off.status).toBe(404);
-  expect((await off.json()).error.split("Tools: ")[1]).not.toMatch(/guild_(search|rankings)/);
-  vi.stubEnv("EVERLOOT_GUILDS", "1");
+test("the guild ladder's tools say they are not available right now with EVERLOOT_GUILDS off or no stored file, and answer with both", async () => {
+  for (const on of ["", "1"]) {
+    vi.stubEnv("EVERLOOT_GUILDS", on);
+    for (const [tool, query] of [["guild_rankings", ""], ["guild_search", "?query=night"]] as const) {
+      const res = await get(tool, query);
+      expect(res.status).toBe(200);
+      const body = toolAnswerResponse.parse(await res.json());
+      expect(body.answer).toMatchObject({ connected: false, dataAsOf: null });
+      expect(body.text).toContain("not available right now");
+    }
+  }
+  ladder.load.mockResolvedValue({ rollup: buildGuildRollup("k", [], new Date(AS_OF)), dataAsOf: AS_OF });
   const on = toolAnswerResponse.parse(await (await get("guild_rankings")).json());
   expect(z.object(MCP_TOOLS.guild_rankings.outputSchema).parse(on.answer)).toMatchObject({ connected: true, page: { instance: null, rows: [] } });
   expect(on.text).toContain("No instance has an agreed kill yet.");
@@ -200,7 +213,7 @@ test("my_builds is unknown with the switch off, and with it on answers for the s
   vi.stubEnv("EVERLOOT_DATA_GUARD", "1");
   const off = await get("my_builds");
   expect(off.status).toBe(404);
-  expect((await off.json()).error).toBe(`No tool named my_builds. Tools: ${MCP_TOOL_NAMES.filter((n) => n !== "guild_search" && n !== "guild_rankings").join(", ")}.`);
+  expect((await off.json()).error).toBe(`No tool named my_builds. Tools: ${MCP_TOOL_NAMES.join(", ")}.`);
   vi.stubEnv("EVERLOOT_SAVED_BUILDS", "1");
   auth.getUser.mockResolvedValue(null);
   const signedOut = await get("my_builds");
@@ -224,6 +237,7 @@ test("with the data guard on, the MCP's quota decides before the tool runs, not 
   const res = await get("everloot_plan");
   expect(res.status).toBe(429);
   expect(res.headers.get("retry-after")).toBe("30");
+  expect(await res.text()).toContain("Try again in 30 seconds");
 });
 
 test("with the data guard on, a key is counted on the drops surface and spends no anonymous quota", async () => {

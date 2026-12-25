@@ -33,7 +33,7 @@ import { readResource } from "./resources.js";
 import { handleTalentPlan, handleTalentTree } from "./talent-tools.js";
 import { handleRecipeThresholds, pathFactsFromRecords, recipeFactsFromRecords, recipeThresholdsStructured } from "./recipe-thresholds.js";
 import { formatNpcPage, formatQuestPage, formatVendorPage, npcFactsFromRecords, npcPage, questPage, vendorPage, worldFactsFromRecords } from "./world-pages.js";
-import { handleWorldMapNear, mapFactsFromRecords, nearResult, nearZoneSpot } from "./world-map-near.js";
+import { handleWorldMapNear, mapFactsFromRecords, nearResult, nearZoneSpot, type NearFacts } from "./world-map-near.js";
 import { WORLD_MAP_DATA } from "./world-map-file.js";
 import { CLIENT_EDGES, CLIENT_LAYER, CLIENT_SKILLS, CLIENT_TAXONOMY } from "./client-layer-file.js";
 import { RACE_TABLE } from "./client-races-file.js";
@@ -210,6 +210,8 @@ export type CorpusLoader = () => Promise<{ records: unknown[]; dataAsOf?: string
 const UNAVAILABLE = "Public corpus unavailable. These figures are unrecorded, not zero.";
 /** Said by a host that answers from stored facts only (ToolOptions.storedOnly) while a tool's facts cannot be read. */
 const NOT_NOW = "Not available right now. Try again later. These figures are unrecorded, not zero.";
+/** Added to a lookup's answer while the names players reported cannot be read, so a miss never reads as "no such thing". */
+const NAMES_NOT_NOW = "Names reported by players are not available right now, so an item, NPC, object or quest may be missing from this answer. Try again later.";
 
 /**
  * The site's stored auction history (web/src/lib/auction-history-store.ts): one realm and item's public days, read
@@ -993,7 +995,7 @@ export function createToolHandlers(db: ReleaseSource, host: ToolOptions = {}): T
       return null;
     }
   };
-  const catalogOf = async (includeGameplay = true): Promise<CatalogIndex> => {
+  const catalogOf = async (includeGameplay = true, read: { namesMissing?: boolean } = {}): Promise<CatalogIndex> => {
     const catalog = await filesCatalogOf();
     // The host's stored facts first (the site's aggregates file, built by the cron with the same scopes), so a
     // discovery call never replays the corpus on the site Worker (#1354). Without them, the corpus as before.
@@ -1015,6 +1017,7 @@ export function createToolHandlers(db: ReleaseSource, host: ToolOptions = {}): T
       }
       gameplay = gameplayMemo.index;
     }
+    if (includeGameplay && !gameplay && options.storedOnly) read.namesMissing = true;
     // No gameplay index: the files catalog answers as it is, so a lore or release-only call between two gameplay
     // calls never evicts the merged index.
     if (!gameplay && catalog) return catalog;
@@ -1030,17 +1033,20 @@ export function createToolHandlers(db: ReleaseSource, host: ToolOptions = {}): T
   const readPageIn = <T>(tool: ToolName, page: (facts: T, dataAsOf: string | null) => { text: string; page: object; url?: string }) =>
     readPage<T>(tool, options.corpus, page, recheck, options.storedFacts, unread);
   const readFacts = <T>(tool: ToolName, render: (facts: T) => string) => fromTooledUploads(tool, render, options.corpus, recheck, options.storedFacts);
+  const withNames = (text: string, read: { namesMissing?: boolean }): string => read.namesMissing ? `${text}\n${NAMES_NOT_NOW}` : text;
   const handlers: ToolHandlers = {
     search_knowledge: async (args) => {
-      const result = await searchResult(db, args, await catalogOf((!args.version || args.version === "forever") && gameplayKind(args.kind)));
+      const read = {};
+      const result = await searchResult(db, args, await catalogOf((!args.version || args.version === "forever") && gameplayKind(args.kind), read));
       const ids = await confirmedOf(result.hits);
-      return { text: await textOfSearch(db, result, ids), structured: { hits: annotate(await withPages(db, result.hits), ids) } };
+      return { text: withNames(await textOfSearch(db, result, ids), read), structured: { hits: annotate(await withPages(db, result.hits), ids) } };
     },
     get_entity: async (args) => {
-      const catalog = await catalogOf(gameplayId(args.id));
+      const names = {};
+      const catalog = await catalogOf(gameplayId(args.id), names);
       const hit = await entityOf(db, args.id, catalog);
       const ids = await confirmedOf(hit ? [hit] : []);
-      if (args.field === undefined || !hit) return { text: await handleGetEntity(db, args, catalog, ids), structured: { hit: hit ? annotate(await withPages(db, [hit]), ids)[0]! : null } };
+      if (args.field === undefined || !hit) return { text: hit ? await handleGetEntity(db, args, catalog, ids) : withNames(await handleGetEntity(db, args, catalog, ids), names), structured: { hit: hit ? annotate(await withPages(db, [hit]), ids)[0]! : null } };
       const data = await dataOf(db, args.id, catalog);
       const read = readFieldOf(data, args.field, args);
       const shown = annotate(await withPages(db, [hit]), ids)[0]!;
@@ -1050,18 +1056,20 @@ export function createToolHandlers(db: ReleaseSource, host: ToolOptions = {}): T
       return { text: hitText(shown, `${label}${rowsText(read)}`, ids), structured: { hit: shown, field: fieldOut(read) } };
     },
     get_by_name: async (args) => {
-      const catalog = await catalogOf(gameplayKind(args.kind));
+      const names = {};
+      const catalog = await catalogOf(gameplayKind(args.kind), names);
       const hits = await namedHits(db, args.name, args.kind, catalog);
       const ids = await confirmedOf(hits);
-      return { text: await handleGetByName(db, args, catalog, ids), structured: { hits: annotate(await withPages(db, hits), ids) } };
+      return { text: withNames(await handleGetByName(db, args, catalog, ids), names), structured: { hits: annotate(await withPages(db, hits), ids) } };
     },
     search: async (args) => jsonAnswer({
       results: (await searchHits(db, { query: args.query, limit: 10 }, await catalogOf())).map((h) => ({ id: String(h.id), title: h.name, url: recordUrl(h, SITE) })),
     }),
     fetch: async (args) => {
       const numeric = /^\d{1,15}$/.test(args.id) ? Number(args.id) : undefined;
+      const names: { namesMissing?: boolean } = {};
       if (numeric !== undefined && isCatalogId(numeric)) {
-        const catalog = await catalogOf(gameplayId(numeric));
+        const catalog = await catalogOf(gameplayId(numeric), names);
         const record = catalog ? getCatalogEntity(catalog, numeric) : undefined;
         if (record) {
           const ids = await confirmedOf([record]);
@@ -1079,7 +1087,7 @@ export function createToolHandlers(db: ReleaseSource, host: ToolOptions = {}): T
         }
       }
       const doc = numeric !== undefined && !isCatalogId(numeric) ? await getDocument(db, numeric) : undefined;
-      if (!doc) throw new ToolArgumentError(`No record with id "${args.id}". Ids come from search results.`);
+      if (!doc) throw new ToolArgumentError(names.namesMissing ? NAMES_NOT_NOW : `No record with id "${args.id}". Ids come from search results.`);
       const { text, ...read } = fetchedText(args, doc.data, () => doc.body);
       return jsonAnswer({
         id: String(doc.id), title: doc.name, text, url: recordUrl(doc, SITE),
@@ -1148,7 +1156,7 @@ export function createToolHandlers(db: ReleaseSource, host: ToolOptions = {}): T
       const page = vendorPage(args.vendorNpcId, facts);
       return { text: formatVendorPage(page), page, url: vendorPageUrl(page) };
     }),
-    world_map_near: (args) => readPageIn("world_map_near", (facts: ReturnType<typeof mapFactsFromRecords>) => {
+    world_map_near: (args) => readPageIn("world_map_near", (facts: NearFacts) => {
       const page = nearResult(args, WORLD_MAP_DATA, facts);
       // An answer from an NPC links that NPC's page (it has an agreed pin); one from a spot, the map there.
       const spot = page.ok && args.npcId === undefined ? nearZoneSpot(args, WORLD_MAP_DATA) : null;
