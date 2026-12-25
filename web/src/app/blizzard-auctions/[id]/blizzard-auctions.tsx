@@ -15,11 +15,21 @@ export function SavedPricesNote({ savedAt, market }: { savedAt: string | undefin
 /** Blizzard publishes each house about hourly: past 3 hours a price is shown as old and compared with nothing. */
 export const isOld = (snapshotAt: string) => Date.now() - Date.parse(snapshotAt) > 3 * 3_600_000;
 
-/** The lowest buyout among a region's recent prices. Nobody is cheapest alone, or when every house asks the same. */
+/**
+ * The lowest buyout among a region's recent prices, house against house: a house can publish an item twice, as an item
+ * and as a commodity, and its own two prices are no comparison. Nobody is cheapest alone, or when every house asks the same.
+ */
 function cheapest(rows: BlizzardPrice[]): number | null {
-  const prices = rows.filter((r) => !isOld(r.snapshotAt)).map((r) => r.minUnit);
-  const least = Math.min(...prices);
-  return prices.some((price) => price > least) ? least : null;
+  const houses = new Map<number, number>();
+  for (const r of rows) if (!isOld(r.snapshotAt)) houses.set(r.houseId, Math.min(r.minUnit, houses.get(r.houseId) ?? Infinity));
+  const least = Math.min(...houses.values());
+  return [...houses.values()].some((price) => price > least) ? least : null;
+}
+
+/** The one quote a market page shows on top: a recent price before an old one, then the lowest buyout. */
+export function marketQuote(rows: BlizzardPrice[], market: BlizzardMarket | null): BlizzardPrice | undefined {
+  return rows.filter((r) => r.region === market?.region && r.houseId === market.house)
+    .sort((a, b) => Number(isOld(a.snapshotAt)) - Number(isOld(b.snapshotAt)) || a.minUnit - b.minUnit)[0];
 }
 
 /**
@@ -58,7 +68,7 @@ function RegionHouses({ region, rows, itemId, market }: { region: "us" | "eu"; r
   if (!rows.length) return <section aria-labelledby={id}><h2 id={id} className="text-title-sm text-fg">Every {name} house</h2><p className="mt-1 text-meta text-fg-2">No {name} house lists this item in Blizzard&apos;s newest data.</p></section>;
   // By ruleset, then Alliance, Horde, Blackwater.
   const sorted = [...rows].sort((a, b) => houseOrder(a.houseId) - houseOrder(b.houseId));
-  const least = cheapest(rows);
+  const least = cheapest(rows), shown = marketQuote(rows, market);
   const isCheapest = (r: BlizzardPrice) => r.minUnit === least && !isOld(r.snapshotAt);
   const columns: Column<BlizzardPrice>[] = [
     { key: "house", header: "House", cell: (r) => (
@@ -66,7 +76,7 @@ function RegionHouses({ region, rows, itemId, market }: { region: "us" | "eu"; r
         {itemId && BLIZZARD_HOUSES.has(r.houseId)
           ? <a className="-my-3 py-3 underline decoration-edge underline-offset-4 hover:decoration-fg" href={`/blizzard-auctions/${itemId}?${blizzardMarketQuery({ region, house: r.houseId })}`}><HouseName id={r.houseId} name={r.houseName} /></a>
           : <span><HouseName id={r.houseId} name={r.houseName} /></span>}
-        {market?.house === r.houseId && <Badge tone="neutral">Shown above</Badge>}
+        {r === shown && <Badge tone="neutral">Shown above</Badge>}
         {isCheapest(r) && <Badge tone="neutral">Cheapest</Badge>}
       </span>
     ) },
@@ -81,7 +91,7 @@ function RegionHouses({ region, rows, itemId, market }: { region: "us" | "eu"; r
         Unit buyout prices when Blizzard last published each house. Typical is the median unit by quantity. A house that
         lists none is left out. These are kept apart from the prices players&apos; scans report.
       </p>
-      <DataTable caption={`Blizzard auction house prices, ${name}`} columns={columns} rows={sorted} rowKey={(r) => `${r.houseId}:${r.snapshotAt}`} rowClass={(r) => (isCheapest(r) ? "bg-accent/10" : undefined)} {...phoneFold(columns, sorted)} />
+      <DataTable caption={`Blizzard auction house prices, ${name}`} columns={columns} rows={sorted} rowKey={(r) => `${r.houseId}:${rows.indexOf(r)}`} rowClass={(r) => (isCheapest(r) ? "bg-accent/10" : undefined)} {...phoneFold(columns, sorted)} />
     </section>
   );
 }

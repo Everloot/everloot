@@ -45,6 +45,7 @@ const unread = (read: Extract<Read, { ok: false }>) => read.reason === "unavaila
 /** One house's last 30 days: the chart, its newest days beside it, and every stored day behind "Show all". */
 export function MarketHistory({ read, market }: { read: Read; market: BlizzardMarket }) {
   if (!read.ok) return <Message>{unread(read)}</Message>;
+  const today = new Date().toISOString().slice(0, 10);
   const label = houseLabel(market.house, ""), scope = `${market.region.toUpperCase()} · ${label}`;
   const groups = byKind(read.rows.filter((r) => r.region === market.region && r.houseId === market.house));
   if (!groups.length) return <Message>{`No Blizzard auction house history for this item in ${scope} yet.`}</Message>;
@@ -53,7 +54,7 @@ export function MarketHistory({ read, market }: { read: Read; market: BlizzardMa
     return <section key={kind} data-market-history={kind} aria-labelledby={`history-${kind}`} className="mt-4">
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(33%,max-content)]">
         <Card padding="sm">
-          <HistoryChart series={points(rows)} heading={<>
+          <HistoryChart series={points(rows)} until={today} heading={<>
             <h2 id={`history-${kind}`} className="text-base font-semibold text-fg">Last 30 days{named}</h2>
             <p className="text-meta text-fg-2">{market.region.toUpperCase()} · <HouseName id={market.house} /></p>
           </>} />

@@ -144,6 +144,20 @@ describe("the cheapest house", () => {
   });
 });
 
+test("a house publishing an item twice is not compared with itself, and only the quote on top is marked", async () => {
+  on("2026-11-13");
+  const at = "2026-11-13T17:30:00.000Z", two = [house(110, 90, at), house(110, 50, at)];
+  const doc = table(two);
+  expect(tagged(doc, "Cheapest")).toHaveLength(0);
+  expect(tagged(doc, "Shown above").map((tr) => tr.textContent)).toEqual([expect.stringContaining("50")]);
+  blizzard.load.mockResolvedValue({ ok: true, rows: two });
+  expect(dom(await render("2589", MARKET)).querySelector("[data-market-facts] dd")!.textContent).toContain("50");
+  // Against another house, only its cheaper listing is named.
+  expect(tagged(table([...two, house(111, 70, at)]), "Cheapest").map((tr) => tr.textContent)).toEqual([expect.stringContaining("50")]);
+  // A recent quote is shown before a cheaper old one.
+  expect(tagged(table([house(110, 10, "2026-11-13T09:00:00.000Z"), house(110, 60, at)]), "Shown above").map((tr) => tr.textContent)).toEqual([expect.stringContaining("60")]);
+});
+
 test("a chosen market shows its region only, and says so when that region has none", () => {
   expect([...table(rows).querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Every US house"]);
   const none = table([rows[1]]);
@@ -160,10 +174,14 @@ test("a phone keeps both prices as columns under a gold, and folds them with the
 });
 
 const MARKET = { region: "us", house: "110" };
+/** The chart ends today, so its tests set the day. */
+const on = (day: string) => vi.useFakeTimers({ now: new Date(`${day}T18:00:00.000Z`), toFake: ["Date"] });
+afterEach(() => { vi.useRealTimers(); });
 const dayRow = (day: string, minUnit: number, over: Partial<BlizzardHistoryPrice> = {}): BlizzardHistoryPrice =>
   ({ region: "us", houseId: 110, houseName: "Alliance Auction House", kind: "commodities", day, snapshotAt: `${day}T23:10:00.000Z`, minUnit, typicalUnit: minUnit * 2, quantity: 4, auctions: 2, ...over });
 
 test("a market page runs item, picker, facts, chart, recent days, then every house", async () => {
+  on("2026-11-13");
   blizzard.history.mockResolvedValue({ ok: true, rows: Array.from({ length: 12 }, (_, i) => dayRow(`2026-11-${String(i + 1).padStart(2, "0")}`, 100 + i)) });
   const doc = dom(await render("2589", MARKET));
   const order = ["h1", "[data-market-picker]", "[data-market-facts]", "figure", "[data-market-history] table", "[data-disclosure]", "[data-blizzard-auctions]"].map((s) => doc.querySelector(s)!);
@@ -180,6 +198,7 @@ test("a market page runs item, picker, facts, chart, recent days, then every hou
 });
 
 test("a missing day is a gap in the line, a stray high day a hollow dot with its price in words", async () => {
+  on("2026-11-24");
   const days = Array.from({ length: 24 }, (_, i) => i + 1).filter((d) => d !== 10);
   blizzard.history.mockResolvedValue({ ok: true, rows: days.map((d) => dayRow(`2026-11-${String(d).padStart(2, "0")}`, d === 20 ? 9_000 : 50)) });
   const doc = dom(await render("2589", MARKET));
@@ -189,7 +208,26 @@ test("a missing day is a gap in the line, a stray high day a hollow dot with its
   expect([...doc.querySelectorAll("[data-history-tick]")].at(-1)!.textContent).toBe("0c");
 });
 
+test("the last 30 days end today: days since the last listing are an empty stretch", async () => {
+  on("2026-11-29");
+  blizzard.history.mockResolvedValue({ ok: true, rows: [dayRow("2026-11-02", 50), dayRow("2026-11-05", 50)] });
+  const doc = dom(await render("2589", MARKET));
+  expect(doc.querySelector("figure svg title")!.textContent).toContain("Oct 30, 2026 to Nov 29, 2026");
+  const dots = [...doc.querySelectorAll<HTMLElement>('[data-history-dot="min"]')].map((dot) => parseFloat(dot.style.left));
+  expect(dots).toEqual([expect.closeTo(10, 5), expect.closeTo(20, 5)]);
+});
+
+test("one stray day among few leaves the other days their scale", async () => {
+  on("2026-11-12");
+  blizzard.history.mockResolvedValue({ ok: true, rows: Array.from({ length: 11 }, (_, i) => dayRow(`2026-11-${String(i + 1).padStart(2, "0")}`, i === 6 ? 90_000 : 50, i === 6 ? { typicalUnit: 90_000 } : {})) });
+  const doc = dom(await render("2589", MARKET));
+  expect(doc.querySelectorAll("[data-history-clipped]")).toHaveLength(2);
+  expect(doc.querySelector("[data-history-tick]")!.textContent).toBe("1s");
+  expect(doc.querySelector("figure ul")!.textContent).toContain("Nov 7: typical 9g");
+});
+
 test("an item sold both ways keeps two charts, each named", async () => {
+  on("2026-11-13");
   blizzard.history.mockResolvedValue({ ok: true, rows: [dayRow("2026-11-12", 10), dayRow("2026-11-12", 90, { kind: "items" })] });
   const doc = dom(await render("2589", MARKET));
   expect([...doc.querySelectorAll("figure h2")].map((h) => h.textContent)).toEqual(["Last 30 days, Items", "Last 30 days, Commodities"]);

@@ -10,7 +10,7 @@ import { shownItemIcons } from "@/lib/item-icons";
 import { shownItemName } from "@/lib/items";
 import { loadShownNames } from "@/lib/shown-item-names";
 import { formatCopper } from "@kb/market";
-import { BlizzardAuctions, isOld } from "./blizzard-auctions";
+import { BlizzardAuctions, isOld, marketQuote } from "./blizzard-auctions";
 import { BlizzardHistory, MarketHistory } from "./history";
 import { MarketPicker } from "./market-picker";
 import { utcStamp } from "@/lib/time";
@@ -61,7 +61,7 @@ export default async function BlizzardAuctionPage(props: Props) {
   const itemId = Number(id);
   const [read, history, name, search] = await Promise.all([loadBlizzardPrices(itemId), loadBlizzardHistory(itemId), itemName(itemId), props.searchParams]);
   const market = blizzardMarket(search?.region, search?.house);
-  const picked = market && read.ok ? read.rows.find((row) => row.region === market.region && row.houseId === market.house) : undefined;
+  const picked = read.ok ? marketQuote(read.rows, market) : undefined;
   const browseHref = market ? `/blizzard-auctions?${blizzardMarketQuery(market)}` : "/blizzard-auctions";
   return (
     <Container>

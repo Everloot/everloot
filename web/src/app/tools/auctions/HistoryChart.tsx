@@ -34,13 +34,14 @@ function historyAxis(values: number[]): { low: number; high: number } {
 
 /**
  * The 30 days of prices up to the last point: minimum dashed, median solid. With a `heading` it is the full-size form:
- * a price scale from zero, day labels, the heading and legend above, and a price past the scale named under it.
+ * a price scale from zero, day labels, the heading and legend above, and a price past the scale named under it. That
+ * form can end on a later day, `until`, so days since the last price are an empty stretch and not left out.
  */
-export function HistoryChart({ series, heading }: { series: HistoryPoint[]; heading?: ReactNode }) {
+export function HistoryChart({ series, heading, until }: { series: HistoryPoint[]; heading?: ReactNode; until?: string }) {
   const title = useId();
   const points = series.filter((p) => p.min !== null || p.median !== null);
   if (!points.length) return <p className="text-meta text-fg-2">No price history on this market yet.</p>;
-  if (heading) return <ScaledChart series={series} last={Date.parse(points.at(-1)!.t)} heading={heading} title={title} />;
+  if (heading) return <ScaledChart series={series} last={Math.max(Date.parse(points.at(-1)!.t), until ? Date.parse(until) : 0)} heading={heading} title={title} />;
   const values = points.flatMap((p) => [p.min, p.median, p.p25, p.p75].filter((v): v is number => v !== null));
   const { low, high } = historyAxis(values);
   const last = Date.parse(points.at(-1)!.t), first = last - 30 * 86400000;
@@ -80,13 +81,26 @@ export function scaleStep(high: number): number {
   return [1, 2, 2.5, 5, 10].map((n) => n * power).find((n) => n >= least && Number.isInteger(n))!;
 }
 
+/**
+ * The highest price the full-size chart is scaled for. A day far above the rest (past four times what three days in four
+ * stay under) is left to its hollow dot. Days are counted, not prices: a stray day moves both lines at once, and with
+ * few days stored it would pass for a normal one. One or two days have no rest to stand out from.
+ */
+export function scaleHigh(days: number[]): number {
+  const sorted = [...days].sort((a, b) => a - b);
+  if (sorted.length < 3) return sorted.at(-1)!;
+  const usual = sorted[Math.floor(0.75 * (sorted.length - 1))]!;
+  return sorted.filter((day) => day <= usual * 4).at(-1)!;
+}
+
 /** "1s", not "1s 0c": a scale's round price. */
 const scaleText = (copper: number) => formatCopper(copper).replace(/ 0c$/, "").replace(/ 0s$/, "");
 
 function ScaledChart({ series, last, heading, title }: { series: HistoryPoint[]; last: number; heading: ReactNode; title: string }) {
   const first = last - 30 * DAY;
   const shown = series.filter((p) => Date.parse(p.t) >= first);
-  const step = scaleStep(historyAxis(shown.flatMap((p) => [p.min, p.median].filter((v): v is number => v !== null))).high);
+  const days = shown.map((p) => Math.max(p.min ?? 0, p.median ?? 0)).filter((high) => high > 0);
+  const step = scaleStep(scaleHigh(days.length ? days : [0]));
   const top = step * 4;
   const x = (p: HistoryPoint) => (Date.parse(p.t) - first) / (last - first) * 100;
   const y = (v: number) => (1 - Math.min(v, top) / top) * 100;
