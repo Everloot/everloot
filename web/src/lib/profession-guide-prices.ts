@@ -1,4 +1,7 @@
 import { auctionCut } from "@kb/auction-fees";
+import type { FullPriceRow } from "@kb/market";
+import { needsPatternConfirmation } from "@kb/profession-leveling";
+import type { ProfessionGuideRecipe } from "./profession-guide-data";
 
 type Material = { itemId: number; count: number };
 type QuoteInputs = {
@@ -13,6 +16,57 @@ type QuoteInputs = {
 };
 export type GuideDisenchants = Readonly<Record<number, readonly Material[]>>;
 export type VendorPrices = Readonly<Record<number, number>>;
+
+/** Older lowest prices say what a recipe cost, not what it costs. */
+const MAX_LISTING_AGE_DAYS = 2;
+export const FEW_LISTED = 2;
+
+/** The lowest listing of a recipe item on one realm and house. */
+export type RecipeListing = { itemId: number; copper: number; listed: number; day: string; ageDays: number };
+export type ListedRecipe = ProfessionGuideRecipe & { auction?: RecipeListing };
+
+/** Recipe items to look up. Ones that ask for reputation or a specialization are shown with that requirement, never planned. */
+export function recipeItemIds(recipes: readonly ProfessionGuideRecipe[]): number[] {
+  return [...new Set(recipes.flatMap(recipe => recipe.tradableItems?.map(item => item.itemId) ?? []))].sort((a, b) => a - b);
+}
+
+function listingOf(itemId: number, quotes: ReadonlyMap<number, FullPriceRow>): RecipeListing | undefined {
+  const row = quotes.get(itemId);
+  if (!row) return undefined;
+  const [, , copper, , listed, day, , , ageDays] = row;
+  return copper > 0 && listed > 0 ? { itemId, copper, listed, day, ageDays } : undefined;
+}
+
+export const usableListing = (listing: RecipeListing | undefined): listing is RecipeListing =>
+  listing !== undefined && listing.ageDays <= MAX_LISTING_AGE_DAYS;
+
+const cheapest = (rows: (RecipeListing | undefined)[]) => rows.filter(row => row !== undefined).sort((a, b) =>
+  Number(!usableListing(a)) - Number(!usableListing(b)) || a.ageDays * Number(!usableListing(a)) - b.ageDays * Number(!usableListing(b))
+  || a.copper - b.copper)[0];
+
+/** The best listing anyone with the profession could use, current ones first. */
+export function openListing(recipe: ProfessionGuideRecipe, quotes: ReadonlyMap<number, FullPriceRow>): RecipeListing | undefined {
+  return cheapest((recipe.tradableItems ?? []).filter(item => !item.requiredStanding && !item.requiredAbility)
+    .map(item => listingOf(item.itemId, quotes)));
+}
+
+/** A current listing of a recipe that asks for more than skill. */
+export function restrictedListing(recipe: ProfessionGuideRecipe, quotes: ReadonlyMap<number, FullPriceRow>): RecipeListing | undefined {
+  const best = cheapest((recipe.tradableItems ?? []).filter(item => item.requiredStanding || item.requiredAbility)
+    .map(item => listingOf(item.itemId, quotes)));
+  return usableListing(best) ? best : undefined;
+}
+
+/** Give a recipe its auction price when that is the only usable way to learn it, or the cheaper one. */
+export function listRecipe(recipe: ProfessionGuideRecipe, quotes: ReadonlyMap<number, FullPriceRow>): ListedRecipe {
+  const listing = openListing(recipe, quotes);
+  if (!usableListing(listing)) return recipe;
+  if (!needsPatternConfirmation(recipe)) {
+    // A vendor sells it at a price we do not know. Keep that route as it is.
+    if (typeof recipe.trainingCopper !== "number" || recipe.trainingCopper <= listing.copper) return recipe;
+  }
+  return { ...recipe, trainingCopper: listing.copper, auction: listing };
+}
 
 /** The items we actually need, including priced results and the materials they can disenchant into. */
 export function requestedGuideItems(recipes: readonly QuoteInputs[], disenchants: GuideDisenchants): number[] {
