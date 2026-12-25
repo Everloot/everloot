@@ -32,16 +32,21 @@ export async function pickItem(raw: string, shown: SearchShown | null): Promise<
   if (typed) return known(Number(typed[1]));
   const named = namedId(text);
   if (named) {
-    // The name may have been edited after the item was picked: the two must still be the same item.
+    // The name may have been edited after the item was picked: the two must still be the same item. An ID with no shown
+    // name proves nothing about the text in front of it, so that text is searched first (below).
     const name = shown?.names.items.get(named.id);
-    if (!name || name.toLowerCase() === named.name.toLowerCase()) return known(named.id);
+    if (!shown || name?.toLowerCase() === named.name.toLowerCase()) return known(named.id);
   }
   if (!shown) return { state: "unread", text };
   const name = named?.name ?? text;
   const rows = await suggest(name, "item", shown.names, { tolerant: true });
   const choices = rows.flatMap((r) => (r.type === "item" ? [{ id: r.id, label: r.label, quality: r.quality }] : []));
-  // Two items can share a name, so only a single exact match is taken without asking.
+  // Two items can share a name, so only a single match is taken without asking: the one exact name, or the one item the
+  // text finds at all. A near match never overrides an ID the visitor also gave: that one is asked.
   const exact = choices.filter((c) => c.label.toLowerCase() === name.toLowerCase());
-  if (exact.length === 1) return known(exact[0]!.id);
-  return choices.length ? { state: "choose", text, choices: exact.length ? exact : choices } : { state: "none", text };
+  const found = exact.length ? exact : choices;
+  if (found.length === 1 && (exact.length || !named)) return known(found[0]!.id);
+  if (found.length) return { state: "choose", text, choices: found };
+  // Nothing goes by that name: an ID with no shown name is then all there is to go on, and is shown as its number.
+  return named && !shown.names.items.has(named.id) ? known(named.id) : { state: "none", text };
 }
