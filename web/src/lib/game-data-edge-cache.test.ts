@@ -179,3 +179,77 @@ describe("the private store through the shared cache", () => {
   });
 });
 
+/** Item files behind a private store with the shared cache; `cold` is a page on an instance that kept nothing. */
+function itemFiles(shard: unknown) {
+  const { store } = fakeStore();
+  const files = { index: itemIndex as unknown, shard, shardReads: 0, indexReads: 0 };
+  const fetcher = async (input: Request) => {
+    if (input.url.endsWith("/items.json")) { files.indexReads++; return Response.json(files.index); }
+    files.shardReads++;
+    return Response.json(files.shard);
+  };
+  const assets = parseSiteManifest(siteManifest, "https://assets.example.test/build/70450")!;
+  const open = (edge: EdgeCacheStore | null = store) => privateStoreFromEnv(ENV, fetcher as unknown as typeof fetch, edge)!;
+  return { store, files, assets, open };
+}
+/** Runs at five past the hour, so the minutes a test passes stay in one generation. */
+async function atFivePast(run: (pass: (ms: number) => void) => Promise<void>) {
+  vi.useFakeTimers({ now: Date.UTC(2026, 11, 4, 10, 5, 0), toFake: ["Date"] });
+  try {
+    forgetPrivateReads();
+    await run((ms) => vi.setSystemTime(Date.now() + ms));
+  } finally {
+    vi.useRealTimers();
+  }
+}
+const BROKEN_SHARD = { ...shard0, 25: { n: 5 } };
+
+describe("a shared item shard with a broken record", () => {
+  test("costs new instances one download a minute while it stays broken, and the repaired file is read and shared", () => atFivePast(async (pass) => {
+    const { files, assets, open } = itemFiles(BROKEN_SHARD);
+    const cold = () => { forgetPrivateReads(); return readItemTips(assets, [25], open()); };
+    for (let i = 0; i < 4; i++) { expect((await cold()).degraded).toBe(true); pass(250); }
+    expect(files.shardReads).toBe(1);
+    // A minute after the file was read, not after the last instance found it.
+    pass(58_000);
+    expect((await cold()).degraded).toBe(true);
+    expect(files.shardReads).toBe(1);
+    pass(1_001);
+    for (let i = 0; i < 4; i++) expect((await cold()).degraded).toBe(true);
+    expect(files.shardReads).toBe(2);
+    files.shard = shard0;
+    pass(61_000);
+    for (let i = 0; i < 4; i++) expect((await cold()).tips.get(25)?.name).toBe("Worn Shortsword");
+    expect(files.shardReads).toBe(3);
+  }));
+
+  test("still answers for its good records", () => atFivePast(async () => {
+    const { files, assets, open } = itemFiles(BROKEN_SHARD);
+    await readItemTips(assets, [25], open());
+    forgetPrivateReads();
+    expect((await readItemTips(assets, [9], open())).tips.get(9)?.name).toBe("Linen Cloth");
+    expect(files.shardReads).toBe(1);
+  }));
+
+  test("an instance that kept the broken file does not undo a corrected shared copy", () => atFivePast(async (pass) => {
+    const { store, files, assets, open } = itemFiles(BROKEN_SHARD);
+    const path = "70450/items/0.json";
+    // Read here for a good record, so nothing marked it.
+    await readItemTips(assets, [9], open());
+    await writeEdgeFile(store, ENV.GAME_DATA_BUCKET, path, JSON.stringify(shard0), edgeGeneration());
+    pass(1_000);
+    expect((await readItemTips(assets, [25], open())).degraded).toBe(true);
+    forgetPrivateReads();
+    expect((await readItemTips(assets, [25], open())).degraded).toBe(false);
+    expect(files.shardReads).toBe(1);
+  }));
+
+  test("is asked for again after a minute with no shared cache", () => atFivePast(async (pass) => {
+    const { files, assets, open } = itemFiles(BROKEN_SHARD);
+    expect((await readItemTips(assets, [25], open(null))).degraded).toBe(true);
+    files.shard = shard0;
+    pass(61_000);
+    expect((await readItemTips(assets, [25], open(null))).degraded).toBe(false);
+    expect(files.shardReads).toBe(2);
+  }));
+});

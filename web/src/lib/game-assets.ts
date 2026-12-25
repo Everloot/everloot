@@ -237,8 +237,9 @@ export interface PrivateStore {
    */
   readParsed?<T>(path: string, parse: (raw: unknown) => T): Promise<T | null | typeof PRIVATE_UNREACHABLE>;
   /**
-   * For a reader that found a broken record in a file `readParsed` gave it: the store then asks the bucket for the file
-   * again after a minute, as for a file of the wrong shape, and no other instance uses the shared copy.
+   * For a reader that found a broken record in a file it got from this store: the file is asked for again a minute after
+   * it was read, here and on every instance that shares the copy, instead of within the hour. Until then the shared copy
+   * still answers, so a record that stays broken costs one download a minute, not one per instance.
    */
   distrust?(path: string): Promise<void>;
 }
@@ -248,7 +249,7 @@ export const PRIVATE_UNREACHABLE: unique symbol = Symbol("private bucket unreach
 export const PRIVATE_MALFORMED: unique symbol = Symbol("private file malformed");
 
 // Signed requests differ every time, so the fetch cache cannot keep them; this does, per server instance.
-// `distrusted`: a reader found a broken record in it (`PrivateStore.distrust`).
+// `distrusted`: a reader found a broken record in it (`PrivateStore.distrust`), so it is kept RETRY_MS, not the hour.
 const kept = new Map<string, { at: number; value: unknown | null; distrusted?: boolean }>();
 // The read of each file in progress. Pages that ask for a file while it is being read wait on that read, so a burst of
 // item pages on a new instance downloads and parses the 1.3 MB names file once instead of once per page (20 copies at
@@ -256,6 +257,10 @@ const kept = new Map<string, { at: number; value: unknown | null; distrusted?: b
 // A file read through `readParsed` is kept, and read, under its URL with PARSED after it.
 const reading = new Map<string, Promise<unknown | null>>();
 const PARSED = "#parsed";
+const RETRY_MS = 60_000;
+// The shared copy of a file with a broken record is under its path with BROKEN after it, with the time it was read. The
+// file's own shared copy is then `null`, which no reader accepts as a file.
+const BROKEN = "#broken";
 /** For tests: forget what the private bucket returned. */
 export const forgetPrivateReads = () => { kept.clear(); reading.clear(); forgetItemLevels(); };
 
@@ -268,6 +273,20 @@ export async function waitAtMost<T>(read: Promise<T>, ms: number): Promise<T | t
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([read, new Promise<typeof WAITED_TOO_LONG>((resolve) => { timer = setTimeout(() => resolve(WAITED_TOO_LONG), ms); })])
     .finally(() => clearTimeout(timer));
+}
+
+/** A shared copy under BROKEN: the file's text and when it was read. Null when there is none. */
+function brokenCopy(copy: string | null): { at: number; text: string } | null {
+  try {
+    const { at, text } = JSON.parse(copy ?? "null") as { at: unknown; text: unknown };
+    return typeof at === "number" && typeof text === "string" ? { at, text } : null;
+  } catch {
+    return null;
+  }
+}
+/** Whether a file's text holds `value`. */
+function sameJson(text: string, value: unknown): boolean {
+  try { return JSON.stringify(JSON.parse(text)) === JSON.stringify(value); } catch { return false; }
 }
 
 /**
@@ -288,7 +307,7 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
     const hit = kept.get(key);
     // A miss, a failed read or a file of the wrong shape is kept a minute, so it is not asked for on every page view.
     const short = hit?.value === null || hit?.value === PRIVATE_UNREACHABLE || hit?.value === PRIVATE_MALFORMED || hit?.distrusted;
-    if (hit && Date.now() - hit.at < (short ? 60_000 : REVALIDATE_SECONDS * 1000)) return hit.value;
+    if (hit && Date.now() - hit.at < (short ? RETRY_MS : REVALIDATE_SECONDS * 1000)) return hit.value;
     const other = reading.get(key);
     if (other) {
       const value = await waitAtMost(other, FETCH_TIMEOUT_MS);
@@ -300,7 +319,12 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
       let value: unknown | null = null;
       // The location's shared copy first (game-data-edge-cache.ts): another isolate here may already have read the file.
       const generation = edgeGeneration();
-      const shared = await readEdgeFile(edge, bucket, path, generation);
+      let shared = await readEdgeFile(edge, bucket, path, generation);
+      let brokenAt: number | undefined;
+      if (shared === "null") {
+        const copy = brokenCopy(await readEdgeFile(edge, bucket, `${path}${BROKEN}`, generation));
+        if (copy && Date.now() - copy.at < RETRY_MS) { shared = copy.text; brokenAt = copy.at; }
+      }
       if (shared !== null) {
         // Through Response.json, as a bucket answer is read, so both paths give the same kind of object.
         try { value = parsed(await new Response(shared).json()); } catch { value = null; }
@@ -308,6 +332,7 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
       // A shared copy of the wrong shape is not used: the bucket may hold the corrected file by now.
       if (shared === null || value === null || value === PRIVATE_MALFORMED) {
         value = null;
+        brokenAt = undefined;
         try {
           const signed = await client.sign(url, { method: "GET", headers: { accept: "application/json" } });
           // No `cache: "no-store"`: in Next that option turns a prerendered route dynamic the moment it reads the bucket
@@ -327,7 +352,7 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
           value = PRIVATE_UNREACHABLE;
         }
       }
-      kept.set(key, { at: Date.now(), value });
+      kept.set(key, brokenAt === undefined ? { at: Date.now(), value } : { at: brokenAt, value, distrusted: true });
       return value;
     })().finally(() => { if (reading.get(key) === read) reading.delete(key); });
     reading.set(key, read);
@@ -337,11 +362,14 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
     read: (path) => get(path),
     readParsed: <T>(path: string, parse: (raw: unknown) => T) => get(path, parse) as Promise<T | null | typeof PRIVATE_UNREACHABLE>,
     distrust: async (path) => {
-      const hit = kept.get(`${root}/${path}${PARSED}`);
-      if (!hit || hit.distrusted) return;
-      hit.distrusted = true;
-      // Over the shared copy: `null` is no file any reader accepts, so the next instance reads the bucket.
-      await writeEdgeFile(edge, bucket, path, "null", edgeGeneration());
+      const hits = [kept.get(`${root}/${path}`), kept.get(`${root}/${path}${PARSED}`)].filter((hit) => hit && !hit.distrusted);
+      for (const hit of hits) hit!.distrusted = true;
+      const hit = hits[0], generation = edgeGeneration();
+      const text = hit ? await readEdgeFile(edge, bucket, path, generation) : null;
+      // Only the copy this reader saw: another instance may have shared a corrected file since.
+      if (!hit || !text || text === "null" || !sameJson(text, hit.value)) return;
+      await writeEdgeFile(edge, bucket, `${path}${BROKEN}`, JSON.stringify({ at: hit.at, text }), generation);
+      await writeEdgeFile(edge, bucket, path, "null", generation);
     },
   };
 }
