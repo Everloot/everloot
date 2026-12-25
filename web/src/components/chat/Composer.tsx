@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { aiText, freeAnswers, type FreeState } from "@/lib/chat/ai-options";
 import { chatLabel, chatLanguage, type ChatLanguage } from "@/lib/chat/language";
 import type { ShellCharacter } from "@/lib/account-shell-types";
 import type { SavedProvider } from "@/lib/chat/store";
@@ -12,6 +13,7 @@ const menu = "min-h-8 max-w-[14rem] rounded-full border border-line bg-panel px-
 
 const className = (slug: string) => slug.charAt(0).toUpperCase() + slug.slice(1);
 export type ChatMode = "provider" | "free" | "search";
+export interface AiPanel { open(): void }
 
 /**
  * The question box grows with the text, Enter sends and Shift+Enter
@@ -33,6 +35,10 @@ export default function Composer(p: {
   onProvidersChange: (providers: SavedProvider[]) => void;
   /** The free model's providers, in the order they are tried; empty while it is off, null until the site has said. */
   free?: string[] | null;
+  /** Whether free AI answers the next question, and why not. */
+  freeState: FreeState;
+  /** Opens the AI options from outside the box: a notice, or a failed answer. */
+  panelRef?: RefObject<AiPanel | null>;
   mode: ChatMode;
   onMode: (mode: ChatMode) => void;
   characters: ShellCharacter[];
@@ -48,9 +54,35 @@ export default function Composer(p: {
   const names = p.free ?? [];
   const free = names.length > 0;
   const mode = free && p.mode === "search" ? "search" : "free";
+  const asksFree = free && mode === "free" && freeAnswers(p.freeState);
   const models = modelOptions(p.providers);
   const dialog = useRef<HTMLDialogElement>(null);
   const [setupOpen, setSetupOpen] = useState(false);
+  // Where the keyboard goes when the dialog closes: back to what opened it, or on to the question box after a choice.
+  const opener = useRef<HTMLElement | null>(null);
+  const connect = useRef<HTMLButtonElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const chosen = useRef(false);
+  const openPanel = () => {
+    if (crossesDocumentBoundary(window.location.pathname)) return;
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    chosen.current = false;
+    dialog.current?.showModal();
+    setSetupOpen(true);
+    title.current?.focus();
+  };
+  useImperativeHandle(p.panelRef, () => ({ open: openPanel }));
+  const closed = () => {
+    setSetupOpen(false);
+    const from = opener.current;
+    if (chosen.current) p.box.current?.focus();
+    else (from?.isConnected && from !== document.body ? from : connect.current)?.focus();
+  };
+  const choose = (mode: ChatMode) => {
+    p.onMode(mode);
+    chosen.current = true;
+    dialog.current?.close();
+  };
   const heading = useId();
   const modeHelp = useId();
   const suggestionHelp = useId();
@@ -119,12 +151,7 @@ export default function Composer(p: {
               </optgroup>)}
             </select>
           ) : <span className={`${chip} border-accent/40 text-fg`}>{t("Everloot Free", "Everloot gratis", "Everloot gratuit")}</span>}
-          <button type="button" aria-haspopup="dialog" disabled={p.busy} className="ctl min-h-11 px-2 text-xs text-fg-2 hover:text-fg"
-            onClick={() => {
-              if (crossesDocumentBoundary(window.location.pathname)) return;
-              dialog.current?.showModal();
-              setSetupOpen(true);
-            }}>{spanish ? models.length ? "Gestionar IA" : "Conectar IA" : models.length ? "Manage AI" : "Connect AI"}</button>
+          <button ref={connect} type="button" aria-haspopup="dialog" disabled={p.busy} className="ctl !min-h-11 px-2 text-xs text-fg-2 hover:text-fg" onClick={openPanel}>{spanish ? models.length ? "Gestionar IA" : "Conectar IA" : models.length ? "Manage AI" : "Connect AI"}</button>
           {p.note && (
             <span className={chip}>
               {spanish ? "Nota" : "Note"}: {p.note.title}
@@ -159,33 +186,27 @@ export default function Composer(p: {
         {language === "fr"
           ? active ? "Ton fournisseur reçoit la question, l\u2019historique et le contexte joint. Ses tarifs s\u2019appliquent."
             : p.free === null ? "Si l\u2019IA gratuite est active, elle peut transmettre la conversation et le contexte joint à son fournisseur."
-            : free && mode === "free" ? `L\u2019IA gratuite peut transmettre la conversation et le contexte joint à ${names.join(" ou ")}. Si elle est indisponible, Everloot affiche les résultats de la recherche.`
+            : asksFree ? `L\u2019IA gratuite peut transmettre la conversation et le contexte joint à ${names.join(" ou ")}. Si elle est indisponible, Everloot affiche les résultats de la recherche.`
               : "Données du jeu avec sources · Sans fournisseur d\u2019IA"
-          : spanish
-          ? active ? "Tu proveedor recibe la pregunta, el historial del chat y el contexto adjunto. Se aplican sus tarifas."
-            : p.free === null ? "Si la IA gratuita está activa, puede enviar tu chat y el contexto adjunto a su proveedor."
-            : free && mode === "free" ? `La IA gratuita puede enviar tu chat y el contexto adjunto a ${names.join(" o ")}. Si la IA no está disponible, Everloot muestra los resultados de búsqueda.`
-              : "Datos del juego con fuentes · Sin proveedor de IA"
-          : active ? "Your provider receives the question, chat history and attached context. Its pricing applies."
-          : p.free === null ? "When free AI is on, it can send your chat and attached context to its provider."
-          : free && mode === "free" ? `Free AI can send your chat and attached context to ${names.join(" or ")}. Everloot search takes over when AI is unavailable.`
-            : "Sourced game data · No AI provider"}
+          : active ? aiText(spanish, "help.key")
+          // A question asked before the site has said can still go to free AI, so the line must not promise otherwise.
+          : p.free === null && p.mode !== "search" ? spanish ? "Si la IA gratuita está activa, puede enviar tu chat y el contexto adjunto a su proveedor." : "When free AI is on, it can send your chat and attached context to its provider."
+          : asksFree ? aiText(spanish, "help.free", { names: names.join(spanish ? " o " : " or ") })
+          : aiText(spanish, "help.search")}
       </p>
     </form>
-    <dialog ref={dialog} lang={spanish ? "es" : undefined} aria-labelledby={heading} onClose={() => setSetupOpen(false)}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-card border border-edge bg-panel p-4 text-fg backdrop:bg-canvas/80 sm:p-6">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 id={heading} className="text-lg font-semibold">{spanish ? "Usa tu clave" : "Bring your key"}</h2>
-        <button type="button" className="ctl min-h-11 px-3 text-sm text-fg-2" onClick={() => dialog.current?.close()}>{spanish ? "Cerrar" : "Close"}</button>
+    <dialog ref={dialog} lang={spanish ? "es" : "en"} aria-labelledby={heading} onClose={closed}
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto rounded-card border border-edge bg-panel p-4 text-fg backdrop:bg-canvas/80 sm:p-6">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 ref={title} id={heading} tabIndex={-1} className="text-lg font-semibold focus:outline-none">{aiText(spanish, "panel.title")}</h2>
+        <button type="button" className="ctl !min-h-11 px-3 text-sm text-fg-2" onClick={() => dialog.current?.close()}>{aiText(spanish, "panel.close")}</button>
       </div>
-      {setupOpen && <ChatKeys spanish={spanish} onProvidersChange={p.onProvidersChange} onUse={(providers) => {
-        p.onProvidersChange(providers);
-        p.onMode("provider");
-        dialog.current?.close();
-        p.box.current?.focus();
-      }} />}
+      <p className="mb-4 text-sm text-fg-2">{aiText(spanish, "panel.intro")}</p>
+      {setupOpen && <ChatKeys names={p.free ?? null} state={p.freeState} mode={active ? "provider" : p.mode === "search" ? "search" : "free"} spanish={spanish}
+        onProvidersChange={p.onProvidersChange} onFree={() => choose("free")} onSearch={() => choose("search")}
+        onUse={(providers) => { p.onProvidersChange(providers); choose("provider"); }} />}
       <a href="/docs/mcp/clients" target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center text-sm text-fg-2 underline decoration-edge underline-offset-4 hover:text-fg">
-        {spanish ? "Usar Everloot en otra aplicación de IA" : "Use Everloot in another AI app"}<span className="sr-only">{spanish ? " (se abre en otra pestaña)" : " (opens in a new tab)"}</span>
+        {aiText(spanish, "panel.otherapp")}<span className="sr-only"> {aiText(spanish, "panel.newtab")}</span>
       </a>
     </dialog>
   </>);

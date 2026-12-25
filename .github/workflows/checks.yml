@@ -87,30 +87,19 @@ jobs:
       - name: Every commit is signed off (DCO)
         if: github.event_name == 'pull_request'
         run: python scripts/test_check_dco.py && python scripts/check_dco.py "origin/${{ github.base_ref }}" HEAD
-  verify:
+  # The four parts below run side by side, each on its own runner with the same install. `verify` at the end stands for
+  # all of them: a new part must be added to its `needs`.
+  kb:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22.23.2'
-          cache: npm
-          cache-dependency-path: |
-            packages/protocol/package-lock.json
-            kb/package-lock.json
-            web/package-lock.json
-            companion/package-lock.json
-            desktop/package-lock.json
-      - run: npm ci && npm test && npm run typecheck && npm run build && git diff --exit-code -- dist schema
+      - uses: ./.github/actions/install
+      - run: npm test && npm run typecheck && npm run build && git diff --exit-code -- dist schema
         working-directory: packages/protocol
       - name: The protocol version follows its semver rule against what is published
         run: npx tsx scripts/check-semver.ts
         working-directory: packages/protocol
-      - run: npm ci
-        working-directory: kb
-      - run: npm ci
-        working-directory: web
       - run: npm test -- --maxWorkers=2 && npm run typecheck
         working-directory: kb
       # On every run, not only when kb/wiki changes: new game data can also break a page's bindings.
@@ -135,8 +124,29 @@ jobs:
           python3 scripts/test_export_base_guides.py
           python3 scripts/export_base_guides.py "$BASE_SHA" "$RUNNER_TEMP/base-guides"
           cd kb && npm run kb -- guide-check --previous "$RUNNER_TEMP/base-guides"
-      - run: npm test && npm run typecheck && npm run lint && npm run build
+  web-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/install
+      - run: npm test
         working-directory: web
+  web-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/install
+      # `pretest` writes the two generated files the type check reads.
+      - run: npm run pretest && npm run typecheck && npm run lint && npm run build
+        working-directory: web
+  apps-addon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/install
       - run: npm ci && npm test && npm run typecheck
         working-directory: companion
       - run: npm ci && npm test && npm run typecheck && npm run build
@@ -164,3 +174,17 @@ jobs:
           else
             git diff --exit-code -- web/public/downloads
           fi
+  # The one name branch protection, auto-merge and the deploy know. always() matters: without it a failed part would
+  # leave this job skipped, and GitHub counts a skipped required check as passed.
+  verify:
+    if: always()
+    needs: [kb, web-tests, web-build, apps-addon]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          PARTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$PARTS"
+          jq -e 'all(.[]; .result == "success")' <<< "$PARTS" > /dev/null || { echo "::error::A part failed, was cancelled or was skipped."; exit 1; }

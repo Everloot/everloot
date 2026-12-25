@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import type { ClientSpells } from "@kb/client-spells";
 import { CLIENT_SPELLS } from "@/data/game-data/client-spells";
-import { castText, costText, effectValue, rangeText, schoolNames, spellRanks, timeText, tooltipRows } from "./spell-card";
+import { CLIENT_CLASS_SPELLS } from "@/data/game-data/client-class-spells";
+import { castText, classRankList, classSpellRanks, costText, effectValue, rangeText, schoolNames, spellRanks, timeText, tooltipRows } from "./spell-card";
 
 const table = (spells: ClientSpells["spells"]): ClientSpells => ({ ...CLIENT_SPELLS, spells });
 
@@ -38,4 +39,22 @@ test("ranks follow the replaces links both ways, the lower id where one spell ha
   expect(spellRanks(5, t)).toEqual([]);
   const loop = table({ "1": { supersedes: 2 }, "2": { supersedes: 1 } });
   expect(spellRanks(1, loop).sort()).toEqual([1, 2]);
+});
+
+test("a class's unchained spells of one name are its ranks by level; a chained name keeps to the files' chain", () => {
+  const mage = { ...CLIENT_CLASS_SPELLS, classes: { mage: { ...Object.values(CLIENT_CLASS_SPELLS.classes)[0]!, spells: [12, 10, 11, 20, 21, 30, 31] } } } as unknown as typeof CLIENT_CLASS_SPELLS;
+  const names = new Map([[10, "Bolt"], [11, "Bolt"], [12, "Bolt"], [20, "Ward"], [21, "Ward"], [30, "Twin"], [31, "Twin"]]);
+  const spells = table({ "10": { level: 6 }, "11": { level: 1 }, "12": { level: 12 }, "20": { level: 1 }, "21": { level: 8 }, "30": { level: 5 }, "31": { level: 5 } });
+  const list = (id: number, from = spells) => classRankList(id, (spell) => names.get(spell), mage, from);
+  expect(list(10)).toEqual([11, 10, 12]);
+  // The list and the rank beside the name are the same order.
+  const ranks = classSpellRanks((spell) => names.get(spell), mage, spells);
+  expect(list(12).map((spell) => ranks.get(spell))).toEqual([1, 2, 3]);
+  // One level for both is a talent and its effect, not ranks; an unknown spell has none.
+  expect(list(30)).toEqual([]);
+  expect(list(99)).toEqual([]);
+  // 21 supersedes 20: the chain ranks them, so there is no second list.
+  expect(list(20)).toEqual([20, 21]);
+  const chained = table({ ...spells.spells, "21": { level: 8, supersedes: 20 } });
+  expect(list(20, chained)).toEqual([]);
 });

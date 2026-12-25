@@ -82,6 +82,9 @@ export function consentParams(data: { client_id?: unknown; code_challenge?: unkn
   return { client_id, code_challenge, scopes: asked.length ? asked : offered, ...(typeof state === "string" ? { state } : {}) };
 }
 
+/** How long a sign-in request from an assistant waits on the consent page before the player must start again. */
+export const CONSENT_SECONDS = 900;
+
 export function consentCookieName(flow: unknown) {
   return typeof flow === "string" && TOKEN.test(flow)
     ? `${siteUrl().startsWith("https:") ? "__Host-" : ""}everloot_assistant_${flow}` : null;
@@ -115,8 +118,8 @@ export async function authorizeRoute(req: Request) {
     const scopes = requestedScopes(query.get("scope"));
     if (!scopes) return consentResponse(client, params.state, { error: "invalid_scope" });
     const flow = randomToken();
-    const pending = Buffer.from(JSON.stringify({ ...params, scopes, expiresAt: Date.now() + 900_000 })).toString("base64url");
-    const cookie = consentCookie(consentCookieName(flow)!, pending, 900);
+    const pending = Buffer.from(JSON.stringify({ ...params, scopes, expiresAt: Date.now() + CONSENT_SECONDS * 1000 })).toString("base64url");
+    const cookie = consentCookie(consentCookieName(flow)!, pending, CONSENT_SECONDS);
     return redirect(new URL(`${ASSISTANT_CONSENT}?flow=${flow}`, siteUrl()), cookie);
   } catch { return oauthError("temporarily_unavailable", 503); }
 }
