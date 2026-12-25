@@ -21,9 +21,11 @@ describe("recipes sold by other players", () => {
   });
   const trained = recipe(1, 11, { kind: "trainer", npcIds: [5] }, 0);
   const pattern = recipe(2, 12, { kind: "teaching-item", teachingItemIds: [50], npcIds: [], offers: [], auctionItemId: 50 }, null);
+  const priced = (recipePrice: number | undefined): LevelingInput["prices"] =>
+    recipePrice === undefined ? { 11: { unit: 100 }, 12: { unit: 10 } } : { 11: { unit: 100 }, 12: { unit: 10 }, 50: { unit: recipePrice } };
   const plan = (recipePrice: number | undefined, other: Partial<LevelingInput> = {}) => planProfessionLeveling({
     fromSkill: 1, targetSkill: 21, trainedCap: 75, characterLevel: 60, learned: { 1: true }, bags: {}, rankStops: [],
-    prices: { 11: { unit: 100 }, 12: { unit: 10 }, ...(recipePrice === undefined ? {} : { 50: { unit: recipePrice } }) },
+    prices: priced(recipePrice),
     recipes: [trained, pattern], ...other,
   });
   const crafted = (result: ReturnType<typeof plan>) => result.steps.flatMap(step => step.kind === "craft" ? [step.id] : []);
