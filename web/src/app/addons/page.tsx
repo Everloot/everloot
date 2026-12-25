@@ -10,6 +10,7 @@ import {
 } from "@/lib/addon-board";
 import { Badge, Card, Container, DataTable, EmptyState, Explainer, FilterBar, LinkTabs, PageHeader, SectionHeading, type Column } from "@/components/ui";
 import ComparisonBar from "@/components/ui/ComparisonBar";
+import { utcDay, utcStamp } from "@/lib/time";
 
 export const metadata: Metadata = {
   ...pageMetadata({ title: "WoW Forever Addons", description: "Find WoW: Forever addons and open-source tools. Compare reported installs, rising projects, recent activity and releases, with links to each project.", path: "/addons" }),
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
 const EXT = "noopener noreferrer nofollow";
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const dash = <span className="text-muted">—</span>;
-const day = (iso: string) => iso.slice(0, 10);
+const day = (iso: string) => utcDay(iso) ?? iso;
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -224,7 +225,7 @@ export default async function AddonsPage(props: { searchParams?: Promise<Search>
           trail={trailFor("/addons")!}
           title="Addons"
           lede="Find addons and open-source tools built for WoW: Forever. See what players run and what maintainers are working on."
-          meta={<span className="font-mono text-xs">{plural(all.length, "project", "projects")}{view.refreshedAt && ` · updated ${day(view.refreshedAt)} ${view.refreshedAt.slice(11, 16)} UTC`}{stale && ` · ${stale}`}</span>}
+          meta={<span className="font-mono text-xs">{plural(all.length, "project", "projects")}{view.refreshedAt && ` · updated ${utcStamp(view.refreshedAt)}`}{stale && ` · ${stale}`}</span>}
         />
 
         {q.view === "leaderboard" && !q.kind && q.sort === "stars" && q.desc && <CommunityLeaderboard view={view} now={now} />}

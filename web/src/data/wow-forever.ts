@@ -63,11 +63,3 @@ export const NEW_COMBOS: readonly (readonly [race: string, cls: ClassName])[] = 
   ["Orc", "Mage"], ["Troll", "Warlock"], ["Undead", "Paladin"],
   ["Human", "Hunter"], ["Gnome", "Priest"], ["Dwarf", "Shaman"],
 ];
-
-const MONTHS =["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-/** "October 17, 2026" from an ISO date, without a time zone shifting the day. */
-export const longDate = (iso: string): string => {
-  const [y, m, d] = iso.split("-").map(Number);
-  return `${MONTHS[m - 1]} ${d}, ${y}`;
-};

@@ -23,7 +23,7 @@ test("the server render shows the plain date and links to /wow-forever", () => {
   const html = renderToStaticMarkup(<LaunchCountdown />);
   expect(html).toContain('href="/wow-forever"');
   expect(html).toContain("WoW: Forever launches");
-  expect(html).toContain("on November 4, 2026, 3:00 p.m. PST");
+  expect(html).toContain("on Nov 4, 2026, 3:00 p.m. PST");
   expect(html).toContain(`dateTime="${LAUNCH_AT}"`);
 });
 

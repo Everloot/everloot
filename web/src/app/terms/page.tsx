@@ -6,9 +6,9 @@ import { COMMENT_LIMITS } from "@/lib/comments-shared";
 import { SCREENSHOT_LIMITS } from "@/lib/screenshots-shared";
 import { CC_BY_SA, CONTACT_EMAIL, NON_AFFILIATION, OPERATOR, TRADEMARK_LINE } from "@/lib/jsonld";
 import { REPO_URL } from "@/lib/source";
-import { longDate } from "@/data/wow-forever";
 import { trailFor } from "@/lib/breadcrumbs";
 import { Container, PageHeader, Prose, SectionHeading, ReadingLayout, type TocItem } from "@/components/ui";
+import { utcDay } from "@/lib/time";
 
 const description = "The terms for using everloot.app, its API and MCP server, and the Everloot addon: your uploads, free API keys, licences, takedowns and warranty.";
 
@@ -50,7 +50,7 @@ export default function TermsPage() {
   return (
     <article>
       <Container width="reading">
-        <PageHeader trail={trailFor("/terms")!} title="Terms of Use" meta={<span>Last updated: {longDate(UPDATED)}</span>} />
+        <PageHeader trail={trailFor("/terms")!} title="Terms of Use" meta={<span>Last updated: {utcDay(UPDATED)}</span>} />
       </Container>
       <ReadingLayout items={SECTIONS}>
         <Prose>

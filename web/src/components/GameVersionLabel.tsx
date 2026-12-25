@@ -1,6 +1,7 @@
 import Link from "@/components/Link";
 import { CURRENT_VERSION } from "@/lib/game-version";
 import buildsFile from "../../../kb/changes/builds.json";
+import { utcDay } from "@/lib/time";
 
 const newest = buildsFile.builds.filter((b) => b.product === CURRENT_VERSION.product)
   .sort((a, b) => b.firstSeen.localeCompare(a.firstSeen))[0];
@@ -10,7 +11,7 @@ const newest = buildsFile.builds.filter((b) => b.product === CURRENT_VERSION.pro
 export default function GameVersionLabel({ className = "", linkClassName = "", compact = false }: { className?: string; linkClassName?: string; compact?: boolean }) {
   const version = CURRENT_VERSION.build;
   const filesTitle = `The game files Everloot reads: build ${version ?? "unknown"}.`;
-  const newestTitle = `The newest WoW: Forever build first seen by Everloot${newest ? `: ${newest.version} on ${newest.firstSeen.slice(0, 10)}` : ": none recorded"}.`;
+  const newestTitle = `The newest WoW: Forever build first seen by Everloot${newest ? `: ${newest.version} on ${utcDay(newest.firstSeen)}` : ": none recorded"}.`;
   return (
     <div className={className}>
       <div className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-panel py-1 text-xs text-fg-2 ${compact ? "px-2" : "px-3"}`}>

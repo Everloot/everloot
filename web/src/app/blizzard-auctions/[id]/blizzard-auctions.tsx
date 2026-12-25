@@ -4,18 +4,12 @@ import { phoneFacts } from "@/components/ui/phone-facts";
 import type { BlizzardPrice, BlizzardRead } from "@/lib/blizzard-auctions";
 import { BLIZZARD_HOUSES, blizzardMarketQuery, houseLabel, houseOrder } from "@/lib/blizzard-houses";
 import { formatCopper } from "@kb/market";
-
-const UTC = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
-
-/** "13 Nov 2026, 12:22 UTC". */
-export function blizzardTime(iso: string): string {
-  return `${UTC.format(new Date(iso))} UTC`;
-}
+import { utcStamp } from "@/lib/time";
 
 /** Said above a house's prices when the newest read failed and the last complete one is shown instead. */
 export function SavedPricesNote({ savedAt, market }: { savedAt: string | undefined; market?: string }) {
   return savedAt ? <p role="status" data-saved-copy className="mb-3 text-meta text-warning">
-    The newest {market ? `${market} prices` : "prices"} could not be read. {market ? "The comparison uses the last ones we read" : "These are the last ones we read"}, <time dateTime={savedAt}>{blizzardTime(savedAt)}</time>{market ? ", only while they are recent enough" : ""}.
+    The newest {market ? `${market} prices` : "prices"} could not be read. {market ? "The comparison uses the last ones we read" : "These are the last ones we read"}, <time dateTime={savedAt}>{utcStamp(savedAt)}</time>{market ? ", only while they are recent enough" : ""}.
   </p> : null;
 }
 
@@ -54,12 +48,12 @@ export function BlizzardAuctions({ read, itemId }: { read: BlizzardRead; itemId?
     { key: "min", header: "Lowest buyout", numeric: true, cell: (r) => <CoinText text={formatCopper(r.minUnit)} /> },
     { key: "typical", header: "Typical", numeric: true, cell: (r) => <CoinText text={formatCopper(r.typicalUnit)} /> },
     { key: "quantity", header: "Listed", numeric: true, cell: (r) => r.quantity.toLocaleString("en-US") },
-    { key: "asOf", header: "As of", nowrap: true, cell: (r) => <time dateTime={r.snapshotAt}>{blizzardTime(r.snapshotAt)}</time> },
+    { key: "asOf", header: "As of", nowrap: true, cell: (r) => <time dateTime={r.snapshotAt}>{utcStamp(r.snapshotAt)}</time> },
   ];
   return (
     <section aria-labelledby="item-blizzard-auctions" data-blizzard-auctions="rows" className="mt-6 mb-6 max-w-[760px]">
       <h2 id="item-blizzard-auctions" className="mb-1 text-control font-medium text-fg">
-        Blizzard auction house data, as of <time dateTime={asOf}>{blizzardTime(asOf)}</time>
+        Blizzard auction house data, as of <time dateTime={asOf}>{utcStamp(asOf)}</time>
       </h2>
       <p className="mb-2 text-meta text-fg-2">
         Unit buyout prices on each house when Blizzard last published it: the lowest, and the typical (the median unit

@@ -8,6 +8,7 @@ import {
 } from "@/lib/assistant-oauth";
 import { signInPath } from "@/lib/auth/return-to";
 import { getUser } from "@/lib/supabase/server";
+import { utcDay } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Assistant connections", robots: { index: false, follow: false }, referrer: "same-origin" };
@@ -38,7 +39,7 @@ export default async function AssistantConnections() {
                 <Card className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="font-semibold">{assistant ?? "Assistant"} · {names.get(grant.link_id) ?? "Character unavailable"}</p>
-                    <p className="text-sm text-fg-2">{grantedParts(grant.scopes)} · expires <time dateTime={grant.expires_at}>{grant.expires_at.slice(0, 10)} UTC</time></p>
+                    <p className="text-sm text-fg-2">{grantedParts(grant.scopes)} · expires <time dateTime={grant.expires_at}>{utcDay(grant.expires_at)}</time></p>
                   </div>
                   <form method="post" action={`${ASSISTANT_ISSUER}/disconnect`}>
                     <input type="hidden" name="grant" value={grant.id} />

@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import JsonLd from "@/components/JsonLd";
 import { Card, Prose, RailFacts, ReadingLayout, type TocItem } from "@/components/ui";
 import { ReadingToc } from "@/components/ui/ReadingLayout";
-import { longDate } from "@/data/wow-forever";
 import { trailFor } from "@/lib/breadcrumbs";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import { couldBeBluePost, loadTimeline, postPathForUrl, timelineDegraded } from "@/lib/changes";
@@ -18,6 +17,7 @@ import { NewsCta, newsCtaContent } from "../news-cta";
 import { loadWiki, publishedPage } from "@/lib/wiki";
 import { readTokens, tokenIds } from "@/lib/wiki-names";
 import { InlineText, WikiBlock, type TextContext } from "../../wiki/wiki-text";
+import { utcDay } from "@/lib/time";
 
 /**
  * One news post: Everloot's own words about the site or the game. The body is the wiki's syntax, so a post
@@ -88,7 +88,7 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
   const tags = [...new Set(post.tags.map(tagLabel))];
   const tools = linkedNewsTools(post.blocks);
   const facts = [
-    { label: "Published", value: <time dateTime={post.published}>{longDate(post.published)}</time> },
+    { label: "Published", value: <time dateTime={post.published}>{utcDay(post.published)}</time> },
     ...(tags.length ? [{ label: "Topics", value: tags.join(", ") }] : []),
     ...(tools.size ? [{
       label: "On Everloot",
@@ -112,8 +112,8 @@ export default async function NewsArticle(props: { params: Promise<{ slug: strin
   const byline = (
     <div data-byline className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-fg-2">
       <span className="inline-flex items-baseline gap-2"><span>By <span data-author className="font-semibold text-fg">{post.author}</span></span>{separator}</span>
-      <span className="inline-flex items-baseline gap-2"><time dateTime={post.published}>{longDate(post.published)}</time>{separator}</span>
-      {post.updated && post.updated !== post.published && <span className="inline-flex items-baseline gap-2"><span>Updated <time dateTime={post.updated}>{longDate(post.updated)}</time></span>{separator}</span>}
+      <span className="inline-flex items-baseline gap-2"><time dateTime={post.published}>{utcDay(post.published)}</time>{separator}</span>
+      {post.updated && post.updated !== post.published && <span className="inline-flex items-baseline gap-2"><span>Updated <time dateTime={post.updated}>{utcDay(post.updated)}</time></span>{separator}</span>}
       <span data-reading-time>{minutes} min read</span>
       {post.sources.length > 0 && (
         <a href="#sources" data-source-badge className="rounded-control border border-line px-2 py-0.5 text-xs text-fg-2 hover:border-edge hover:text-fg">
