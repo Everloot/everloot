@@ -97,6 +97,14 @@ export function missingFunction(err: unknown): boolean {
   return err instanceof PlayerStoreError && err.status === 404 && (err.code === "PGRST202" || err.code === "42883");
 }
 
+/** A hide list is read whole or not at all: any other answer is a failed read, never "nobody is hidden". */
+function hideRows<K extends string>(rows: unknown, fields: readonly K[]): Record<K, string>[] {
+  const whole = Array.isArray(rows) && rows.every((row) => row !== null && typeof row === "object"
+    && fields.every((k) => typeof row[k] === "string" && row[k].trim() !== ""));
+  if (!whole) throw new PlayerStoreError(502, null);
+  return rows as Record<K, string>[];
+}
+
 /** How long the whole hide list may take to read, every page together. Past it, the read fails and pages withhold names. */
 export const HIDDEN_READ_MS = 5_000;
 
@@ -116,7 +124,7 @@ export function createCloudPlayerStore(url: string, key: string, doFetch: typeof
   }
   // character_suppressions is read as a table, as the publication check already reads it (the server's key may
   // select it since 20261007070647_verified_publication.sql), a thousand rows a request, every page under one deadline.
-  async function suppressions(): Promise<{ realm: string; character: string }[]> {
+  async function suppressions(): Promise<unknown[]> {
     const signal = AbortSignal.timeout(hiddenReadMs);
     return await readAllRows(async (offset) => {
       const response = await doFetch(`${url.replace(/\/$/, "")}/rest/v1/character_suppressions?select=realm,character&order=realm,character&limit=1000&offset=${offset}`, {
@@ -124,7 +132,7 @@ export function createCloudPlayerStore(url: string, key: string, doFetch: typeof
       });
       if (!response.ok) throw new Error(`Player storage unavailable (${response.status})`);
       return response;
-    }) as { realm: string; character: string }[];
+    });
   }
   return {
     async upsert(rows) {
@@ -165,11 +173,11 @@ export function createCloudPlayerStore(url: string, key: string, doFetch: typeof
     },
     async suppressGuild(realm, guild) { await rpc("suppress_guild", { p_realm: realm, p_guild: guild }); },
     async hiddenGuilds() {
-      const rows = await rpc<{ realm_key: string; guild_key: string }[]>("hidden_guilds", {});
-      return new Set(Array.isArray(rows) ? rows.map((row) => guildHideKey(row.realm_key, row.guild_key)) : []);
+      const rows = hideRows(await rpc<unknown>("hidden_guilds", {}), ["realm_key", "guild_key"]);
+      return new Set(rows.map((row) => guildHideKey(row.realm_key, row.guild_key)));
     },
     async hiddenPlayers() {
-      return new Set((await suppressions()).map((row) => playerHideKey(row.realm, row.character)));
+      return new Set(hideRows(await suppressions(), ["realm", "character"]).map((row) => playerHideKey(row.realm, row.character)));
     },
   };
 }

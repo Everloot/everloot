@@ -121,6 +121,37 @@ test("rows that name nobody are served whatever the choices, and an idle run lea
   expect(await write(0, nobody)).toEqual({ written: false });
 });
 
+test("rows that name someone are never written without a mark", async () => {
+  for (const row of records.filter((r) => r.kind !== "collection_catalog")) {
+    const read = vi.fn<Read>(async () => ({ authority: null, corpus: { records: [records[0]!, row], dataAsOf: at } }));
+    await expect(write(1, read), row.kind).rejects.toBeInstanceOf(SharingChanged);
+  }
+  expect(file).toBeNull();
+});
+
+test.each([["collection", "owned"], ["gold", "snapshots"], ["gold", "events"]] as const)("a file without a mark that holds %s.%s gives no facts, even when the choices cannot be read", async (part, table) => {
+  await write();
+  const raw = JSON.parse(file!.body);
+  const kept = raw.facts[part][table];
+  raw.facts.authority = null;
+  raw.facts.collection.owned = []; raw.facts.gold = { snapshots: [], events: [] };
+  expect(parseSharedFacts(JSON.stringify(raw))).not.toBeNull();
+  raw.facts[part][table] = kept;
+  file = { body: JSON.stringify(raw), headers: {} };
+  expect(await load()).toBeNull();
+  stores.loadState.mockRejectedValue(new Error("sharing choices down"));
+  forgetSharedFacts();
+  expect(await load()).toBeNull();
+});
+
+test.each([{ character: "Ada" }, { guildName: "Iron Oath" }])("a file without a mark whose catalog row names someone gives no facts", async (name) => {
+  await write(1, vi.fn<Read>(async () => ({ authority: null, corpus: { records: [records[0]!], dataAsOf: at } })));
+  const raw = JSON.parse(file!.body);
+  expect(parseSharedFacts(JSON.stringify(raw))).not.toBeNull();
+  Object.assign(raw.facts.collection.catalog[0], name);
+  expect(parseSharedFacts(JSON.stringify(raw))).toBeNull();
+});
+
 test("a missing file is asked for again on the next answer, not remembered as missing", async () => {
   expect(await load()).toBeNull();
   await write();

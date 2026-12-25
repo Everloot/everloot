@@ -31,7 +31,7 @@ import { anonymousAggregates } from "./aggregate-store";
 import { TOOL_ARGS } from "./docs/examples";
 import { forgetStoredGuildLadder, GUILD_LADDER_KEY, writeGuildLadder } from "./guild-ladder-store";
 import { toolLoaders } from "./mcp-mount";
-import { createMemoryPlayerStore } from "./player-store";
+import { createCloudPlayerStore, createMemoryPlayerStore } from "./player-store";
 import { forgetStoredProfessions, PROFESSIONS_KEY, writeProfessions } from "./profession-store";
 import { markAt } from "./sharing-store";
 import { forgetSharedFacts, SHARED_FACTS_KEY, writeSharedFacts } from "./shared-facts-store";
@@ -205,6 +205,18 @@ test.each(["", "1"])("hidden guilds that cannot be read give no board (guild swi
   const answer = await ask("guild_board", CALLS.guild_board);
   expect(answer.text).toMatch(NOT_NOW);
   expect(JSON.stringify(answer)).not.toMatch(/Ada|Bram|Lucifron/);
+});
+
+/** The real store against an answer that arrives with status 200 but is not a list of hidden guilds. */
+test.each(["", "1"])("a hide list that arrives broken gives no board (guild switch %j)", async (on) => {
+  vi.stubEnv("EVERLOOT_GUILDS", on);
+  for (const body of ["", "null", "{}", '{"message":"busy"}', "[null]", "[{}]", '[{"realm_key":"forever pioneer"}]', '[{"realm_key":"forever pioneer","guild_key":null}]']) {
+    const cloud = createCloudPlayerStore("https://db.example", "k", async () => new Response(body));
+    vi.spyOn(hoisted.players!, "hiddenGuilds").mockImplementation(cloud.hiddenGuilds);
+    const answer = await ask("guild_board", CALLS.guild_board);
+    expect(answer.text, body).toMatch(NOT_NOW);
+    expect(JSON.stringify(answer), body).not.toMatch(/Ada|Bram|Lucifron/);
+  }
 });
 
 test("the connector search says when players' names could not be searched, in both blocks", async () => {

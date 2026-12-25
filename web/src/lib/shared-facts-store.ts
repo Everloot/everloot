@@ -1,4 +1,6 @@
 import { collectionFactsFromRecords, type CollectionFacts } from "@kb/collection-gap";
+import type { IntakeRecord } from "@everloot/protocol";
+import { namedRecord } from "@kb/corpus";
 import { goldFactsFromRecords } from "@kb/gold-ledger";
 import { MONEY_CATEGORIES } from "@kb/gold-ledger";
 import { AUTHORITY, client, r2FromEnv } from "./guild-ladder-store";
@@ -39,6 +41,10 @@ export function buildSharedFacts(corpus: Pick<Corpus, "records" | "dataAsOf">, a
 const rows = (value: unknown, text: readonly string[], numbers: readonly string[]) => Array.isArray(value) && value.every((r) =>
   r !== null && typeof r === "object" && text.every((k) => typeof r[k] === "string") && numbers.every((k) => typeof r[k] === "number"));
 
+/** A file without a mark is served whatever the sharing choices, so it may hold only rows that name nobody. */
+const namesNobody = ({ collection, gold }: Pick<SharedFacts, "collection" | "gold">) =>
+  !collection.owned.length && !gold.snapshots.length && !gold.events.length && !collection.catalog.some((r) => namedRecord(r as unknown as IntakeRecord));
+
 /** Null for a file this code cannot read: the tools then say "not available right now", never "nothing found". */
 export function parseSharedFacts(text: string): SharedFacts | null {
   try {
@@ -48,7 +54,8 @@ export function parseSharedFacts(text: string): SharedFacts | null {
     return rows(f.collection?.catalog, ["installId", "collection", "source"], ["itemId"]) && rows(f.collection?.owned, ["installId", "collection"], ["itemId"])
       && rows(f.gold?.snapshots, ["installId", "character", "realm", "seenAt"], ["currentCopper", "peakCopper"])
       && rows(f.gold?.events, ["installId", "character", "realm", "category", "seenAt"], ["copper"])
-      && f.gold.events.every((e) => (MONEY_CATEGORIES as readonly string[]).includes(e.category)) ? f : null;
+      && f.gold.events.every((e) => (MONEY_CATEGORIES as readonly string[]).includes(e.category))
+      && (f.authority !== null || namesNobody(f)) ? f : null;
   } catch { return null; }
 }
 
@@ -77,6 +84,7 @@ export async function writeSharedFacts(opts: { added: number; rebuild?: boolean;
   }
   const { corpus, authority } = await deps.read();
   if (authority === undefined) throw new SharingChanged("the sharing choices of the uploads read are not known");
+  if (authority === null && corpus.records.some(namedRecord)) throw new SharingChanged("rows that name a player came without their sharing choices");
   const facts = buildSharedFacts(corpus, authority);
   if (authority !== null && await currentMark() !== authority) throw new SharingChanged("sharing choices changed during the build");
   const body = JSON.stringify({ version: 1, facts });

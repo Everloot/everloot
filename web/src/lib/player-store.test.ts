@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { createCloudPlayerStore, createMemoryPlayerStore, missingFunction, playerHideKey, playerStoreFrom, realmSlugOf } from "./player-store";
+import { createCloudPlayerStore, createMemoryPlayerStore, guildHideKey, missingFunction, playerHideKey, playerStoreFrom, realmSlugOf } from "./player-store";
 import { optOutPath, playerDateProblem, playerIndexingOn, playerPagesOn, playerPath, playerUpsert, realmSlug, searchPrefix, type PlayerRow } from "./player-pages";
 import { characterPath } from "./character-showcase";
 
@@ -241,5 +241,19 @@ describe("the Supabase store", () => {
   test("production without Supabase settings has no store instead of a silent one", () => {
     expect(() => playerStoreFrom({ NODE_ENV: "production" })).toThrow(/not configured/);
     expect(playerStoreFrom({ NODE_ENV: "development" })).toBeTruthy();
+  });
+});
+
+describe("hide lists", () => {
+  const store = (body: string, range = "0-0/1") => createCloudPlayerStore("https://db.example", "k", async () => new Response(body, { headers: { "content-range": range } }));
+  test("reads the hidden guilds, and an empty list as nobody hidden", async () => {
+    expect(await store('[{"realm_key":"forever pioneer","guild_key":"night watch"}]').hiddenGuilds()).toEqual(new Set([guildHideKey("Forever Pioneer", "Night Watch")]));
+    expect((await store("[]").hiddenGuilds()).size).toBe(0);
+  });
+  test.each(["", "null", "{}", "[null]", "[{}]", '[{"realm_key":"a"}]', '[{"realm_key":"a","guild_key":7}]', '[{"realm_key":"a","guild_key":" "}]'])("counts hidden guilds %j as a failed read", async (body) => {
+    await expect(store(body).hiddenGuilds()).rejects.toThrow();
+  });
+  test.each(["[null]", "[{}]", '[{"realm":"a"}]', '[{"realm":"a","character":null}]', '[{"realm":"a","character":""}]'])("counts hidden characters %j as a failed read", async (body) => {
+    await expect(store(body).hiddenPlayers()).rejects.toThrow();
   });
 });
