@@ -1,4 +1,5 @@
 import { planProfessionGuide, type GuideReagent, type GuideWindow, type GuideStep } from "./profession-guide";
+import { costBySkill, rankPaidRecipes } from "./profession-recipe-choice";
 
 export type LevelingOffer = {
   npcId: number;
@@ -21,6 +22,9 @@ type Source = {
   offers?: readonly LevelingOffer[];
   requiredStanding?: LevelingOffer["reputation"];
   usedOffer?: LevelingOffer;
+  /** A teaching item with a current listing that this player could use. Its price is in `prices`. */
+  auctionItemId?: number;
+  usedAuction?: boolean;
 };
 
 export type LevelingRecipe = {
@@ -109,6 +113,14 @@ function affordableOffer(
     && (offer.currencies ?? []).every(row => count(currencies, row.currencyId) >= row.count));
 }
 
+/** The listing to learn from when the player has neither the recipe item nor a vendor offer that costs less. */
+function auctionPurchase(source: Source, prices: LevelingInput["prices"], offer?: LevelingOffer): number | undefined {
+  if (source.auctionItemId === undefined) return undefined;
+  const { unpriced, knownCopper } = quote(prices[source.auctionItemId], 1);
+  if (unpriced > 0 || (offer && (offer.items?.length || offer.currencies?.length || (offer.copper ?? 0) <= knownCopper))) return undefined;
+  return source.auctionItemId;
+}
+
 function quote(q: LevelingQuote | undefined, need: number) {
   const vendor = q?.vendor;
   let remaining = need, knownCopper = 0, auction = 0;
@@ -173,17 +185,22 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
 
   const path = segments(input);
   const byId = new Map(input.recipes.map(recipe => [recipe.id, recipe]));
+  // Recipes that only an auction makes available. They join when the whole plan gets better, never by default.
+  const auctionOnly = new Set<number>();
   const recipes = (discountBags: boolean) => input.recipes.flatMap(recipe => {
     const learned = input.learned?.[recipe.id];
     const hasPattern = recipe.source.teachingItemIds?.some(id => count(input.bags, id) > 0);
+    const needsPattern = !learned && needsPatternConfirmation(recipe) && !hasPattern && (recipe.source.offers
+      ? !affordableOffer(recipe.source.offers, input.standings, input.bags, input.currencies)
+      : input.eligibility?.[recipe.id] !== true);
+    const buyable = needsPattern && auctionPurchase(recipe.source, input.prices) !== undefined;
     if (!learned && (recipe.source.kind === "observed" || input.eligibility?.[recipe.id] === false
       || !meetsStanding(recipe.source.requiredStanding, input.standings)
       || (recipe.source.questIds?.length && input.eligibility?.[recipe.id] !== true && !input.assumeRequirements)
-      || (needsPatternConfirmation(recipe) && !hasPattern && (recipe.source.offers
-        ? !affordableOffer(recipe.source.offers, input.standings, input.bags, input.currencies)
-        : input.eligibility?.[recipe.id] !== true))
+      || (needsPattern && !buyable)
       || (recipe.source.kind === "starter" && (learned === false || input.learnedComplete) && !input.assumeRequirements)
       || (recipe.source.minimumLevel && input.characterLevel !== undefined && input.characterLevel < recipe.source.minimumLevel))) return [];
+    if (buyable) auctionOnly.add(recipe.id);
     const windows = recipe.windows.filter(window => input.allowModeled || window.evidence !== "modeled");
     const prices = recipe.reagents.map(row => quote(input.prices[row.itemId],
       Math.max(0, row.count - (discountBags ? count(input.bags, row.itemId) : 0))));
@@ -193,11 +210,11 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
     }];
   });
   const direct = recipes(false), discounted = recipes(true);
-  const build = (rows: typeof direct, excluded?: number) => path.segments.map(segment => ({
+  const build = (rows: typeof direct, excluded: readonly number[] = [...auctionOnly]) => path.segments.map(segment => ({
     ...segment,
     route: planProfessionGuide(rows, {
       fromSkill: segment.from, toSkill: segment.to, mode: "materials", minimumModeledChance: 0.1, omitAlternatives: true,
-      excludedRecipeIds: excluded === undefined ? [] : [excluded],
+      excludedRecipeIds: excluded,
     }),
   }));
   const seeds = [build(direct), build(discounted)];
@@ -236,8 +253,12 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
     function craft(step: GuideStep): Blocker | undefined {
       const recipe = byId.get(step.recipeId)!;
       if (!learned[recipe.id]) {
-        if (needsPatternConfirmation(recipe) && !recipe.source.offers && input.eligibility?.[recipe.id] !== true
-          && !recipe.source.teachingItemIds?.some(id => count(bags, id) > 0)) {
+        const { source: { offers, teachingItemIds } } = recipe;
+        const held = teachingItemIds?.find(id => count(bags, id) > 0);
+        const affordable = offers && held === undefined ? affordableOffer(offers, input.standings, bags, currencies) : undefined;
+        const listed = needsPatternConfirmation(recipe) && held === undefined ? auctionPurchase(recipe.source, input.prices, affordable) : undefined;
+        if (needsPatternConfirmation(recipe) && listed === undefined && !offers && input.eligibility?.[recipe.id] !== true
+          && held === undefined) {
           return { skill: step.fromSkill, id: recipe.id, reason: "prerequisite" };
         }
         if (recipe.source.kind === "starter" && !input.assumeRequirements) return { skill: step.fromSkill, id: recipe.id, reason: "capture" };
@@ -245,17 +266,18 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
         if (issue) return issue;
         if (recipe.source.kind !== "starter") {
           let source = recipe.source;
-          if (source.offers) {
-            const pattern = source.teachingItemIds?.find(id => count(bags, id) > 0);
-            const offer = pattern === undefined ? affordableOffer(source.offers, input.standings, bags, currencies) : undefined;
-            if (pattern !== undefined) {
-              take({ itemId: pattern, count: 1 });
-              source = { ...source, teachingItemIds: [pattern], npcIds: [] };
-            } else if (offer) {
-              for (const row of offer.items ?? []) take(row);
-              for (const row of offer.currencies ?? []) currencies[row.currencyId] = count(currencies, row.currencyId) - row.count;
-              if (offer.copper !== undefined) fee(offer.copper);
-              source = { ...source, npcIds: [offer.npcId], usedOffer: offer };
+          if (listed !== undefined) {
+            take({ itemId: listed, count: 1 });
+            source = { ...source, teachingItemIds: [listed], npcIds: [], usedAuction: true };
+          } else if (offers) {
+            if (held !== undefined) {
+              take({ itemId: held, count: 1 });
+              source = { ...source, teachingItemIds: [held], npcIds: [] };
+            } else if (affordable) {
+              for (const row of affordable.items ?? []) take(row);
+              for (const row of affordable.currencies ?? []) currencies[row.currencyId] = count(currencies, row.currencyId) - row.count;
+              if (affordable.copper !== undefined) fee(affordable.copper);
+              source = { ...source, npcIds: [affordable.npcId], usedOffer: affordable };
             } else return { skill: step.fromSkill, id: recipe.id, reason: "prerequisite" };
           } else unlock(source, recipe.trainingCopper, recipe.unlockReagents);
           plan.steps.push({ kind: "learnRecipe", id: recipe.id, skill: step.fromSkill, source });
@@ -306,8 +328,7 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
       made[itemId]! > 0 ? [{ itemId, count: made[itemId]! }] : []);
     return plan;
   }
-  const shortlist = [...seeds, ...excludes.map(id => build(direct, id))];
-  const scored = shortlist.flatMap(candidate => {
+  const score = (candidates: ReturnType<typeof build>[]) => candidates.flatMap(candidate => {
     const signature = candidate.map(segment => segment.route.steps.map(step => `${step.fromSkill}:${step.recipeId}`).join(",")).join("|");
     if (unique.has(signature)) return [];
     unique.add(signature);
@@ -317,6 +338,27 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
     const modeled = plan.steps.reduce((sum, step) => sum + (step.kind === "craft" && step.probabilistic ? step.expectedCrafts : 0), 0);
     return [{ plan, unpriced, cash, modeled }];
   });
-  scored.sort((a, b) => b.plan.reachableSkill - a.plan.reachableSkill || a.unpriced - b.unpriced || a.cash - b.cash || a.modeled - b.modeled);
-  return scored[0]!.plan;
+  type Scored = ReturnType<typeof score>[number];
+  const better = (a: Scored, b: Scored) => b.plan.reachableSkill - a.plan.reachableSkill || a.unpriced - b.unpriced || a.cash - b.cash || a.modeled - b.modeled;
+  const without = [...auctionOnly];
+  let best = score([...seeds, ...excludes.map(id => build(direct, [...without, id]))]).sort(better)[0]!;
+  if (auctionOnly.size === 0) return best.plan;
+
+  // The plan above needs no auction recipe, so an answer from here on is never worse than it.
+  const pool = direct.map(recipe => ({ id: recipe.id, costs: costBySkill(recipe, fromSkill, targetSkill),
+    fee: auctionOnly.has(recipe.id) ? quote(input.prices[recipe.source.auctionItemId!], 1).knownCopper : 0 }));
+  const { settle, changes } = rankPaidRecipes(pool.filter(row => auctionOnly.has(row.id)),
+    pool.filter(row => !auctionOnly.has(row.id)).map(row => row.costs));
+  let chosen: ReadonlySet<number> = new Set();
+  const attempt = (next: ReadonlySet<number>) => {
+    const excluded = without.filter(id => !next.has(id));
+    const candidate = score([build(direct, excluded), build(discounted, excluded)]).sort(better)[0];
+    if (!candidate || better(candidate, best) >= 0) return false;
+    best = candidate;
+    chosen = new Set(candidate.plan.steps.flatMap(step => step.kind === "craft" && next.has(step.id) ? [step.id] : []));
+    return true;
+  };
+  attempt(settle(chosen));
+  for (let round = 0; round < 2; round++) if (!changes(chosen, 4).some(attempt)) break;
+  return best.plan;
 }

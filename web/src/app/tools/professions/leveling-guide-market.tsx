@@ -16,7 +16,11 @@ const HOUSES = ["alliance", "horde", "neutral"];
 type Markets = Record<string, string[]>;
 type Selection = { realm: string; house: string };
 const NO_HOUSES: readonly string[] = [];
-export type GuideMarket = { realm: string; house: string; quotes: ReadonlyMap<number, FullPriceRow>; missingBatches: number };
+export type GuideMarket = {
+  realm: string; house: string; quotes: ReadonlyMap<number, FullPriceRow>; missingBatches: number;
+  /** Whether the prices of recipes for sale are in: a failed read never counts as "none listed". */
+  recipes: "loading" | "ready" | "incomplete";
+};
 
 function marketHouses(markets: Markets | null | undefined, realm: string): readonly string[] {
   const houses = markets?.[realm];
@@ -84,8 +88,9 @@ async function readJson<T>(params: URLSearchParams, signal: AbortSignal): Promis
   return response.json() as Promise<T>;
 }
 
-/** Fetches only relevant item IDs, and publishes prices only for the currently selected house. */
-export function useGuideMarket(ids: readonly number[], initial: Selection) {
+/** Fetches only relevant item IDs, and publishes prices only for the currently selected house. Prices of `laterIds`
+ * follow in a second step, so the guide does not wait for them. */
+export function useGuideMarket(ids: readonly number[], initial: Selection, laterIds: readonly number[] = []) {
   const [revision, setRevision] = useState(0);
   const [picked, setPicked] = useState<Selection>();
   const [catalog, setCatalog] = useState<{ revision: number; markets: Markets | null }>();
@@ -100,7 +105,8 @@ export function useGuideMarket(ids: readonly number[], initial: Selection) {
   const houses = marketHouses(markets, realm);
   const house = selectedHouse(houses, selection.house);
   const itemKey = ids.join(",");
-  const scope = JSON.stringify([realm, house, itemKey, revision]);
+  const laterKey = laterIds.join(",");
+  const scope = JSON.stringify([realm, house, itemKey, laterKey, revision]);
   const [loaded, setLoaded] = useState<{ scope: string; market: GuideMarket }>();
   const market = loaded?.scope === scope ? loaded.market : undefined;
 
@@ -115,25 +121,36 @@ export function useGuideMarket(ids: readonly number[], initial: Selection) {
   useEffect(() => {
     if (!itemKey || !realm || !house) return;
     const controller = new AbortController();
-    const items = itemKey.split(",");
     void (async () => {
       const quotes = new Map<number, FullPriceRow>();
       let missingBatches = 0;
+      await read(itemKey.split(","));
+      const later = laterKey ? laterKey.split(",") : [];
+      publish(later.length ? "loading" : "ready");
+      if (!later.length || controller.signal.aborted) return;
+      const missingBefore = missingBatches;
+      await read(later);
+      publish(missingBatches > missingBefore ? "incomplete" : "ready");
+
+      function publish(recipes: GuideMarket["recipes"]) {
+        if (!controller.signal.aborted) setLoaded({ scope, market: { realm, house, quotes: new Map(quotes), missingBatches, recipes } });
+      }
       // Request small batches serially to avoid a burst against the public market quota.
-      for (let index = 0; index < items.length && !controller.signal.aborted; index += PER_REQUEST) {
-        const params = new URLSearchParams({ realm, house, items: items.slice(index, index + PER_REQUEST).join(","), fields: "full" });
-        try {
-          const data = await readJson<{ ok: boolean; items: FullPriceRow[] }>(params, controller.signal);
-          if (!data.ok || !Array.isArray(data.items)) throw new Error("Prices unavailable");
-          for (const row of data.items) if (row[0] > 0 && Number.isFinite(row[2]) && row[2] >= 0) quotes.set(row[0], row);
-        } catch {
-          missingBatches++;
+      async function read(items: readonly string[]) {
+        for (let index = 0; index < items.length && !controller.signal.aborted; index += PER_REQUEST) {
+          const params = new URLSearchParams({ realm, house, items: items.slice(index, index + PER_REQUEST).join(","), fields: "full" });
+          try {
+            const data = await readJson<{ ok: boolean; items: FullPriceRow[] }>(params, controller.signal);
+            if (!data.ok || !Array.isArray(data.items)) throw new Error("Prices unavailable");
+            for (const row of data.items) if (row[0] > 0 && Number.isFinite(row[2]) && row[2] >= 0) quotes.set(row[0], row);
+          } catch {
+            missingBatches++;
+          }
         }
       }
-      if (!controller.signal.aborted) setLoaded({ scope, market: { realm, house, quotes, missingBatches } });
     })();
     return () => controller.abort();
-  }, [realm, house, itemKey, scope]);
+  }, [realm, house, itemKey, laterKey, scope]);
 
   /** Which saved choice the realm shown comes from. The guide's old one counts only while the shared one cannot open,
    * as when the page opens; a realm that only a link names comes from neither. */
@@ -255,6 +272,7 @@ export function GuideMarketControls({ state, factionIcons }: {
       {markets && matchedRealm && !state.house && <p className="text-meta text-fg-2">Choose a faction to use auction prices.</p>}
       {market && <p role="status" className="text-meta text-fg-2">
         {market.quotes.size ? `${realmLabel(market.realm)} · ${market.house} · Everloot listing estimates` : "No public prices for these items on this house."}
+        {market.recipes === "loading" && <> Checking recipes sold at the auction house…</>}
         {market.missingBatches > 0 && <> Some prices could not load. <button className="underline underline-offset-4" type="button" onClick={load}>Retry prices</button></>}
       </p>}
     </div>

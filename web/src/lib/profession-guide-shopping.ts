@@ -1,4 +1,5 @@
 import { planProfessionGuide, type GuideReagent, type GuideRecipe, type GuideStep } from "@kb/profession-guide";
+import { costBySkill, GAP_COPPER, rankPaidRecipes, UNPRICED_COPPER } from "@kb/profession-recipe-choice";
 
 type ShoppingStep = Pick<GuideStep, "recipeId" | "fromSkill" | "plannedCrafts" | "reagents"> & { toSkill?: number };
 type UnitBuyCopper = (itemId: number) => number | null;
@@ -170,24 +171,7 @@ type SearchOptions = ShoppingOptions & {
   optionalRecipeIds?: ReadonlySet<number>;
 };
 
-// Only for ranking what to try. A missing skill outweighs any price, and an unpriced one comes next.
-const GAP_COPPER = 1e11;
-const UNPRICED_COPPER = 1e9;
 const MAX_FULL_PLANS = 14;
-
-/** Expected copper to pass each skill with one recipe, before anything it consumes from earlier steps. */
-function costBySkill(recipe: GuideRecipe, fromSkill: number, toSkill: number): Map<number, number> {
-  const costs = new Map<number, number>();
-  const copper = recipe.prices.materials;
-  for (const window of recipe.windows) {
-    const slope = ((window.chanceAtEnd ?? window.chance) - window.chance) / (window.toSkill - window.fromSkill);
-    for (let skill = Math.max(fromSkill, window.fromSkill); skill < Math.min(toSkill, window.toSkill); skill++) {
-      const chance = window.chance + slope * (skill - window.fromSkill);
-      if (chance > 0) costs.set(skill, (copper ?? UNPRICED_COPPER) / (chance * window.points));
-    }
-  }
-  return costs;
-}
 
 /** Compare whole routes after consuming their outputs. Limit replans so live skill edits stay responsive. */
 export function planGuideWithShopping(
@@ -234,36 +218,7 @@ export function planGuideWithShopping(
     const learned = new Set(start.route.steps.map(step => step.recipeId));
     const free = (row: typeof pool[number]) => !optional.has(row.id) && !row.fee && row.fee !== null;
     const paid = pool.filter(row => !free(row) && (typeof row.fee === "number" || learned.has(row.id)));
-    const floor = new Map<number, number>();
-    for (const row of pool) if (free(row)) for (const [skill, copper] of row.costs) floor.set(skill, Math.min(floor.get(skill) ?? GAP_COPPER, copper));
-
-    /** What choosing one more paid recipe saves across the skills it covers, after its price. */
-    function gain(row: typeof pool[number], chosen: ReadonlySet<number>): number {
-      let saved = -(row.fee ?? 0);
-      for (const [skill, copper] of row.costs) {
-        let now = floor.get(skill) ?? GAP_COPPER;
-        for (const other of paid) if (other !== row && chosen.has(other.id)) now = Math.min(now, other.costs.get(skill) ?? GAP_COPPER);
-        saved += Math.max(0, now - copper);
-      }
-      return saved;
-    }
-    function settle(from: ReadonlySet<number>): Set<number> {
-      const chosen = new Set(from);
-      for (let round = 0; round < 40; round++) {
-        const drop = paid.find(row => chosen.has(row.id) && gain(row, chosen) <= 0);
-        if (drop) { chosen.delete(drop.id); continue; }
-        let best: { id: number; saved: number } | undefined;
-        for (const row of paid) {
-          if (chosen.has(row.id)) continue;
-          const saved = gain(row, chosen);
-          if (saved > (best?.saved ?? 0)) best = { id: row.id, saved };
-        }
-        if (!best) break;
-        chosen.add(best.id);
-      }
-      return chosen;
-    }
-
+    const { settle, changes } = rankPaidRecipes(paid, pool.filter(free).map(row => row.costs));
     let plans = 0;
     let result = start;
     const seen = new Set<string>();
@@ -290,14 +245,7 @@ export function planGuideWithShopping(
     // Crafted materials carry over between steps, which the ranking cannot see. Check single changes on whole routes.
     for (let improved = true; improved && plans < MAX_FULL_PLANS;) {
       improved = false;
-      const chosen = current();
-      const changes = paid.map(row => ({ id: row.id, rank: chosen.has(row.id) ? -gain(row, chosen) : gain(row, chosen) }))
-        .sort((a, b) => b.rank - a.rank).slice(0, 6);
-      for (const { id } of changes) {
-        const next = new Set(chosen);
-        if (!next.delete(id)) next.add(id);
-        if (attempt(next)) { improved = true; break; }
-      }
+      for (const next of changes(current(), 6)) if (attempt(next)) { improved = true; break; }
     }
     return result;
   }

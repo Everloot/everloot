@@ -44,22 +44,31 @@ const cheapest = (rows: (RecipeListing | undefined)[]) => rows.filter(row => row
   Number(!usableListing(a)) - Number(!usableListing(b)) || a.ageDays * Number(!usableListing(a)) - b.ageDays * Number(!usableListing(b))
   || a.copper - b.copper)[0];
 
-/** The best listing anyone with the profession could use, current ones first. */
-export function openListing(recipe: ProfessionGuideRecipe, quotes: ReadonlyMap<number, FullPriceRow>): RecipeListing | undefined {
-  return cheapest((recipe.tradableItems ?? []).filter(item => !item.requiredStanding && !item.requiredAbility)
+type Quotes = ReadonlyMap<number, FullPriceRow>;
+type Standings = Readonly<Record<number, number>>;
+type RecipeItem = NonNullable<ProfessionGuideRecipe["tradableItems"]>[number];
+
+/** Anyone with the profession can use it, or this character has the reputation it asks for. */
+const canUse = (item: RecipeItem, standings?: Standings) => !item.requiredAbility
+  && (!item.requiredStanding || (standings?.[item.requiredStanding.factionId] ?? 0) >= item.requiredStanding.standing);
+
+/** The best listing the player could learn from, current ones first. */
+export function openListing(recipe: ProfessionGuideRecipe, quotes: Quotes, standings?: Standings): RecipeListing | undefined {
+  return cheapest((recipe.tradableItems ?? []).filter(item => canUse(item, standings))
     .map(item => listingOf(item.itemId, quotes)));
 }
 
-/** A current listing of a recipe that asks for more than skill. */
-export function restrictedListing(recipe: ProfessionGuideRecipe, quotes: ReadonlyMap<number, FullPriceRow>): RecipeListing | undefined {
-  const best = cheapest((recipe.tradableItems ?? []).filter(item => item.requiredStanding || item.requiredAbility)
-    .map(item => listingOf(item.itemId, quotes)));
-  return usableListing(best) ? best : undefined;
+/** A current listing of a recipe that asks for more than skill, with what it asks for. */
+export function restrictedListing(recipe: ProfessionGuideRecipe, quotes: Quotes, standings?: Standings): { item: RecipeItem; listing: RecipeListing } | undefined {
+  const items = (recipe.tradableItems ?? []).filter(item => !canUse(item, standings));
+  const listing = cheapest(items.map(item => listingOf(item.itemId, quotes)));
+  const item = items.find(row => row.itemId === listing?.itemId);
+  return item && usableListing(listing) ? { item, listing } : undefined;
 }
 
 /** Give a recipe its auction price when that is the only usable way to learn it, or the cheaper one. */
-export function listRecipe(recipe: ProfessionGuideRecipe, quotes: ReadonlyMap<number, FullPriceRow>): ListedRecipe {
-  const listing = openListing(recipe, quotes);
+export function listRecipe(recipe: ProfessionGuideRecipe, quotes: Quotes, standings?: Standings): ListedRecipe {
+  const listing = openListing(recipe, quotes, standings);
   if (!usableListing(listing)) return recipe;
   if (!needsPatternConfirmation(recipe)) {
     // A vendor sells it at a price we do not know. Keep that route as it is.
