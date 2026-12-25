@@ -1,5 +1,8 @@
+import { createRequire } from "node:module";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
+
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: Document } } };
 
 // The page with a banner: the art credit must not sit between the title and the lede, where a screen reader reads it
 // as the page's first line.
@@ -49,7 +52,7 @@ test("the talent answer uses the coverage's own count of buffs and debuffs", asy
   const { coverage } = await import("@/lib/raid");
   const { CURRENT_BUILD, TABLES } = await import("@/data/game-data/raid");
   const cov = coverage(Array(40).fill(null), TABLES[CURRENT_BUILD]);
-  const text = renderToStaticMarkup(await RaidView()).replace(/<[^>]*>/g, "").replace(/\s+/g, " ");
+  const text = new JSDOM(renderToStaticMarkup(await RaidView())).window.document.body.textContent!.replace(/\s+/g, " ");
   const [, talent, all, rest] = /(\d+) of the (\d+) buffs and debuffs in the full coverage come only through a talent.*?The other (\d+) come with the class\./.exec(text)!.map(Number);
   expect(all).toBe(cov.buffs.length + cov.debuffs.length);
   expect(talent + rest).toBe(all);
