@@ -5,7 +5,7 @@ import type { FullPriceRow } from "@kb/market";
 import GameIcon from "@/components/game/GameIcon";
 import { realmSlugOf } from "@/lib/crafting-profit";
 import { realmLabel } from "@/lib/realms";
-import { REALM_MEMORY_KEY, rememberedChoice } from "../auctions/RealmMemory";
+import { REALM_MEMORY_KEY, rememberedChoice, rememberedRealm, rememberRealm } from "../auctions/RealmMemory";
 import { STACKED_SELECT_CLASS } from "./controls";
 
 const PER_REQUEST = 100;
@@ -71,6 +71,13 @@ function savedSelection(): Selection | undefined {
   } catch { /* Browser storage is optional. */ }
 }
 
+function saveOld(choice: Selection | null) {
+  try {
+    if (choice) window.localStorage.setItem(MARKET_SLOT, JSON.stringify(choice));
+    else window.localStorage.removeItem(MARKET_SLOT);
+  } catch { /* A blocked preference does not prevent price lookup. */ }
+}
+
 async function readJson<T>(params: URLSearchParams, signal: AbortSignal): Promise<T> {
   const response = await fetch(`/api/market/prices${params.size ? `?${params}` : ""}`, { signal });
   if (!response.ok) throw new Error("Price request failed");
@@ -128,23 +135,57 @@ export function useGuideMarket(ids: readonly number[], initial: Selection) {
     return () => controller.abort();
   }, [realm, house, itemKey, scope]);
 
-  function choose(next: Selection) {
-    setPicked(next);
+  /** Which saved choice the realm shown comes from. The guide's old one counts only while the shared one cannot open,
+   * as when the page opens; a realm that only a link names comes from neither. */
+  function savedAs(): "shared" | "old" | null {
+    if (!realm || !markets) return null;
+    const slug = realmSlugOf(realm);
+    if (rememberedRealm() === slug) return "shared";
+    return realmSlugOf(remembered(markets, "")?.realm ?? "") === slug ? "old" : null;
+  }
+
+  function saveShared(next: Selection) {
     const house = selectedHouse(marketHouses(markets, next.realm), next.house).toLowerCase() || null;
-    try {
-      if (next.realm) window.localStorage.setItem(REALM_MEMORY_KEY, JSON.stringify({ realm: realmSlugOf(next.realm), name: next.realm, house }));
-      else window.localStorage.removeItem(REALM_MEMORY_KEY);
-      if (!next.realm && next.house) window.localStorage.setItem(MARKET_SLOT, JSON.stringify(next));
-      else window.localStorage.removeItem(MARKET_SLOT);
-    } catch { /* A blocked preference does not prevent price lookup. */ }
+    rememberRealm({ realm: realmSlugOf(next.realm), name: next.realm, house });
+  }
+
+  /** Picking a realm saves it. Taking the choice back forgets it, unless the realm shown was never the saved one. */
+  function saveRealm(next: Selection) {
+    if (next.realm) {
+      saveShared(next);
+      saveOld(null);
+      return;
+    }
+    const from = savedAs();
+    if (from === "shared") rememberRealm(null);
+    if (from) saveOld(null);
+  }
+
+  /** A house is saved beside the player's own realm. On a linked realm, or where it leaves no realm, a saved one stays. */
+  function saveHouse(next: Selection) {
+    const shared = rememberedRealm();
+    if (!next.realm) {
+      if (!shared && !savedSelection()?.realm) saveOld(next.house ? next : null);
+      return;
+    }
+    const from = savedAs();
+    if (from === "old" && shared) saveOld(next);
+    else if (from) saveShared(next);
+    if (from === "old" && !shared) saveOld(null);
   }
 
   return {
     realm, house, faction: selection.house, market, markets,
-    setRealm(next: string) { choose({ realm: next, house: next ? selection.house : "" }); },
-    setFaction(next: string) {
+    setRealm(name: string) {
+      const next = { realm: name, house: name ? selection.house : "" };
+      saveRealm(next);
+      setPicked(next);
+    },
+    setFaction(name: string) {
       // A house never brings a realm with it, even when only one realm has that house: the player picks the realm.
-      choose({ realm: marketRealms(markets, next).includes(realm) ? realm : "", house: next });
+      const next = { realm: marketRealms(markets, name).includes(realm) ? realm : "", house: name };
+      saveHouse(next);
+      setPicked(next);
     },
     pending: markets === undefined || Boolean(itemKey && realm && house && !market),
     load() { setRevision(value => value + 1); },
