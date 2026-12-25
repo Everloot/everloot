@@ -116,7 +116,7 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
     c.equipment.some((e) => itemSetOf(e.itemId)) ? loadItemSetNames(CLIENT_LAYER.build.version) : null,
   ]);
   // Items stored with no level (Blizzard stopped sending them, 2026-11-24/25) show the game files' level, and a missing
-  // ranked item level and Gear Score are computed from those, each labelled. Ranks stay the stored row's.
+  // ranked item level and Gear Score are computed from those, each labelled, in the gear summary. The head and the ranks stay the stored row's.
   const shown = withFileLevels(c, (id) => levels.get(id));
   const race = assets?.races.get(c.race.toLowerCase());
   const classIcon = assets?.classes.get(c.class.toLowerCase())?.icon ?? undefined;
@@ -142,7 +142,7 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
 
   const gear = <div className="space-y-4">
     <Equipment character={shown.character} tips={tips} unknownIcon={unknownIcon} unknown={unknown} fromFiles={shown.fromFiles} heading="hidden"
-      setNames={(id) => setNames?.names.get(id)} center={<SheetSummary character={c} lastLogin={utcDay(c.lastLogin)} />} gearHref={armoryGearPath(c.region, c.slug)} />
+      setNames={(id) => setNames?.names.get(id)} center={<SheetSummary character={c} lastLogin={utcDay(c.lastLogin)} view={shown} />} gearHref={armoryGearPath(c.region, c.slug)} />
     <ProgressionSummary data={progression.dungeons} instances={progression.instances} now={new Date()} links={progression.links}
       thumbnailFor={(id) => {
         const art = loadingArt(assets, id);
@@ -178,10 +178,10 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
                 />
               </div>
             </div>
-            <HeadNumbers character={shown.character} computed={shown.computed} ranks={rankBadges} />
+            <HeadNumbers character={shown.trusted} stored={c} computed={shown.computed} ranks={rankBadges} />
           </div>
           <div className="flex flex-wrap items-start gap-x-6 border-t border-line">
-            <HowWeCount character={shown.character} lastRead={lastRead} now={Date.now()} computed={shown.computed} ranks={rankBadges} />
+            <HowWeCount character={shown.character} numbers={{ stored: c, view: shown }} lastRead={lastRead} now={Date.now()} computed={shown.computed} ranks={rankBadges} />
             <div data-character-actions className="flex min-h-11 flex-wrap items-center gap-x-4 max-sm:w-full max-sm:justify-between">
               <form action={`${path}/refresh`} method="post"><button type="submit" className="btn btn-sm tap-44"><span>Update<span className="max-sm:sr-only"> character</span></span></button></form>
               <Link href={compareHref({ region: c.region, slug: c.slug })} className={action}><span>Compare<span className="max-sm:sr-only"> with…</span></span></Link>

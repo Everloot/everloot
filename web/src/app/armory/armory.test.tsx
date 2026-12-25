@@ -210,7 +210,7 @@ describe("the character page", () => {
   });
 
   test("the gear is the first tab, its columns with the summary, and the old section addresses still open", async () => {
-    mem.putCharacter(armoryCharacter({ details: { revision: 1, statistics: { asOf: "2026-11-09T10:00:00.000Z", rows: [
+    mem.putCharacter(armoryCharacter({ ...PROVEN, details: { revision: 1, statistics: { asOf: "2026-11-09T10:00:00.000Z", rows: [
       { label: "Health", value: 4512, percent: false }, { label: "Agility", value: 412, percent: false }, { label: "Fire resistance", value: 15, percent: false },
     ] } } }));
     const out = await html(pages.character("eu", "velkara-duskmantle"));
@@ -227,13 +227,15 @@ describe("the character page", () => {
     for (const tab of ["gear", "talents", "stats", "pvp", "achievements", "reputations", "quests", "history", "progress"]) {
       expect(detailAnchors).toContain(`id="${tab}"`);
     }
-    // Every slot in reading order, then the summary: a phone shows them in one column. A wide screen has it in the middle.
+    // Every slot in reading order. The summary is in the middle on a wide screen and after the weapons below that.
     expect(at('data-equipment-slot="WRIST"')).toBeLessThan(at('data-equipment-slot="HANDS"'));
-    expect(at('data-equipment-slot="MAIN_HAND"')).toBeLessThan(at("data-sheet-summary"));
-    const summary = out.slice(at("data-sheet-summary"), at("data-armory-progression-summary"));
+    expect(at('data-equipment-slot="WRIST"')).toBeLessThan(at('data-model-space="wide"'));
+    expect(at('data-model-space="wide"')).toBeLessThan(at('data-equipment-slot="HANDS"'));
+    expect(at('data-equipment-slot="MAIN_HAND"')).toBeLessThan(at('data-model-space="narrow"'));
+    const summary = out.slice(at('data-model-space="narrow"'), at("data-armory-progression-summary"));
     // The item level, Gear Score and ranks are in the head; the summary keeps the rest.
     for (const text of ["Blizzard&#x27;s average item level", "58", "4,512", "412"]) expect(summary).toContain(text);
-    for (const text of ["Ranked item level", "Gear Score", "#2 of 2"]) expect(summary).not.toContain(text);
+    for (const text of ["computed here", "Gear Score", "#2 of 2"]) expect(summary).not.toContain(text);
     // A stat beyond the key ones stays in the Stats tab only.
     expect(summary).not.toContain("Fire resistance");
     expect(out).toContain('data-tab-panel="stats"');
@@ -518,8 +520,13 @@ describe("the character page", () => {
         expect(out).toContain('aria-label="Item level 66, from the game files"');
         expect(out).toContain('aria-label="Item level 69, from the game files"');
         // (66 + 69) / 17 slots, floored, as the crawler counts it.
-        expect(out).toMatch(/Item level<\/dt><dd[^>]*>7</);
-        expect(out).toMatch(/Gear Score<\/dt><dd[^>]*>\d/);
+        const summary = out.slice(out.indexOf('data-model-space="narrow"'), out.indexOf("data-armory-progression-summary"));
+        expect(summary).toMatch(/Item level, computed here<\/dt><dd[^>]*>7</);
+        expect(summary).toMatch(/Gear Score, computed here<\/dt><dd[^>]*>\d/);
+        expect(summary).toContain("Not ranked.");
+        // The boards leave this character out, so the head gives no number and no rank for either.
+        for (const label of ["Item level", "Gear Score"]) expect(out).toMatch(new RegExp(`>${label}</dt><dd[^>]*>Not read yet<`));
+        for (const metric of ["item-level", "gear-score"]) expect(out).not.toContain(`data-head-rank="${metric}"`);
         expect(out).toContain("computed on this page from the game files&#x27; item levels");
       } finally {
         vi.doUnmock("@/lib/equipped-item-tips");

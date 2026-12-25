@@ -32,7 +32,8 @@ const ICON = 36;
  * do); no icon at all without the asset files. The full equipped row links to the item page and opens the hover card.
  * Items without a named database page get a focusable row with a tooltip from Blizzard's armory fields.
  * `center` fills the model's place (the summary on the armory page): between the columns on a wide screen, after the gear
- * below that and for the keyboard. `heading={false}` inside a tab, whose label names it already; "hidden" keeps it for
+ * below that. It is drawn once per place and only one is displayed, so the reading order follows the page at every
+ * width; give it no id. `heading={false}` inside a tab, whose label names it already; "hidden" keeps it for
  * screen readers and links. With `setNames`, worn set pieces are counted under the grid.
  */
 export function Equipment({ character: c, tips, unknownIcon = null, unknown: unknownIds, heading = true, center, fromFiles, setNames, gearHref }: {
@@ -95,9 +96,10 @@ export function Equipment({ character: c, tips, unknownIcon = null, unknown: unk
       : heading && <SectionHeading id="armory-gear">Equipment</SectionHeading>}
     {equipped.size ? <div data-paper-doll className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,19rem)_minmax(0,1fr)]">
       <ol aria-label="Left side" className={list}>{LEFT.map(slot)}</ol>
-      <ol aria-label="Right side" className={`${list} lg:col-start-3 lg:row-start-1`}>{RIGHT.map(slot)}</ol>
+      {center && <div data-model-space="wide" className="hidden min-w-0 lg:block">{center}</div>}
+      <ol aria-label="Right side" className={`${list} lg:col-start-3`}>{RIGHT.map(slot)}</ol>
       <ol aria-label="Weapons" className={`${list} sm:col-span-2 sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0 lg:col-span-3`}>{WEAPONS.map(slot)}</ol>
-      {center && <div data-model-space className="min-w-0 sm:col-span-2 lg:col-span-1 lg:col-start-2 lg:row-start-1">{center}</div>}
+      {center && <div data-model-space="narrow" className="min-w-0 sm:col-span-2 lg:hidden">{center}</div>}
     </div> : <>
       <p className="text-sm text-fg-2">Nothing equipped when it was read.</p>
       {center}

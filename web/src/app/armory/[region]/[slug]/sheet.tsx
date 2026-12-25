@@ -3,7 +3,7 @@ import Link from "@/components/Link";
 import { Badge, Card } from "@/components/ui";
 import DungeonsAndRaids from "@/components/progress/DungeonsAndRaids";
 import type { DungeonsAndRaidsData } from "@/lib/dungeon-clears";
-import { ARMORY_BOARDS, metricValue, readLine, type ArmoryMetric } from "@/lib/armory";
+import { ARMORY_BOARDS, FILE_LEVELS_NOTE, metricValue, readLine, type ArmoryMetric } from "@/lib/armory";
 import { timeAgo, utcDay } from "@/lib/time";
 import { blizzardBossKillsLine, ProfessionList } from "../../profile";
 import type { ArmoryCharacter } from "@/lib/armory-store";
@@ -40,6 +40,11 @@ function itemLevelValue(c: ArmoryCharacter, value: number, shown: ReactNode): Re
 
 type Computed = FileLevelView["computed"];
 
+/** The stored character and the page's view of it (withFileLevels). */
+type Numbers = { stored: ArmoryCharacter; view: Pick<FileLevelView, "trusted"> };
+/** The stored numbers the gear worn now proves wrong: read once, so not "Not read yet", and never shown. */
+const setAside = (n?: Numbers) => n ? ([["itemLevel", "Item level"], ["gearScore", "Gear Score"]] as const).filter(([k]) => n.stored[k] !== null && n.view.trusted[k] === null).map(([, label]) => label) : [];
+
 /** The three numbers the boards rank, in the boards' own words. */
 const HEAD_NUMBERS = [
   { metric: "item-level", value: (c: ArmoryCharacter) => c.itemLevel, made: (n?: Computed) => n?.itemLevel },
@@ -48,20 +53,23 @@ const HEAD_NUMBERS = [
 ] as const;
 
 /**
- * The three numbers of the page's head, each with its board rank under it. One the read did not bring says so and is
- * never estimated. A mark sends the reader to the notes (HowWeCount) where a number is computed here, counts the game
- * files' levels, could not be checked, or was held back.
+ * The three numbers of the page's head, each with its board rank under it. `character` carries the trusted numbers only
+ * (withFileLevels), so the head never shows one the boards do not have: a missing one says so, and what the page works
+ * out itself is in the summary with the gear (SheetSummary). A mark sends the reader to the notes (HowWeCount) where a
+ * number counts the game files' levels, could not be checked, was held back, or is worked out below.
  */
-export function HeadNumbers({ character: c, computed, ranks }: { character: ArmoryCharacter; computed?: Computed; ranks: readonly RankBadge[] }) {
+export function HeadNumbers({ character: c, stored, computed, ranks }: { character: ArmoryCharacter; stored?: ArmoryCharacter; computed?: Computed; ranks: readonly RankBadge[] }) {
+  const refuted = setAside(stored && { stored, view: { trusted: c } });
   return (
     <dl data-character-facts aria-label="At a glance" className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(min-content,1.2fr)] divide-x divide-line border-t border-line pt-1.5 sm:grid-cols-3 sm:pt-2 lg:w-[34rem] lg:shrink-0 lg:border-l lg:border-t-0 lg:pt-0">
       {HEAD_NUMBERS.map(({ metric, value, made }) => {
         const n = value(c), rank = ranks.find((r) => r.metric === metric);
-        const noted = metric !== "honorable-kills" && Boolean(made(computed) || (n === null ? computed?.withheld : computed?.unchecked || computed?.stored));
+        const wrong = refuted.some((label) => label === ARMORY_BOARDS[metric].title);
+        const noted = metric !== "honorable-kills" && Boolean(n === null ? wrong || made(computed) || computed?.withheld : computed?.unchecked || computed?.stored);
         return <div key={metric} data-head-number={metric} className="group relative min-w-0 px-2 first:pl-0 last:pr-0 sm:px-4 lg:first:pl-4">
           <dt className="text-meta text-muted">{ARMORY_BOARDS[metric].title}</dt>
-          <dd className={n === null ? "text-cell text-fg-2 sm:leading-7" : "font-mono text-title-sm font-semibold tabular-nums text-fg sm:text-title"}>
-            {n === null ? (noted ? "Too few item levels known" : "Not read yet") : metric === "honorable-kills" ? metricValue(metric, n) : itemLevelValue(c, n, metricValue(metric, n))}
+          <dd className={n === null ? "text-cell-2 text-fg-2 sm:text-cell sm:leading-7" : "font-mono text-title-sm font-semibold tabular-nums text-fg sm:text-title"}>
+            {n === null ? (wrong ? "Not confirmed" : noted && computed?.withheld ? "Too few item levels known" : "Not read yet") : metric === "honorable-kills" ? metricValue(metric, n) : itemLevelValue(c, n, metricValue(metric, n))}
             {noted && <><span aria-hidden="true" className="text-accent">*</span><span className="sr-only"> (see How we count)</span></>}
           </dd>
           {rank && <dd data-head-rank={metric} className="text-cell-2 tabular-nums text-fg-2 [overflow-wrap:anywhere] sm:text-meta">
@@ -84,26 +92,28 @@ export function HeadNumbers({ character: c, computed, ranks }: { character: Armo
  * The thin line under the numbers: where they come from, when they were read, and every note on how they are counted,
  * closed until asked for. Native <details>, so it opens without JavaScript. A note that starts with * explains a marked number.
  */
-export function HowWeCount({ character: c, lastRead, now, computed, ranks }: {
+export function HowWeCount({ character: c, numbers, lastRead, now, computed, ranks }: {
   character: ArmoryCharacter; lastRead: string | null; now: number;
   /** Numbers computed on the page from the game files' item levels (lib/armory-file-levels.ts), not stored ones. */
-  computed?: Computed; ranks: readonly RankBadge[];
+  computed?: Computed; ranks: readonly RankBadge[]; numbers?: Numbers;
 }) {
+  const refuted = setAside(numbers);
   const made = [computed?.itemLevel && "Ranked item level", computed?.gearScore && "Gear Score"].filter(Boolean);
   const said = numberNotes(c, computed);
   const marked = [
-    made.length > 0 ? `${made.join(" and ")} ${made.length > 1 ? "use" : "uses"} item levels from the game files. Rankings use stored armory reads.` : null,
+    made.length > 0 ? `${made.join(" and ")} ${made.length > 1 ? "are" : "is"} worked out on this page, so ${made.length > 1 ? "they are" : "it is"} in the summary with the gear, not at the top. Rankings use stored armory reads.` : null,
+    refuted.length > 0 ? `Not confirmed: the ${refuted.join(" and the ")} stored from an earlier armory read ${refuted.length > 1 ? "do" : "does"} not fit the gear worn now, so ${refuted.length > 1 ? "they are" : "it is"} not shown. A board may still list ${refuted.length > 1 ? "them" : "it"} until the next read.` : null,
     said.made, said.withheld, said.files, said.unchecked,
   ].filter((n): n is string => n !== null);
   const since = [...new Set(ranks.flatMap((r) => (r.change ? [r.change.since] : [])))].sort();
   const notes = [
     `The item level at the top is the ranked item level: the number the item level board uses.${c.averageItemLevel !== null ? " Blizzard's average is in the stats summary with the gear." : ""}`,
-    // Computed on the page, the average leaves unknown slots out, and its own note says so.
-    !computed?.itemLevel ? "Everloot averages 17 slots. An empty slot counts as 0 and a two-handed weapon fills both hands." : null,
+    "Everloot averages 17 slots. An empty slot counts as 0 and a two-handed weapon fills both hands.",
+    FILE_LEVELS_NOTE,
     c.itemLevel !== null && c.averageItemLevel !== null ? "Ranked item level uses Everloot's 17-slot formula; Blizzard's average item level counts what Blizzard counts." : null,
     GEAR_SCORE_NOTE,
     // The two read the same 17 levels, so close levels round to the same number: said, so two equal numbers do not read as a bug.
-    c.gearScore !== null && c.gearScore !== 0 && c.gearScore === c.itemLevel ? "Gear Score weighs the same 17 item levels by each slot's stat budget, so it matches the ranked item level when the gear's levels are close." : null,
+    made.length !== 1 && c.gearScore !== null && c.gearScore !== 0 && c.gearScore === c.itemLevel ? "Gear Score weighs the same 17 item levels by each slot's stat budget, so it matches the ranked item level when the gear's levels are close." : null,
     since.length > 0 ? `Up, Down and Unchanged compare each rank with the one stored on ${since.join(" or ")}.` : null,
   ].filter((n): n is string => n !== null);
   const day = utcDay(lastRead);
@@ -192,15 +202,24 @@ export function CharacterOverview({ character: c }: { character: ArmoryCharacter
 
 /**
  * The summary in the model's place of the sheet: the average item level, the last login, then the key stats from the last stats read.
- * The item level, Gear Score and ranks sit in the page's head (HeadNumbers).
+ * The ranked item level, Gear Score and ranks sit in the page's head (HeadNumbers). Where the page worked one out from the
+ * game files' levels (`view`), it is here under its own label with the slots it covers, as no board has it.
  */
-export function SheetSummary({ character: c, lastLogin = null }: { character: ArmoryCharacter; lastLogin?: string | null }) {
+export function SheetSummary({ character: c, lastLogin = null, view }: { character: ArmoryCharacter; lastLogin?: string | null; view?: Pick<FileLevelView, "character" | "computed"> }) {
+  const made = view ? [
+    ...(view.computed.itemLevel ? [["Item level", "item-level", view.character.itemLevel!] as const] : []),
+    ...(view.computed.gearScore ? [["Gear Score", "gear-score", view.character.gearScore!] as const] : []),
+  ] : [];
   const stats = c.details?.statistics?.rows ?? [];
   const key = KEY_STATS.flatMap((label) => stats.filter((s) => s.label === label));
   const first = c.averageItemLevel !== null || lastLogin !== null;
-  if (!first && key.length === 0) return null;
+  if (!first && key.length === 0 && made.length === 0) return null;
   return (
     <section aria-label="Summary" data-sheet-summary className="rounded-card border border-line bg-panel px-3 py-1.5">
+      {made.length > 0 && <div data-computed-numbers className={first || key.length > 0 ? "mb-1.5 border-b border-line pb-1.5" : undefined}>
+        <dl>{made.map(([label, metric, n]) => <Row key={metric} label={`${label}, computed here`}>{itemLevelValue(view!.character, n, metricValue(metric, n))}</Row>)}</dl>
+        <p className="text-meta text-muted">From {view!.computed.slots} of 17 slots, counting the game files' item level where Blizzard sends none. Not ranked.</p>
+      </div>}
       {first && <dl>
         {c.averageItemLevel !== null && <Row label="Blizzard's average item level">{itemLevelValue(c, c.averageItemLevel, c.averageItemLevel)}</Row>}
         {lastLogin && <Row label="Last login">{lastLogin}</Row>}

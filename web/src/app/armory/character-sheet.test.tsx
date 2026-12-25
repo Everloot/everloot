@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { withFileLevels } from "@/lib/armory-file-levels";
-import { armoryCharacter } from "@/lib/armory.fixture";
+import { armoryCharacter, PROVEN } from "@/lib/armory.fixture";
 import ProgressionMatrix from "@/components/progression/ProgressionMatrix";
 import { characterProgression, progressionCatalogue } from "@kb/progression";
 import { loadingArt, type SiteAssets } from "@/lib/game-assets";
@@ -35,8 +35,11 @@ test("the two item levels each say what they are: the ranked 17-slot number and 
 
 test("a ranked item level and Gear Score computed from the game files' levels are marked, and the notes say so", () => {
   const c = armoryCharacter({ itemLevel: 7, gearScore: 8 });
-  const facts = renderToStaticMarkup(<Head character={c} computed={{ itemLevel: true, gearScore: true, slots: 15, withheld: false, unchecked: false }} />);
-  expect(facts).toMatch(/Item level<\/dt><dd[^>]*>7</);
+  const computed = { itemLevel: true, gearScore: true, slots: 15, withheld: false, unchecked: false };
+  const facts = renderToStaticMarkup(<><HeadNumbers character={{ ...c, itemLevel: null, gearScore: null }} computed={computed} ranks={[]} />
+    <HowWeCount character={c} computed={computed} ranks={[]} lastRead={null} now={0} /></>);
+  expect(facts).toMatch(/Item level<\/dt><dd[^>]*>Not read yet</);
+  expect(facts).toMatch(/Gear Score<\/dt><dd[^>]*>Not read yet</);
   expect(facts).toContain("Ranked item level and Gear Score are computed on this page from the game files&#x27; item levels");
   expect([marked(facts, "item-level"), marked(facts, "gear-score"), marked(facts, "honorable-kills")]).toEqual([true, true, false]);
   // Only from the slots whose level is known, and it says how many.
@@ -46,6 +49,43 @@ test("a ranked item level and Gear Score computed from the game files' levels ar
   const stored = renderToStaticMarkup(<Head character={c} />);
   expect(stored).not.toContain("computed on this page");
   expect(stored).not.toContain("see How we count");
+});
+
+test("a number the page works out is in the gear summary with its slots, never at the top; stored ones stay at the top", () => {
+  // 14 of 17 slots known: two worn levels from the game files, three worn items with none.
+  const worn = ["HEAD", "NECK", "SHOULDER", "BACK", "CHEST"].map((slot, i) => ({ slot, itemId: 100 + i, name: slot, level: null, quality: "RARE", inventoryType: slot }));
+  const c = armoryCharacter({ itemLevel: null, gearScore: null, averageItemLevel: null, details: { revision: 1 }, equipment: worn });
+  const view = withFileLevels(c, (id) => (id < 102 ? 60 : null));
+  expect(view.computed).toMatchObject({ itemLevel: true, gearScore: true, slots: 14 });
+  const head = renderToStaticMarkup(<HeadNumbers character={view.trusted} computed={view.computed} ranks={[]} />);
+  expect(head).toMatch(/Item level<\/dt><dd[^>]*>Not read yet</);
+  expect(head).toMatch(/Gear Score<\/dt><dd[^>]*>Not read yet</);
+  // Nothing else to summarise still shows the two.
+  const summary = renderToStaticMarkup(<SheetSummary character={c} view={view} />);
+  expect(summary).toMatch(new RegExp(`Item level, computed here</dt><dd[^>]*>${view.character.itemLevel}<`));
+  expect(summary).toMatch(new RegExp(`Gear Score, computed here</dt><dd[^>]*>${view.character.gearScore}<`));
+  expect(summary).toContain("From 14 of 17 slots, counting the game files&#x27; item level where Blizzard sends none. Not ranked.");
+
+  const stored = armoryCharacter(PROVEN);
+  const kept = withFileLevels(stored, () => null);
+  expect(renderToStaticMarkup(<HeadNumbers character={kept.trusted} computed={kept.computed} ranks={[]} />)).toMatch(/Item level<\/dt><dd[^>]*>\d/);
+  expect(renderToStaticMarkup(<SheetSummary character={stored} view={kept} />)).not.toContain("computed here");
+});
+
+test("a stored number the worn gear proves wrong reads Not confirmed at the top, and the notes say why", () => {
+  // The fixture's two items cannot give 57.41 or 61.2.
+  const c = armoryCharacter(), view = withFileLevels(c, () => null);
+  const html = renderToStaticMarkup(<><HeadNumbers character={view.trusted} stored={c} computed={view.computed} ranks={[]} />
+    <HowWeCount character={view.character} numbers={{ stored: c, view }} computed={view.computed} ranks={[]} lastRead={null} now={0} /></>);
+  expect(html).toMatch(/Item level<\/dt><dd[^>]*>Not confirmed</);
+  expect(html).toMatch(/Gear Score<\/dt><dd[^>]*>Not confirmed</);
+  expect([marked(html, "item-level"), marked(html, "gear-score")]).toEqual([true, true]);
+  expect(html).toContain("Not confirmed: the Item level and the Gear Score stored from an earlier armory read do not fit the gear worn now, so they are not shown.");
+  expect(html).not.toContain("57.41");
+});
+
+test("How we count says for every character that the game files' level may count", () => {
+  expect(renderToStaticMarkup(<Head character={armoryCharacter()} />)).toContain("Where Blizzard sends no item level, the game files&#x27; level may count.");
 });
 
 test("an item level of 0 while gear is worn shows a dash, not 0", () => {
