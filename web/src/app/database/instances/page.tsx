@@ -169,7 +169,8 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
     const confirmed = r.record?.bosses.length ?? 0;
     if (confirmed && confirmed < listed) return `${confirmed} of ${listed} bosses confirmed`;
     if (confirmed) return `${confirmed} ${confirmed === 1 ? "boss" : "bosses"} confirmed`;
-    if (listed) return `${listed} ${listed === 1 ? "boss" : "bosses"} in game files`;
+    // The same mark the Bosses column has, since a phone folds that column and still shows the line that explains it.
+    if (listed) return <span className="inline-flex items-baseline gap-1.5"><Badge tone="files" />{`${listed} ${listed === 1 ? "boss" : "bosses"} in game files`}</span>;
     return seen.unreachable ? "Boss reports unavailable" : "Bosses unrecorded";
   };
   const someEntrance = rows.some((r) => r.record?.confirmed.length);

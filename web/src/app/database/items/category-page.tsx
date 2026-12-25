@@ -499,10 +499,11 @@ export async function CategoryPage({ classSlug, subclassKey, search }: { classSl
         {match.respelled && rows.length > 0 && <Respelled q={match.respelled} />}
         {/* The order a quality filter brings is named, since a phone shows only the name column and no header arrow. */}
         {qualityFirst && rows.length > 1 && <p data-sort-note className="mt-2 text-cell-2 text-muted">Sorted by item level, highest first.</p>}
-        {/* Where wiki names come from, once for the page rather than under every row it names. */}
+        {/* Where wiki names come from, once for the page rather than under every row it names. The table's own line explains
+            the mark on a name from the game files alone. */}
         {shown.some((row) => names.get(row[0])?.source === "wiki") && (
           <p data-name-note className="mt-2 text-cell-2 text-muted">
-            {`Names players have not confirmed yet are from the Warcraft Wiki${shown.some((row) => names.get(row[0])?.source === "files") ? "; a name marked unconfirmed is from the game files alone" : ""}.`}
+            {`${shown.some((row) => names.get(row[0])?.source === "files") ? "Other names" : "Names"} players have not confirmed yet are from the Warcraft Wiki.`}
           </p>
         )}
         <div className="mt-2">

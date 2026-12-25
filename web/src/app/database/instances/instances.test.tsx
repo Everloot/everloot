@@ -396,8 +396,13 @@ test("the entrance column and its line follow the data: one line while none is c
   const before = await list();
   expect(before).not.toContain("Entrance confirmed");
   expect(before).toContain(none);
-  // The files' mark is explained once, under the table.
+  // The files' mark is explained once, above the rows, and stands beside the count in the Bosses column and in the line
+  // a phone reads instead of that column.
   expect(before.match(/data-files-note/g)).toHaveLength(1);
+  const row = before.split("<tr").find((r) => r.includes('href="/database/instances/389-ragefire-chasm"')) ?? "";
+  const marked = row.split('data-badge="files"').slice(1).map((after) => text(after.slice(after.indexOf('class="sr-only"'))));
+  expect(marked).toHaveLength(2);
+  expect(marked.some((words) => /unconfirmed\W*4 bosses in game files/.test(words))).toBe(true);
   const entrances = ["install-a", "install-b", "install-c"].map((installId) => ({ installId, instanceMapId: 389, name: "Ragefire Chasm", instanceType: "party", mapId: 1454, x: 0.5, y: 0.5 }));
   state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances, encounters: [] } };
   const after = await list();
