@@ -1,10 +1,9 @@
-import { CoinText } from "@/components/ui/Coins";
-import { DataTable, type Column } from "@/components/ui";
-import { phoneFacts } from "@/components/ui/phone-facts";
+import { Badge, DataTable, type Column } from "@/components/ui";
 import type { BlizzardPrice, BlizzardRead } from "@/lib/blizzard-auctions";
-import { BLIZZARD_HOUSES, blizzardMarketQuery, houseLabel, houseOrder } from "@/lib/blizzard-houses";
-import { formatCopper } from "@kb/market";
+import { BLIZZARD_HOUSES, blizzardMarketQuery, houseOrder, type BlizzardMarket } from "@/lib/blizzard-houses";
 import { utcStamp } from "@/lib/time";
+import { HouseName } from "./house-name";
+import { phoneFold, priceColumns } from "./price-columns";
 
 /** Said above a house's prices when the newest read failed and the last complete one is shown instead. */
 export function SavedPricesNote({ savedAt, market }: { savedAt: string | undefined; market?: string }) {
@@ -13,12 +12,22 @@ export function SavedPricesNote({ savedAt, market }: { savedAt: string | undefin
   </p> : null;
 }
 
+/** Blizzard publishes each house about hourly: past 3 hours a price is shown as old and compared with nothing. */
+export const isOld = (snapshotAt: string) => Date.now() - Date.parse(snapshotAt) > 3 * 3_600_000;
+
+/** The lowest buyout among a region's recent prices. Nobody is cheapest alone, or when every house asks the same. */
+function cheapest(rows: BlizzardPrice[]): number | null {
+  const prices = rows.filter((r) => !isOld(r.snapshotAt)).map((r) => r.minUnit);
+  const least = Math.min(...prices);
+  return prices.some((price) => price > least) ? least : null;
+}
+
 /**
- * The item's prices from Blizzard's API, with the time Blizzard published them. The heading names the oldest
- * snapshot shown, so "as of" holds for every row, and each row shows its own (a house's items and commodities are
- * published apart). A failed read says so, and is not shown as "no data yet". The page it sits on is ad-free.
+ * The item's prices from Blizzard's API, one table per region (only the chosen house's region when there is one). Each
+ * row shows when Blizzard published it: a house's items and commodities are published apart. A failed read says so, and
+ * is not shown as "no data yet". The page it sits on is ad-free.
  */
-export function BlizzardAuctions({ read, itemId }: { read: BlizzardRead; itemId?: number }) {
+export function BlizzardAuctions({ read, itemId, market = null }: { read: BlizzardRead; itemId?: number; market?: BlizzardMarket | null }) {
   if (!read.ok) {
     return (
       <section aria-labelledby="item-blizzard-auctions" data-blizzard-auctions="unread" className="mt-6 mb-6 max-w-[640px]">
@@ -27,9 +36,7 @@ export function BlizzardAuctions({ read, itemId }: { read: BlizzardRead; itemId?
       </section>
     );
   }
-  // US first, then EU; within a region by ruleset, then Alliance, Horde, Blackwater.
-  const rows = [...read.rows].sort((a, b) => (a.region === b.region ? houseOrder(a.houseId) - houseOrder(b.houseId) : a.region === "us" ? -1 : 1));
-  if (!rows.length) {
+  if (!read.rows.length) {
     return (
       <section aria-labelledby="item-blizzard-auctions" data-blizzard-auctions="empty" className="mt-6 mb-6 max-w-[640px]">
         <h2 id="item-blizzard-auctions" className="mb-1 text-control font-medium text-fg">No Blizzard auction house data for this item yet</h2>
@@ -37,29 +44,44 @@ export function BlizzardAuctions({ read, itemId }: { read: BlizzardRead; itemId?
       </section>
     );
   }
-  const asOf = rows.reduce((oldest, r) => (r.snapshotAt < oldest ? r.snapshotAt : oldest), rows[0].snapshotAt);
-  const house = (r: BlizzardPrice) => itemId && BLIZZARD_HOUSES.has(r.houseId)
-    ? <a className="underline underline-offset-4" href={`/blizzard-auctions/${itemId}?${blizzardMarketQuery({ region: r.region, house: r.houseId })}`}>{houseLabel(r.houseId, r.houseName)}</a>
-    : houseLabel(r.houseId, r.houseName);
+  return (
+    <div data-blizzard-auctions="rows" className="mb-6 mt-8 space-y-8">
+      {(["us", "eu"] as const).filter((region) => !market || market.region === region).map((region) => (
+        <RegionHouses key={region} region={region} rows={read.rows.filter((r) => r.region === region)} itemId={itemId} market={market} />
+      ))}
+    </div>
+  );
+}
+
+function RegionHouses({ region, rows, itemId, market }: { region: "us" | "eu"; rows: BlizzardPrice[]; itemId?: number; market: BlizzardMarket | null }) {
+  const name = region.toUpperCase(), id = `blizzard-houses-${region}`;
+  if (!rows.length) return <section aria-labelledby={id}><h2 id={id} className="text-title-sm text-fg">Every {name} house</h2><p className="mt-1 text-meta text-fg-2">No {name} house lists this item in Blizzard&apos;s newest data.</p></section>;
+  // By ruleset, then Alliance, Horde, Blackwater.
+  const sorted = [...rows].sort((a, b) => houseOrder(a.houseId) - houseOrder(b.houseId));
+  const least = cheapest(rows);
+  const isCheapest = (r: BlizzardPrice) => r.minUnit === least && !isOld(r.snapshotAt);
   const columns: Column<BlizzardPrice>[] = [
-    // On a phone the region alone names no row, so the house joins it there.
-    { key: "region", header: "Region", cell: (r) => <>{r.region.toUpperCase()}<span className="sm:hidden"> · {house(r)}</span></> },
-    { key: "house", header: "Auction house", nowrap: true, cell: house },
-    { key: "min", header: "Lowest buyout", numeric: true, cell: (r) => <CoinText text={formatCopper(r.minUnit)} /> },
-    { key: "typical", header: "Typical", numeric: true, cell: (r) => <CoinText text={formatCopper(r.typicalUnit)} /> },
+    { key: "house", header: "House", cell: (r) => (
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {itemId && BLIZZARD_HOUSES.has(r.houseId)
+          ? <a className="-my-3 py-3 underline decoration-edge underline-offset-4 hover:decoration-fg" href={`/blizzard-auctions/${itemId}?${blizzardMarketQuery({ region, house: r.houseId })}`}><HouseName id={r.houseId} name={r.houseName} /></a>
+          : <span><HouseName id={r.houseId} name={r.houseName} /></span>}
+        {market?.house === r.houseId && <Badge tone="neutral">Shown above</Badge>}
+        {isCheapest(r) && <Badge tone="neutral">Cheapest</Badge>}
+      </span>
+    ) },
+    ...priceColumns<BlizzardPrice>(),
     { key: "quantity", header: "Listed", numeric: true, cell: (r) => r.quantity.toLocaleString("en-US") },
-    { key: "asOf", header: "As of", nowrap: true, cell: (r) => <time dateTime={r.snapshotAt}>{utcStamp(r.snapshotAt)}</time> },
+    { key: "asOf", header: "As of", cell: (r) => <><time dateTime={r.snapshotAt}>{utcStamp(r.snapshotAt)}</time>{isOld(r.snapshotAt) && <span className="text-warning"> · Over 3 hours old</span>}</> },
   ];
   return (
-    <section aria-labelledby="item-blizzard-auctions" data-blizzard-auctions="rows" className="mt-6 mb-6 max-w-[760px]">
-      <h2 id="item-blizzard-auctions" className="mb-1 text-control font-medium text-fg">
-        Blizzard auction house data, as of <time dateTime={asOf}>{utcStamp(asOf)}</time>
-      </h2>
-      <p className="mb-2 text-meta text-fg-2">
-        Unit buyout prices on each house when Blizzard last published it: the lowest, and the typical (the median unit
-        by quantity). Kept apart from the prices players&apos; scans report.
+    <section aria-labelledby={id} data-region={region}>
+      <h2 id={id} className="text-title-sm text-fg">Every {name} house</h2>
+      <p className="mb-3 mt-1 max-w-prose text-meta text-fg-2">
+        Unit buyout prices when Blizzard last published each house. Typical is the median unit by quantity. A house that
+        lists none is left out. These are kept apart from the prices players&apos; scans report.
       </p>
-      <DataTable dense caption="Blizzard auction house prices" columns={columns} rows={rows} rowKey={(r) => `${r.region}:${r.houseId}:${r.snapshotAt}`} meta={phoneFacts(columns, ["house"])} />
+      <DataTable caption={`Blizzard auction house prices, ${name}`} columns={columns} rows={sorted} rowKey={(r) => `${r.houseId}:${r.snapshotAt}`} rowClass={(r) => (isCheapest(r) ? "bg-accent/10" : undefined)} {...phoneFold(columns, sorted)} />
     </section>
   );
 }

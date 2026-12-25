@@ -8,6 +8,8 @@ export function lostOnPhone(table: Element, joined: readonly string[] = []): str
     const lead = first.cloneNode(true) as Element;
     lead.querySelector(".dt-meta")?.remove();
     return folded.flatMap((td, i) => {
+      // A column a phone keeps (`foldFrom`) hides nothing.
+      if (!td.matches(".dt-fold, .hidden")) return [];
       const head = heads[i + 1];
       const shown = joined.includes(head) ? words(lead).includes(words(td)) : facts.includes(`${head} ${words(td)}`);
       return shown ? [] : [`${head} ${words(td)}`];
