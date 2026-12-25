@@ -137,13 +137,17 @@ test.each([
   expect(moneyText(card)).not.toContain("5s");
 });
 
-test("a recipe that covers a gap for a higher total is named with its price, and the route stays", async () => {
-  const ui = await show({ recipe: { copper: 5000 }, trained: { ...trained, windows: [{ ...trained.windows[0]!, toSkill: 20 }] } });
+test.each([
+  ["costs more", trained.trainingCopper],
+  ["cannot be compared, with an unknown trainer fee", null],
+])("a listed recipe that covers a gap is named without a claim about the total when the route %s", async (_, trainingCopper) => {
+  const ui = await show({ recipe: { copper: 5000 }, trained: { ...trained, trainingCopper, windows: [{ ...trained.windows[0]!, toSkill: 20 }] } });
   expect(ui.route()).toContain("Mana Potion");
   expect(ui.route()).not.toContain("Elixir of Defense");
   expect(ui.host.textContent).not.toContain("Could be cheaper");
   const named = moneyText(ui.host.querySelector('[aria-labelledby="gap-recipes"]')!);
-  expect(named).toContain("Could cover more skill points for a higher total");
+  expect(named).toContain("Could cover more skill pointsNot in this route. Compare the price of the recipe before you buy it.");
+  expect(named).not.toMatch(/total|cheaper|higher/i);
   expect(named).toMatch(/Recipe: Elixir of Defense · 50s · 48 listed · price from today · would cover about 1 more skill point$/);
 });
 

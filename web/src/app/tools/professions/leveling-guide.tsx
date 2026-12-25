@@ -392,7 +392,8 @@ export default function LevelingGuide({
     pricedRecipes.filter(recipe => !recipe.auction && needsPatternConfirmation(recipe) && openRecipeItem(recipe) !== undefined),
     search.query, search.buy, { makeIfCheaper, rankRequirements }, search.result) : [],
   [recipesKnown, personalInputs, search, pricedRecipes, makeIfCheaper, rankRequirements]);
-  // A route never goes over the total it has without auction recipes, so one that closes a gap for more is only named.
+  // Listed recipes outside the route that would close a gap. Totals can miss an unknown fee, so nothing here says the
+  // route would cost more or less with them.
   const gapRecipes = useMemo(() => recipesKnown && !personalInputs && search.result.route.gaps.length > 0
     ? findRecipeHints(search.usable, search.usable.filter(recipe => recipe.auctionOnly), search.query, search.buy,
       { makeIfCheaper, rankRequirements }, search.result).filter(hint => hint.closedSkills > 0) : [],
@@ -774,7 +775,8 @@ export default function LevelingGuide({
           </ul>
         </section>}
         {gapRecipes.length > 0 && <section aria-labelledby="gap-recipes" className="space-y-1 border-t border-line pt-3">
-          <h4 id="gap-recipes" className="font-medium text-fg">Could cover more skill points for a higher total</h4>
+          <h4 id="gap-recipes" className="font-medium text-fg">Could cover more skill points</h4>
+          <p className="text-cell text-fg-2">Not in this route. Compare the price of the recipe before you buy it.</p>
           <ul className="space-y-1 text-cell text-fg-2">
             {gapRecipes.map(hint => {
               const recipe = byId.get(hint.recipeId)!;
