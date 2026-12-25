@@ -5,7 +5,6 @@ import Coins from "@/components/ui/Coins";
 import { phoneFacts } from "@/components/ui/phone-facts";
 import { QUALITY_TEXT, qualityOf } from "@/components/ui/quality";
 import { NAMES_UNREAD, SuggestField } from "@/components/ui/SearchBar";
-import Link from "@/components/Link";
 import { CLIENT_CRATES } from "@/data/game-data/client-crates";
 import { HOUSES, houseSlug, realmForSlug, realmSlug, scanDayText } from "@/lib/auction-house";
 import { realmChoice } from "@/lib/realms";
@@ -93,11 +92,22 @@ const price = (value: number | null) => value === null ? "Unknown" : <Coins copp
 const badMoney = (value: string) => value !== "" && parseMoney(value) === null ? "Not a price. Write it like 1g 27s 2c." : null;
 const badCount = (value: string) => value !== "" && integer(value) === null ? "Enter a whole number." : null;
 const badItem = (picked: PickedItem | undefined) => {
+  if (picked?.state === "choose" && picked.choices.length === 1) return "One item could match. Confirm it in the list under the form.";
   if (picked?.state === "choose") return "More than one item could match. Pick yours in the list under the form.";
   if (picked?.state === "none") return `No item found for “${picked.text}”. Try another name or an item ID.`;
   return picked?.state === "unread" ? NAMES_UNREAD : null;
 };
 const badQuantity = (value: string) => positive(value) === null ? "Enter a quantity, 1 or more." : null;
+
+/** What an item field was sent with. An ID may have leading zeros, which old links and saved forms can hold. */
+const itemSent = (value: string) => String(positive(value) ?? value);
+
+const FORM_ID = "delivery-form";
+/** A choice from the list under the form comes as "item1:50002" with the rest of the form, and settles that one field. */
+function withChoice({ choice, ...sent }: Search): Search {
+  const [, name, id] = /^(entryItem|item[1-9]\d?):([1-9]\d{0,8})$/.exec(first(choice)) ?? [];
+  return name ? { ...sent, [name]: id } : sent;
+}
 
 const fieldId = (name: string) => `delivery-${name}`;
 
@@ -129,15 +139,16 @@ function ItemField({ name, label, text, error }: { name: string; label: string; 
   </div>;
 }
 
-/** The items a typed name could mean, each a link to the same form with that one filled in. */
-function ItemChoices({ picked, href }: { picked: PickedItem | undefined; href: (id: number) => string }) {
+/** The items a typed name could mean. Each sends the form as it stands now, so nothing typed since is lost. */
+function ItemChoices({ name, picked }: { name: string; picked: PickedItem | undefined }) {
   if (picked?.state !== "choose") return null;
   return <ul role="list" className="mb-2 flex flex-wrap gap-2">
     {picked.choices.map((c) => <li key={c.id} className="min-w-0">
-      <Link href={href(c.id)} className="inline-flex min-h-11 items-center gap-2 rounded-control border border-line bg-canvas px-3 text-sm hover:border-edge">
+      <button type="submit" form={FORM_ID} name="choice" value={`${name}:${c.id}`}
+        className="inline-flex min-h-11 max-w-full cursor-pointer items-center gap-2 rounded-control border border-line bg-canvas px-3 text-left text-sm hover:border-edge">
         <span className={`min-w-0 break-words ${typeof c.quality === "number" && c.quality <= 5 ? QUALITY_TEXT[qualityOf(c.quality)] : "text-fg"}`}>{c.label}</span>
         <span className="shrink-0 text-muted">{`Item ${c.id}`}</span>
-      </Link>
+      </button>
     </li>)}
   </ul>;
 }
@@ -160,7 +171,7 @@ function quote(
 }
 
 export default async function DeliveryCostPage({ searchParams }: { searchParams: Promise<Search> }) {
-  const { search, crate, cleared } = withCrate(await searchParams);
+  const { search, crate, cleared } = withCrate(withChoice(await searchParams));
   const { realm, house } = realmHouseParams(search);
   const calculated = first(search.calculate) === "1";
   const now = new Date();
@@ -193,7 +204,7 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
   const ofCrate = (name: string) => !!crate && (name === "entryItem" || crate.bundles.some((bundle) => bundle.item === first(search[name])));
   const given = ["entryItem", ...BUNDLES.map((option) => `item${option}`)].filter((name) => first(search[name]) && !ofCrate(name));
   const pickNames = given.length ? await loadPickNames() : null;
-  const picked = new Map(await Promise.all(given.map(async (name) => [name, await pickItem(first(search[name]), pickNames)] as const)));
+  const picked = new Map(await Promise.all(given.map(async (name) => [name, await pickItem(itemSent(first(search[name])), pickNames)] as const)));
   const itemFor = (name: string) => {
     const item = picked.get(name);
     if (!item) return positive(first(search[name]));
@@ -249,10 +260,11 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
   };
   const field = (name: string, label: string, more?: { hint?: string; money?: boolean }) => <Field name={name} label={label} search={search} error={errors[name]} {...more} />;
   const itemField = (name: string, label: string) => <ItemField name={name} label={label} text={textFor(name)} error={errors[name]} />;
-  /** The same form with one item settled: where a choice in the list under the form leads. */
-  const withItem = (name: string, id: number) => {
-    const form: Search = { ...search, crate: crate?.id ?? "", filled: drawnFor, [name]: String(id) };
-    return `${PATH}?${new URLSearchParams(Object.entries(form).flatMap(([key, value]) => first(value) || key === "crate" ? [[key, first(value)]] : []))}#delivery-result`;
+  /** What the list under the form asks about a name that needs a choice. */
+  const asks = (name: string) => {
+    const item = picked.get(name);
+    if (item?.state !== "choose") return null;
+    return item.choices.length === 1 ? "Is it this one?" : "Which one?";
   };
   const bundleRows = options.map(({ option, item, own }) => <fieldset key={option} className={`grid gap-3 border-t border-line pt-3 ${own ? "grid-cols-2" : "sm:grid-cols-3"}`}>
     <legend className="pr-2 text-control text-fg">Bundle {option}{own && <> · <NameText name={own} /></>}</legend>
@@ -277,7 +289,7 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
   return <Container width="data">
     <PageHeader title="Delivery cost" lede={LEDE} trail={trailFor(PATH)!} />
     <Card className="mb-6">
-      <form action={`${PATH}#delivery-result`} method="get" noValidate className="space-y-5">
+      <form id={FORM_ID} action={`${PATH}#delivery-result`} method="get" noValidate className="space-y-5">
         <input type="hidden" name="calculate" value="1" />
         <div className="space-y-2">
           <SectionHeading as="h2">Where</SectionHeading>
@@ -333,8 +345,8 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
         {/* The page lands here, past the form, so each one leads back to its field. */}
         <ul>{wrong.map(({ name, error }) => <li key={name}>
           <a href={`#${fieldId(name)}`} className="inline-flex min-h-11 items-center lnk sm:min-h-8">{labelOf(name)}</a>
-          <span className="break-words text-fg-2"> · {picked.get(name)?.state === "choose" ? "Which one?" : error}</span>
-          <ItemChoices picked={picked.get(name)} href={(id) => withItem(name, id)} />
+          <span className="break-words text-fg-2"> · {asks(name) ?? error}</span>
+          <ItemChoices name={name} picked={picked.get(name)} />
         </li>)}</ul>
         <p className="text-fg-2">Leave an unknown reward or price blank.</p>
       </div>}

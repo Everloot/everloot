@@ -421,7 +421,13 @@ test("a value the form cannot read comes back in an open section with what is wr
   expect((await send(sent, { entry: "3s", favor: "", quantity1: "1", unit1: "1s" })).querySelector("[aria-invalid]")).toBeNull();
 });
 
-const alertLinks = (document: Document) => [...document.querySelectorAll<HTMLAnchorElement>("#delivery-result ul ul a")];
+const choicesIn = (document: Document) => [...document.querySelectorAll<HTMLButtonElement>("#delivery-result ul ul button")];
+/** What the browser sends when a choice is pressed: the form as it stands, and the choice itself. */
+const choose = (document: Document, choice: HTMLButtonElement, edits: Record<string, string> = {}) => {
+  // The choices stand outside the form, so each names it: that is what makes it work without scripts.
+  expect([choice.type, choice.getAttribute("form")]).toEqual(["submit", document.querySelector("form")!.id]);
+  return send(document, { ...edits, [choice.name]: choice.value });
+};
 
 test("a material typed by name is found, priced and written back with its ID", async () => {
   const market = { realm: "forever-pvp", house: "horde" };
@@ -439,7 +445,7 @@ test("a material typed by name is found, priced and written back with its ID", a
   }
 });
 
-test("a name two items share is never guessed: each choice keeps the rest of the form", async () => {
+test("a name two items share is never guessed: each choice sends the form as it stands, later edits included", async () => {
   const sent = await send(await page(), { entry: "3s", payout: "9s", item1: "Rough Stone", quantity1: "2", unit1: "7s", item2: "solid", quantity2: "4" });
   expect(value(sent, "item1")).toBe("Rough Stone");
   expect(sent.querySelector("#delivery-result tbody")).toBeNull();
@@ -447,14 +453,42 @@ test("a name two items share is never guessed: each choice keeps the rest of the
   expect(field.getAttribute("aria-invalid")).toBe("true");
   expect(sent.getElementById(field.getAttribute("aria-describedby")!)!.textContent).toContain("More than one item could match");
   expect(adjust(sent).hasAttribute("open")).toBe(true);
-  const choices = alertLinks(sent);
-  expect(choices.map((a) => a.textContent)).toEqual(expect.arrayContaining(["Rough StoneItem 50001", "Rough StoneItem 50002"]));
-  const url = new URL(choices.find((a) => a.textContent!.includes("50002"))!.getAttribute("href")!, "https://everloot.app");
-  expect(url.hash).toBe("#delivery-result");
-  const next = await page(Object.fromEntries(url.searchParams));
+  const choices = choicesIn(sent);
+  expect(choices.map((c) => c.textContent)).toEqual(expect.arrayContaining(["Rough StoneItem 50001", "Rough StoneItem 50002"]));
+  const second = choices.find((c) => c.textContent!.includes("50002"))!;
+  const kept = ["entry", "payout", "quantity1", "unit1", "quantity2"];
+  const next = await choose(sent, second);
   expect(value(next, "item1")).toBe("Rough Stone (50002)");
-  expect(["entry", "payout", "quantity1", "unit1", "quantity2"].map((name) => value(next, name))).toEqual(["3s", "9s", "2", "7s", "4"]);
+  expect(kept.map((name) => value(next, name))).toEqual(["3s", "9s", "2", "7s", "4"]);
   expect(notice(next)).toBeNull();
+  // The page is still a form while the choices show: what is changed there goes along with the choice.
+  const edited = await choose(sent, second, { entry: "11s", quantity1: "6" });
+  expect(value(edited, "item1")).toBe("Rough Stone (50002)");
+  expect(kept.map((name) => value(edited, name))).toEqual(["11s", "9s", "6", "7s", "4"]);
+  // A crate picked at the same time is still a new delivery, and still says what went.
+  const crate = await choose(sent, second, { crate: "248690" });
+  expect(crate.querySelector<HTMLInputElement>("input[name=item1]")!.type).toBe("hidden");
+  expect(notice(crate)).toContain("What you entered by hand was cleared");
+});
+
+test("one near match asks for a yes, not for a pick between several", async () => {
+  const sent = await send(await page(), { item1: "Solid Sto (999)", quantity1: "1", unit1: "1s", entry: "0" });
+  const [only, ...others] = choicesIn(sent);
+  expect([only.textContent, others.length]).toEqual(["Solid StoneItem 50003", 0]);
+  const field = sent.querySelector("input[name=item1]")!;
+  expect(sent.getElementById(field.getAttribute("aria-describedby")!)!.textContent).toBe("One item could match. Confirm it in the list under the form.");
+  expect(sent.getElementById("delivery-result")!.textContent).toContain("Is it this one?");
+  expect(value(await choose(sent, only), "item1")).toBe("Solid Stone (50003)");
+});
+
+test("an ID with leading zeros still reads as that ID, with or without names", async () => {
+  const saved = { calculate: "1", entryItem: "0050003", item1: "003357", quantity1: "1", unit1: "1s", entry: "0" };
+  const named = await page(saved);
+  expect([value(named, "entryItem"), value(named, "item1")]).toEqual(["Solid Stone (50003)", "Liferoot (3357)"]);
+  searchNames = null;
+  const unread = await page(saved);
+  expect(unread.querySelector("[aria-invalid]")).toBeNull();
+  expect(unread.querySelectorAll("#delivery-result tbody tr")).toHaveLength(1);
 });
 
 test("a name nothing matches, and names that can't be read, are told apart; an ID works either way", async () => {
