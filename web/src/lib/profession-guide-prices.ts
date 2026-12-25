@@ -23,8 +23,11 @@ export const FEW_LISTED = 2;
 
 /** The lowest listing of a recipe item on one realm and house. */
 export type RecipeListing = { itemId: number; copper: number; listed: number; day: string; ageDays: number };
-/** `auctionOnly`: the guide knows no other way to learn it that a player can count on. */
-export type ListedRecipe = ProfessionGuideRecipe & { auction?: RecipeListing; auctionOnly?: boolean };
+/**
+ * `auctionOnly`: the guide knows no other way to learn it that a player can count on. Otherwise `vendorCopper` is the
+ * higher price a vendor asks.
+ */
+export type ListedRecipe = ProfessionGuideRecipe & { auction?: RecipeListing; auctionOnly?: boolean; vendorCopper?: number };
 
 /** Recipe items to look up. Ones that ask for reputation or a specialization are shown with that requirement, never planned. */
 export function recipeItemIds(recipes: readonly ProfessionGuideRecipe[]): number[] {
@@ -63,24 +66,29 @@ export function openListing(recipe: ProfessionGuideRecipe, quotes: Quotes, stand
     .map(item => listingOf(item.itemId, quotes)));
 }
 
-/** A current listing of a recipe that asks for more than skill, with what it asks for. */
-export function restrictedListing(recipe: ProfessionGuideRecipe, quotes: Quotes, standings?: Standings): { item: RecipeItem; listing: RecipeListing } | undefined {
+/** A recipe item that asks for more than skill, with a current listing if there is one. The requirement stands without a price. */
+export function restrictedRecipeItem(recipe: ProfessionGuideRecipe, quotes: Quotes, standings?: Standings): { item: RecipeItem; listing?: RecipeListing } | undefined {
   const items = (recipe.tradableItems ?? []).filter(item => !canUse(item, standings));
   const listing = cheapest(items.map(item => listingOf(item.itemId, quotes)));
   const item = items.find(row => row.itemId === listing?.itemId);
-  return item && usableListing(listing) ? { item, listing } : undefined;
+  if (item && usableListing(listing)) return { item, listing };
+  return items[0] && openRecipeItem(recipe, standings) === undefined ? { item: items[0] } : undefined;
+}
+
+/** The recipe itself asks for a reputation this character does not have. */
+export function needsStanding(recipe: ProfessionGuideRecipe, standings?: Standings): boolean {
+  const required = recipe.source.kind === "teaching-item" ? recipe.source.requiredStanding : undefined;
+  return required !== undefined && (standings?.[required.factionId] ?? 0) < required.standing;
 }
 
 /** Give a recipe its auction price when that is the only usable way to learn it, or the cheaper one. */
 export function listRecipe(recipe: ProfessionGuideRecipe, quotes: Quotes, standings?: Standings): ListedRecipe {
   const listing = openListing(recipe, quotes, standings);
   if (!usableListing(listing)) return recipe;
-  const auctionOnly = needsPatternConfirmation(recipe);
-  if (!auctionOnly) {
-    // A vendor sells it at a price we do not know. Keep that route as it is.
-    if (typeof recipe.trainingCopper !== "number" || recipe.trainingCopper <= listing.copper) return recipe;
-  }
-  return { ...recipe, trainingCopper: listing.copper, auction: listing, auctionOnly };
+  if (needsPatternConfirmation(recipe)) return { ...recipe, trainingCopper: listing.copper, auction: listing, auctionOnly: true };
+  // A vendor sells it at a price we do not know. Keep that route as it is.
+  if (typeof recipe.trainingCopper !== "number" || recipe.trainingCopper <= listing.copper) return recipe;
+  return { ...recipe, trainingCopper: listing.copper, auction: listing, auctionOnly: false, vendorCopper: recipe.trainingCopper };
 }
 
 /** The items we actually need, including priced results and the materials they can disenchant into. */

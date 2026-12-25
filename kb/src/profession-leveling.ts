@@ -256,7 +256,8 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
         const { source: { offers, teachingItemIds } } = recipe;
         const held = teachingItemIds?.find(id => count(bags, id) > 0);
         const affordable = offers && held === undefined ? affordableOffer(offers, input.standings, bags, currencies) : undefined;
-        const listed = needsPatternConfirmation(recipe) && held === undefined ? auctionPurchase(recipe.source, input.prices, affordable) : undefined;
+        const vendorPrice = affordable ?? (!offers && recipe.trainingCopper != null ? { npcId: 0, copper: recipe.trainingCopper } : undefined);
+        const listed = held === undefined ? auctionPurchase(recipe.source, input.prices, vendorPrice) : undefined;
         if (needsPatternConfirmation(recipe) && listed === undefined && !offers && input.eligibility?.[recipe.id] !== true
           && held === undefined) {
           return { skill: step.fromSkill, id: recipe.id, reason: "prerequisite" };
@@ -344,7 +345,8 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
   let best = score([...seeds, ...excludes.map(id => build(direct, [...without, id]))]).sort(better)[0]!;
   if (auctionOnly.size === 0) return best.plan;
 
-  // The plan above needs no auction recipe, so an answer from here on is never worse than it.
+  // The plan above needs no auction recipe. An answer from here on never costs more than it, whatever else gets better.
+  const ceiling = best;
   const pool = direct.map(recipe => ({ id: recipe.id, costs: costBySkill(recipe, fromSkill, targetSkill),
     fee: auctionOnly.has(recipe.id) ? quote(input.prices[recipe.source.auctionItemId!], 1).knownCopper : 0 }));
   const { settle, changes } = rankPaidRecipes(pool.filter(row => auctionOnly.has(row.id)),
@@ -352,7 +354,8 @@ export function planProfessionLeveling(input: LevelingInput): LevelingPlan {
   let chosen: ReadonlySet<number> = new Set();
   const attempt = (next: ReadonlySet<number>) => {
     const excluded = without.filter(id => !next.has(id));
-    const candidate = score([build(direct, excluded), build(discounted, excluded)]).sort(better)[0];
+    const candidate = score([build(direct, excluded), build(discounted, excluded)])
+      .filter(row => row.cash <= ceiling.cash && row.unpriced <= ceiling.unpriced).sort(better)[0];
     if (!candidate || better(candidate, best) >= 0) return false;
     best = candidate;
     chosen = new Set(candidate.plan.steps.flatMap(step => step.kind === "craft" && next.has(step.id) ? [step.id] : []));

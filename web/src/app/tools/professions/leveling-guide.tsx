@@ -7,7 +7,7 @@ import { Card, CopyButton, Input } from "@/components/ui";
 import Coins, { MoneyText } from "@/components/ui/Coins";
 import type { ProfessionGuideRecipe, ProfessionRankStop } from "@/lib/profession-guide-data";
 import {
-  FEW_LISTED, MAX_LISTING_AGE_DAYS, guideBuyPrice, listRecipe, openListing, openRecipeItem, priceGuideRecipe, recipeItemIds, requestedGuideItems, restrictedListing,
+  FEW_LISTED, guideBuyPrice, listRecipe, needsStanding, openListing, openRecipeItem, priceGuideRecipe, recipeItemIds, requestedGuideItems, restrictedRecipeItem,
   type GuideDisenchants, type ListedRecipe, type RecipeListing, type VendorPrices,
 } from "@/lib/profession-guide-prices";
 import { findRecipeHints, planGuideShopping, planGuideWithShopping } from "@/lib/profession-guide-shopping";
@@ -392,6 +392,11 @@ export default function LevelingGuide({
     pricedRecipes.filter(recipe => !recipe.auction && needsPatternConfirmation(recipe) && openRecipeItem(recipe) !== undefined),
     search.query, search.buy, { makeIfCheaper, rankRequirements }, search.result) : [],
   [recipesKnown, personalInputs, search, pricedRecipes, makeIfCheaper, rankRequirements]);
+  // A route never goes over the total it has without auction recipes, so one that closes a gap for more is only named.
+  const gapRecipes = useMemo(() => recipesKnown && !personalInputs && search.result.route.gaps.length > 0
+    ? findRecipeHints(search.usable, search.usable.filter(recipe => recipe.auctionOnly), search.query, search.buy,
+      { makeIfCheaper, rankRequirements }, search.result).filter(hint => hint.closedSkills > 0) : [],
+  [recipesKnown, personalInputs, search, makeIfCheaper, rankRequirements]);
   const auctionBuys = (steps: readonly GuideStep[]) => [...new Set(steps.map(step => step.recipeId))].flatMap(id => {
     const recipe = byId.get(id);
     return recipe?.auction ? [{ id, name: recipe.name, ...recipe.auction }] : [];
@@ -475,10 +480,9 @@ export default function LevelingGuide({
       prices[id] = { unit: unit ?? undefined, vendor: vendor[id] };
     }
     const plannable: ListedRecipe[] = [...candidates, ...(recipesPriced ? [] : auctionRecipes.filter(recipe => learned.includes(recipe.id)))];
-    // An old listing says what a recipe cost, not what it costs.
-    for (const id of recipeItemIds(plannable)) {
-      if (prices[id] && (quotes.get(id)?.[8] ?? 0) > MAX_LISTING_AGE_DAYS) prices[id].unit = undefined;
-    }
+    // Only a listing the steps can show may count: current, usable by this character, and lower than the vendor.
+    const shown = new Set(plannable.map(recipe => recipe.auction?.itemId));
+    for (const id of recipeItemIds(plannable)) if (prices[id] && !shown.has(id)) prices[id].unit = undefined;
     const completed = new Set(character?.completedQuests);
     const eligible = (source: { kind: string; questIds?: readonly number[] } | undefined) =>
       source?.kind === "trainer" && source.questIds?.some(id => completed.has(id));
@@ -496,11 +500,11 @@ export default function LevelingGuide({
       prices, rankStops,
       recipes: plannable.filter(recipe => !excluded.includes(recipe.id)).map(recipe => ({
         ...recipe,
-        ...(recipe.auction && recipe.auctionOnly ? { trainingCopper: null, source: { ...recipe.source, auctionItemId: recipe.auction.itemId } } : {}),
+        ...(recipe.auction ? { trainingCopper: recipe.vendorCopper ?? null, source: { ...recipe.source, auctionItemId: recipe.auction.itemId } } : {}),
         acquisitionSkill: recipe.windows.length ? Math.min(...recipe.windows.map(window => window.fromSkill)) : 1,
       })),
     });
-  }, [level, learned, owned, ids, laterIds, marketValues, quotes, vendor, range, trainedCap, modeled, rankStops, recipes, auctionRecipes, candidates, recipesPriced, excluded, character, personalInputs]);
+  }, [level, learned, owned, ids, laterIds, marketValues, vendor, range, trainedCap, modeled, rankStops, recipes, auctionRecipes, candidates, recipesPriced, excluded, character, personalInputs]);
   const first = personal?.steps[0];
   const blocker = personal?.firstBlocker;
   const startingRank = personal
@@ -534,8 +538,9 @@ export default function LevelingGuide({
   const restrictedPatterns = candidates.flatMap(recipe => {
     if (recipe.source.kind !== "teaching-item" || planned.has(recipe.id) || learned.includes(recipe.id)
       || !recipe.windows.some(window => window.fromSkill < range.toSkill && window.toSkill > range.fromSkill)) return [];
-    const restricted = recipesPriced && !recipe.auction && needsPatternConfirmation(recipe) ? restrictedListing(recipe, quotes, standings) : undefined;
-    return recipe.source.offers?.length || restricted ? [{ recipe, source: recipe.source, restricted }] : [];
+    const unplanned = recipesPriced && !recipe.auction && needsPatternConfirmation(recipe);
+    const restricted = unplanned ? restrictedRecipeItem(recipe, quotes, standings) : undefined;
+    return recipe.source.offers?.length || restricted || (unplanned && needsStanding(recipe, standings)) ? [{ recipe, source: recipe.source, restricted }] : [];
   });
   return <section aria-labelledby="prof-path" className="space-y-4">
     <h2 id="prof-path" className="sr-only">{profession} leveling guide</h2>
@@ -702,13 +707,13 @@ export default function LevelingGuide({
         <summary className="cursor-pointer text-cell">Patterns with extra requirements</summary>
         <ul className="mt-2 space-y-2 text-cell">
           {restrictedPatterns.map(({ recipe, source, restricted }) => <li key={recipe.id}>
-            <GuideItem items={items} id={restricted?.listing.itemId ?? source.teachingItemIds[0]!} fallback={`Pattern for ${recipe.name}`} />
+            <GuideItem items={items} id={restricted?.item.itemId ?? source.teachingItemIds[0]!} fallback={`Pattern for ${recipe.name}`} />
             {!restricted && source.requiredStanding && <span> · {standingTerms(source.requiredStanding)}</span>}
             {restricted?.item.requiredStanding && <span> · {standingTerms(restricted.item.requiredStanding)}</span>}
             {restricted?.item.requiredAbility && <span> · Needs {SPECIALIZATIONS[restricted.item.requiredAbility] ?? <Link prefetch={false} className="underline underline-offset-4"
               href={`/database/spells/${restricted.item.requiredAbility}`}>another specialization</Link>}</span>}
             <ul className="pl-4 text-meta text-fg-2">
-              {restricted && <li>Auction house · <Coins copper={restricted.listing.copper} />
+              {restricted?.listing && <li>Auction house · <Coins copper={restricted.listing.copper} />
                 {" · "}{restricted.listing.listed <= FEW_LISTED ? `few listed (${restricted.listing.listed})` : `${count(restricted.listing.listed)} listed`} · {priceAge(restricted.listing.ageDays)}</li>}
               {source.offers?.map(offer => <li key={offer.npcId}>
                 <MoneyText text={offerTerms(offer, items)} /> · <Link prefetch={false} href={`/database/npcs/${offer.npcId}`}>Vendor location</Link>
@@ -762,8 +767,20 @@ export default function LevelingGuide({
               return <li key={hint.recipeId} className="break-words">
                 <GuideItem id={listing?.itemId ?? openRecipeItem(recipe)!} items={items} fallback={`Recipe for ${recipe.name}`} />
                 {hint.savedCopper === null ? <> · would cover about {hint.closedSkills} more skill {hint.closedSkills === 1 ? "point" : "points"}</>
-                  : <> · about <Coins copper={hint.savedCopper} /> less in materials, before the price of the recipe</>}
+                  : <> · about <Coins copper={hint.savedCopper} /> less in {hint.feesDiffer ? "materials and learning costs" : "materials"}, before the price of the recipe</>}
                 {" · "}{listing ? `last listed ${listing.day}` : "none listed now"}
+              </li>;
+            })}
+          </ul>
+        </section>}
+        {gapRecipes.length > 0 && <section aria-labelledby="gap-recipes" className="space-y-1 border-t border-line pt-3">
+          <h4 id="gap-recipes" className="font-medium text-fg">Could cover more skill points for a higher total</h4>
+          <ul className="space-y-1 text-cell text-fg-2">
+            {gapRecipes.map(hint => {
+              const recipe = byId.get(hint.recipeId)!;
+              return <li key={hint.recipeId} className="break-words">
+                <Listing listing={recipe.auction!} name={recipe.name} items={items} />
+                {" · "}would cover about {hint.closedSkills} more skill {hint.closedSkills === 1 ? "point" : "points"}
               </li>;
             })}
           </ul>

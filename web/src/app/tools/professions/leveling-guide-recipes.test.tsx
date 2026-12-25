@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ProfessionGuideRecipe } from "@/lib/profession-guide-data";
 import { moneyText } from "@/test/money";
-import LevelingGuide from "./leveling-guide";
+import LevelingGuide, { type GuideCharacter } from "./leveling-guide";
 
 const trained: ProfessionGuideRecipe = {
   id: 1, name: "Mana Potion", reagents: [{ itemId: 11, count: 1 }],
@@ -18,11 +18,11 @@ const sold: ProfessionGuideRecipe = {
 const items = { 11: { name: "Peacebloom" }, 12: { name: "Silverleaf" }, 50: { name: "Recipe: Elixir of Defense" } };
 
 type Listing = { copper: number; listed?: number; age?: number };
-type Setup = { recipe?: Listing; realm?: string; house?: string; sold?: ProfessionGuideRecipe; failRecipes?: boolean; hold?: Promise<void> };
+type Setup = { trained?: ProfessionGuideRecipe; character?: GuideCharacter; recipe?: Listing; realm?: string; house?: string; sold?: ProfessionGuideRecipe; failRecipes?: boolean; hold?: Promise<void> };
 let done: (() => Promise<void>) | undefined;
 afterEach(async () => { await done?.(); done = undefined; vi.unstubAllGlobals(); });
 
-async function show({ recipe, realm = "Forever PvP", house = "Horde", sold: pattern = sold, failRecipes = false, hold }: Setup = {}) {
+async function show({ recipe, realm = "Forever PvP", house = "Horde", sold: pattern = sold, trained: own = trained, character, failRecipes = false, hold }: Setup = {}) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   window.localStorage.clear();
   window.history.replaceState(null, "", "/tools/professions/alchemy");
@@ -41,7 +41,8 @@ async function show({ recipe, realm = "Forever PvP", house = "Horde", sold: patt
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  await act(async () => root.render(<LevelingGuide profession="Alchemy" recipes={[trained]} auctionRecipes={[pattern]}
+  await act(async () => root.render(<LevelingGuide profession="Alchemy" recipes={pattern.trainingCopper === null ? [own] : [own, pattern]}
+    auctionRecipes={pattern.trainingCopper === null ? [pattern] : []} character={character}
     items={items} from={1} to={21} initialRealm={realm} initialHouse={house} />));
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
   done = async () => { await act(async () => root.unmount()); host.remove(); };
@@ -123,6 +124,47 @@ test.each([
   expect(ui.route()).toContain("Mana Potion");
   expect(ui.host.textContent).toContain(words);
   expect(ui.host.textContent).not.toContain("Buy this recipe at the auction house");
+});
+
+test.each([
+  ["a specialization", { itemId: 50, requiredAbility: 10656 }, "Needs Dragonscale Leatherworking", undefined],
+  ["reputation", { itemId: 50, requiredStanding: { factionId: 529, standing: 6 } }, "Honored with Argent Dawn", { copper: 500, age: 3 }],
+])("the need for %s stays on screen when there is no current listing, with no price", async (_, item, words, recipe) => {
+  const ui = await show({ recipe, sold: { ...sold, tradableItems: [item] } });
+  const card = [...ui.host.querySelectorAll("details")].find(node => node.textContent?.startsWith("Patterns with extra requirements"))!;
+  expect(moneyText(card)).toContain(`Recipe: Elixir of Defense · ${words}`);
+  expect(moneyText(card)).not.toContain("Auction house");
+  expect(moneyText(card)).not.toContain("5s");
+});
+
+test("a recipe that covers a gap for a higher total is named with its price, and the route stays", async () => {
+  const ui = await show({ recipe: { copper: 5000 }, trained: { ...trained, windows: [{ ...trained.windows[0]!, toSkill: 20 }] } });
+  expect(ui.route()).toContain("Mana Potion");
+  expect(ui.route()).not.toContain("Elixir of Defense");
+  expect(ui.host.textContent).not.toContain("Could be cheaper");
+  const named = moneyText(ui.host.querySelector('[aria-labelledby="gap-recipes"]')!);
+  expect(named).toContain("Could cover more skill points for a higher total");
+  expect(named).toMatch(/Recipe: Elixir of Defense · 50s · 48 listed · price from today · would cover about 1 more skill point$/);
+});
+
+test("a saving that also counts training is not called materials alone", async () => {
+  const ui = await show({ trained: { ...trained, trainingCopper: 400 } });
+  expect(moneyText(ui.host.querySelector('[aria-labelledby="recipe-hints"]')!)).toContain("about 22s less in materials and learning costs, before the price of the recipe");
+});
+
+test("a character's plan shows the auction purchase when a vendor asks more for the recipe", async () => {
+  const character = { name: "Ember", skill: 1, cap: 75, level: 60, asOf: "2026-12-25", standings: {}, completedQuests: [] };
+  const vendor: ProfessionGuideRecipe = { ...sold, trainingCopper: 800,
+    source: { kind: "teaching-item", teachingItemIds: [50], npcIds: [7] } };
+  const ui = await show({ recipe: { copper: 500, listed: 2, age: 1 }, sold: vendor, character });
+  const text = moneyText(ui.host);
+  expect(text).toMatch(/Buy this recipe at the auction house: Recipe: Elixir of Defense · 5s · few listed \(2\) · price 1 day old/);
+  expect(ui.button("Plan without this recipe")).toBeDefined();
+  await done!();
+  // Out of date: the vendor's price counts, and no auction price hides in the total.
+  const old = moneyText((await show({ recipe: { copper: 500, age: 3 }, sold: vendor, character })).host);
+  expect(old).not.toContain("Buy this recipe at the auction house");
+  expect(old).not.toContain("Estimated purchases 7s");
 });
 
 test("a recipe item that cannot be traded is never offered", async () => {

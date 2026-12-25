@@ -3,7 +3,7 @@ import type { FullPriceRow } from "@kb/market";
 import { needsPatternConfirmation } from "@kb/profession-leveling";
 import { pathFactsFromRecords } from "@kb/recipe-thresholds";
 import { buildProfessionGuideData, type ProfessionGuideRecipe } from "./profession-guide-data";
-import { guideBuyPrice, listRecipe, openListing, priceGuideRecipe, recipeItemIds, requestedGuideItems, restrictedListing, usableListing } from "./profession-guide-prices";
+import { guideBuyPrice, listRecipe, openListing, priceGuideRecipe, recipeItemIds, requestedGuideItems, restrictedRecipeItem, usableListing } from "./profession-guide-prices";
 import { findRecipeHints, planGuideWithShopping } from "./profession-guide-shopping";
 import { CLIENT_PROFESSIONS, professionBySlug } from "./professions";
 
@@ -46,7 +46,7 @@ describe("the price of a recipe item", () => {
   it("keeps a lower vendor price, and an unknown one, before the auction house", () => {
     const vendor = { ...pattern, trainingCopper: 300, source: { ...pattern.source, offers: undefined } as ProfessionGuideRecipe["source"] };
     expect(listRecipe(vendor, quotesOf(row(50, 400)))).toBe(vendor);
-    expect(listRecipe(vendor, quotesOf(row(50, 200)))).toMatchObject({ trainingCopper: 200, auctionOnly: false });
+    expect(listRecipe(vendor, quotesOf(row(50, 200)))).toMatchObject({ trainingCopper: 200, auctionOnly: false, vendorCopper: 300 });
     const trainer = { ...base, trainingCopper: null, tradableItems: [{ itemId: 50 }] };
     expect(listRecipe(trainer, quotesOf(row(50, 200)))).toBe(trainer);
   });
@@ -55,11 +55,14 @@ describe("the price of a recipe item", () => {
     const standing = { ...pattern, tradableItems: [{ itemId: 50, requiredStanding: { factionId: 529, standing: 6 } }] };
     expect(openListing(standing, quotes)).toBeUndefined();
     expect(openListing(standing, quotes, { 529: 5 })).toBeUndefined();
-    expect(restrictedListing(standing, quotes)?.item.requiredStanding).toEqual({ factionId: 529, standing: 6 });
+    expect(restrictedRecipeItem(standing, quotes)?.item.requiredStanding).toEqual({ factionId: 529, standing: 6 });
     expect(openListing(standing, quotes, { 529: 6 })?.copper).toBe(400);
     const special = { ...pattern, tradableItems: [{ itemId: 50, requiredAbility: 10656 }] };
     expect(openListing(special, quotes, { 529: 8 })).toBeUndefined();
-    expect(restrictedListing(special, quotes)?.item.requiredAbility).toBe(10656);
+    expect(restrictedRecipeItem(special, quotes)?.item.requiredAbility).toBe(10656);
+    // The requirement stands when nothing is listed, or only an old listing is known.
+    for (const none of [quotesOf(), quotesOf(row(50, 400, 9, 3))]) expect(restrictedRecipeItem(special, none)).toEqual({ item: special.tradableItems[0] });
+    expect(restrictedRecipeItem({ ...special, tradableItems: [...special.tradableItems, { itemId: 51 }] }, quotesOf())).toBeUndefined();
   });
 });
 
@@ -74,6 +77,17 @@ describe("a route that may buy a recipe", () => {
     const result = plan([base, listRecipe(pattern, quotesOf(row(50, 1801)))]);
     expect(usedRecipes(result)).toEqual([1]);
     expect(result.cost).toBe(before.cost);
+  });
+  it("stays out when it would close a gap for a higher total, and is named instead", () => {
+    const short = { ...base, windows: [{ ...base.windows[0]!, toSkill: 20 }] };
+    const dear = listRecipe({ ...pattern, windows: base.windows }, quotesOf(row(50, 5000)));
+    const result = plan([short, dear]);
+    expect(usedRecipes(result)).toEqual([1]);
+    expect([result.cost, result.gaps]).toEqual([1900, 1]);
+    expect(findRecipeHints([short, dear], [dear], query, buy, {}, result)).toEqual([{ recipeId: 2, savedCopper: null, closedSkills: 1 }]);
+    // Within the total it had, the gap is closed.
+    const fair = plan([short, listRecipe(pattern, quotesOf(row(50, 1700)))]);
+    expect([usedRecipes(fair), fair.cost, fair.gaps]).toEqual([[2], 1900, 0]);
   });
   it("joins only for the skills where it pays", () => {
     const late = { ...pattern, windows: [{ ...pattern.windows[0]!, fromSkill: 11 }] };
@@ -96,6 +110,10 @@ describe("a route that may buy a recipe", () => {
     const result = plan([base], []);
     expect(findRecipeHints([base], [pattern], query, buy, {}, result)).toEqual([{ recipeId: 2, savedCopper: 1800, closedSkills: 0 }]);
     expect(findRecipeHints([base], [{ ...pattern, prices: { materials: 100 }, reagents: base.reagents }], query, buy, {}, result)).toEqual([]);
+    // A saving that also counts a training fee is not called materials alone.
+    const taught = { ...base, trainingCopper: 400 };
+    expect(findRecipeHints([taught], [pattern], query, buy, {}, plan([taught], [])))
+      .toEqual([{ recipeId: 2, savedCopper: 2200, closedSkills: 0, feesDiffer: true }]);
     const short = { ...base, windows: [{ ...base.windows[0]!, toSkill: 11 }] };
     expect(findRecipeHints([short], [pattern], query, buy, {}, plan([short], []))).toEqual([{ recipeId: 2, savedCopper: null, closedSkills: 10 }]);
   });
@@ -128,8 +146,8 @@ describe("the crafting guides", () => {
       // Fixed made-up prices, spread from a few copper to a few gold.
       const { before, after } = compare(guide, itemId => 5 + ((itemId * 7919 * seed) % 9973) * (itemId % 4 === 0 ? 5 : 1));
       expect(after.gaps).toBeLessThanOrEqual(before.gaps);
-      if (after.gaps === before.gaps) expect(after.unpriced).toBeLessThanOrEqual(before.unpriced);
-      if (after.gaps === before.gaps && after.unpriced === before.unpriced) expect(after.cost).toBeLessThanOrEqual(before.cost);
+      expect(after.unpriced).toBeLessThanOrEqual(before.unpriced);
+      expect(after.cost).toBeLessThanOrEqual(before.cost);
     }
   });
 });

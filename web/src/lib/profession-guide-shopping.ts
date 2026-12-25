@@ -209,7 +209,7 @@ export function planGuideWithShopping(
   if (winner.route !== base) winner.route = plan(winner.limits);
   return winner;
 
-  /** Starts from the route without them, so the answer is never worse than that route. */
+  /** Starts from the route without them. The answer never costs more than that route and never has more gaps. */
   function addOptional(start: typeof winner): typeof winner {
     const barred = new Set(query.excludedRecipeIds);
     const pool = recipes.filter(recipe => !barred.has(recipe.id)).map(recipe => ({
@@ -232,7 +232,10 @@ export function planGuideWithShopping(
         unrouted: pool.filter(row => !optional.has(row.id) && !free(row) && !chosen.has(row.id)).map(row => row.id),
       };
       const candidate = evaluate(plan(limits, true), limits);
-      // A total must not look lower only because it leaves out more recipes with an unknown price.
+      // A route that covers more skill points still has to stay within the total. A total must not look lower only
+      // because it leaves out more recipes with an unknown price.
+      if (candidate.cost > start.cost || candidate.gaps > start.gaps || candidate.unpriced > start.unpriced
+        || candidate.route.unknownTrainingCount > start.route.unknownTrainingCount) return false;
       const unknown = candidate.route.unknownTrainingCount - result.route.unknownTrainingCount;
       const better = candidate.gaps - result.gaps || candidate.unpriced - result.unpriced
         || Math.max(0, unknown) || candidate.cost - result.cost || unknown;
@@ -253,11 +256,12 @@ export function planGuideWithShopping(
   }
 }
 
-export type GuideRecipeHint = { recipeId: number; savedCopper: number | null; closedSkills: number };
+/** `feesDiffer`: the saving also counts a change in what the other recipes cost to learn, not materials alone. */
+export type GuideRecipeHint = { recipeId: number; savedCopper: number | null; closedSkills: number; feesDiffer?: boolean };
 
 /**
- * Recipes without a usable price that would still improve this route. Savings cover materials only: the price of the
- * recipe is unknown and stays out of the number.
+ * Recipes outside this route that would still improve it: without a usable price, or priced above what the route may
+ * cost. The price of the recipe itself stays out of the saving.
  */
 export function findRecipeHints(
   recipes: readonly SearchRecipe[],
@@ -272,22 +276,24 @@ export function findRecipeHints(
   for (const step of current.route.steps) for (let skill = step.fromSkill; skill < step.toSkill; skill++) {
     now.set(skill, step.expectedCopper === null ? UNPRICED_COPPER : step.expectedCopper / (step.toSkill - step.fromSkill));
   }
-  const barred = new Set(query.excludedRecipeIds);
+  const barred = new Set([...(query.excludedRecipeIds ?? []), ...current.route.steps.map(step => step.recipeId)]);
   const likely = hidden.filter(recipe => !barred.has(recipe.id) && recipe.prices.materials !== null).map(recipe => {
     let saved = 0;
     for (const [skill, copper] of costBySkill(recipe, query.fromSkill, query.toSkill)) saved += Math.max(0, (now.get(skill) ?? GAP_COPPER) - copper);
     return { recipe, saved };
   }).filter(row => row.saved > 0).sort((a, b) => b.saved - a.saved || a.recipe.id - b.recipe.id).slice(0, 8);
   return likely.flatMap(({ recipe }): GuideRecipeHint[] => {
-    const all = [...recipes, { ...recipe, trainingCopper: undefined }];
+    const all = [...recipes.filter(row => row.id !== recipe.id), { ...recipe, trainingCopper: undefined }];
     const route = planProfessionGuide(all, {
-      ...query, excludedRecipeIds: current.limits.excluded, unroutedRecipeIds: current.limits.unrouted, omitAlternatives: true,
+      ...query, excludedRecipeIds: current.limits.excluded.filter(id => id !== recipe.id), unroutedRecipeIds: current.limits.unrouted, omitAlternatives: true,
     });
     const shopping = planGuideShopping(route.steps, all, buy, options);
     const closedSkills = current.gaps - route.gaps.reduce((sum, gap) => sum + gap.toSkill - gap.fromSkill, 0);
     if (closedSkills > 0) return [{ recipeId: recipe.id, savedCopper: null, closedSkills }];
-    if (current.shopping.copper === null || shopping.copper === null) return [];
+    if (current.shopping.copper === null || shopping.copper === null
+      || route.unknownTrainingCount > current.route.unknownTrainingCount) return [];
     const savedCopper = current.cost - shopping.copper - route.knownTrainingCopper;
-    return savedCopper > 0 ? [{ recipeId: recipe.id, savedCopper, closedSkills: 0 }] : [];
+    const feesDiffer = route.knownTrainingCopper !== current.route.knownTrainingCopper;
+    return savedCopper > 0 ? [{ recipeId: recipe.id, savedCopper, closedSkills: 0, ...(feesDiffer ? { feesDiffer } : {}) }] : [];
   }).sort((a, b) => b.closedSkills - a.closedSkills || (b.savedCopper ?? 0) - (a.savedCopper ?? 0)).slice(0, 5);
 }

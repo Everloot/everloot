@@ -44,6 +44,25 @@ describe("recipes sold by other players", () => {
       expect(cash(plan(price))).toBe(20 * 100);
     }
   });
+  it("never goes over the total it had, even to cover more skill points", () => {
+    const short = { ...trained, windows: [{ ...trained.windows[0]!, toSkill: 11 }] };
+    const reach = (price: number | undefined) => plan(price, { recipes: [short, pattern] });
+    expect(reach(undefined).reachableSkill).toBe(11);
+    expect(reach(5000).reachableSkill).toBe(11);
+    expect(cash(reach(5000))).toBe(10 * 100);
+    expect(reach(500).reachableSkill).toBe(21);
+    expect(cash(reach(500))).toBe(20 * 10 + 500);
+  });
+  it("buys from the auction house when a vendor asks more, and says so on the step", () => {
+    const vendor = { ...pattern, trainingCopper: 800, source: { ...pattern.source, offers: undefined, npcIds: [7] } };
+    const cheaper = plan(500, { recipes: [trained, vendor] });
+    expect(cheaper.steps[0]).toMatchObject({ kind: "learnRecipe", id: 2, source: { teachingItemIds: [50], usedAuction: true } });
+    expect(cash(cheaper)).toBe(20 * 10 + 500);
+    const dearer = plan(900, { recipes: [trained, vendor], prices: { ...priced(900), 50: { unit: 900, vendor: 800 } } });
+    expect(dearer.steps[0]).toMatchObject({ kind: "learnRecipe", id: 2 });
+    expect(dearer.steps[0]).not.toHaveProperty("source.usedAuction");
+    expect(cash(dearer)).toBe(20 * 10 + 800);
+  });
   it("costs nothing when the character knows the recipe or carries its item", () => {
     expect(cash(plan(500, { learned: { 1: true, 2: true } }))).toBe(200);
     expect(cash(plan(500, { bags: { 50: 1 } }))).toBe(200);
