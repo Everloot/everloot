@@ -25,7 +25,7 @@ import { Contribute, DayTable, Facts, HousePrices, PriceChart, PriceFacts, Realm
 import AhledgerPrices from "../../AhledgerPrices";
 import AhledgerHistory from "../../AhledgerHistory";
 import { ahledgerMarkets } from "@/lib/ahledger";
-import { REGION_LABEL, RULESET_LABEL, realmRegion, realmRuleset } from "@/lib/realms";
+import { REGION_LABEL, RULESET_LABEL, realmInTitle, realmRegion, realmRuleset } from "@/lib/realms";
 import { craftingLinks } from "@/lib/professions";
 import { realmDisplayName } from "../../RealmName";
 
@@ -70,7 +70,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     ? `${label} on ${realm} in WoW: Forever, ${row.house} auction house: market value ${money(row.value.market)}, minimum buyout ${formatCopper(row.value.min)}, and 60 days of prices from player scans.`
     : `No public auction price for ${label} on ${realm} in WoW: Forever yet. A price shows once 3 reporters scan the item in one auction house on this realm.`;
   return {
-    ...pageMetadata({ title: `WoW Forever ${label} Price on ${realm}`, description, path: itemHref({ slug }, itemId) }),
+    ...pageMetadata({ title: `WoW Forever ${label} Price on ${realmInTitle(realm)}`, description, path: itemHref({ slug }, itemId) }),
     robots: { index: indexable(row?.value), follow: true },
   };
 }

@@ -137,3 +137,10 @@ test("a card labelled as Blizzard's never carries a level a refresh took from th
   expect(staff.lines).toEqual(["Staves", "Two-Hand"]);
   expect(staff.level).toBe(0);
 });
+
+test("a set bonus that arrives with its piece count in front shows the count once", async () => {
+  const assets = parseSiteManifest(siteManifest, BASE)!;
+  const tip = { ...mantle, set: { ...mantle.set, bonuses: [{ text: "(4) Set: +8 All Resistances.", count: 4, active: false }, { text: "(6) Set: +40 Attack Power.", count: 6, active: true }, { text: "Set: +1 Spirit.", count: 8, active: false }] } };
+  const lines = (await loadEquippedTips(assets, [{ itemId: 30, name: "Beastmaster's Mantle", quality: "RARE", level: 65, tip }], store(), true)).get(30)!.lines;
+  expect(lines.filter((l) => String(l).includes("Set:"))).toEqual(["(4) Set: +8 All Resistances.", "(6) Set: +40 Attack Power.", "(8) Set: +1 Spirit."]);
+});

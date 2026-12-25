@@ -7,7 +7,7 @@ export { default as CodeBlock } from "./CodeBlock";
 export { default as Container, type ContainerWidth } from "./Container";
 export { default as Contribute } from "./Contribute";
 export { default as CopyButton, type CopyButtonProps } from "./CopyButton";
-export { default as DataTable, filledColumns, type Column, type DataTableProps, type SortDirection, type SparseColumn } from "./DataTable";
+export { default as DataTable, filledColumns, nextDirection, type Column, type DataTableProps, type SortDirection, type SparseColumn } from "./DataTable";
 export { default as DataTitle } from "./DataTitle";
 export { default as FilterBar, FilterMenu, type FilterBarProps, type FilterControl, type FilterOption } from "./FilterBar";
 export { default as Disclosure } from "./Disclosure";

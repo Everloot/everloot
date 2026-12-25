@@ -3,7 +3,7 @@ import type { FullPriceRow } from "@kb/market";
 
 export const MAX_INVENTORY_ITEMS = 400;
 export const MAX_QUOTE_AGE_DAYS = 2;
-const MAX_QUANTITY = 2_147_483_647; // Maximum aggregated count in the addon's export.
+export const MAX_QUANTITY = 2_147_483_647; // Maximum aggregated count in the addon's export.
 const MAX_PASTE_LENGTH = 32_768;
 const BATCH_SIZE = 100; // /api/market/prices accepts up to 100 explicit IDs per request.
 const HEADER = "EVERLOOT-INVENTORY-1";
@@ -68,12 +68,4 @@ export async function lookupInventoryPrices(items: ItemCount[], market: Market, 
     }
   }
   return { quotes, unavailable };
-}
-
-/** Copper stays exact when multiplying across the full range of prices and quantities. */
-export function inventoryMoney(copper: bigint): string {
-  const gold = copper / 10_000n;
-  const silver = copper / 100n % 100n;
-  const coins = copper % 100n;
-  return `${gold ? `${gold.toLocaleString("en-US")}g ` : ""}${silver ? `${silver}s ` : ""}${coins}c`;
 }

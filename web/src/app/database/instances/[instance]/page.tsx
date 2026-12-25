@@ -499,7 +499,7 @@ export default async function InstancePage(props: Props) {
           </Disclosure>
         </div>
       }
-      related={<LoreSection match={lore} />}
+      related={<LoreSection match={lore} level={blizzard ? blizzard.level : undefined} />}
       screenshots={<EntityScreenshots type="instance" id={row.instanceMapId} name={title} />}
       comments={<EntityComments type="instance" id={row.instanceMapId} />}
       // No per-instance JSON is served, so no Raw JSON link: the copy text is the record.
