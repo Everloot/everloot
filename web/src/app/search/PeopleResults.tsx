@@ -47,9 +47,10 @@ type Answer = Partial<PeopleSearch> & { failed?: true };
  * /search/people, never stored) instead of being drawn into that HTML. Their space is held while the answer is out, so
  * the groups below stay put when names arrive; with no name, or no answer, the space closes to one line that says
  * which. `empty` (the page's "nothing matches" text, on a page with no database match) shows only when there are no
- * names, never first and then replaced. `characters` and `guilds` say which kinds the text could name.
+ * names, never first and then replaced. `unasked` takes its place where the names could not be asked for: after a failed
+ * or partial lookup, and in the page's own HTML for a browser without JavaScript. `characters` and `guilds` say which kinds the text could name.
  */
-export default function PeopleResults({ q, characters = true, guilds = true, empty }: { q: string; characters?: boolean; guilds?: boolean; empty?: ReactNode }) {
+export default function PeopleResults({ q, characters = true, guilds = true, empty, unasked }: { q: string; characters?: boolean; guilds?: boolean; empty?: ReactNode; unasked?: ReactNode }) {
   const [found, setFound] = useState<Answer | null>(null);
   useEffect(() => {
     const ctrl = new AbortController();
@@ -85,11 +86,11 @@ export default function PeopleResults({ q, characters = true, guilds = true, emp
     : some ? `Found ${groups.map((g) => `${g.group.total}${g.group.capped ? "+" : ""} ${g.group.total === 1 ? g.type : `${g.type}s`}`).join(" and ")}`
     // The page's own text says nothing matched; a second line would only repeat it.
     : empty ? "" : `No ${kindsOf(characters, guilds, "or")} match “${q}”.`;
-  // Held only where groups follow. Without JavaScript no name can arrive, so the space is not held for one.
+  // Held only where groups follow. Without JavaScript no name can arrive, so nothing says it is looking for one.
   const held = !empty && (loading || some);
   return (
     <>
-      <div className={`${held ? "min-h-64 sm:min-h-52 [@media(scripting:none)]:hidden" : ""} ${empty && !some ? "" : "mb-6"}`}>
+      <div className={`[@media(scripting:none)]:hidden ${held ? "min-h-64 sm:min-h-52" : ""} ${empty && !some ? "" : "mb-6"}`}>
         {/* One line from first to last, so a screen reader hears each change. */}
         <p role="status" className={some && !failed ? "sr-only" : `break-words text-cell text-fg-2 ${empty && status ? "py-4" : some ? "mb-2" : ""}`}>{status}</p>
         {some && (
@@ -98,7 +99,8 @@ export default function PeopleResults({ q, characters = true, guilds = true, emp
           </div>
         )}
       </div>
-      {!loading && !some && empty}
+      {!loading && !some && (failed ? unasked : empty)}
+      {unasked && <noscript>{unasked}</noscript>}
     </>
   );
 }

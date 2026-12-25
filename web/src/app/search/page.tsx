@@ -162,11 +162,13 @@ export default async function SearchPage(props: { searchParams: Promise<Params> 
   // browser asks for them (see PeopleResults), so this page's cached HTML never holds a name a hide removed. Text with
   // no letter is an id, as in the type-ahead.
   const named = Boolean(q && /\p{L}/u.test(q));
-  const characters = named && playerPagesOn() && Boolean(searchPrefix(q));
-  const guilds = named && guildsOn() && Boolean(guildSearchPrefix(q));
+  // The lookup also finds armory characters by full name and armory guilds, so the armory alone is enough for either.
+  const characters = named && ((playerPagesOn() && Boolean(searchPrefix(q))) || (armoryOn() && Boolean(armoryNameQuery(q))));
+  const guilds = named && (guildsOn() || armoryOn()) && Boolean(guildSearchPrefix(q));
   const people = characters || guilds;
-  // The kinds the lookup's own lines name. The lookup also finds armory characters by full name and armory guilds.
-  const kinds = { characters: characters || (armoryOn() && Boolean(armoryNameQuery(q))), guilds: guilds || (armoryOn() && Boolean(guildSearchPrefix(q))) };
+  const playersHref = `/players?q=${encodeURIComponent(q)}`;
+  // The guild search on Rankings runs only text its rule takes (guildNamePrefix).
+  const guildsHref = guilds && guildNamePrefix(q) ? `/rankings?guild=${encodeURIComponent(q)}#guilds` : undefined;
   // The tabs in the order of the page: a Characters or Guilds tab where the text could start such a name (their counts
   // arrive in the browser with the rows), then one per type with results, each opening that type's list (or the lore
   // list, or its section here).
@@ -174,9 +176,8 @@ export default async function SearchPage(props: { searchParams: Promise<Params> 
   const lore = groups?.find((g) => g.type === "lore");
   const tabs = groups && groups.length > 0 ? [
     { label: "All", href: base, current: true },
-    ...(characters ? [{ label: <>Characters<PeopleTabCount q={q} kind="characters" /></>, href: `/players?q=${encodeURIComponent(q)}`, current: false }] : []),
-    // The tab opens the guild search on Rankings, so it shows only for text that search runs (guildNamePrefix).
-    ...(guilds && guildNamePrefix(q) ? [{ label: <>Guilds<PeopleTabCount q={q} kind="guilds" /></>, href: `/rankings?guild=${encodeURIComponent(q)}#guilds`, current: false }] : []),
+    ...(characters ? [{ label: <>Characters<PeopleTabCount q={q} kind="characters" /></>, href: playersHref, current: false }] : []),
+    ...(guildsHref ? [{ label: <>Guilds<PeopleTabCount q={q} kind="guilds" /></>, href: guildsHref, current: false }] : []),
     ...groups.map((g) => ({
       label: g.heading,
       count: g.total,
@@ -189,6 +190,21 @@ export default async function SearchPage(props: { searchParams: Promise<Params> 
     <div className="py-4">
       <p className="break-words text-h2-sm font-semibold text-fg sm:text-h2">No results for “{q}”</p>
       <p className="mt-1 text-cell text-fg-2">Check the spelling, try a shorter name, or search by game ID.</p>
+      <SearchStart heading="Browse instead" />
+    </div>
+  );
+  // The same page where the characters and guilds could not be asked for: it says only what the database answered, and
+  // links the two searches that draw their own answer.
+  const unasked = (
+    <div className="py-4">
+      <p className="break-words text-h2-sm font-semibold text-fg sm:text-h2">No game or lore results for “{q}”</p>
+      <p className="mt-1 text-cell text-fg-2">
+        Looking for a character or guild? Search{" "}
+        {characters && <Link href={playersHref} className={link}>players</Link>}
+        {characters && guildsHref && " or "}
+        {guildsHref && <Link href={guildsHref} className={link}>guilds</Link>}
+        {!characters && !guildsHref && <Link href="/rankings#guilds" className={link}>guilds</Link>}.
+      </p>
       <SearchStart heading="Browse instead" />
     </div>
   );
@@ -207,14 +223,14 @@ export default async function SearchPage(props: { searchParams: Promise<Params> 
         </div>
         <PendingResults q={q}>
           {groups === null ? <SearchStart /> : groups.length === 0 ? (
-            people ? <PeopleResults key={q} q={q} {...kinds} empty={nothing} /> : nothing
+            people ? <PeopleResults key={q} q={q} characters={characters} guilds={guilds} empty={nothing} unasked={unasked} /> : nothing
           ) : (
             <>
               {!people && respelled}
               {best && <BestMatch hit={best.hit} type={best.type} icons={icons} unknown={unknown} facts={facts} id={featuredGuide ? "results-guide" : undefined} />}
               {tabs && <div className="mb-4"><LinkTabs label="Result types" tabs={tabs} /></div>}
               {/* Names are matched as typed, so a corrected spelling is said over the groups it was used for. */}
-              {people && <><PeopleResults key={q} q={q} {...kinds} />{respelled}</>}
+              {people && <><PeopleResults key={q} q={q} characters={characters} guilds={guilds} />{respelled}</>}
               {currentGroups.filter((g) => !featuredGuide || g !== guide).map(table)}
               {lore && !currentGroups.length && !people && (
                 <p className="mb-4 text-cell text-fg-2">No matching WoW: Forever results.</p>

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 vi.mock("next/link", () => ({
@@ -33,7 +34,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const show = async (q: string) => { await act(async () => root.render(<PeopleResults q={q} empty={<p>Nothing matches that.</p>} />)); };
+const show = async (q: string) => { await act(async () => root.render(<PeopleResults q={q} empty={<p>Nothing matches that.</p>} unasked={<p>No game results. <a href="/database/items">Items</a></p>} />)); };
 const character = (name: string) => ({ type: "character", label: name, href: `/players/forever/pioneer/${name.toLowerCase()}`, meta: "Level 24 Shaman · Pioneer", exact: false });
 
 test("the groups are asked for uncached and list each row with its link and meta line", async () => {
@@ -94,16 +95,31 @@ test("each group opens on a visible heading with its count, like the database gr
   expect([...container.querySelectorAll("#results-character th")].map((th) => th.textContent)).toEqual(["Name", "About"]);
 });
 
-test("no rows, or a failed request, leaves the fallback", async () => {
+test("no rows leave the page's own text; a failed or partial lookup never says nothing matched, and keeps the links", async () => {
   await show("zzz");
   expect(container.textContent).toBe("Nothing matches that.");
   // A failed lookup is not an answer: the page says so and keeps its own text.
   reply = { ok: false, body: null };
   await show("zzzz");
-  expect(container.textContent).toBe("Characters and guilds could not be looked up right now. Try again in a minute.Nothing matches that.");
+  expect(container.textContent).toBe("Characters and guilds could not be looked up right now. Try again in a minute.No game results. Items");
   reply = { ok: true, body: { characters: { results: [], total: 0 }, guilds: { results: [], total: 0 }, incomplete: true } };
   await show("zzzzz");
   expect(container.textContent).toContain("could not be looked up right now");
+  expect(container.textContent).not.toContain("Nothing matches that.");
+  expect(container.querySelector('a[href="/database/items"]')).not.toBeNull();
+});
+
+test("without JavaScript the page's own HTML has the links and no lasting loading line, and asks for no name", () => {
+  const box = document.createElement("div");
+  box.innerHTML = renderToString(<PeopleResults q="zuljinna" empty={<p>Nothing matches that.</p>} unasked={<p>No game results. <a href="/database/items">Items</a></p>} />);
+  const fallback = box.querySelector("noscript")!;
+  expect(fallback.innerHTML).toContain('href="/database/items"');
+  expect(box.innerHTML).not.toContain("Nothing matches that.");
+  // The loading line sits in the part a browser without JavaScript hides; the links do not.
+  const hidden = box.querySelector('[class~="[@media(scripting:none)]:hidden"]')!;
+  expect(hidden.contains(box.querySelector('[role="status"]'))).toBe(true);
+  expect(hidden.contains(fallback)).toBe(false);
+  expect(asked).toEqual([]);
 });
 
 test("while the answer is out the slot says it is searching, and a slow answer counts as failed after the page timeout", async () => {
@@ -118,7 +134,7 @@ test("while the answer is out the slot says it is searching, and a slow answer c
     await act(async () => { await vi.advanceTimersByTimeAsync(PEOPLE_PAGE_TIMEOUT_MS - 1); });
     expect(container.textContent).toBe("Looking for characters and guilds");
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
-    expect(container.textContent).toMatch(/could not be looked up right now.*Nothing matches that\.$/);
+    expect(container.textContent).toMatch(/could not be looked up right now.*No game results\. Items$/);
   } finally {
     vi.useRealTimers();
   }

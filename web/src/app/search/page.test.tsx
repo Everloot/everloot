@@ -23,7 +23,9 @@ const icons = vi.hoisted(() => ({ asked: [] as number[][], map: new Map<number, 
 vi.mock("@/lib/item-icons", () => ({ shownItemIcons: async (ids: number[]) => { icons.asked.push(ids); return { icons: icons.map, unknown: icons.map.size ? "https://assets.everloot.app/b/icons/134400.webp" : null }; } }));
 // The Characters and Guilds groups load in the browser; here a marker shows where they would sit, and the fallback.
 vi.mock("./PeopleResults", () => ({
-  default: ({ q, empty }: { q: string; empty?: ReactNode }) => <div data-people={q}>{empty}</div>,
+  default: ({ q, characters, guilds, empty, unasked }: { q: string; characters: boolean; guilds: boolean; empty?: ReactNode; unasked?: ReactNode }) => (
+    <div data-people={q} data-kinds={[characters && "characters", guilds && "guilds"].filter(Boolean).join(" ")}>{empty}{unasked && <div data-unasked="">{unasked}</div>}</div>
+  ),
   PeopleTabCount: ({ kind }: { kind: string }) => <span data-tab-count={kind} />,
 }));
 // The quest and NPC facts beside the overview's hits come from the lists' own row builders over the aggregate; here the
@@ -305,7 +307,34 @@ test("with no database match the character lookup still runs, and the empty line
   siteSearch.groups = [];
   vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
   const html = await render({ q: "zuljinna" });
-  expect(html).toMatch(/<div data-people="zuljinna"><div[^>]*><p[^>]*>No results for “zuljinna”/);
+  expect(html).toMatch(/<div data-people="zuljinna"[^>]*><div[^>]*><p[^>]*>No results for “zuljinna”/);
+});
+
+test("the armory alone puts characters and guilds in the overview, with the same two tabs", async () => {
+  vi.stubEnv("EVERLOOT_ARMORY", "1");
+  siteSearch.groups = [{ type: "npc", heading: "NPCs", total: 1, results: [{ label: "Thrall", href: "/database/npcs/1", exact: true }] }];
+  const html = await render({ q: "thrall" });
+  expect(html).toContain('data-people="thrall" data-kinds="characters guilds"');
+  expect(html).toContain('data-tab-count="characters"');
+  expect(html).toContain('data-tab-count="guilds"');
+  // Text that cannot be a character's full name still may be a guild's: the section and the tabs agree.
+  const guild = await render({ q: "the ember vale" });
+  expect(guild).toContain('data-people="the ember vale" data-kinds="guilds"');
+  expect(guild).not.toContain('data-tab-count="characters"');
+  expect(guild).toContain('data-tab-count="guilds"');
+  expect(await render({ q: "6948" })).not.toContain("data-people");
+  siteSearch.groups = [];
+});
+
+test("where the names could not be asked for, the page claims only the database and links both searches and the lists", async () => {
+  siteSearch.groups = [];
+  vi.stubEnv("EVERLOOT_ARMORY", "1");
+  const html = await render({ q: "zuljinna" });
+  const unasked = html.slice(html.indexOf("data-unasked"));
+  expect(unasked).toContain("No game or lore results for “zuljinna”");
+  expect(unasked).not.toContain("No results for");
+  for (const href of ["/players?q=zuljinna", "/rankings?guild=zuljinna#guilds", "/database/items", "/search?q=Deadmines"]) expect(unasked).toContain(`href="${href}"`);
+  expect(unasked).toContain("Browse instead");
 });
 
 test("the search is a plain GET form, so it works without JavaScript", async () => {
