@@ -129,7 +129,7 @@ test("a disabled primary button is plainly disabled, not a dimmer green", () => 
 
 test("a filter control is 44 px tall on a phone and 32 px from 640 px, as are the dropdown and the search box", () => {
   expect(rule('.ctl:is(input, select):not([type="checkbox"]):not([type="radio"])')).toContain("min-height: 2.75rem");
-  const boxes = 'select:where(:not([multiple], .rounded-full)),\n:where(main) input[type="search"]:where(:not(.rounded-full))';
+  const boxes = 'select:where(:not([multiple], [class~="rounded-full"])),\n:where(main) input[type="search"]:where(:not([class~="rounded-full"]))';
   const plain = css.replace(/\r\n/g, "\n");
   expect(plain).toContain(`${boxes} {\n  min-height: 2.75rem;`);
   expect(plain).toMatch(/@media \(min-width: 640px\) \{\n  select:where\([^{]*\{\n    min-height: 2rem;/);
