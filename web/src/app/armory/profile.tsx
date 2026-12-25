@@ -24,18 +24,19 @@ export const RIGHT = ["HANDS", "WAIST", "LEGS", "FEET", "FINGER_1", "FINGER_2", 
 export const WEAPONS = ["MAIN_HAND", "OFF_HAND", "RANGED"];
 const qualityName = (q: string | null | undefined): Quality | undefined => QUALITIES.find((x) => x === q?.toLowerCase());
 const quality = (q: string | null) => QUALITY_TEXT[qualityName(q) as Quality] ?? "text-fg";
-const ICON = 40;
+const ICON = 36;
 
 /**
  * The character's gear as the game's character sheet lays it out. Every equipped slot draws its icon in its quality's
  * border: the item's own art where the game files have it, else the game's question mark (`unknownIcon`, as item pages
  * do); no icon at all without the asset files. The full equipped row links to the item page and opens the hover card.
  * Items without a named database page get a focusable row with a tooltip from Blizzard's armory fields.
- * `center` fills the model's place (the summary on the armory page). The right column mirrors the left on wide screens.
- * `heading={false}` inside a tab, whose label names it already. With `setNames`, worn set pieces are counted above the grid.
+ * `center` fills the model's place (the summary on the armory page): between the columns on a wide screen, after the gear
+ * below that and for the keyboard. `heading={false}` inside a tab, whose label names it already; "hidden" keeps it for
+ * screen readers and links. With `setNames`, worn set pieces are counted under the grid.
  */
 export function Equipment({ character: c, tips, unknownIcon = null, unknown: unknownIds, heading = true, center, fromFiles, setNames, gearHref }: {
-  character: ArmoryCharacter; tips: Map<number, Tip>; unknownIcon?: string | null; unknown?: ReadonlySet<number>; heading?: boolean; center?: ReactNode;
+  character: ArmoryCharacter; tips: Map<number, Tip>; unknownIcon?: string | null; unknown?: ReadonlySet<number>; heading?: boolean | "hidden"; center?: ReactNode;
   /** The slots whose level is the game files', not the armory read's (lib/armory-file-levels.ts). */
   fromFiles?: ReadonlySet<string>;
   /** The set names file's name for a set id (lib/game-assets loadItemSetNames); a set without one reads "Item set N". */
@@ -57,7 +58,7 @@ export function Equipment({ character: c, tips, unknownIcon = null, unknown: unk
   }
   const sets = setNames ? [...worn].map(([id, w]) => ({ id, name: setNames(id) ?? `Item set ${id}`, worn: w.pieces.size, total: w.total }))
     .sort((a, b) => b.worn - a.worn || a.name.localeCompare(b.name)) : [];
-  const slot = (key: string, mirror: boolean) => {
+  const slot = (key: string) => {
     const item = equipped.get(key);
     const known = item ? tips.get(item.itemId) : undefined;
     // Unknown to the files: no database page to link, even when Blizzard's lines give it a card.
@@ -66,22 +67,20 @@ export function Equipment({ character: c, tips, unknownIcon = null, unknown: unk
     const src = tip?.icon ?? unknownIcon;
     const icon = item && src
       ? <GameIcon src={src} size={ICON} quality={qualityName(item.quality) ?? qualityName(tip?.quality)} />
-      : <span aria-hidden="true" className="h-10 w-10 shrink-0 rounded-sm border border-dashed border-line" />;
-    const row = `flex min-h-11 min-w-0 items-center gap-2 rounded-control px-2 py-1 ${mirror ? "lg:flex-row-reverse lg:text-right" : ""}`;
+      : <span aria-hidden="true" className="size-9 shrink-0 rounded-sm border border-dashed border-line" />;
+    const row = "flex min-h-11 min-w-0 items-center gap-3 px-3 py-1";
     const content = <>
       {icon}
       <span className="min-w-0 flex-1">
-        <span className={`flex items-baseline gap-2 text-cell-2 text-muted ${mirror ? "lg:justify-end" : ""}`}>
-          <span>{slotLabel(key)}</span>
-          {item?.level != null && (fromFiles?.has(key)
-            ? <span className="font-mono tabular-nums text-fg-2 underline decoration-dotted underline-offset-4" title="Item level from the game files" aria-label={`Item level ${item.level}, from the game files`}>{item.level}</span>
-            : <span className="font-mono tabular-nums text-fg-2" aria-label={`Item level ${item.level}`}>{item.level}</span>)}
-        </span>
         {item ? <span className={`block text-cell [overflow-wrap:anywhere] ${quality(item.quality)} ${filesUnknown ? "" : "underline decoration-edge underline-offset-4 group-hover:decoration-fg"}`}>{item.name}</span>
           : <span className="block text-cell text-muted">Not equipped</span>}
+        <span className="block text-cell-2 text-muted">{slotLabel(key)}</span>
       </span>
+      {item?.level != null && (fromFiles?.has(key)
+        ? <span className="shrink-0 font-mono text-cell font-semibold tabular-nums text-fg underline decoration-dotted underline-offset-4" title="Item level from the game files" aria-label={`Item level ${item.level}, from the game files`}>{item.level}</span>
+        : <span className="shrink-0 font-mono text-cell font-semibold tabular-nums text-fg" aria-label={`Item level ${item.level}`}>{item.level}</span>)}
     </>;
-    return <li key={key} data-equipment-slot={key} className="min-w-0 rounded-control border border-line bg-panel">
+    return <li key={key} data-equipment-slot={key} className="min-w-0">
       {item
         ? <ItemTip tip={tip} icon={null} className="block">{filesUnknown
           ? <span tabIndex={0} className={row}>{content}</span>
@@ -90,27 +89,25 @@ export function Equipment({ character: c, tips, unknownIcon = null, unknown: unk
         : <div className={row}>{content}</div>}
     </li>;
   };
-  return <section aria-labelledby={heading ? "armory-gear" : undefined} aria-label={heading ? undefined : "Equipment"} className="space-y-3">
-    {heading && <SectionHeading id="armory-gear">Equipment</SectionHeading>}
+  const list = "min-w-0 content-start divide-y divide-line rounded-card border border-line bg-panel";
+  return <section aria-labelledby={heading ? "armory-gear" : undefined} aria-label={heading ? undefined : "Equipment"} className="space-y-3 [&>h2.sr-only+*]:!mt-0">
+    {heading === "hidden" ? <h2 id="armory-gear" className="sr-only scroll-mt-24">Equipment</h2>
+      : heading && <SectionHeading id="armory-gear">Equipment</SectionHeading>}
+    {equipped.size ? <div data-paper-doll className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,19rem)_minmax(0,1fr)]">
+      <ol aria-label="Left side" className={list}>{LEFT.map(slot)}</ol>
+      <ol aria-label="Right side" className={`${list} lg:col-start-3 lg:row-start-1`}>{RIGHT.map(slot)}</ol>
+      <ol aria-label="Weapons" className={`${list} sm:col-span-2 sm:grid sm:grid-cols-3 sm:divide-x sm:divide-y-0 lg:col-span-3`}>{WEAPONS.map(slot)}</ol>
+      {center && <div data-model-space className="min-w-0 sm:col-span-2 lg:col-span-1 lg:col-start-2 lg:row-start-1">{center}</div>}
+    </div> : <>
+      <p className="text-sm text-fg-2">Nothing equipped when it was read.</p>
+      {center}
+    </>}
     {sets.length > 0 && <p data-item-sets className="text-meta text-fg-2">
       Sets:{" "}{sets.map((s, i) => <span key={s.id}>{i > 0 && " · "}<Link href={itemSetHref(s.id)} className={link}>{s.name}</Link> <span className="font-mono tabular-nums">{s.worn}/{s.total}</span></span>)}
     </p>}
     {fromFiles && fromFiles.size > 0 && <p data-file-levels className="text-meta text-muted">
       Item levels underlined with dots come from the game files, not from Blizzard&apos;s armory.
     </p>}
-    {equipped.size ? <>
-      <div data-paper-doll className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,19rem)_minmax(0,1fr)]">
-        <ol aria-label="Left side" className="grid content-start gap-2">{LEFT.map((k) => slot(k, false))}</ol>
-        {center
-          ? <div data-model-space className="order-last sm:col-span-2 lg:order-none lg:col-span-1">{center}</div>
-          : <div aria-hidden="true" data-model-space className="hidden lg:block" />}
-        <ol aria-label="Right side" className="grid content-start gap-2">{RIGHT.map((k) => slot(k, true))}</ol>
-      </div>
-      <ol aria-label="Weapons" className="grid gap-2 sm:grid-cols-3">{WEAPONS.map((k) => slot(k, false))}</ol>
-    </> : <>
-      <p className="text-sm text-fg-2">Nothing equipped when it was read.</p>
-      {center}
-    </>}
     {comparable.length > 0 && (
       <form action="/tools/item-compare" method="get" className="flex flex-wrap items-end gap-2">
         <label className="grid min-w-0 max-w-full gap-1 text-meta text-fg-2">

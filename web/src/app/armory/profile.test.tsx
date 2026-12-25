@@ -79,13 +79,17 @@ test("an item level from the game files is marked as theirs in its slot, and the
   expect(renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} />)).not.toContain("from the game files");
 });
 
-test("the slots sit as a paper doll: left, an empty model space, right, then the weapons", () => {
-  const html = renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} />);
+test("the slots read left, right, weapons, then the summary, which a wide screen puts between the columns", () => {
+  const html = renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} center={<p>Stats</p>} />);
   const at = (slot: string) => html.indexOf(`data-equipment-slot="${slot}"`);
-  expect(html).toContain("data-model-space");
-  expect(at("WRIST")).toBeLessThan(html.indexOf("data-model-space"));
-  expect(html.indexOf("data-model-space")).toBeLessThan(at("HANDS"));
+  expect(at("WRIST")).toBeLessThan(at("HANDS"));
   expect(at("TRINKET_2")).toBeLessThan(at("MAIN_HAND"));
+  expect(at("MAIN_HAND")).toBeLessThan(html.indexOf("data-model-space"));
+  const summary = html.match(/<[a-z]+[^>]*data-model-space[^>]*>/)?.[0];
+  expect(summary).toContain("lg:col-start-2");
+  expect(summary).toContain("lg:row-start-1");
+  // No summary, no empty column.
+  expect(renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} />)).not.toContain("data-model-space");
   expect(html).toContain('aria-label="Weapons"');
 });
 

@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import Link from "@/components/Link";
-import { Badge, Card, Disclosure } from "@/components/ui";
+import { Badge, Card } from "@/components/ui";
 import DungeonsAndRaids from "@/components/progress/DungeonsAndRaids";
 import type { DungeonsAndRaidsData } from "@/lib/dungeon-clears";
-import { ARMORY_BOARDS, metricValue, readLine } from "@/lib/armory";
-import { timeAgo } from "@/lib/time";
+import { ARMORY_BOARDS, metricValue, readLine, type ArmoryMetric } from "@/lib/armory";
+import { timeAgo, utcDay } from "@/lib/time";
 import { blizzardBossKillsLine, ProfessionList } from "../../profile";
 import type { ArmoryCharacter } from "@/lib/armory-store";
 import { numberNotes, type FileLevelView } from "@/lib/armory-file-levels";
@@ -21,13 +21,13 @@ const Pair = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="min-w-0"><dt className="text-cell-2 text-muted">{label}</dt><dd className="font-mono text-cell tabular-nums text-fg">{children}</dd></div>
 );
 
-const RANKED_ITEM_LEVEL = "Ranked item level";
+/** A label and its value on one line. */
+const Row = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="flex items-baseline justify-between gap-3 py-1"><dt className="text-cell-2 text-muted">{label}</dt><dd className="shrink-0 font-mono text-cell tabular-nums text-fg">{children}</dd></div>
+);
 
-/** What a fact's label means, on hover. Gear Score is Everloot's own number, not the GearScore addon's. */
-const DT_TITLE: Record<string, string> = {
-  [RANKED_ITEM_LEVEL]: ARMORY_BOARDS["item-level"].lede,
-  "Gear Score": "Everloot's weighted item level: each item level weighted by its slot's stat budget. Not the GearScore addon's number.",
-};
+/** Everloot's own number: it says what it is not, as the GearScore addon's differs. */
+const GEAR_SCORE_NOTE = "Gear Score is Everloot's weighted item level: each item level weighted by its slot's stat budget. Not the GearScore addon's number.";
 
 /**
  * An item level or Gear Score of 0 reads as a dash, as /players shows it, not a 0 that looks like a missing read. While
@@ -38,58 +38,105 @@ function itemLevelValue(c: ArmoryCharacter, value: number, shown: ReactNode): Re
   return c.equipment.length > 0 ? <span title="Under 1: most slots are empty and count 0">—</span> : "—";
 }
 
+type Computed = FileLevelView["computed"];
+
+/** The three numbers the boards rank, in the boards' own words. */
+const HEAD_NUMBERS = [
+  { metric: "item-level", value: (c: ArmoryCharacter) => c.itemLevel, made: (n?: Computed) => n?.itemLevel },
+  { metric: "gear-score", value: (c: ArmoryCharacter) => c.gearScore, made: (n?: Computed) => n?.gearScore },
+  { metric: "honorable-kills", value: (c: ArmoryCharacter) => c.honorableKills, made: () => false },
+] as const;
+
 /**
- * The first line under the header: the numbers that say how geared the character is and how fresh the read is. A
- * number the read did not bring is left out, never shown as 0. The read age names its exact time on hover.
+ * The three numbers of the page's head, each with its board rank under it. One the read did not bring says so and is
+ * never estimated. A mark sends the reader to the notes (HowWeCount) where a number is computed here, counts the game
+ * files' levels, could not be checked, or was held back.
  */
-export function CharacterFacts({ character: c, lastRead, now, computed }: {
+export function HeadNumbers({ character: c, computed, ranks }: { character: ArmoryCharacter; computed?: Computed; ranks: readonly RankBadge[] }) {
+  return (
+    <dl data-character-facts aria-label="At a glance" className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(min-content,1.2fr)] divide-x divide-line border-t border-line pt-1.5 sm:grid-cols-3 sm:pt-2 lg:w-[34rem] lg:shrink-0 lg:border-l lg:border-t-0 lg:pt-0">
+      {HEAD_NUMBERS.map(({ metric, value, made }) => {
+        const n = value(c), rank = ranks.find((r) => r.metric === metric);
+        const noted = metric !== "honorable-kills" && Boolean(made(computed) || (n === null ? computed?.withheld : computed?.unchecked || computed?.stored));
+        return <div key={metric} data-head-number={metric} className="group relative min-w-0 px-2 first:pl-0 last:pr-0 sm:px-4 lg:first:pl-4">
+          <dt className="text-meta text-muted">{ARMORY_BOARDS[metric].title}</dt>
+          <dd className={n === null ? "text-cell text-fg-2 sm:leading-7" : "font-mono text-title-sm font-semibold tabular-nums text-fg sm:text-title"}>
+            {n === null ? (noted ? "Too few item levels known" : "Not read yet") : metric === "honorable-kills" ? metricValue(metric, n) : itemLevelValue(c, n, metricValue(metric, n))}
+            {noted && <><span aria-hidden="true" className="text-accent">*</span><span className="sr-only"> (see How we count)</span></>}
+          </dd>
+          {rank && <dd data-head-rank={metric} className="text-cell-2 tabular-nums text-fg-2 [overflow-wrap:anywhere] sm:text-meta">
+            {/* The link covers its whole number, so a phone gets a full-size target. */}
+            <Link href={rank.href} className="underline decoration-edge underline-offset-4 after:absolute after:inset-0 after:content-[''] group-hover:decoration-fg">
+              <span className="max-sm:sr-only">{rank.scope} </span><span className="sr-only">{ARMORY_BOARDS[metric].title} </span>{rank.rank}
+            </Link>
+            {rank.change && <span className="block">
+              {rank.change.places === 0 ? "Unchanged" : `${rank.change.places > 0 ? "Up" : "Down"} ${Math.abs(rank.change.places).toLocaleString("en-US")}`}
+              <span className="max-sm:sr-only"> since <time dateTime={rank.change.since}>{rank.change.since}</time></span>
+            </span>}
+          </dd>}
+        </div>;
+      })}
+    </dl>
+  );
+}
+
+/**
+ * The thin line under the numbers: where they come from, when they were read, and every note on how they are counted,
+ * closed until asked for. Native <details>, so it opens without JavaScript. A note that starts with * explains a marked number.
+ */
+export function HowWeCount({ character: c, lastRead, now, computed, ranks }: {
   character: ArmoryCharacter; lastRead: string | null; now: number;
   /** Numbers computed on the page from the game files' item levels (lib/armory-file-levels.ts), not stored ones. */
-  computed?: FileLevelView["computed"];
+  computed?: Computed; ranks: readonly RankBadge[];
 }) {
-  const withheld = Boolean(computed?.withheld) && c.itemLevel === null;
-  const items: [string, ReactNode][] = [
-    // The number the item-level board ranks (its formula on the dt); the sheet's Blizzard average is a second number.
-    ...(c.itemLevel !== null ? [[RANKED_ITEM_LEVEL, itemLevelValue(c, c.itemLevel, metricValue("item-level", c.itemLevel))] as [string, ReactNode]]
-      // Too few item levels known to compute one: said in place, never a number from unknown slots counted 0.
-      : withheld ? [[RANKED_ITEM_LEVEL, <span key="few" className="block font-sans text-sm leading-5 text-fg-2">Not enough item levels known yet</span>] as [string, ReactNode]] : []),
-    ...(c.gearScore !== null ? [["Gear Score", itemLevelValue(c, c.gearScore, metricValue("gear-score", c.gearScore))] as [string, ReactNode]] : []),
-    ...(c.honorableKills !== null ? [["Honorable kills", metricValue("honorable-kills", c.honorableKills)] as [string, ReactNode]] : []),
-    ...(lastRead ? [["Last read", <time key="read" dateTime={lastRead} title={readLine(lastRead)}>{timeAgo(Date.parse(lastRead), now)}</time>] as [string, ReactNode]] : []),
-  ];
-  if (items.length === 0) return null;
   const made = [computed?.itemLevel && "Ranked item level", computed?.gearScore && "Gear Score"].filter(Boolean);
   const said = numberNotes(c, computed);
-  const notes = [
-    said.made,
-    said.withheld,
-    c.itemLevel !== null && !computed?.itemLevel ? "Everloot averages 17 slots. An empty slot counts as 0 and a two-handed weapon fills both hands." : null,
-    c.itemLevel !== null && c.averageItemLevel !== null ? "Ranked item level uses Everloot's 17-slot formula; Blizzard's average item level counts what Blizzard counts." : null,
-    c.gearScore !== null ? "Gear Score is Everloot's weighted item level, not the GearScore addon's number." : null,
-    // The two read the same 17 levels, so close levels round to the same number: said, so two equal tiles do not read as a bug.
-    c.gearScore !== null && c.gearScore !== 0 && c.gearScore === c.itemLevel ? "Gear Score weighs the same 17 item levels by each slot's stat budget, so it matches the ranked item level when the gear's levels are close." : null,
+  const marked = [
+    made.length > 0 ? `${made.join(" and ")} ${made.length > 1 ? "use" : "uses"} item levels from the game files. Rankings use stored armory reads.` : null,
+    said.made, said.withheld, said.files, said.unchecked,
   ].filter((n): n is string => n !== null);
-  // Counts in mono with tabular figures; the read age is words ("3 days ago"), so it is sans (docs/design/direction.md).
-  return (<>
-    <dl data-character-facts aria-label="At a glance" className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-6">
-      {items.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-meta text-muted" {...(DT_TITLE[label] ? { title: DT_TITLE[label] } : {})}>{label}</dt><dd className={`${label === "Last read" ? "" : "font-mono tabular-nums "}text-lg text-fg`}>{value}</dd></div>)}
-    </dl>
-    {made.length > 0 && <p className="text-meta text-fg-2">{made.join(" and ")} {made.length > 1 ? "use" : "uses"} item levels from the game files. Rankings use stored armory reads.</p>}
-    {said.files && <p data-number-note className="text-meta text-fg-2">{said.files}</p>}
-    {said.unchecked && <p data-number-note className="text-meta text-fg-2">{said.unchecked}</p>}
-    {notes.length > 0 && <Disclosure summary="How gear metrics are calculated" as="h2">
-      <div data-facts-note className="space-y-2 text-meta text-fg-2">
+  const since = [...new Set(ranks.flatMap((r) => (r.change ? [r.change.since] : [])))].sort();
+  const notes = [
+    `The item level at the top is the ranked item level: the number the item level board uses.${c.averageItemLevel !== null ? " Blizzard's average is in the stats summary with the gear." : ""}`,
+    // Computed on the page, the average leaves unknown slots out, and its own note says so.
+    !computed?.itemLevel ? "Everloot averages 17 slots. An empty slot counts as 0 and a two-handed weapon fills both hands." : null,
+    c.itemLevel !== null && c.averageItemLevel !== null ? "Ranked item level uses Everloot's 17-slot formula; Blizzard's average item level counts what Blizzard counts." : null,
+    GEAR_SCORE_NOTE,
+    // The two read the same 17 levels, so close levels round to the same number: said, so two equal numbers do not read as a bug.
+    c.gearScore !== null && c.gearScore !== 0 && c.gearScore === c.itemLevel ? "Gear Score weighs the same 17 item levels by each slot's stat budget, so it matches the ranked item level when the gear's levels are close." : null,
+    since.length > 0 ? `Up, Down and Unchanged compare each rank with the one stored on ${since.join(" or ")}.` : null,
+  ].filter((n): n is string => n !== null);
+  const day = utcDay(lastRead);
+  return (
+    <details data-how-we-count className="group min-w-0 flex-1 basis-80">
+      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-1.5 text-cell-2 text-fg-2 sm:text-meta [&::-webkit-details-marker]:hidden">
+        <span><span className="max-sm:sr-only">From </span>Blizzard&apos;s API</span>
+        <span aria-hidden="true">·</span>
+        {lastRead && day
+          ? <span>Last read <time dateTime={lastRead} title={readLine(lastRead)}>{day}<span className="max-sm:sr-only"> ({timeAgo(Date.parse(lastRead), now)})</span></time></span>
+          : <span>{readLine(null)}</span>}
+        <span aria-hidden="true" className="max-sm:hidden">·</span>
+        <span className="inline-flex items-center gap-1 text-fg underline decoration-edge underline-offset-4 max-sm:ml-auto">How we count</span>
+        <span aria-hidden="true" className="font-mono text-muted transition-transform group-open:rotate-45">+</span>
+      </summary>
+      <div data-facts-note className="max-w-prose space-y-2 pb-3 pt-1 text-meta text-fg-2">
+        {marked.map((note) => <p key={note} data-number-note><span className="text-accent">*</span> {note}</p>)}
         {notes.map((note) => <p key={note}>{note}</p>)}
       </div>
-    </Disclosure>}
-  </>);
+    </details>
+  );
 }
 
 /** A board rank as a badge with its scope ("EU Normal · Item level #6 of 20,943"), linking to that board. */
-export interface RankBadge { label: string; href: string; position?: number; population?: number; change?: { places: number; since: string } }
+export interface RankBadge {
+  label: string;
+  /** The label in parts, for a rank shown under its own number: the board, "EU Normal", and "#6 of 20,943". */
+  metric?: ArmoryMetric; scope?: string; rank?: string;
+  href: string; position?: number; population?: number; change?: { places: number; since: string };
+}
 
 /**
- * The character page lays them out in columns of the page's full width. `wrap` is for a narrower box (one side of the
+ * In columns of the full width. `wrap` is for a narrower box (one side of the
  * compare page): one per line on a phone, then side by side as they fit, and a badge longer than its box breaks its words.
  */
 export function RankBadges({ ranks, wrap = false }: { ranks: readonly RankBadge[]; wrap?: boolean }) {
@@ -144,18 +191,22 @@ export function CharacterOverview({ character: c }: { character: ArmoryCharacter
 }
 
 /**
- * The summary in the model's place of the sheet: the average item level, then the key stats from the last stats read.
- * The item level, Gear Score and ranks sit above the sheet (CharacterFacts, RankBadges).
+ * The summary in the model's place of the sheet: the average item level, the last login, then the key stats from the last stats read.
+ * The item level, Gear Score and ranks sit in the page's head (HeadNumbers).
  */
-export function SheetSummary({ character: c }: { character: ArmoryCharacter }) {
+export function SheetSummary({ character: c, lastLogin = null }: { character: ArmoryCharacter; lastLogin?: string | null }) {
   const stats = c.details?.statistics?.rows ?? [];
   const key = KEY_STATS.flatMap((label) => stats.filter((s) => s.label === label));
-  if (c.averageItemLevel === null && key.length === 0) return null;
+  const first = c.averageItemLevel !== null || lastLogin !== null;
+  if (!first && key.length === 0) return null;
   return (
-    <section aria-label="Summary" data-sheet-summary className="flex flex-col gap-4 rounded-card border border-edge bg-panel p-4">
-      {c.averageItemLevel !== null && <dl><Pair label="Blizzard's average item level">{itemLevelValue(c, c.averageItemLevel, c.averageItemLevel)}</Pair></dl>}
-      {key.length > 0 && <dl aria-label="Key stats" className={`grid grid-cols-2 gap-x-4 gap-y-3 ${c.averageItemLevel === null ? "" : "border-t border-line pt-4"}`}>
-        {key.map((s) => <Pair key={s.label} label={s.label}>{s.value.toLocaleString("en-US", { maximumFractionDigits: 2 })}{s.percent ? "%" : ""}</Pair>)}
+    <section aria-label="Summary" data-sheet-summary className="rounded-card border border-line bg-panel px-3 py-1.5">
+      {first && <dl>
+        {c.averageItemLevel !== null && <Row label="Blizzard's average item level">{itemLevelValue(c, c.averageItemLevel, c.averageItemLevel)}</Row>}
+        {lastLogin && <Row label="Last login">{lastLogin}</Row>}
+      </dl>}
+      {key.length > 0 && <dl aria-label="Key stats" className={`sm:grid sm:grid-cols-2 sm:gap-x-6 lg:block ${first ? "mt-1.5 border-t border-line pt-1.5" : ""}`}>
+        {key.map((s) => <Row key={s.label} label={s.label}>{s.value.toLocaleString("en-US", { maximumFractionDigits: 2 })}{s.percent ? "%" : ""}</Row>)}
       </dl>}
     </section>
   );

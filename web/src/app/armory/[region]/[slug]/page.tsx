@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { trailFor } from "@/lib/breadcrumbs";
-import { Badge, Card, Container, PageHeader, SectionHeading, Tabs } from "@/components/ui";
+import { Card, Container, PageHeader, SectionHeading, Tabs } from "@/components/ui";
 import ShowcaseSections from "@/components/showcase/ShowcaseSections";
 import { FOOTER_LINE } from "@/lib/character-showcase";
 import { playerPagesOn } from "@/lib/player-pages";
@@ -18,7 +18,7 @@ import { publicArmoryLink } from "@/lib/armory-links";
 import { Equipment, readTimes } from "../../profile";
 import { CHARACTER_TABS, characterPanel, characterTabs, DEFAULT_TAB } from "../../character-tabs";
 import { addonSighting } from "@/lib/character-match";
-import { AddonSighting, CharacterFacts, CharacterOverview, DungeonRaidSlot, RankBadges, SheetSummary } from "./sheet";
+import { AddonSighting, CharacterOverview, DungeonRaidSlot, HeadNumbers, HowWeCount, SheetSummary } from "./sheet";
 import {
   loadCharacter as load, loadProgression, loadRankHistory, loadRanks, rankBadges as badgesOf, sideReadFallback, sideReads, tabParts,
 } from "./character-data";
@@ -119,7 +119,8 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
   // ranked item level and Gear Score are computed from those, each labelled. Ranks stay the stored row's.
   const shown = withFileLevels(c, (id) => levels.get(id));
   const race = assets?.races.get(c.race.toLowerCase());
-  const portrait = c.details?.avatar?.url ?? (c.gender === "FEMALE" ? race?.female : race?.male) ?? assets?.classes.get(c.class.toLowerCase())?.icon ?? null;
+  const classIcon = assets?.classes.get(c.class.toLowerCase())?.icon ?? undefined;
+  const portrait = c.details?.avatar?.url ?? classIcon ?? (c.gender === "FEMALE" ? race?.female : race?.male) ?? null;
   const portraitRender = c.details?.avatar?.render;
   const render = portraitRender?.startsWith(`https://render.worldofwarcraft.com/forever-${c.region}/`) ? portraitRender : undefined;
   const refresh = search?.refresh;
@@ -131,92 +132,83 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
     limit: "Too many requests from this connection. Try again later.",
     storage: "We could not queue a refresh. Try again in a moment.",
   };
-  const lastLogin = utcDay(c.lastLogin);
   const lastRead = newest(readTimes(c));
   const rankBadges = badgesOf(shown.trusted, ranks, rankHistory);
   const unknownIcon = assets ? unknownItemIcon(assets.base) : null;
   const addonSeenLately = playerPagesOn() && c.addonSeen && Date.now() - Date.parse(c.addonSeen) < 30 * 86_400_000;
-  const jump = `inline-flex min-h-11 items-center text-control font-medium ${link}`;
+  const action = `inline-flex min-h-11 items-center text-meta ${link}`;
   // Read after every side read above has settled: one that gave up keeps this copy out of the edge cache.
   const degraded = sideReads().failed;
+
+  const gear = <div className="space-y-4">
+    <Equipment character={shown.character} tips={tips} unknownIcon={unknownIcon} unknown={unknown} fromFiles={shown.fromFiles} heading="hidden"
+      setNames={(id) => setNames?.names.get(id)} center={<SheetSummary character={c} lastLogin={utcDay(c.lastLogin)} />} gearHref={armoryGearPath(c.region, c.slug)} />
+    <ProgressionSummary data={progression.dungeons} instances={progression.instances} now={new Date()} links={progression.links}
+      thumbnailFor={(id) => {
+        const art = loadingArt(assets, id);
+        return art?.small?.url ?? art?.url;
+      }} />
+    <CharacterCompletion character={c} />
+    <CharacterOverview character={c} />
+    <DungeonRaidSlot data={progression.dungeons} href="#progress" character={c} />
+  </div>;
 
   return (
     <Container width="data">
       <EdgeDegraded when={degraded} />
-      <article className="space-y-3 sm:space-y-4">
-        <div data-character-head className="space-y-3">
-          <div className="flex items-start gap-3 rounded-card border border-line border-t-2 border-t-accent bg-panel p-2.5 sm:gap-4 sm:p-3 [&_[data-page-header]]:mb-0">
-            <Portrait key={render ?? portrait} src={portrait} name={c.name} render={render} />
-            <div className="min-w-0 flex-1">
-              <PageHeader
-                trail={[...trailFor("/armory")!, { name: fullName, path }]}
-                title={<span className={classText(classTokenOfName(c.class))}>{fullName}</span>}
-                lede={`Level ${c.level} ${c.race} ${c.class}`}
-                meta={<>
-                  <Badge tone="neutral">{c.faction}</Badge>
-                  <RegionRuleset region={c.region} ruleset={c.ruleset} />
-                  {c.guildName && <span>{c.guildSlug ? <Link href={armoryGuildPath(c.region, c.guildSlug)} className={link}>{c.guildName}</Link> : c.guildName}</span>}
-                  {lastLogin && <span>Last login <span className="font-mono tabular-nums">{lastLogin}</span></span>}
-                </>}
-                actions={<>
-                  <form action={`${path}/refresh`} method="post"><button type="submit" className="btn btn-sm">Update character</button></form>
-                  <Link href={compareHref({ region: c.region, slug: c.slug })} className={`text-sm ${link}`}>Compare with…</Link>
-                  <a href={`https://worldofwarcraft.blizzard.com/forever/${c.region}/armory/character/${encodeURIComponent(c.slug)}`} className={`text-sm ${link}`}>Blizzard armory</a>
-                  {render && <a href={render} className={`inline-flex min-h-11 items-center text-sm ${link}`}>Full portrait</a>}
-                </>}
-              />
+      <article className="space-y-2 sm:space-y-4">
+        <div data-character-head className="rounded-card border border-line border-t-2 border-t-accent bg-panel px-3 pt-2.5 sm:px-4 sm:pt-3">
+          <div className="flex flex-col gap-1.5 pb-1.5 sm:gap-3 sm:pb-3 lg:flex-row lg:items-start">
+            <div className="flex min-w-0 flex-1 items-start gap-3 sm:gap-4 [&_[data-page-header]]:mb-0">
+              <Portrait key={portrait} src={portrait} fallback={classIcon} name={c.name} />
+              <div className="min-w-0 flex-1">
+                <PageHeader
+                  trail={[...trailFor("/armory")!, { name: fullName, path }]}
+                  title={<span className={classText(classTokenOfName(c.class))}>{fullName}</span>}
+                  lede={<>
+                    Level {c.level} {c.race} {c.class}
+                    {c.guildName && <> · {c.guildSlug
+                      ? <Link href={armoryGuildPath(c.region, c.guildSlug)} className={`relative before:absolute before:-inset-y-3 before:inset-x-0 before:content-[''] ${link}`}>{c.guildName}</Link>
+                      : c.guildName}</>}
+                  </>}
+                  meta={<>
+                    <RegionRuleset region={c.region} ruleset={c.ruleset} />
+                    <span className="text-fg-2">{c.faction}</span>
+                  </>}
+                />
+              </div>
+            </div>
+            <HeadNumbers character={shown.character} computed={shown.computed} ranks={rankBadges} />
+          </div>
+          <div className="flex flex-wrap items-start gap-x-6 border-t border-line">
+            <HowWeCount character={shown.character} lastRead={lastRead} now={Date.now()} computed={shown.computed} ranks={rankBadges} />
+            <div data-character-actions className="flex min-h-11 flex-wrap items-center gap-x-4 max-sm:w-full max-sm:justify-between">
+              <form action={`${path}/refresh`} method="post"><button type="submit" className="btn btn-sm tap-44"><span>Update<span className="max-sm:sr-only"> character</span></span></button></form>
+              <Link href={compareHref({ region: c.region, slug: c.slug })} className={action}><span>Compare<span className="max-sm:sr-only"> with…</span></span></Link>
+              <a href={`https://worldofwarcraft.blizzard.com/forever/${c.region}/armory/character/${encodeURIComponent(c.slug)}`} className={action}>Blizzard armory</a>
+              {render && <a href={render} className={action}><span className="max-sm:sr-only">Full portrait</span><span aria-hidden="true" className="sm:hidden">Portrait</span></a>}
             </div>
           </div>
-
-          <div className="space-y-3">
-            {(associated || addonSeenLately) && <div data-character-links className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-              {associated && <Link href={associated.path} className={link}>{associated.sharesData ? "Shares addon data" : "Linked character"}</Link>}
-              {addonSeenLately && <span className="text-meta text-muted">Seen in addon uploads <span className="font-mono tabular-nums">{c.addonSeen}</span></span>}
-            </div>}
-            {refresh && refreshMessages[refresh] && <p role="status" className="text-sm text-fg-2">{refreshMessages[refresh]}</p>}
-            <Card padding="custom" className="space-y-2 px-3 pt-3 pb-2 sm:px-4">
-              <CharacterFacts character={shown.character} lastRead={lastRead} now={Date.now()} computed={shown.computed} />
-              {/* The ranks take the card's full width and a long one breaks onto a second line inside its own pill. */}
-              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 border-t border-line pt-2 [&_[data-badge]]:h-auto [&_[data-badge]]:min-h-6 [&_[data-badge]]:whitespace-normal [&_[data-badge]]:rounded-xl [&_[data-badge]]:py-0.5 [&_[data-rank-badges]]:basis-full">
-                <RankBadges ranks={rankBadges} />
-                <ArmoryCredit at={lastRead} />
-              </div>
-            </Card>
-          </div>
-
-          <nav aria-label="Character sections" className="flex flex-wrap items-center gap-x-4 sm:gap-x-6">
-            <a href="#armory-gear" className={jump}>Equipment</a>
-            <a href="#character-details" className={jump}>Character details</a>
-            <a href="#progress" className={jump}>Dungeon &amp; raid progress</a>
-            <a href="#armory-completion-title" className={jump}>Completionist</a>
-            {!!c.details?.professions?.rows.length && <a href="#armory-overview-professions" className={jump}>Professions</a>}
-          </nav>
         </div>
 
-        <Equipment character={shown.character} tips={tips} unknownIcon={unknownIcon} unknown={unknown} fromFiles={shown.fromFiles}
-          setNames={(id) => setNames?.names.get(id)} center={<SheetSummary character={c} />} gearHref={armoryGearPath(c.region, c.slug)} />
-
-        <ProgressionSummary data={progression.dungeons} instances={progression.instances} now={new Date()} links={progression.links}
-          thumbnailFor={(id) => {
-            const art = loadingArt(assets, id);
-            return art?.small?.url ?? art?.url;
-          }} />
-
-        <CharacterCompletion character={c} />
-
-        <CharacterOverview character={c} />
-
-        <DungeonRaidSlot data={progression.dungeons} href="#progress" character={c} />
+        {refresh && refreshMessages[refresh] && <p role="status" className="text-sm text-fg-2">{refreshMessages[refresh]}</p>}
 
         <section id="character-details" aria-label="Character details" tabIndex={-1} className="relative scroll-mt-24">
           {/* Keep each tab's shareable hash at the strip, even when its panel has not loaded yet. */}
-          {CHARACTER_TABS.map(([id]) => <span key={id} id={id} className="absolute inset-x-0 top-0 scroll-mt-24" aria-hidden="true" />)}
+          {["gear", ...CHARACTER_TABS.map(([id]) => id)].map((id) => <span key={id} id={id} className="absolute inset-x-0 top-0 scroll-mt-24" aria-hidden="true" />)}
           <Tabs
             label={`${fullName}: character sheet`}
-            wrap
-            tabs={characterTabs(c, {}, (id) => (id === DEFAULT_TAB ? characterPanel(c, id, defaultParts) : <LaterTab region={c.region} slug={c.slug} tab={id} />))}
+            tabs={[
+              { id: "gear", label: "Gear", panel: gear },
+              ...characterTabs(c, {}, (id) => (id === DEFAULT_TAB ? characterPanel(c, id, defaultParts) : <LaterTab region={c.region} slug={c.slug} tab={id} />)),
+            ]}
           />
         </section>
+
+        {(associated || addonSeenLately) && <div data-character-links className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          {associated && <Link href={associated.path} className={`inline-flex min-h-11 items-center ${link}`}>{associated.sharesData ? "Shares addon data" : "Linked character"}</Link>}
+          {addonSeenLately && <span className="text-meta text-muted">Seen in addon uploads <span className="font-mono tabular-nums">{c.addonSeen}</span></span>}
+        </div>}
 
         {seen && <AddonSighting seen={seen} />}
 
@@ -234,6 +226,7 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
               No account is needed. <Link href="/privacy#armory" className={link}>Privacy policy</Link>.
             </p>
           </Card>
+          <ArmoryCredit at={lastRead} />
         </footer>
       </article>
     </Container>
