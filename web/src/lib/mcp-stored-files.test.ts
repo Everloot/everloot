@@ -211,12 +211,32 @@ test.each(["", "1"])("hidden guilds that cannot be read give no board (guild swi
 test.each(["", "1"])("a hide list that arrives broken gives no board (guild switch %j)", async (on) => {
   vi.stubEnv("EVERLOOT_GUILDS", on);
   for (const body of ["", "null", "{}", '{"message":"busy"}', "[null]", "[{}]", '[{"realm_key":"forever pioneer"}]', '[{"realm_key":"forever pioneer","guild_key":null}]']) {
-    const cloud = createCloudPlayerStore("https://db.example", "k", async () => new Response(body));
+    const cloud = createCloudPlayerStore("https://db.example", "k", async () => new Response(body, { headers: { "content-range": "0-0/1" } }));
     vi.spyOn(hoisted.players!, "hiddenGuilds").mockImplementation(cloud.hiddenGuilds);
     const answer = await ask("guild_board", CALLS.guild_board);
     expect(answer.text, body).toMatch(NOT_NOW);
     expect(JSON.stringify(answer), body).not.toMatch(/Ada|Bram|Lucifron/);
   }
+});
+
+/** Sound rows that are only part of the list: the asked guild may be on the part that did not arrive. */
+test.each(["", "1"])("a hide list that arrives in part gives no board (guild switch %j)", async (on) => {
+  vi.stubEnv("EVERLOOT_GUILDS", on);
+  const other = JSON.stringify([{ realm_key: "forever pioneer", guild_key: "someone else" }]);
+  for (const range of [null, "0-0/*", "0-0/2"]) {
+    let calls = 0;
+    const cloud = createCloudPlayerStore("https://db.example", "k", async () => (calls++ === 0
+      ? new Response(other, { status: 206, headers: range ? { "content-range": range } : {} })
+      : new Response("[]", { status: 206, headers: { "content-range": "*/2" } })));
+    vi.spyOn(hoisted.players!, "hiddenGuilds").mockImplementation(cloud.hiddenGuilds);
+    const answer = await ask("guild_board", CALLS.guild_board);
+    expect(answer.text, String(range)).toMatch(NOT_NOW);
+    expect(JSON.stringify(answer), String(range)).not.toMatch(/Ada|Bram|Lucifron/);
+  }
+  // The same list, whole: the board is back, so the answers above come from the missing part.
+  const whole = createCloudPlayerStore("https://db.example", "k", async () => new Response(other, { headers: { "content-range": "0-0/1" } }));
+  vi.spyOn(hoisted.players!, "hiddenGuilds").mockImplementation(whole.hiddenGuilds);
+  expect((await ask("guild_board", CALLS.guild_board)).text).not.toMatch(NOT_NOW);
 });
 
 test("the connector search says when players' names could not be searched, in both blocks", async () => {

@@ -109,18 +109,33 @@ function hideRows<K extends string>(rows: unknown, fields: readonly K[]): Record
 export const HIDDEN_READ_MS = 5_000;
 
 export function createCloudPlayerStore(url: string, key: string, doFetch: typeof fetch = fetch, hiddenReadMs = HIDDEN_READ_MS): PlayerStore {
+  async function refused(response: Response): Promise<PlayerStoreError> {
+    const said = (await response.json().catch(() => null)) as { code?: unknown } | null;
+    return new PlayerStoreError(response.status, typeof said?.code === "string" ? said.code : null);
+  }
   async function rpc<T>(fn: string, body: unknown): Promise<T> {
     const response = await doFetch(`${url.replace(/\/$/, "")}/rest/v1/rpc/${fn}`, {
       method: "POST", cache: "no-store", signal: AbortSignal.timeout(10_000),
       headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (!response.ok) {
-      const said = (await response.json().catch(() => null)) as { code?: unknown } | null;
-      throw new PlayerStoreError(response.status, typeof said?.code === "string" ? said.code : null);
-    }
+    if (!response.ok) throw await refused(response);
     const text = await response.text();
     return (text ? JSON.parse(text) : null) as T;
+  }
+  // The hidden guilds, a thousand rows a request, every page under one deadline: the database may cap an answer at any
+  // number of rows, so only the exact count says that the list is whole.
+  async function guildSuppressions(): Promise<unknown[]> {
+    const signal = AbortSignal.timeout(10_000);
+    return await readAllRows(async (offset) => {
+      const response = await doFetch(`${url.replace(/\/$/, "")}/rest/v1/rpc/hidden_guilds?order=realm_key,guild_key&limit=1000&offset=${offset}`, {
+        method: "POST", cache: "no-store", signal,
+        headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json", prefer: "count=exact" },
+        body: "{}",
+      });
+      if (!response.ok) throw await refused(response);
+      return response;
+    });
   }
   // character_suppressions is read as a table, as the publication check already reads it (the server's key may
   // select it since 20261007070647_verified_publication.sql), a thousand rows a request, every page under one deadline.
@@ -173,7 +188,7 @@ export function createCloudPlayerStore(url: string, key: string, doFetch: typeof
     },
     async suppressGuild(realm, guild) { await rpc("suppress_guild", { p_realm: realm, p_guild: guild }); },
     async hiddenGuilds() {
-      const rows = hideRows(await rpc<unknown>("hidden_guilds", {}), ["realm_key", "guild_key"]);
+      const rows = hideRows(await guildSuppressions(), ["realm_key", "guild_key"]);
       return new Set(rows.map((row) => guildHideKey(row.realm_key, row.guild_key)));
     },
     async hiddenPlayers() {

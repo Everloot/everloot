@@ -248,7 +248,37 @@ describe("hide lists", () => {
   const store = (body: string, range = "0-0/1") => createCloudPlayerStore("https://db.example", "k", async () => new Response(body, { headers: { "content-range": range } }));
   test("reads the hidden guilds, and an empty list as nobody hidden", async () => {
     expect(await store('[{"realm_key":"forever pioneer","guild_key":"night watch"}]').hiddenGuilds()).toEqual(new Set([guildHideKey("Forever Pioneer", "Night Watch")]));
-    expect((await store("[]").hiddenGuilds()).size).toBe(0);
+    expect((await store("[]", "*/0").hiddenGuilds()).size).toBe(0);
+  });
+  test("reads the hidden guilds a page at a time until the count is reached", async () => {
+    const pages = [
+      { rows: [{ realm_key: "forever pioneer", guild_key: "ash" }], range: "0-0/2" },
+      { rows: [{ realm_key: "forever pioneer", guild_key: "night watch" }], range: "1-1/2" },
+    ];
+    const send = vi.fn(async (_url: string, _init: RequestInit) => {
+      const next = pages.shift()!;
+      return Response.json(next.rows, { status: 206, headers: { "content-range": next.range } });
+    });
+    const hidden = await createCloudPlayerStore("https://db.example/", "service-key", send as unknown as typeof fetch).hiddenGuilds();
+    expect(hidden).toEqual(new Set([guildHideKey("Forever Pioneer", "Ash"), guildHideKey("Forever Pioneer", "Night Watch")]));
+    const [url, init] = send.mock.calls[1]!;
+    expect(url).toBe("https://db.example/rest/v1/rpc/hidden_guilds?order=realm_key,guild_key&limit=1000&offset=1");
+    expect(init.method).toBe("POST");
+    expect(new Headers(init.headers).get("prefer")).toBe("count=exact");
+  });
+  test.each([
+    ["no count", [["[]", null]]],
+    ["an unknown count", [['[{"realm_key":"a","guild_key":"b"}]', "0-0/*"]]],
+    ["no rows, but a count", [["[]", "*/1"]]],
+    ["a page short of its count, then nothing", [['[{"realm_key":"a","guild_key":"b"}]', "0-0/2"], ["[]", "*/2"]]],
+    ["a count that changes between pages", [['[{"realm_key":"a","guild_key":"b"}]', "0-0/2"], ['[{"realm_key":"a","guild_key":"c"}]', "1-1/3"]]],
+  ] as [string, [string, string | null][]][])("counts hidden guilds with %s as a failed read", async (_name, answers) => {
+    const left = [...answers];
+    const send = async () => {
+      const [body, range] = left.shift()!;
+      return new Response(body, { status: 206, headers: range ? { "content-range": range } : {} });
+    };
+    await expect(createCloudPlayerStore("https://db.example", "k", send as unknown as typeof fetch).hiddenGuilds()).rejects.toThrow();
   });
   test.each(["", "null", "{}", "[null]", "[{}]", '[{"realm_key":"a"}]', '[{"realm_key":"a","guild_key":7}]', '[{"realm_key":"a","guild_key":" "}]'])("counts hidden guilds %j as a failed read", async (body) => {
     await expect(store(body).hiddenGuilds()).rejects.toThrow();
