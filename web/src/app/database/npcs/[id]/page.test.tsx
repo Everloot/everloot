@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { WorldFacts } from "@kb/world-pages";
@@ -34,6 +35,9 @@ vi.mock("@/lib/wiki-entity-names", async (original) => ({ ...await original<type
 import { EMPTY } from "../../entity";
 import NpcPage, { generateMetadata } from "./page";
 import VendorPage from "../../vendors/[id]/page";
+import { lostOnPhone } from "@/test/phone-facts";
+
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: Document } } };
 
 const at = "2026-11-08T12:00:00Z";
 let facts: WorldFacts & { unreachable: boolean };
@@ -80,6 +84,9 @@ test("the Drops tab shows observed-window value for its selected auction house",
   expect(out).toContain("100 recorded loot windows · 4 loot reporters");
   expect(out).toContain("2 gold");
   expect(out).toContain("2026-12-12");
+  // A phone shows one column, with every other column's fact under the drop.
+  const [values] = [...new JSDOM(out).window.document.querySelectorAll("table")].filter((table) => table.querySelector("[data-phone-facts]"));
+  expect(lostOnPhone(values)).toEqual([]);
   expect(marketRead).toHaveBeenCalledWith({ market: market.key }, [117]);
 });
 

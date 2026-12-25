@@ -75,7 +75,7 @@ test("an item level from the game files is marked as theirs in its slot, and the
   const html = renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} fromFiles={new Set(["MAIN_HAND"])} />);
   expect(html).toContain('aria-label="Item level 69, from the game files"');
   expect(html).toContain('aria-label="Item level 66"');
-  expect(html).toContain("Blizzard&#x27;s armory no longer sends item levels");
+  expect(html).toContain("Item levels underlined with dots come from the game files, not from Blizzard&#x27;s armory.");
   expect(renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} />)).not.toContain("from the game files");
 });
 

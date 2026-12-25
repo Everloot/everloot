@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { lostOnPhone } from "@/test/phone-facts";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -62,6 +63,8 @@ const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html:
 const text = (html: string) => {
   const document = new JSDOM(html).window.document;
   document.querySelectorAll('[aria-hidden="true"]').forEach((el) => el.remove());
+  // The desktop table: the phone's copy of the folded columns has its own test.
+  document.querySelectorAll("[data-phone-facts]").forEach((el) => el.closest(".dt-meta")!.remove());
   return (document.body.textContent ?? "").replace(/[<>]/g, "").replace(/ gold/g, "g").replace(/ silver/g, "s").replace(/ copper/g, "c");
 };
 // The text a reader sees: the markup's text without its scripts (the Dataset JSON-LD keeps ISO days).
@@ -554,6 +557,17 @@ test("a realm page names its newest scan day, and its Region filter stays on the
   // Quality and Req. level stay on the realm; so does Region.
   expect(html).toContain('href="/tools/auctions/forever?region=eu"');
   expect(html).not.toMatch(/href="\/tools\/auctions\?region=/);
+});
+
+test("on a phone each folded price table keeps every column's fact under the row's name", async () => {
+  const tables = (html: string) => [...new JSDOM(html).window.document.querySelectorAll("table")].filter((table) => table.querySelector("[data-phone-facts]"));
+  const item1 = tables(renderToStaticMarkup(await RealmItemPage(item("forever", "2589"))));
+  expect(item1.map((table) => table.querySelector("caption")!.textContent)).toEqual([
+    "Linen Cloth in each auction house on Forever", "Linen Cloth on other realms", "Public days for Linen Cloth on Forever, Horde auction house",
+  ]);
+  const hubTables = tables(await hub({}));
+  expect(hubTables).toHaveLength(1);
+  for (const table of [...item1, ...hubTables]) expect(lostOnPhone(table, ["House"].filter(() => table.querySelector("thead th")!.textContent === "Realm"))).toEqual([]);
 });
 
 test("the ruleset table names the newest scan day and says its counts are totals across every house", async () => {

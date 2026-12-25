@@ -6,6 +6,7 @@ import { trailFor } from "@/lib/breadcrumbs";
 import { pageMetadata } from "@/lib/seo";
 import { CLIENT_LABEL } from "@kb/edges";
 import { EntityPage } from "./entity";
+import type { ShortPage } from "./short-page";
 
 // The page of one mount, companion pet or currency, through the shared entity template: the header with its icon,
 // the tooltip box and quick facts, In short and Open data. Every one is the game files' entry, labelled found in game
@@ -29,11 +30,17 @@ export function collectibleMetadata({ name, kind, path, confirmed = false, about
   };
 }
 
-export function CollectiblePage({ list, path, name, kind, id, icon, confirmed = false, box, facts, summary }: {
+export function CollectiblePage({ list, path, name, kind, id, icon, confirmed = false, meta = [], lead, short, box, facts, summary }: {
   /** The list the page belongs to (its breadcrumb parent). */
   list: string;
   path: string; name: string; kind: string; id: number;
   icon?: string | null; confirmed?: Confirmed;
+  /** The facts we hold, for a short page's line under the name. */
+  meta?: ReactNode[];
+  /** A short page's text of its own (a currency's description), in place of the box. */
+  lead?: ReactNode;
+  /** Set when we hold too little for the full layout (isShortPage). */
+  short?: Omit<ShortPage, "path"> | null | false;
   /** The lines inside the tooltip box under the name, if any. */
   box?: ReactNode;
   facts: Fact[];
@@ -45,9 +52,12 @@ export function CollectiblePage({ list, path, name, kind, id, icon, confirmed = 
     <EntityPage
       name={name}
       jsonLd={{ name, path, identifier: `${kind.toLowerCase().replace(/\s+/g, "-")}:${id}` }}
-      header={{ trail, title: name, icon: <EntityIcon src={icon} unconfirmed={confirmed === false} />, meta: [kind, <span key="id" className="tabular-nums">ID {id}</span>] }}
-      box={<TooltipFrame name={name} label={label}>{box}</TooltipFrame>}
-      facts={facts}
+      header={{ trail, title: name, icon: <EntityIcon src={icon} unconfirmed={confirmed === false} />, meta: short ? [kind, ...meta, confirmed ? null : filesLabel(confirmed)] : [kind, <span key="id" className="tabular-nums">ID {id}</span>] }}
+      lead={short && lead}
+      short={short && { ...short, path }}
+      box={!short && <TooltipFrame name={name} label={label}>{box}</TooltipFrame>}
+      // The id moves from the header line to the facts under "Data details".
+      facts={short ? [...facts, { label: "ID", value: id, numeric: true }] : facts}
       summary={summary}
       openData={{ report: { type: kind, id, path }, text: [`${name} (${kind.toLowerCase()} ${id})`, ...summary, `Source: https://everloot.app${path}`].join("\n") }}
     />
