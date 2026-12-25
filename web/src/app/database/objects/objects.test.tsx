@@ -38,10 +38,22 @@ test("an object with loot from 3 installs lists its drops; the list page links i
   );
   expect(page).toContain("Object 1731");
   expect(page).toContain('href="/database/items/2770"');
-  expect(page).toContain("66.7%");
+  // Three loots are a count, not a share: no percentage until the object has been looted 50 times.
+  expect(page).toContain("2 of 3 loots");
+  expect(page).not.toContain("66.7%");
+  expect(page).toContain("Percentages show once players have looted it 50 times.");
   expect((await generateMetadata(props("1731"))).robots).toMatchObject({ index: true });
   expect(await html(ObjectsPage({}))).toContain('href="/database/objects/1731"');
   expect(await html(ItemPage({ params: Promise.resolve({ id: "2770" }) }))).toContain('href="/database/objects/1731"');
+});
+
+test("an object looted 50 times shows its rates, and an item from fewer loots keeps the count alone", async () => {
+  const many = Array.from({ length: 50 }, (_, i) => loot(`install-${"abc"[i % 3]}`, 1731, i % 2 ? [2770] : []));
+  store.loadCorpus.mockResolvedValue(corpus(many));
+  const page = await html(ObjectPage(props("1731")));
+  expect(page).toContain("25 of 50 loots");
+  expect(page).toContain("50.0%");
+  expect(page).not.toContain("Percentages show once");
 });
 
 test("two installs show verified drops; storage down reads unavailable, never zero", async () => {
@@ -145,6 +157,9 @@ const gathered = (installId: string, objectId: number, kind: string, extra: Reco
   ...loot(installId, objectId, [2449]), sourceObjectName: "Peacebloom", gatherKind: kind, mapId: 1429, x: 40, y: 60, ...extra,
 });
 
+/** Durotar, so that a list of two objects has two zones and keeps its Zone column. */
+const ELSEWHERE = { mapId: 1411 };
+
 test("a herb 3 installs agree on shows its type, the skill players had and its zone; the Contains tab links the items", async () => {
   store.loadCorpus.mockResolvedValue(corpus([
     gathered("install-a", 1617, "herb", { gatherSkill: 1 }), gathered("install-b", 1617, "herb", { gatherSkill: 15 }), gathered("install-c", 1617, "herb", { gatherSkill: 30 }),
@@ -171,7 +186,7 @@ test("a herb 3 installs agree on shows its type, the skill players had and its z
 test("a chest has a type and no skill row; the list shows type and zone columns and sorts by type", async () => {
   store.loadCorpus.mockResolvedValue(corpus([
     ...["a", "b", "c"].map((i) => gathered(`install-${i}`, 2843, "chest", { sourceObjectName: "Battered Chest" })),
-    ...["a", "b", "c"].map((i) => gathered(`install-${i}`, 1617, "herb", { gatherSkill: 5 })),
+    ...["a", "b", "c"].map((i) => gathered(`install-${i}`, 1617, "herb", { gatherSkill: 5, ...ELSEWHERE })),
   ]));
   const page = await html(ObjectPage(props("2843")));
   expect(fact(page, "Type")).toBe("Chest");
@@ -216,11 +231,11 @@ test("a herb links its profession page, and agreed loot says how many items a lo
   const page = await html(ObjectPage(props("1617")));
   expect(fact(page, "Profession")).toContain('href="/tools/professions/herbalism"');
   // 7 items over 3 loot windows: stacks counted, so it is not the 2 items seen over 3 windows, and the label says so.
-  expect(fact(page, "Items per loot window, stacks counted")).toBe("2.3");
-  expect(page).not.toContain(">Items per loot window</dt>");
+  expect(fact(page, "Items per loot, stacks counted")).toBe("2.3");
+  expect(page).not.toContain(">Items per loot</dt>");
   // Short of 3 installs, no average.
   store.loadCorpus.mockResolvedValue(corpus([window("install-a", [{ itemId: 2447, count: 2 }]), window("install-b", [{ itemId: 2447, count: 3 }])]));
-  expect(await html(ObjectPage(props("1617")))).not.toContain(">Items per loot window");
+  expect(await html(ObjectPage(props("1617")))).not.toContain(">Items per loot");
 });
 
 test("a chest has no profession row", async () => {

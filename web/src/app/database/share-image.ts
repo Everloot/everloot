@@ -17,7 +17,7 @@ export interface ShareCard {
 }
 
 /** Where the page's name and facts come from: three installs, or the game files alone. */
-export const provenance = (confirmed: boolean) => (confirmed ? "3 of 3 installs agree" : CLIENT_LABEL);
+export const provenance = (confirmed: boolean | null) => (confirmed ? "3 of 3 installs agree" : confirmed === null ? "Found in game files" : CLIENT_LABEL);
 
 /** `n piece(s)`, as the pages count things. */
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

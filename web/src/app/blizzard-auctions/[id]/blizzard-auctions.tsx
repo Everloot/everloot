@@ -1,5 +1,6 @@
 import { CoinText } from "@/components/ui/Coins";
 import { DataTable, type Column } from "@/components/ui";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import type { BlizzardPrice, BlizzardRead } from "@/lib/blizzard-auctions";
 import { BLIZZARD_HOUSES, blizzardMarketQuery, houseLabel, houseOrder } from "@/lib/blizzard-houses";
 import { formatCopper } from "@kb/market";
@@ -43,11 +44,13 @@ export function BlizzardAuctions({ read, itemId }: { read: BlizzardRead; itemId?
     );
   }
   const asOf = rows.reduce((oldest, r) => (r.snapshotAt < oldest ? r.snapshotAt : oldest), rows[0].snapshotAt);
+  const house = (r: BlizzardPrice) => itemId && BLIZZARD_HOUSES.has(r.houseId)
+    ? <a className="underline underline-offset-4" href={`/blizzard-auctions/${itemId}?${blizzardMarketQuery({ region: r.region, house: r.houseId })}`}>{houseLabel(r.houseId, r.houseName)}</a>
+    : houseLabel(r.houseId, r.houseName);
   const columns: Column<BlizzardPrice>[] = [
-    { key: "region", header: "Region", nowrap: true, cell: (r) => r.region.toUpperCase() },
-    { key: "house", header: "Auction house", nowrap: true, cell: (r) => itemId && BLIZZARD_HOUSES.has(r.houseId)
-      ? <a className="underline underline-offset-4" href={`/blizzard-auctions/${itemId}?${blizzardMarketQuery({ region: r.region, house: r.houseId })}`}>{houseLabel(r.houseId, r.houseName)}</a>
-      : houseLabel(r.houseId, r.houseName) },
+    // On a phone the region alone names no row, so the house joins it there.
+    { key: "region", header: "Region", cell: (r) => <>{r.region.toUpperCase()}<span className="sm:hidden"> · {house(r)}</span></> },
+    { key: "house", header: "Auction house", nowrap: true, cell: house },
     { key: "min", header: "Lowest buyout", numeric: true, cell: (r) => <CoinText text={formatCopper(r.minUnit)} /> },
     { key: "typical", header: "Typical", numeric: true, cell: (r) => <CoinText text={formatCopper(r.typicalUnit)} /> },
     { key: "quantity", header: "Listed", numeric: true, cell: (r) => r.quantity.toLocaleString("en-US") },
@@ -62,7 +65,7 @@ export function BlizzardAuctions({ read, itemId }: { read: BlizzardRead; itemId?
         Unit buyout prices on each house when Blizzard last published it: the lowest, and the typical (the median unit
         by quantity). Kept apart from the prices players&apos; scans report.
       </p>
-      <DataTable dense caption="Blizzard auction house prices" columns={columns} rows={rows} rowKey={(r) => `${r.region}:${r.houseId}:${r.snapshotAt}`} />
+      <DataTable dense caption="Blizzard auction house prices" columns={columns} rows={rows} rowKey={(r) => `${r.region}:${r.houseId}:${r.snapshotAt}`} meta={phoneFacts(columns, ["house"])} />
     </section>
   );
 }

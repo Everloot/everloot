@@ -41,3 +41,28 @@ test("opens a local file, shows the selected recipe's sales, switches cycles and
     clock.mockRestore();
   }
 });
+
+test("a dropped file is read like a chosen one, and the file path can wrap on a phone", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const div = document.createElement("div");
+  document.body.append(div);
+  const root = createRoot(div);
+  try {
+    await act(async () => root.render(<SaleReport />));
+    expect(div.textContent).not.toContain("Everloot SavedVariables");
+    const path = [...div.querySelectorAll("code")].find((c) => c.textContent!.startsWith("WTF/"))!;
+    expect(path.className).toContain("[overflow-wrap:anywhere]");
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, "dataTransfer", { value: { types: ["Files"], files: [{
+      size: 200,
+      text: async () => `EverlootDB = { ledger = { sales = { { itemName = "Cloth", status = "paid", total = 720, at = ${Math.floor(Date.now() / 1000) - 1} } } } }`,
+    }] } });
+    await act(async () => { div.querySelector("[data-drop-zone]")!.dispatchEvent(drop); });
+    expect(drop.defaultPrevented).toBe(true);
+    expect(div.querySelector("tbody")?.textContent).toContain("Cloth");
+    expect(div.textContent).toContain("Choose another file");
+  } finally {
+    await act(async () => root.unmount());
+    div.remove();
+  }
+});

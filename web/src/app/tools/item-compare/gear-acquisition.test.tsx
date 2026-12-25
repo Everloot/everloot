@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -76,7 +77,10 @@ vi.mock("@/lib/auction-house", async (importOriginal) => ({
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => "/tools/item-compare", useSearchParams: () => new URLSearchParams() }));
 
+import { lostOnPhone } from "@/test/phone-facts";
 import { GearAcquisition } from "./gear-acquisition";
+
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: Document } } };
 
 type Search = Record<string, string | string[] | undefined>;
 const CONTEXT = { mode: "mage-head", a: "5001", b: "5002", q: "turban" };
@@ -141,6 +145,7 @@ test("a price is for the one realm and house chosen, with its scan day and the l
   expect(section).toContain("Dec 1, 2026");
   expect(section).toContain('href="/tools/auctions/stormrage/5001?house=horde"');
   expect(section).toContain("1 reporter");
+  expect(lostOnPhone(new JSDOM(section).window.document.querySelector("table")!)).toEqual([]);
   // Not the Alliance house of the same realm, nor the Horde house of another realm.
   expect(section).not.toContain("Dec 5, 2026");
   expect(section).not.toContain("Dec 6, 2026");
