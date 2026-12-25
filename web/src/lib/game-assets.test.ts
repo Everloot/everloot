@@ -6,7 +6,7 @@ import { CURRENT_BUILD, TABLES } from "@/data/game-data/raid";
 import { CLIENT_BAGS } from "@/data/game-data/client-bags";
 import {
   assetUrl, BANNER_MAP, buildFolder, classAndProfessionIcons, continentArt, creditWhat, emblems, FETCH_TIMEOUT_MS, forgetItemLevels, forgetPrivateReads, forgetSiteAssets, iconUrl,
-  instanceThumbs, isItemNamesFile, itemIconUrl, itemShard, itemTip, gameNameFor, launchArt, loadingArt, loadItemNames, loadItemLevels, loadItemSetNames, loadItemTips,loadQuestNames, loadSpellNames, loadSiteAssets, parseSiteManifest, poiIcons, PRIVATE_MALFORMED, PRIVATE_UNREACHABLE, privateStoreFromEnv, raidArt, readItemTips, readQuestNames, readSpellNames, type ItemNames,
+  instanceThumbs, isItemNamesFile, itemIconUrl, itemShard, itemTip, gameNameFor, launchArt, loadingArt, loadItemNames, loadItemLevels, readItemLevels, loadItemSetNames, loadItemTips,loadQuestNames, loadSpellNames, loadSiteAssets, parseSiteManifest, poiIcons, PRIVATE_MALFORMED, PRIVATE_UNREACHABLE, privateStoreFromEnv, raidArt, readItemTips, readQuestNames, readSpellNames, type ItemNames,
 } from "./game-assets";
 import { itemTipText, qualityColor, tipLines, tooltipMoney, WHY } from "./item-names";
 import { cameraBox, zoneArtShown, ZONE_ART_ZOOM, type Box, type Camera } from "./map-view";
@@ -183,9 +183,9 @@ function countingShard(shard: Record<string, Record<string, unknown>>) {
 test("the item lists' levels: the numbers each listed item's tooltip has, for its ids only, and none where there is no tooltip", async () => {
   const a = parseSiteManifest(siteManifest, BASE)!;
   const levels = await loadItemLevels(a, [9, 25, 9, 4000, -1], memoryStore(privateFiles));
-  expect([...levels]).toEqual([[9, { level: 5, required: 0, binding: 0 }], [25, { level: 2, required: 5, binding: 2 }]]);
   const tips = await loadItemTips(a, [9, 25], memoryStore(privateFiles));
-  for (const [id, x] of levels) expect(x).toEqual({ level: tips.get(id)!.level, required: tips.get(id)!.required, binding: tips.get(id)!.binding });
+  expect([...levels]).toEqual([[9, { level: 5, required: 0, binding: 0, name: tips.get(9)!.name }], [25, { level: 2, required: 5, binding: 2, name: tips.get(25)!.name }]]);
+  for (const [id, x] of levels) expect(x).toEqual({ level: tips.get(id)!.level, required: tips.get(id)!.required, binding: tips.get(id)!.binding, name: tips.get(id)!.name });
   // As with the tooltips: a bad record, another build, no bucket, no manifest or no ids give none. (A build's files never
   // change, so its levels are kept per build: each case below starts without them.)
   forgetItemLevels();
@@ -263,6 +263,40 @@ test("#1923 a failed or broken levels read is not kept: the next render asks aga
   expect((await loadItemLevels(a, [9], good)).has(9)).toBe(true);
   expect((await loadItemLevels(a, [9], good)).has(9)).toBe(true);
   expect(good.reads.length).toBe(2);
+});
+
+test("a levels read says when a file it needed could not be read, and not when there is nothing to read", async () => {
+  const a = parseSiteManifest(siteManifest, BASE)!;
+  const failed = async (files: Record<string, unknown>, ids = [9]) => { forgetItemLevels(); return (await readItemLevels(a, ids, memoryStore({ ...privateFiles, ...files }))).failed; };
+  expect(await failed({ [`${FOLDER}/items/0.json`]: PRIVATE_UNREACHABLE })).toBe(true);
+  expect(await failed({ [`${FOLDER}/items/0.json`]: "x" })).toBe(true);
+  expect(await failed({ [`${FOLDER}/items.json`]: PRIVATE_UNREACHABLE })).toBe(true);
+  expect(await failed({ [`${FOLDER}/items.json`]: "x" })).toBe(true);
+  // A whole read, an item without a tooltip, no item files, another build's files.
+  expect(await failed({}, [9, 4000])).toBe(false);
+  expect(await failed({ [`${FOLDER}/items.json`]: null })).toBe(false);
+  expect(await failed({ [`${FOLDER}/items.json`]: { ...itemIndex, build: { version: "9.9.9.1" } } })).toBe(false);
+  expect((await readItemLevels(a, [9], null)).failed).toBe(false);
+  // No manifest: a failure only where an asset URL is set.
+  vi.stubEnv("NEXT_PUBLIC_GAME_ASSETS_URL", "");
+  expect((await readItemLevels(null, [9], null)).failed).toBe(false);
+  vi.stubEnv("NEXT_PUBLIC_GAME_ASSETS_URL", BASE);
+  expect((await readItemLevels(null, [9], null)).failed).toBe(true);
+});
+
+test("a levels read tells one broken record from a missing or icon-only one, keeps the rest, and reads the repaired record", async () => {
+  forgetItemLevels();
+  const a = parseSiteManifest(siteManifest, BASE)!;
+  const withRecords = (records: Record<string, unknown>) => memoryStore({ [`${FOLDER}/items.json`]: itemIndex, [`${FOLDER}/items/0.json`]: { ...shard0, ...records } });
+  expect((await readItemLevels(a, [9, 30, 31], withRecords({ "30": { i: 135661 } }))).failed).toBe(false);
+  forgetItemLevels();
+  const other = { ...shard0["9"], n: "Mended Record" };
+  const broken = await readItemLevels(a, [9, 40], withRecords({ "40": { ...other, n: 7 } }));
+  expect(broken.failed).toBe(true);
+  expect([...broken.levels.keys()]).toEqual([9]);
+  const mended = await readItemLevels(a, [9, 40], withRecords({ "40": other }));
+  expect(mended.failed).toBe(false);
+  expect(mended.levels.get(40)?.name).toBe("Mended Record");
 });
 
 test("a stack size from a newer shard prints above the sell price; an older shard, or keys this reader does not know, still read", async () => {
