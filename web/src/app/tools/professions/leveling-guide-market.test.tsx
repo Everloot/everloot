@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
+import { REALM_MEMORY_KEY, rememberedChoice } from "../auctions/RealmMemory";
 import { GuideMarketControls, useGuideMarket } from "./leveling-guide-market";
 
 const houses = { "Forever PvE": ["Horde"], "Forever PvP": ["Alliance", "Horde"] };
@@ -137,5 +138,88 @@ test("filters the realm list by faction and shows which factions lack prices", a
     expect(factionButton("Alliance").disabled).toBe(true);
     expect(factionButton("Alliance").textContent).toContain("No prices");
     expect(factionButton("Horde").disabled).toBe(false);
+  });
+});
+
+const OLD_SLOT = "everloot.profession-guide.market.v1";
+const shared = (realm: string, name: string, house: string | null) =>
+  window.localStorage.setItem(REALM_MEMORY_KEY, JSON.stringify({ realm, name, house }));
+const catalogOr = (body: object) => vi.fn(async (input: string) =>
+  endpoint(input).has("items") ? quote(endpoint(input).get("house") === "Horde" ? 70 : 30) : response(body));
+
+test("opens on the realm the market pages remember, and hands its own choice back to them", async () => {
+  await withPicker(async ({ host, render, changeRealm, chooseFaction, factionButton }) => {
+    vi.stubGlobal("fetch", catalogOr({ houses }));
+    shared("forever-pvp", "Forever PvP", "alliance");
+    // The guide's own old choice gives way to the shared one.
+    window.localStorage.setItem(OLD_SLOT, JSON.stringify({ realm: "Forever PvE", house: "" }));
+    await render("remembered");
+    expect(host.querySelector("select")?.value).toBe("Forever PvP");
+    expect(factionButton("Alliance").getAttribute("aria-pressed")).toBe("true");
+    expect(host.querySelector("output")?.textContent).toBe("30");
+
+    await chooseFaction("Horde");
+    const saved = window.localStorage.getItem(REALM_MEMORY_KEY);
+    expect(JSON.parse(saved!)).toEqual({ realm: "forever-pvp", name: "Forever PvP", house: "horde" });
+    expect(rememberedChoice(saved, ["forever-pvp"], ["alliance", "horde"])).toEqual({ realm: "forever-pvp", name: "Forever PvP", house: "horde" });
+    // A realm with one house is saved with it, though the player never named it.
+    await chooseFaction("All factions");
+    await changeRealm("Forever PvE");
+    expect(JSON.parse(window.localStorage.getItem(REALM_MEMORY_KEY)!)).toEqual({ realm: "forever-pve", name: "Forever PvE", house: "horde" });
+  });
+});
+
+test("still opens a choice saved by the guide before it shared the market pages' memory", async () => {
+  await withPicker(async ({ host, render }) => {
+    vi.stubGlobal("fetch", catalogOr({ houses }));
+    window.localStorage.setItem(OLD_SLOT, JSON.stringify({ realm: "Forever PvP", house: "horde" }));
+    await render("old");
+    expect(host.querySelector("select")?.value).toBe("Forever PvP");
+    expect(host.querySelector("output")?.textContent).toBe("70");
+    // Opening a page saves nothing: only a choice made here does.
+    expect(window.localStorage.getItem(REALM_MEMORY_KEY)).toBeNull();
+    // A shared choice that is no longer listed gives way to it.
+    shared("gone", "Gone", "alliance");
+    await render("shared-gone");
+    expect(host.querySelector("select")?.value).toBe("Forever PvP");
+  });
+});
+
+test("ignores a remembered realm or house that is no longer listed, and never swaps in another", async () => {
+  await withPicker(async ({ host, render }) => {
+    const fetcher = catalogOr({ houses });
+    vi.stubGlobal("fetch", fetcher);
+    for (const [key, realm, name, house] of [["realm", "gone", "Gone", "horde"], ["house", "forever-pve", "Forever PvE", "alliance"]] as const) {
+      shared(realm, name, house);
+      await render(key);
+      expect(host.querySelector("select")?.value).toBe("");
+      expect(host.querySelector("select option")?.textContent).toBe("Choose a realm");
+      expect(host.querySelector("output")?.textContent).toBe("Unpriced");
+    }
+    window.localStorage.setItem(REALM_MEMORY_KEY, "{broken");
+    await render("broken");
+    expect(host.querySelector("select")?.value).toBe("");
+    expect(fetcher.mock.calls.filter(([url]) => endpoint(url).has("items"))).toEqual([]);
+  });
+});
+
+test("a link beats the remembered choice, value by value, and leaves it alone", async () => {
+  await withPicker(async ({ host, render, factionButton }) => {
+    vi.stubGlobal("fetch", catalogOr({ houses }));
+    shared("forever-pvp", "Forever PvP", "alliance");
+    // A linked realm with two houses asks for one; the remembered house is not borrowed.
+    await render("realm-only", "forever-pvp");
+    expect(factionButton("Alliance").getAttribute("aria-pressed")).toBe("false");
+    expect(host.querySelector("output")?.textContent).toBe("Unpriced");
+    expect(host.textContent).toContain("Choose a faction to use auction prices.");
+    // A linked house keeps the remembered realm where that realm has it.
+    await render("house-only", "", "horde");
+    expect(host.querySelector("select")?.value).toBe("Forever PvP");
+    expect(host.querySelector("output")?.textContent).toBe("70");
+    shared("forever-pve", "Forever PvE", "horde");
+    await render("other-house", "", "alliance");
+    expect(host.querySelector("select")?.value).toBe("");
+    expect(factionButton("Alliance").getAttribute("aria-pressed")).toBe("true");
+    expect(JSON.parse(window.localStorage.getItem(REALM_MEMORY_KEY)!)).toEqual({ realm: "forever-pve", name: "Forever PvE", house: "horde" });
   });
 });

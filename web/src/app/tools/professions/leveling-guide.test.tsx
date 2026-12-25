@@ -255,3 +255,61 @@ test("shows a continuous recipe once while preserving its skill bands, output an
     vi.unstubAllGlobals();
   }
 });
+
+test("asks for the realm above the guide until a market is known, and keeps the controls still while they are used", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let markets: Record<string, string[]> = { "Forever PvP": ["Alliance", "Horde"], "Forever PvE": ["Horde"] };
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => ({ ok: true, json: async () =>
+    new URL(input, "https://test.invalid").searchParams.has("items") ? { ok: true, items: [[11, 100, 30, 100, 12, "2026-11-24", 3, null, 1, null]] } : { houses: markets } })));
+  window.localStorage.clear();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const open = async (key: string, realm = "", house = "") => {
+    window.history.replaceState(null, "", "/tools/professions/alchemy?faction=horde");
+    await act(async () => root.render(<LevelingGuide key={key} profession="Alchemy" recipes={recipes} items={{ 11: { name: "Peacebloom" } }} from={1} to={3} initialRealm={realm} initialHouse={house} />));
+  };
+  const realmSelect = () => [...host.querySelectorAll("label")].find(node => node.textContent?.startsWith("Realm"))?.querySelector("select");
+  const heading = () => host.querySelector("#guide-market")?.textContent;
+  const ASK = "Choose your realm and auction house to see prices";
+  try {
+    await open("first");
+    expect(heading()).toBe(ASK);
+    expect(realmSelect()?.closest("details")).toBeNull();
+    // Above the skill range, the first control of the guide.
+    expect(realmSelect()!.compareDocumentPosition(host.querySelector("[name=from]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(host.textContent).not.toContain("No auction prices");
+    const select = realmSelect()!;
+    select.focus();
+    await act(async () => { select.value = "Forever PvE"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(heading()).toBe("Auction prices");
+    expect(realmSelect()).toBe(select);
+    expect(document.activeElement).toBe(select);
+    // The address names the market itself, never the `faction` it was opened with.
+    expect(window.location.search).toBe("?realm=forever-pve");
+
+    // A link that names a listed market keeps the controls in the box; one that leaves something open asks above.
+    await open("linked", "forever-pvp", "horde");
+    expect(heading()).toBeUndefined();
+    expect(realmSelect()?.closest("details")).not.toBeNull();
+    // Clearing the realm in the box does not move the controls out from under the player.
+    await act(async () => { const box = realmSelect()!; box.value = ""; box.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(realmSelect()?.closest("details")).not.toBeNull();
+    await open("no-house", "forever-pvp");
+    expect(heading()).toBe(ASK);
+    await open("unlisted", "gone", "horde");
+    expect(heading()).toBe(ASK);
+
+    markets = {};
+    window.localStorage.clear();
+    await open("no-markets");
+    expect(heading()).toBe("Auction prices");
+    expect(host.textContent).toContain("No public auction prices are available.");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    window.localStorage.clear();
+    window.history.replaceState(null, "", "/");
+    vi.unstubAllGlobals();
+  }
+});

@@ -1,14 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FullPriceRow } from "@kb/market";
 import GameIcon from "@/components/game/GameIcon";
 import { realmSlugOf } from "@/lib/crafting-profit";
 import { realmLabel } from "@/lib/realms";
+import { REALM_MEMORY_KEY, rememberedChoice } from "../auctions/RealmMemory";
 import { STACKED_SELECT_CLASS } from "./controls";
 
 const PER_REQUEST = 100;
+/** Where this guide kept its own choice before it shared the market pages' one: still read, and still the place for a
+ * faction picked with no realm, which the shared choice cannot hold. */
 const MARKET_SLOT = "everloot.profession-guide.market.v1";
+const HOUSES = ["alliance", "horde", "neutral"];
 type Markets = Record<string, string[]>;
 type Selection = { realm: string; house: string };
 const NO_HOUSES: readonly string[] = [];
@@ -38,6 +42,26 @@ function selectedRealm(markets: Markets | null | undefined, requested: string): 
   return matches.length === 1 ? matches[0]! : requested;
 }
 
+/** This choice when the catalog still lists its realm and house; anything else is left for the player to choose. */
+function listed(markets: Markets, choice: Selection): Selection | undefined {
+  const realm = selectedRealm(markets, choice.realm);
+  if (!realm) return choice.house ? choice : undefined;
+  const houses = marketHouses(markets, realm);
+  return houses.length && (!choice.house || selectedHouse(houses, choice.house)) ? { realm, house: choice.house } : undefined;
+}
+
+/** The choice this browser remembers, from the market pages' shared one or else the guide's old one. A link that names
+ * only a house keeps it: the remembered realm is used where it has that house. */
+function remembered(markets: Markets, linkedHouse: string): Selection | undefined {
+  let raw: string | null = null;
+  try { raw = window.localStorage.getItem(REALM_MEMORY_KEY); } catch { /* Browser storage is optional. */ }
+  const shared = rememberedChoice(raw, Object.keys(markets).map(realmSlugOf), HOUSES);
+  for (const choice of [shared && { realm: shared.realm, house: shared.house ?? "" }, savedSelection()]) {
+    const match = choice && listed(markets, { realm: choice.realm, house: linkedHouse || choice.house });
+    if (match) return match;
+  }
+}
+
 function savedSelection(): Selection | undefined {
   try {
     const saved: Partial<Selection> | null = JSON.parse(window.localStorage.getItem(MARKET_SLOT) ?? "null");
@@ -56,9 +80,15 @@ async function readJson<T>(params: URLSearchParams, signal: AbortSignal): Promis
 /** Fetches only relevant item IDs, and publishes prices only for the currently selected house. */
 export function useGuideMarket(ids: readonly number[], initial: Selection) {
   const [revision, setRevision] = useState(0);
-  const [selection, setSelection] = useState(initial);
+  const [picked, setPicked] = useState<Selection>();
   const [catalog, setCatalog] = useState<{ revision: number; markets: Markets | null }>();
   const markets = catalog?.revision === revision ? catalog.markets : undefined;
+  // The link (or the linked character) first, then what this browser remembers, once the catalog says it is still listed.
+  const opening = useMemo(() => {
+    const linked = { realm: initial.realm, house: initial.house };
+    return linked.realm || !markets ? linked : remembered(markets, linked.house) ?? linked;
+  }, [initial.realm, initial.house, markets]);
+  const selection = picked ?? opening;
   const realm = selectedRealm(markets, selection.realm);
   const houses = marketHouses(markets, realm);
   const house = selectedHouse(houses, selection.house);
@@ -66,11 +96,6 @@ export function useGuideMarket(ids: readonly number[], initial: Selection) {
   const scope = JSON.stringify([realm, house, itemKey, revision]);
   const [loaded, setLoaded] = useState<{ scope: string; market: GuideMarket }>();
   const market = loaded?.scope === scope ? loaded.market : undefined;
-
-  useEffect(() => {
-    const linked = { realm: initial.realm, house: initial.house };
-    setSelection(linked.realm || linked.house ? linked : savedSelection() ?? linked);
-  }, [initial.realm, initial.house]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -104,9 +129,12 @@ export function useGuideMarket(ids: readonly number[], initial: Selection) {
   }, [realm, house, itemKey, scope]);
 
   function choose(next: Selection) {
-    setSelection(next);
+    setPicked(next);
+    const house = selectedHouse(marketHouses(markets, next.realm), next.house).toLowerCase() || null;
     try {
-      if (next.realm || next.house) window.localStorage.setItem(MARKET_SLOT, JSON.stringify(next));
+      if (next.realm) window.localStorage.setItem(REALM_MEMORY_KEY, JSON.stringify({ realm: realmSlugOf(next.realm), name: next.realm, house }));
+      else window.localStorage.removeItem(REALM_MEMORY_KEY);
+      if (!next.realm && next.house) window.localStorage.setItem(MARKET_SLOT, JSON.stringify(next));
       else window.localStorage.removeItem(MARKET_SLOT);
     } catch { /* A blocked preference does not prevent price lookup. */ }
   }
@@ -171,7 +199,7 @@ export function GuideMarketControls({ state, factionIcons }: {
         {availableRealms.length > 0 && <label className="grid min-w-0 flex-1 gap-1 text-cell text-fg-2 sm:flex-none">
           Realm
           <select className={STACKED_SELECT_CLASS} value={matchedRealm ? realm : ""} onChange={event => setRealm(event.target.value)}>
-            <option value="">{faction && !matchedRealm ? "Choose a realm" : "No auction prices"}</option>
+            <option value="">Choose a realm</option>
             {realms.map(name => <option key={name}>{name}</option>)}
           </select>
         </label>}

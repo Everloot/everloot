@@ -111,6 +111,11 @@ function queryString(search: Search): string {
   return query.toString();
 }
 
+/** `faction` in a link means its auction house: read as `house`, which wins when a link has both. */
+function withHouse({ faction, ...search }: Search): Search {
+  return faction === undefined || one(search.house) ? search : { ...search, house: faction };
+}
+
 /** The planner accepts a display name, while the reference pickers address a realm by slug. */
 function referenceMarketParams(search: Search) {
   return realmHouseParams({ realm: realmSlug(one(search.realm)), house: one(search.house).toLowerCase() });
@@ -201,7 +206,10 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
   const current = character ? Math.min(start, character.skill) : start;
   const modeParam = one(search.mode);
   const mode = GUIDE_MODES.has(modeParam) ? modeParam as GuideMode : undefined;
-  const realm = one(search.realm) || linked?.link.realm || "", house = one(search.house) || linked?.link.faction || "";
+  const realm = one(search.realm) || linked?.link.realm || "";
+  // The character's faction belongs to the character's realm: a link to another realm asks for its house instead.
+  const ownRealm = realmSlug(realm) === realmSlug(linked?.link.realm ?? "");
+  const house = one(search.house) || (ownRealm && linked?.link.faction) || "";
   const modeled = one(search.estimate) !== "0";
   const [view, assets, shown, spellNames] = await Promise.all([
     loadProfessions(), loadSiteAssets(), loadListNames(), loadSpellNames(CLIENT_LAYER.build.version),
@@ -298,7 +306,7 @@ export default async function ProfessionPage(props: Props) {
   const segment = (await props.params).profession;
   const p = professionBySegment(segment);
   if (!p) notFound();
-  const requested = (await props.searchParams) ?? {};
+  const requested = withHouse((await props.searchParams) ?? {});
   const path = professionHref(p.slug);
   // The slug is the one canonical segment; the skill line id and `<id>-<slug>` forms land here and move on, keeping
   // the range and class context they came with, as the hub's `?profession=` redirect does.
