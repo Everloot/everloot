@@ -54,9 +54,9 @@ const DROPS: [string, RegExp][] = [
   ["crate or writ price", /^entry$/], ["material prices", /^unit\d+$/], ["coin reward", /^payout$/], ["Favor", /^favor$/],
   ["writ", /^entryItem$/], ["materials", /^item\d+$/], ["quantities", /^quantity\d+$/],
 ];
-/** What the visitor put in themselves: whatever is not what the form was drawn with. */
+/** What the visitor put in themselves: whatever is filled in and is not what the form was drawn with. */
 const typedInto = (raw: Search, drawn: Search) => {
-  const typed = Object.keys(raw).filter((key) => first(raw[key]) !== first(drawn[key]));
+  const typed = Object.keys(raw).filter((key) => first(raw[key]) && first(raw[key]) !== first(drawn[key]));
   return DROPS.filter(([, fields]) => typed.some((key) => fields.test(key))).map(([what]) => what);
 };
 const list = new Intl.ListFormat("en-GB");

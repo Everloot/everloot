@@ -376,6 +376,14 @@ test("a crate's edited quantities and added bundles are never dropped without a 
   expect(notice(await send(crate, { crate: "" }))).toBeNull();
 });
 
+test("an old link that only names a crate had nothing entered, so changing the crate says nothing was cleared", async () => {
+  const next = await send(await page({ entryItem: "248690" }), { crate: "248682" });
+  expect(pickedCrate(next)).toBe("248682");
+  expect(notice(next)).toBeNull();
+  const priced = await send(await page({ entryItem: "248690" }), { unit1: "7s", crate: "248682" });
+  expect(notice(priced)).toBe("What you entered for Earthly Expert Herbs was cleared: material prices.");
+});
+
 test("on an empty form a crate and its price go in together; materials typed with it are named as cleared", async () => {
   const priced = await send(await page(), { crate: "248690", entry: "3s", payout: "9s", favor: "15" });
   expect(["entry", "payout", "favor"].map((name) => value(priced, name))).toEqual(["3s", "9s", "15"]);
