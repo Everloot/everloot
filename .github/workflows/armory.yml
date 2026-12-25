@@ -8,11 +8,14 @@ jobs:
   crawl:
     if: github.repository == 'Everloot/everloot'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    # Both regions in a row fit between two hourly starts, even when each uses all of it.
+    timeout-minutes: 25
     permissions:
       contents: read
     strategy:
+      # One region at a time, us first: so two crawls never load the database together. A failed us does not stop eu.
       fail-fast: false
+      max-parallel: 1
       matrix:
         region: [us, eu]
     concurrency:

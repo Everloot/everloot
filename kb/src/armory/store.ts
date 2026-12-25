@@ -24,22 +24,124 @@ export class StoreError extends Error {
     );
   }
 }
+/** A request that has no answer after this long has failed. */
+const REQUEST_MS = 15_000;
+/** Waits between the tries of one call. With the tries themselves they stay inside CALL_MS. */
+const WAITS_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 20_000];
+/** The most one call keeps trying, from its first try on. */
+const CALL_MS = 60_000;
+/** A last try shorter than this is not worth sending. */
+const LAST_TRY_MS = 5_000;
+/** The most one run spends on retries in all, so many short outages cannot use up the job's time. */
+const RUN_MS = 5 * 60_000;
+/**
+ * Calls whose second run would not leave what one run leaves, so each is sent once. An error does not say whether
+ * the first try was saved: the answer can be lost after the commit. From the functions in supabase/migrations:
+ * - armory_record_run and armory_retry add one to a counter; armory_missing adds one for a row that is not stored.
+ * - armory_spider_guilds and armory_purge work through a limited batch: a second call takes the next batch.
+ * Every other call either only reads or writes the same rows again (upserts, touches, and a once-a-day snapshot).
+ */
+const SENT_ONCE: ReadonlySet<string> = new Set([
+  "armory_record_run",
+  "armory_retry",
+  "armory_missing",
+  "armory_spider_guilds",
+  "armory_purge",
+]);
+/** A server error or no answer at all: what a short outage looks like. */
+const outage = (error: unknown): error is StoreError =>
+  error instanceof StoreError &&
+  (error.status === null || (error.status >= 500 && error.status <= 599));
+
 export class ArmoryStore {
+  /** The last answer was an outage error. */
+  private failing = false;
+  /** A call used up its time, and nothing has worked since: later calls get one try each. */
+  private gaveUp = false;
+  /** Set while one call is retrying. The others wait for it, so eight workers do not retry at once. */
+  private retrying: Promise<void> | undefined;
+  private retriedMs = 0;
   constructor(
     private readonly cfg: {
       url: string;
       serviceKey: string;
       fetchImpl?: typeof fetch;
+      now?: () => number;
+      sleep?: (ms: number) => Promise<void>;
     },
   ) {}
+  /** One database call. Outage errors are retried, except for the calls in SENT_ONCE. */
   async rpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+    if (!SENT_ONCE.has(name)) return this.repeatable<T>(name, args);
+    while (this.retrying) await this.retrying;
+    if (this.failing) {
+      // Wait out the outage on a read of nothing, so the one try is not spent on a database known to be down.
+      try {
+        await this.repeatable("armory_guild", { p_region: "us", p_slug: "" });
+      } catch (error) {
+        throw error instanceof StoreError ? new StoreError(error.status, name) : error;
+      }
+    }
+    return this.send<T>(name, args, REQUEST_MS);
+  }
+  private async repeatable<T>(name: string, args: Record<string, unknown>): Promise<T> {
+    while (this.retrying) await this.retrying;
+    const now = this.cfg.now ?? (() => performance.now());
+    const started = now();
+    let failure: StoreError;
+    try {
+      return await this.send<T>(name, args, REQUEST_MS);
+    } catch (error) {
+      if (!outage(error)) throw error;
+      failure = error;
+    }
+    // Another call may be retrying already. When it gives up, this one does too, without one more request.
+    while (this.retrying) await this.retrying;
+    if (this.gaveUp) throw failure;
+    let done!: () => void;
+    this.retrying = new Promise((resolve) => (done = resolve));
+    const from = now();
+    // Time spent waiting for another call's retries is not this call's own.
+    const deadline = Math.min(Math.max(started, from - REQUEST_MS) + CALL_MS, from + RUN_MS - this.retriedMs);
+    try {
+      for (const wait of WAITS_MS) {
+        if (now() + wait + LAST_TRY_MS > deadline) break;
+        await (this.cfg.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))))(wait);
+        try {
+          return await this.send<T>(name, args, Math.min(REQUEST_MS, deadline - now()));
+        } catch (error) {
+          if (!outage(error)) throw error;
+          failure = error;
+        }
+      }
+      this.gaveUp = true;
+      throw failure;
+    } finally {
+      this.retriedMs += now() - from;
+      this.retrying = undefined;
+      done();
+    }
+  }
+  private async send<T>(name: string, args: Record<string, unknown>, timeoutMs: number): Promise<T> {
+    try {
+      const value = await this.request<T>(name, args, timeoutMs);
+      this.failing = this.gaveUp = false;
+      return value;
+    } catch (error) {
+      // Any other error is still an answer, so the outage is over.
+      if (outage(error)) this.failing = true;
+      else this.failing = this.gaveUp = false;
+      throw error;
+    }
+  }
+  private async request<T>(name: string, args: Record<string, unknown>, timeoutMs: number): Promise<T> {
     let response: Response;
     try {
       response = await (this.cfg.fetchImpl ?? fetch)(
         `${this.cfg.url.replace(/\/$/, "")}/rest/v1/rpc/${name}`,
         {
           method: "POST",
-          signal: AbortSignal.timeout(15_000),
+          signal: AbortSignal.timeout(Math.max(1, Math.round(timeoutMs))),
           headers: {
             apikey: this.cfg.serviceKey,
             Authorization: `Bearer ${this.cfg.serviceKey}`,
