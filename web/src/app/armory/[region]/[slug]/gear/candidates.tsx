@@ -4,7 +4,7 @@ import { Card, DataTable, SectionHeading, type Column } from "@/components/ui";
 import Icon from "@/components/ui/Icon";
 import { QUALITY_TEXT, qualityOf } from "@/components/ui/quality";
 import { realmHouseHref, realmHouseParams } from "@/app/tools/auctions/RealmHousePicker";
-import type { Candidate, Gear } from "@/app/tools/item-compare/gear-finder";
+import { unreadText, type Candidate, type Gear } from "@/app/tools/item-compare/gear-finder";
 import { GEAR_SLOTS } from "@/app/tools/item-compare/gear-slots";
 import { houseSlug } from "@/lib/auction-house";
 import { classLabel } from "@/lib/class-context";
@@ -30,7 +30,8 @@ export function Candidates({ gear, wornLevel, icons, unknownIcon, search, path }
   search: Record<string, string | string[] | undefined>;
   path: string;
 }) {
-  const { cls, slot, worn, candidates, chosen, query, levelsRead } = gear;
+  const { cls, slot, worn, candidates, chosen, query } = gear;
+  const missing = unreadText(gear);
   const { realm, house } = realmHouseParams(search);
   const noun = GEAR_SLOTS[slot].noun;
   const label = classLabel(cls);
@@ -70,6 +71,7 @@ export function Candidates({ gear, wornLevel, icons, unknownIcon, search, path }
       </form>
     </div>
     {candidates.length ? <>
+      {missing && <p className="px-3 pb-3 text-sm text-fg-2 sm:px-4">{missing}</p>}
       <DataTable dense stickyHeader={false} caption={`${label} ${noun} alternatives`} columns={columns} rows={candidates}
         rowKey={(item) => String(item.id)} rowClass={(item) => (chosen?.id === item.id ? "bg-accent/[0.14]" : undefined)} />
       <p data-level-note className="p-3 text-meta text-muted sm:px-4">
@@ -77,8 +79,6 @@ export function Candidates({ gear, wornLevel, icons, unknownIcon, search, path }
           ? <>Equipped: {worn.name}, item level {wornLevel.level}{wornLevel.source === "armory" ? " in Blizzard’s armory read" : " in the game files"}.</>
           : <>The item level of {worn.name} is unknown, so nothing is compared with it.</>}
       </p>
-    </> : <p className="px-3 pb-3 text-sm text-fg-2 sm:px-4 sm:pb-4">{levelsRead
-      ? `No matching ${noun} with known requirements. Try another name.`
-      : "The item requirements could not be read, so nothing is listed. Try again later."}</p>}
+    </> : <p className="px-3 pb-3 text-sm text-fg-2 sm:px-4 sm:pb-4">{missing ?? `No matching ${noun} with known requirements. Try another name.`}</p>}
   </Card>;
 }

@@ -6,6 +6,8 @@ import { armoryCharacter } from "@/lib/armory.fixture";
 import { createMemoryArmoryStore, type MemoryArmoryStore } from "@/lib/armory-store";
 import type { ItemTip } from "@/lib/game-assets";
 
+/** What the requirement read gives: the ones read, and the ids whose read failed. */
+const requirements = (levels: Map<number, { required: number; level?: number }>, unread: readonly number[] = []) => ({ levels, unread: new Set(unread) });
 const state = vi.hoisted(() => ({
   store: null as MemoryArmoryStore | null,
   levels: vi.fn(),
@@ -20,7 +22,7 @@ vi.mock("@/lib/armory-store", async (original) => ({ ...await original<typeof im
 vi.mock("@/lib/game-assets", async (original) => ({
   ...await original<typeof import("@/lib/game-assets")>(),
   loadSiteAssets: async () => state.assets,
-  loadItemLevels: state.levels,
+  readItemLevels: state.levels,
   loadItemTips: state.tips,
 }));
 vi.mock("@/lib/item-icons", () => ({ loadItemIcons: state.icons }));
@@ -85,7 +87,7 @@ beforeEach(() => {
     agreed: new Map([[10041, "Dreamweave Circlet"], [16846, "Giantstalker’s Helmet"]]),
     matched: null, showsTip: (id: number) => id === 10041 || id === 16846,
   });
-  state.levels.mockReset().mockResolvedValue(new Map([[10041, { required: 45, level: 50 }]]));
+  state.levels.mockReset().mockResolvedValue(requirements(new Map([[10041, { required: 45, level: 50 }]])));
   state.icons.mockReset().mockResolvedValue(new Map());
   state.assets = null;
   state.fileLevels = new Map([[22267, 61]]);
@@ -150,7 +152,7 @@ test("an independently withheld candidate cannot borrow visibility from the equi
 
 test("a level-60 Priest gets cloth boots, not plate, as alternatives to the equipped boots", async () => {
   priestNames();
-  state.levels.mockResolvedValue(new Map([[4320, { required: 50 }], [20048, { required: 55 }]]));
+  state.levels.mockResolvedValue(requirements(new Map([[4320, { required: 50 }], [20048, { required: 55 }]])));
   const html = await render({ slot: "feet", q: "testing" }, "dawn-ash");
   expect(html).toContain("Linen Boots");
   expect(html).toContain("20 Armor");
@@ -236,17 +238,49 @@ test("an unknown level on either side is left unknown, never compared", async ()
   expect(rows(html)).toEqual(["Dreamweave Circlet | 50 | —Unknown"]);
   expect(doc(html).querySelector("[data-level-note]")!.textContent).toContain("The item level of Spellweaver's Turban is unknown, so nothing is compared with it.");
   state.fileLevels = new Map([[22267, 61]]);
-  state.levels.mockResolvedValue(new Map([[10041, { required: 45, level: 0 }]]));
+  state.levels.mockResolvedValue(requirements(new Map([[10041, { required: 45, level: 0 }]])));
   expect(rows(await render())).toEqual(["Dreamweave Circlet | —Unknown | —Unknown"]);
 });
 
 test("requirements that could not be read are not reported as no matching items", async () => {
-  state.levels.mockResolvedValue(new Map());
+  state.levels.mockImplementation(async (_assets: unknown, ids: readonly number[]) => requirements(new Map(), ids));
   const failed = await render();
   expect(failed).toContain("The item requirements could not be read, so nothing is listed. Try again later.");
   expect(failed).not.toContain("No matching headgear");
   const none = await render({ slot: "head", q: "zzzz" });
   expect(none).toContain("No matching headgear with known requirements. Try another name.");
+});
+
+test("a partly failed requirement read is not reported as no matching items", async () => {
+  // Cloth head items in the game files' taxonomy, with made-up names for the search.
+  const OTHER = 4322, HAT = 18727;
+  const names = new Map([[10041, "Dreamweave Circlet"], [OTHER, "Second Circlet of Testing"], [HAT, "Crimson Felt Hat"]]);
+  state.names.mockResolvedValue({ facts: { names: [], rates: [], npcs: [], unreachable: false }, agreed: names, matched: null, showsTip: (id: number) => names.has(id) });
+  const search = { slot: "head", q: "circlet" };
+  // One match needs level 61, the other's read failed.
+  state.levels.mockResolvedValue(requirements(new Map([[10041, { required: 61 }]]), [OTHER]));
+  const partial = await render(search);
+  expect(partial).toContain("The requirements of some matching items could not be read, so nothing is listed. Try again later.");
+  expect(partial).not.toContain("No matching headgear");
+  // Only the picked item, outside the search, was read: every match failed.
+  state.levels.mockResolvedValue(requirements(new Map([[HAT, { required: 50 }]]), [10041, OTHER]));
+  const outside = await render({ ...search, b: String(HAT) });
+  expect(outside).toContain("The item requirements could not be read, so nothing is listed. Try again later.");
+  expect(outside).not.toContain("No matching headgear");
+  // Some listed, some failed: the list says it is short.
+  state.levels.mockResolvedValue(requirements(new Map([[10041, { required: 45, level: 50 }]]), [OTHER]));
+  const short = await render(search);
+  expect(rows(short)).toHaveLength(1);
+  expect(short).toContain("Some matching items are not listed because their requirements could not be read.");
+  // The picked item's own read failed: it is not called unsuitable.
+  const picked = await render({ ...search, b: String(OTHER) });
+  expect(picked).toContain("The requirements of the picked item could not be read.");
+  expect(picked).not.toContain("Choose an eligible item");
+  // Every match read, none wearable at 60, or the files give one no numbers: a real "no match", though the picked item failed.
+  state.levels.mockResolvedValue(requirements(new Map([[10041, { required: 61 }]]), [HAT]));
+  const none = await render({ ...search, b: String(HAT) });
+  expect(none).toContain("No matching headgear with known requirements. Try another name.");
+  expect(none).not.toContain("so nothing is listed");
 });
 
 test("icons are asked for the equipped armor and the listed items only", async () => {

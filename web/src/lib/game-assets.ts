@@ -461,19 +461,20 @@ const itemShardOf = (raw: unknown) => checkedOnce(checkedShards, raw, (r) => { c
 /**
  * The shards holding the given items, read as readItemTips reads them: nothing without the manifest, the private store
  * and this build's index; a failed read marks `unreachable`, a listed shard that is not a shard `degraded`. Null when
- * there is nothing to read.
+ * there is nothing to read. `failed` is the items whose shard, or the index itself, could not be read or used.
  */
 async function readItemShards(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null): Promise<{
-  flags: { unreachable: boolean; degraded: boolean; indexed: boolean }; shards: { body: Record<string, unknown>; ids: number[] }[];
+  flags: { unreachable: boolean; degraded: boolean; indexed: boolean }; shards: { body: Record<string, unknown>; ids: number[] }[]; failed: number[];
 } | null> {
   const wanted = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
   const folder = assets ? buildFolder(assets.base) : null;
   if (!assets || !store || !folder || !wanted.length) return null;
   const flags = { unreachable: false, degraded: false, indexed: false };
   const read = await store.read(`${folder}/items.json`);
-  if (read === PRIVATE_UNREACHABLE) return { flags: { ...flags, unreachable: true }, shards: [] };
+  if (read === PRIVATE_UNREACHABLE) return { flags: { ...flags, unreachable: true }, shards: [], failed: wanted };
   const index = itemIndexOf(read);
-  if (!index || index.build.version !== assets.version) return { flags, shards: [] };
+  if (!index || index.build.version !== assets.version) return { flags, shards: [], failed: wanted };
+  const failed: number[] = [];
   flags.indexed = true;
   const byShard = new Map<number, number[]>();
   for (const id of wanted) {
@@ -486,12 +487,12 @@ async function readItemShards(assets: SiteAssets | null, ids: readonly number[],
     const file = index.shards[String(shard)]?.file;
     if (!file) return null;
     const shardRead = await store.read(`${folder}/${file}`);
-    if (shardRead === PRIVATE_UNREACHABLE) { flags.unreachable = true; return null; }
+    if (shardRead === PRIVATE_UNREACHABLE) { flags.unreachable = true; failed.push(...ids); return null; }
     const body = itemShardOf(shardRead);
-    if (!body) { flags.degraded = true; return null; }
+    if (!body) { flags.degraded = true; failed.push(...ids); return null; }
     return { body, ids };
   }));
-  return { flags, shards: shards.filter((s) => s !== null) };
+  return { flags, shards: shards.filter((s) => s !== null), failed };
 }
 
 /** An item's level, required level (0 for both: none) and bonding enum, as its tooltip gives them. */
@@ -505,9 +506,18 @@ const shardLevels = new WeakMap<object, Map<number, ItemTipLevels | null>>();
  * record checked once per read of its shard. Same caller rule as loadItemTips. Never throws.
  */
 export async function loadItemLevels(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<Map<number, ItemTipLevels>> {
+  return (await readItemLevels(assets, ids, store)).levels;
+}
+
+/**
+ * `loadItemLevels`, and which of `ids` could not be read (no store, a failed or broken index or shard, a record that is
+ * not one), so a page can tell those from an item the files give no numbers for.
+ */
+export async function readItemLevels(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<{ levels: Map<number, ItemTipLevels>; unread: Set<number> }> {
   const out = new Map<number, ItemTipLevels>();
   const folder = assets ? buildFolder(assets.base) : null;
-  if (!assets || !store || !folder) return out;
+  if (!assets || !store || !folder) return { levels: out, unread: new Set(ids) };
+  const unread = new Set<number>();
   // Each item's numbers, kept per build for this instance (#1923): a level filter on an item list asks for every item a
   // class may list, so without this each uncached list render read the index and every shard again.
   const key = `${folder}@${assets.version}`;
@@ -518,6 +528,8 @@ export async function loadItemLevels(assets: SiteAssets | null, ids: readonly nu
   if (missing.length) {
     const read = await readItemShards(assets, missing, store);
     const found = new Map<number, ItemTipLevels | null>();
+    const broken: number[] = [];
+    for (const id of read?.failed ?? []) unread.add(id);
     for (const { body, ids } of read?.shards ?? []) {
       let known = shardLevels.get(body);
       if (!known) shardLevels.set(body, known = new Map());
@@ -530,23 +542,32 @@ export async function loadItemLevels(assets: SiteAssets | null, ids: readonly nu
           known.set(id, levels);
         }
         found.set(id, levels);
+        const raw = levels ? undefined : body[String(id)];
+        if (raw !== undefined && !IconOnlySchema.safeParse(raw).success) broken.push(id);
       }
     }
     // Only a whole read of this build's index is kept: a failed or broken read is asked again next time, as before.
     const whole = read !== null && read.flags.indexed && !read.flags.unreachable && !read.flags.degraded;
     if (whole) {
-      if (!memo) itemLevelMemo.set(key, memo = { at: Date.now(), levels: new Map() });
+      if (!memo) itemLevelMemo.set(key, memo = { at: Date.now(), levels: new Map(), broken: new Set() });
       for (const id of missing) memo.levels.set(id, found.get(id) ?? null);
+      for (const id of broken) memo.broken.add(id);
     } else {
       for (const [id, levels] of found) if (levels) out.set(id, levels);
+      for (const id of broken) unread.add(id);
     }
   }
-  if (memo) for (const id of wanted) { const levels = memo.levels.get(id); if (levels) out.set(id, levels); }
-  return out;
+  if (memo) for (const id of wanted) {
+    const levels = memo.levels.get(id);
+    if (levels) out.set(id, levels);
+    else if (memo.broken.has(id)) unread.add(id);
+  }
+  return { levels: out, unread };
 }
 
-// loadItemLevels' numbers per build ("folder@version"), each item's (null: no tooltip), kept REVALIDATE_SECONDS.
-const itemLevelMemo = new Map<string, { at: number; levels: Map<number, ItemTipLevels | null> }>();
+// loadItemLevels' numbers per build ("folder@version"), each item's (null: no tooltip), kept REVALIDATE_SECONDS. `broken`:
+// the ones of those whose record is not a record.
+const itemLevelMemo = new Map<string, { at: number; levels: Map<number, ItemTipLevels | null>; broken: Set<number> }>();
 /** For tests: forget the item levels kept per build. */
 export const forgetItemLevels = () => { itemLevelMemo.clear(); };
 

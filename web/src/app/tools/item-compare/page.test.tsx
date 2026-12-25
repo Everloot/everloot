@@ -9,6 +9,8 @@ const tip = (name: string, level: number) => ({
   lines: [`Item Level ${level}`, "+[?] Stamina", "+[?] Strength", "+[?] Agility"], why: [], level, required: 1,
 });
 const TIPS = new Map([[1001, tip("Iron Sword", 20)], [1002, tip("Steel Sword", 25)], [999, tip("Secret Blade", 60)]]);
+/** Headpieces whose requirement read fails. */
+const unreadHeads = new Set<number>();
 const HEADS = new Map([[22267, "Spellweaver's Turban"], [18727, "Crimson Felt Hat"], [16846, "Giantstalker's Helmet"]]);
 for (const [id, name] of HEADS) TIPS.set(id, tip(name, 60));
 const fact = (f: string, value: number, reporters = 3) => ({ fact: f, value, reporters, build: "1.60.1.70658", lastSeen: "2026-12-01T00:00:00.000Z" });
@@ -33,9 +35,12 @@ vi.mock("@/lib/shown-item-names", () => ({
 vi.mock("@/lib/game-assets", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/game-assets")>()),
   loadSiteAssets: async () => null,
-  loadItemLevels: async (_assets: unknown, ids: readonly number[]) => new Map(ids.filter((id) => HEADS.has(id)).map((id) => [
-    id, { level: 60, required: highRequirement && id === 18727 ? 61 : 58, binding: 1 },
-  ])),
+  readItemLevels: async (_assets: unknown, ids: readonly number[]) => ({
+    levels: new Map(ids.filter((id) => HEADS.has(id) && !unreadHeads.has(id)).map((id) => [
+      id, { level: 60, required: highRequirement && id === 18727 ? 61 : 58, binding: 1 },
+    ])),
+    unread: new Set(ids.filter((id) => unreadHeads.has(id))),
+  }),
   loadItemTips: async (_assets: unknown, ids: readonly number[]) => { asked.push(...ids); return new Map(ids.filter((id) => TIPS.has(id)).map((id) => [id, TIPS.get(id)!])); },
 }));
 vi.mock("@/lib/rollup-compute", async (importOriginal) => ({
@@ -127,6 +132,17 @@ test("eligible class and slot alone do not override a higher minimum item level 
   expect(html).toContain("Choose an eligible Mage headpiece");
   expect(html).not.toContain("Crimson Felt Hat");
   expect(html).not.toContain("<table");
+});
+
+test("a failed requirement read is not reported as no matching headpiece", async () => {
+  unreadHeads.add(18727);
+  try {
+    const html = await render({ mode: "mage-head", a: "22267", b: "18727", q: "felt hat" });
+    expect(html).toContain("The item requirements could not be read, so nothing is listed.");
+    expect(html).toContain("The requirements of the picked item could not be read.");
+    expect(html).not.toMatch(/No matching headgear|Choose an eligible/);
+    expect(await render({ mode: "mage-head", a: "22267", q: "zzzz" })).toContain("No matching headgear with known requirements.");
+  } finally { unreadHeads.clear(); }
 });
 
 test("two shown items side by side: names, item levels, tooltips and links to their pages", async () => {

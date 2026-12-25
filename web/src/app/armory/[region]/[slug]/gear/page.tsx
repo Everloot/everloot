@@ -11,7 +11,7 @@ import { realmHouseHref, realmHouseParams } from "@/app/tools/auctions/RealmHous
 import { armoryCharacterPath, armoryGearPath, armoryOn, classTokenOfName, regionLabel } from "@/lib/armory";
 import { trailFor } from "@/lib/breadcrumbs";
 import { loadEquippedItems } from "@/lib/equipped-item-tips";
-import { loadItemLevels, loadItemTips, loadSiteAssets, unknownItemIcon } from "@/lib/game-assets";
+import { loadItemTips, loadSiteAssets, readItemLevels, unknownItemIcon } from "@/lib/game-assets";
 import { itemCategoryOf } from "@/lib/item-categories";
 import { loadItemIcons } from "@/lib/item-icons";
 import { withReported } from "@/lib/item-names";
@@ -89,7 +89,7 @@ export default async function ArmoryGearPage({ params, searchParams }: {
   const chosenId = /^[1-9]\d{0,8}$/.test(rawId) ? Number(rawId) : null;
   const [shown, assets] = await Promise.all([loadShownNames(), loadSiteAssets()]);
   const [gear, equipped] = await Promise.all([
-    gearAlternatives(cls, slot, worn.itemId, chosenId, first(search.q)?.trim().slice(0, 60) ?? "", shown, (ids) => loadItemLevels(assets, ids), worn.name || `Item ${worn.itemId}`),
+    gearAlternatives(cls, slot, worn.itemId, chosenId, first(search.q)?.trim().slice(0, 60) ?? "", shown, (ids) => readItemLevels(assets, ids), worn.name || `Item ${worn.itemId}`),
     loadEquippedItems(assets, [worn], undefined, true),
   ]);
   if (!gear) notFound();
@@ -124,7 +124,7 @@ export default async function ArmoryGearPage({ params, searchParams }: {
       <Candidates gear={gear} wornLevel={wornLevel} icons={icons} unknownIcon={unknownIcon} search={search} path={path} />
       <Card as="section" aria-labelledby="gear-alternative" padding="sm" className="space-y-2 sm:order-2">
         <SectionHeading id="gear-alternative" size="data">Alternative</SectionHeading>
-        {!chosen ? <p className="text-sm text-fg-2">{rawId ? "Choose an eligible item from the results." : "Pick an item from the list to see it here."}</p> : <>
+        {!chosen ? <p className="text-sm text-fg-2">{gear.chosenUnread ? "The requirements of the picked item could not be read. Try again later." : rawId ? "Choose an eligible item from the results." : "Pick an item from the list to see it here."}</p> : <>
           {candidate ? <GameCard card={candidate.card} links={candidate.links} />
             : <p className="text-sm text-fg-2">{chosen.name}. The tooltip is unavailable.</p>}
           <p className="flex flex-wrap items-center gap-x-4 text-meta">
