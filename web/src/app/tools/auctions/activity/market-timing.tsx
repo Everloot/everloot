@@ -54,6 +54,7 @@ export default function MarketTiming({ initialItem, initialMarket }: { initialIt
     }
   }
   return <>
+    <p className="text-sm text-fg-2">Three-hour windows from 28 days of asking prices. Sales volume and future prices can differ.</p>
     <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
       event.preventDefault();
       if (text.trim()) void find(text.trim());
@@ -83,7 +84,6 @@ export default function MarketTiming({ initialItem, initialMarket }: { initialIt
     credit={read.state === "ready" ? read.credit : undefined}
     controls={market && <AhledgerMarketPicker market={market} onChange={setMarket} />}>
     {data && <>
-      <p className="text-sm text-fg-2">Three-hour windows from 28 days of asking prices. Sales volume and future prices can differ.</p>
       {data.asOf && <p className="text-sm text-fg-2">Latest market scan <time dateTime={data.asOf}>{utcStamp(data.asOf)}</time>.</p>}
       {data.buy !== null || data.sell !== null ? <dl className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
         {data.buy !== null && <div><dt className="text-fg-2">Lower-price buying window</dt><dd>{windowLabel(data.buy)}</dd></div>}
