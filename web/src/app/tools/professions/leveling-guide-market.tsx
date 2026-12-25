@@ -5,7 +5,7 @@ import type { FullPriceRow } from "@kb/market";
 import GameIcon from "@/components/game/GameIcon";
 import { realmSlugOf } from "@/lib/crafting-profit";
 import { realmLabel } from "@/lib/realms";
-import { REALM_MEMORY_KEY, rememberedChoice } from "../auctions/RealmMemory";
+import { REALM_MEMORY_KEY, rememberedChoice, rememberedRealm, rememberRealm } from "../auctions/RealmMemory";
 import { STACKED_SELECT_CLASS } from "./controls";
 
 const PER_REQUEST = 100;
@@ -128,12 +128,18 @@ export function useGuideMarket(ids: readonly number[], initial: Selection) {
     return () => controller.abort();
   }, [realm, house, itemKey, scope]);
 
-  function choose(next: Selection) {
+  /** Whether the realm shown is the player's own pick. A linked one is not: a house picked on it leaves the memory alone. */
+  function ownsRealm(): boolean {
+    const own = [rememberedRealm(), realmSlugOf(savedSelection()?.realm ?? "")].filter(Boolean);
+    return realm ? own.includes(realmSlugOf(realm)) : !own.length;
+  }
+
+  function choose(next: Selection, save = true) {
     setPicked(next);
+    if (!save) return;
     const house = selectedHouse(marketHouses(markets, next.realm), next.house).toLowerCase() || null;
+    rememberRealm(next.realm ? { realm: realmSlugOf(next.realm), name: next.realm, house } : null);
     try {
-      if (next.realm) window.localStorage.setItem(REALM_MEMORY_KEY, JSON.stringify({ realm: realmSlugOf(next.realm), name: next.realm, house }));
-      else window.localStorage.removeItem(REALM_MEMORY_KEY);
       if (!next.realm && next.house) window.localStorage.setItem(MARKET_SLOT, JSON.stringify(next));
       else window.localStorage.removeItem(MARKET_SLOT);
     } catch { /* A blocked preference does not prevent price lookup. */ }
@@ -144,7 +150,7 @@ export function useGuideMarket(ids: readonly number[], initial: Selection) {
     setRealm(next: string) { choose({ realm: next, house: next ? selection.house : "" }); },
     setFaction(next: string) {
       // A house never brings a realm with it, even when only one realm has that house: the player picks the realm.
-      choose({ realm: marketRealms(markets, next).includes(realm) ? realm : "", house: next });
+      choose({ realm: marketRealms(markets, next).includes(realm) ? realm : "", house: next }, ownsRealm());
     },
     pending: markets === undefined || Boolean(itemKey && realm && house && !market),
     load() { setRevision(value => value + 1); },

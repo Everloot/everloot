@@ -248,3 +248,35 @@ test("a link beats the remembered choice, value by value, and leaves it alone", 
     expect(JSON.parse(window.localStorage.getItem(REALM_MEMORY_KEY)!)).toEqual({ realm: "forever-pve", name: "Forever PvE", house: "horde" });
   });
 });
+
+test("a house picked on a linked realm shows its prices and leaves the player's own realm saved", async () => {
+  await withPicker(async ({ host, render, chooseFaction, changeRealm }) => {
+    vi.stubGlobal("fetch", catalogOr({ houses }));
+    const memory = () => JSON.parse(window.localStorage.getItem(REALM_MEMORY_KEY) ?? "null");
+    const own = { realm: "forever-pve", name: "Forever PvE", house: "horde" };
+    shared(own.realm, own.name, own.house);
+    await render("linked", "forever-pvp");
+    await chooseFaction("Horde");
+    expect(host.querySelector("select")?.value).toBe("Forever PvP");
+    expect(host.querySelector("output")?.textContent).toBe("70");
+    expect(memory()).toEqual(own);
+    // A house the linked realm lacks empties the realm on this page only.
+    await render("linked-pve", "forever-pve", "horde");
+    shared("forever-pvp", "Forever PvP", "horde");
+    await chooseFaction("Alliance");
+    expect(host.querySelector("select")?.value).toBe("");
+    expect(memory()?.realm).toBe("forever-pvp");
+    // The player's own realm keeps their house, and a realm they pick replaces the memory.
+    await render("plain");
+    await chooseFaction("Alliance");
+    expect(memory()).toEqual({ realm: "forever-pvp", name: "Forever PvP", house: "alliance" });
+    await chooseFaction("All factions");
+    await changeRealm("Forever PvE");
+    expect(memory()?.realm).toBe("forever-pve");
+    // With nothing saved, a linked realm is still not the player's pick.
+    window.localStorage.clear();
+    await render("first-visit-link", "forever-pvp");
+    await chooseFaction("Alliance");
+    expect(memory()).toBeNull();
+  });
+});
