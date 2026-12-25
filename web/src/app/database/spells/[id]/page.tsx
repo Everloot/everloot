@@ -1,4 +1,5 @@
 import { NAME_FROM } from "@/lib/items";
+import { CLIENT_LABEL } from "@kb/edges";
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
@@ -92,6 +93,9 @@ function relationColumns(rel: Rel, recipe: RecipeView | undefined, item: (id: nu
     { key: "build", header: "Build", cell: (e) => e.build ?? "—" },
   ];
 }
+
+/** For a spell page missing something because a read failed: never a claim about what the files hold. */
+const FILES_UNREAD = "Some of the game files could not be read just now.";
 
 /** The row gate as the catalog states it: the points, and where they count when the files say. */
 function gateText(t: SpellTalent): string {
@@ -195,7 +199,11 @@ export default async function SpellPage(props: Props) {
   const itemLook = (id: number): ItemLook => ({ name: itemName(id)?.name, icon: itemTips.get(id)?.icon });
   // The rank the spell list gives it: the files' rank chain, else its place among the class's spells of its name.
   const shownRank = rank || classSpellRanks((id) => spellName(id) || undefined).get(spellId) || 0;
-  const title = name ?? tip?.name ?? `Spell ${spellId}`;
+  const named = name ?? tip?.name ?? undefined;
+  const title = named ?? `Spell ${spellId}`;
+  // The tooltips, or the names an unnamed spell would need, could not be read: what is missing here is unread, not
+  // something the files are known to leave out.
+  const unread = !assets || (!named && !spellNames);
   const build = edges.client.find((e) => e.fromId === spellId || e.toId === spellId)?.build ?? CLIENT_LAYER.build.version;
 
   // The page in three lines: what it is, what the files say it does, and where the name came from. A spell that creates
@@ -210,6 +218,7 @@ export default async function SpellPage(props: Props) {
       // Only a profession's recipe is expected to make something; an attack or an aura is not.
       : recipe || rel("in_skill_line").some((e) => CLIENT_PROFESSIONS.some((p) => p.id === otherEnd(e).id && otherEnd(e).kind === "skill")) ? "The files say nothing about what it creates."
       : numbers ? "Its tooltip numbers are from the game files."
+      : unread ? FILES_UNREAD
       : "The files give nothing more about it.",
     // Spell names come from the game files' names (or their tooltips); a wiki name only when the files have none.
     nameFrom: fromWiki ? "wiki" : name ? "files" : "none",
@@ -313,17 +322,28 @@ export default async function SpellPage(props: Props) {
   // What the build watch recorded about this spell, build by build; the slot stays out when it never changed.
   const changes = changesFor({ kind: "spell", id: spellId });
 
+  // A name and nothing else: no text, numbers or relation in the files, so no player report could fill it.
+  const short = !tabs.length && !tip?.text && !rows.length && !schools.length && !duration;
+
   return (
     <EntityPage
       name={title}
+      degraded={short && unread}
       jsonLd={{ name: title, path: `/database/spells/${spellId}`, identifier: `spell:${spellId}` }}
       header={{
         trail,
         icon: <EntityIcon src={icon} />,
         title: fromWiki ? <span title={NAME_FROM.wiki}>{title}<span className="sr-only">. {NAME_FROM.wiki}</span></span> : title,
-        meta: ["Spell", <span key="id" className="tabular-nums">ID {spellId}</span>],
+        // A short page has no tooltip box to name its source, so the type line does; with no name there is none to credit.
+        meta: ["Spell", short ? (fromWiki ? NAME_FROM.wiki : named ? CLIENT_LABEL : null) : <span key="id" className="tabular-nums">ID {spellId}</span>],
       }}
-      box={
+      short={short && {
+        needs: [`${named ? "What" : "Its name, what"} it does, what it costs and what uses it. ${unread ? FILES_UNREAD : "The game files list none of these."}`],
+        path: `/database/spells/${spellId}`,
+        askPlayers: false,
+        more: { heading: "More spells", all: { href: "/database/spells", name: "Look up another spell" } },
+      }}
+      box={!short &&
         <TooltipFrame
           name={shownRank ? <span className="flex justify-between gap-4"><span>{tip?.name ?? title}</span><span className="font-normal text-fg-2">Rank {shownRank}</span></span> : tip?.name ?? title}
           label={`${tip?.name ?? title}, from the game files`}
@@ -365,7 +385,7 @@ export default async function SpellPage(props: Props) {
       summary={summary}
       main={tabs.length
         ? <Tabs label={`${title}: relations`} tabs={tabs} />
-        : <EmptyTab message={EMPTY.files(build)} players={false} action={null} />}
+        : !short && <EmptyTab message={EMPTY.files(build)} players={false} action={null} />}
       changes={changes.length ? <EntityChanges changes={changes} name={title} /> : undefined}
       screenshots={<EntityScreenshots type="spell" id={spellId} name={title} />}
       comments={<EntityComments type="spell" id={spellId} />}

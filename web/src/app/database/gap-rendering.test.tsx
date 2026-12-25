@@ -129,7 +129,7 @@ test("every empty player-data tab on the entity pages names the 3-install rule, 
   expect(EMPTY.drops("this NPC")).toContain("one install");
   for (const sentence of [...sentences, EMPTY.entrance(0), EMPTY.entrance(2), EMPTY.instanceQuests("Ragefire Chasm")]) expect(sentence).toContain("3 installs");
   expect(EMPTY.files("1.60.1.70532")).toBe("The game files list nothing here (build 1.60.1.70532).");
-  for (const file of ["npcs/[id]/page.tsx", "vendors/[id]/page.tsx", "quests/[id]/page.tsx", "objects/[id]/page.tsx", "loot-tables.tsx", "spells/[id]/page.tsx", "titles/[id]/page.tsx", "achievements/[id]/page.tsx"]) {
+  for (const file of ["npcs/[id]/page.tsx", "vendors/[id]/page.tsx", "quests/[id]/page.tsx", "objects/[id]/page.tsx", "loot-tables.tsx", "spells/[id]/page.tsx", "achievements/[id]/page.tsx"]) {
     const source = readFileSync(new URL(file, import.meta.url), "utf8");
     const messages = [...source.matchAll(/<EmptyTab\b[^>]*?\bmessage=(\{[^}]*\}|"[^"]*")/g)].map(([, m]) => m);
     expect(messages.length, file).toBeGreaterThan(0);

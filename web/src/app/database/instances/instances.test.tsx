@@ -389,6 +389,22 @@ test("the loot section names every boss with no creature yet in one line, not on
   expect(down).not.toContain("<table");
 });
 
+test("the entrance column and its line follow the data: one line while none is confirmed, the column once one is", async () => {
+  const none = "No entrance listed here is confirmed yet.";
+  const list = async () => renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({}) }));
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: [] } };
+  const before = await list();
+  expect(before).not.toContain("Entrance confirmed");
+  expect(before).toContain(none);
+  // The files' mark is explained once, under the table.
+  expect(before).toContain("marks a name or a count from the game files that players have not confirmed yet.");
+  const entrances = ["install-a", "install-b", "install-c"].map((installId) => ({ installId, instanceMapId: 389, name: "Ragefire Chasm", instanceType: "party", mapId: 1454, x: 0.5, y: 0.5 }));
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances, encounters: [] } };
+  const after = await list();
+  expect(after).toContain("Entrance confirmed");
+  expect(after).not.toContain(none);
+});
+
 test("the list labels an instance the game files place no entrance for, with the reason in the name cell's title", async () => {
   // SYNTHETIC: three installs killed a boss in instance 3002, for which the files place no entrance and no kill
   // statistic gives a name.

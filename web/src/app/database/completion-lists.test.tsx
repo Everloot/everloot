@@ -121,7 +121,7 @@ test("factions list shows base entries unconfirmed when the rollup is null", asy
   const out = await html(FactionList(search()));
   expect(linked(out, "factions")).toEqual(["72-stormwind"]);
   // The rollup was not read: nothing is known about confirmation, so it is never called unconfirmed.
-  expect(out).toContain(">Unrecorded<");
+  expect(out).not.toContain(">Unrecorded<");
   expect(out).not.toContain("Unconfirmed");
   expect(out).toContain("data-confirmations-unread");
   expect(out).toContain("Player confirmations could not be read");
@@ -150,6 +150,37 @@ test("profession specialisations are grouped apart from the reputations, under t
   expect(found.split("data-specialisations")[1]).toContain('href="/database/factions/551-engineering-gnome"');
 });
 
+test("the factions and the specialisations each say how they stand, by their own rows alone", async () => {
+  const GNOME = { id: 551, name: "Engineering - Gnome", shown: true }, GOBLIN = { id: 550, name: "Engineering - Goblin", shown: true };
+  game.factions = [{ id: 72, name: "Stormwind", shown: true }, { id: 47, name: "Ironforge", shown: true }, GNOME, GOBLIN];
+  const reported = (...rows: Record<string, unknown>[]) => store.loadCompletion.mockResolvedValue({ state: rollup(rows), dataAsOf: at, unreachable: false });
+  const halves = async (q: Record<string, string> = {}) => (await html(FactionList(search(q)))).split("data-specialisations") as [string, string];
+  const NONE = "comes from the game files and is unconfirmed", EVERY = "here is confirmed";
+  const mark = 'data-badge="files"';
+
+  // Every faction confirmed, no specialisation: the table says all, its section says none, no row repeats it.
+  reported(...from(3, rep(72, "Stormwind")), ...from(3, rep(47, "Ironforge")));
+  let [table, specs] = await halves();
+  expect(table).toContain(`Every faction ${EVERY}`);
+  expect(specs).toContain(`Every specialisation here ${NONE}`);
+  expect(specs.split("<ul")[1]).not.toContain(mark);
+
+  // The other way round.
+  reported(...from(3, rep(551, "Engineering - Gnome")), ...from(3, rep(550, "Engineering - Goblin")));
+  [table, specs] = await halves();
+  expect(table).toContain(`Every faction here ${NONE}`);
+  expect(specs).toContain(`Every specialisation ${EVERY}`);
+
+  // One specialisation of two: no line for the section, a mark on the other one, a filter changing neither.
+  reported(...from(3, rep(551, "Engineering - Gnome")));
+  for (const q of [undefined, { q: "goblin" }]) {
+    [table, specs] = await halves(q);
+    expect(specs).not.toMatch(/Every specialisation/);
+    expect(specs.split('href="/database/factions/550-engineering-goblin"')[1]!.split("</li>")[0]).toContain(mark);
+  }
+  expect((await halves())[1].split('href="/database/factions/551-engineering-gnome"')[1]!.split("</li>")[0]).not.toContain(mark);
+});
+
 test("profession specialisations group by their profession, each group and its names in name order", async () => {
   game.factions = [
     { id: 551, name: "Engineering - Gnome", shown: true }, { id: 549, name: "Leatherworking - Tribal", shown: true },
@@ -169,10 +200,16 @@ test("profession specialisations group by their profession, each group and its n
   expect(armour).toMatch(/<span aria-hidden="true">Armorsmithing<\/span><span class="sr-only">Blacksmithing - Armorsmithing<\/span>/);
 });
 
+/** The English game file's rows for the four factions below, and the two headings players see them under. */
+const FACTION_FILE = [
+  { id: 69, name: "Darnassus", shown: true }, { id: 72, name: "Stormwind", shown: true }, { id: 76, name: "Orgrimmar", shown: true },
+  { id: 529, name: "Argent Dawn", shown: true }, { id: 469, name: "Alliance", shown: false }, { id: 67, name: "Horde", shown: false },
+];
+
 test("an agreed faction shows as confirmed and keeps the rollup's header", async () => {
-  game.factions = [{ id: 69, name: "Darnassus (base)", shown: true }, { id: 72, name: "Stormwind", shown: true }];
+  game.factions = FACTION_FILE;
   const out = await html(FactionList(search()));
-  expect(linked(out, "factions")).toEqual(["69-darnassus", "72-stormwind", "76-orgrimmar", "529-argent-dawn"]);
+  expect(linked(out, "factions")).toEqual(["529-argent-dawn", "69-darnassus", "76-orgrimmar", "72-stormwind"]);
   const agreed = rowOf(out, "/database/factions/69-darnassus");
   expect(out).toContain(">Confirmed</span></th>");
   expect(agreed).toContain(">Confirmed<");
@@ -186,7 +223,7 @@ test("an agreed faction shows as confirmed and keeps the rollup's header", async
 });
 
 test("a faction's name wears its side's colour; unconfirmed rows carry the hollow diamond", async () => {
-  game.factions = [{ id: 69, name: "Darnassus (base)", shown: true }, { id: 72, name: "Stormwind", shown: true }];
+  game.factions = FACTION_FILE;
   const out = await html(FactionList(search()));
   expect(rowOf(out, "/database/factions/69-darnassus")).toMatch(/class="[^"]*text-faction-alliance[^"]*">Darnassus</);
   expect(rowOf(out, "/database/factions/76-orgrimmar")).toMatch(/class="[^"]*text-faction-horde[^"]*">Orgrimmar</);
@@ -202,7 +239,8 @@ test("titles, quest chains and achievements list from the base too; statistics s
   game.achievements = { "50": { title: "Loremaster", points: 10, criteria: [{}, {}] }, "51": { title: "Kills", points: 0, criteria: [], statistic: true } };
   store.loadCompletion.mockResolvedValue({ state: null, dataAsOf: null, unreachable: true });
   const titles = await html(TitleList(search()));
-  expect(titles).toContain(">Unrecorded<");
+  expect(titles).not.toContain(">Unrecorded<");
+  expect(titles).toContain("Player confirmations could not be read");
   expect(titles).toContain("Titles in the game files: 1");
   const chains = await html(ChainList(search()));
   expect(linked(chains, "quest-chains")).toEqual(["1-the-missing-diplomat"]);
@@ -244,7 +282,7 @@ test("the list captions and descriptions keep the game files and the players apa
 
 test("the achievement list shows what three reporters agree on and hides the rest", async () => {
   const out = await html(AchievementList(search()));
-  expect(linked(out, "achievements")).toEqual(["2-level-10", "4-ten-quests", "9-explore-elwynn-forest"]);
+  expect(linked(out, "achievements")).toEqual(["9-explore-elwynn-forest", "2-level-10", "4-ten-quests"]);
   expect(out).toContain(">Exploration<");
   for (const hidden of ["Only Two Saw This", "Disputed", "Split Vote"]) expect(out).not.toContain(hidden);
   // Criteria wording is for the entry's own page, never the list.
@@ -282,7 +320,7 @@ test("an achievement's criteria table leaves out Required when no criterion need
 
 test("the faction list shows the standing header, and a faction with no header still lists", async () => {
   const out = await html(FactionList(search()));
-  expect(linked(out, "factions")).toEqual(["69-darnassus", "76-orgrimmar", "529-argent-dawn"]);
+  expect(linked(out, "factions")).toEqual(["529-argent-dawn", "69-darnassus", "76-orgrimmar"]);
   for (const hidden of ["Stormwind", "Thunder Bluff"]) expect(out).not.toContain(hidden);
   expect(out).toContain(">Alliance<");
 });
@@ -407,7 +445,7 @@ test("the title and quest chain lists apply the same three-reporter gate", async
   expect(linked(await html(TitleList(search({ q: "corp" }))), "titles")).toEqual(["5-corporal"]);
   expect(linked(await html(TitleList(search({ sort: "-name" }))), "titles")).toEqual(["4-private", "5-corporal"]);
   const chains = await html(ChainList(search()));
-  expect(linked(chains, "quest-chains")).toEqual(["900-the-defias", "901-long-road"]);
+  expect(linked(chains, "quest-chains")).toEqual(["901-long-road", "900-the-defias"]);
   expect(chains).toContain(">2+<");
   expect(chains).not.toContain("Two Chain");
   await expect(TitleList(search({ sort: "points" }))).rejects.toThrow("NEXT_NOT_FOUND");
@@ -480,20 +518,20 @@ test("base is true when a game file was read and holds no eligible entry; null o
 });
 
 test("a base-only faction page says it is in the game files, unconfirmed, and never claims player reports", async () => {
-  game.factions = [{ id: 72, name: "Stormwind", shown: true }];
+  game.factions = [{ id: 69, name: "Darnassus", shown: true }, { id: 72, name: "Stormwind", shown: true }];
   const out = await html(FactionPage(page("72-stormwind")));
-  expect(out).toContain("found in game files, unconfirmed");
+  expect(out).toContain("Found in game files, unconfirmed");
   expect(out).not.toContain("as players reported it");
   const description = (await factionMetadata(page("72-stormwind"))).description;
   expect(description).toContain("Found in game files, unconfirmed");
   expect(description).not.toContain("three players");
-  expect((await factionMetadata(page("69-darnassus"))).description).toContain("as three installs reported it");
+  expect((await factionMetadata(page("69-darnassus"))).description).toContain("Three installs report it");
 });
 
 test("a base-only title page says it is in the game files, unconfirmed", async () => {
   game.titles = [{ id: 8, name: "%s, Champion" }];
   const out = await html(TitlePage(page("8-champion")));
-  expect(out).toContain("found in game files, unconfirmed");
+  expect(out).toContain("Found in game files, unconfirmed");
   expect(out).not.toContain("as players reported it");
   const description = (await titleMetadata(page("8-champion"))).description;
   expect(description).toContain("Found in game files, unconfirmed");
@@ -566,16 +604,19 @@ test("a one-quest game-file chain explains why it is listed", async () => {
   expect(out).toContain("Position 1");
 });
 
-test("the faction list links the parent the files name and counts each faction's sub-factions", async () => {
+test("the faction list has one Group column: the parent the files name, or how many factions a heading one holds", async () => {
   game.factions = [{ id: 169, name: "Steamwheedle Cartel", shown: true }, { id: 21, name: "Booty Bay", shown: true, parentId: 169 }, { id: 577, name: "Everlook", shown: true, parentId: 169 }];
   const out = await html(FactionList(search()));
-  expect(out).toContain(">Parent<");
-  expect(out).toContain(">Sub-factions<");
+  expect(out).toContain('href="/database/factions?sort=group"');
+  expect(out).not.toMatch(/>Parent<|>Sub-factions</);
   const bay = rowOf(out, "/database/factions/21-booty-bay");
   expect(bay).toContain('href="/database/factions/169-steamwheedle-cartel"');
   // The cartel's own row: the one whose name cell links it (Booty Bay's row links it as the parent).
   const cartel = (out.split("<tr").find((r) => r.includes('href="/database/factions/169-steamwheedle-cartel" class="min-w-0')) ?? "").split("<td");
-  expect(cartel.some((cell) => /^[^>]*>2<\/td>/.test(cell))).toBe(true);
+  expect(cartel.some((cell) => /^[^>]*>2 factions<\/td>/.test(cell))).toBe(true);
+  // Sorted by group, the heading faction and the ones under it stand together, away from the ungrouped ones.
+  const grouped = linked(await html(FactionList(search({ sort: "group" }))), "factions").filter((x, i, a) => a.indexOf(x) === i);
+  expect(grouped.slice(0, 3).sort()).toEqual(["169-steamwheedle-cartel", "21-booty-bay", "577-everlook"]);
 });
 
 test("the title list says whether each title goes before or after the name", async () => {
@@ -609,11 +650,11 @@ test("a confirmed title and its game-files row are one row: the files' kind, the
   expect(linked(out, "titles")).toEqual(["5-corporal", "1017-of-the-magram", "4-private", "1260-sergeant", "1273-sergeant"]);
   expect(out).toContain("Titles in the game files or reported by players: 5, 2 confirmed by players");
   const corporal = rowOf(out, "/database/titles/5-corporal");
-  expect(corporal).toContain("Corporal &lt;Name&gt;");
+  expect(corporal).toContain("Corporal <span class=\"text-muted\">Yourname</span>");
   expect(corporal).toMatch(/>Prefix</);
   expect(corporal).toMatch(/>Confirmed</);
   expect(out).not.toContain('href="/database/titles/1259-corporal"');
-  // Name order reads the title, not the "<Name>" slot: Corporal, of the Magram, Private, Sergeant.
+  // Name order reads the title, not the sample name's slot: Corporal, of the Magram, Private, Sergeant.
   expect(linked(await html(TitleList(search({ sort: "name" }))), "titles")).toEqual(["5-corporal", "1017-of-the-magram", "4-private", "1260-sergeant", "1273-sergeant"]);
 });
 
@@ -688,9 +729,73 @@ test("the achievement and faction menus count with the name box on, and a catego
 test("QA round 13: a one-quest chain counts one quest, singular", async () => {
   game.questLines = [{ id: 1, name: "The Missing Diplomat", questIds: [11] }];
   const list = await html(ChainList(search()));
-  expect(list).toContain("1 quest · ID 1");
+  expect(list).toMatch(/>1 quest · [^<]*ID 1</);
   expect(list).not.toContain("1 quests");
   const one = await html(ChainPage(page("1-the-missing-diplomat")));
   expect(one).toContain("1 quest");
   expect(one).not.toContain("1 quests");
+});
+
+test("names three players report from a French game show in English, by the game files' name for the same id", async () => {
+  serve([
+    ...from(3, rep(59, "Confrérie du thorium", "Classique")),
+    ...from(3, rep(510, "Les Profanateurs", "Horde")),
+    // An id the files do not list: its language is unknown, so no name is shown as if it were English.
+    ...from(3, rep(990001, "Terrier des Peau-d'écorce", "Classique")),
+    ...from(3, ach(50, "Maître des traditions", "Quêtes", 10, 1)),
+    ...from(3, { kind: "quest_chain_catalog", questLineId: 1, name: "Le diplomate disparu", questIds: [11, 10] }),
+  ]);
+  game.factions = [
+    { id: 59, name: "Thorium Brotherhood", shown: true, parentId: 1118 }, { id: 1118, name: "Classic", shown: false },
+    { id: 510, name: "The Defilers", shown: true, parentId: 67 }, { id: 67, name: "Horde", shown: false },
+  ];
+  game.questLines = [{ id: 1, name: "The Missing Diplomat", questIds: [11, 10] }];
+  game.achievements = { "50": { title: "Loremaster", points: 10, criteria: [{ text: "Complete 700 quests" }] } };
+
+  const out = await html(FactionList(search()));
+  expect(linked(out, "factions").sort()).toEqual(["510-the-defilers", "59-thorium-brotherhood", "990001-unnamed-faction-id-990001"]);
+  for (const french of ["Confrérie", "Profanateurs", "Terrier", "Classique"]) expect(out, french).not.toContain(french);
+  expect(rowOf(out, "/database/factions/59-thorium-brotherhood")).toContain(">Classic<");
+  // Every row is confirmed here, so the line above the list says it once.
+  expect(out).toContain("Every faction here is confirmed");
+  expect(out).toContain("Unnamed faction (ID 990001)");
+
+  // The French address keeps working: it leads to the English one.
+  await expect(html(FactionPage(page("59-confrerie-du-thorium")))).rejects.toThrow("REDIRECT /database/factions/59-thorium-brotherhood");
+  const unnamed = await factionMetadata(page("990001-unnamed-faction-id-990001"));
+  expect(unnamed.description).toContain("do not name, ID 990001");
+  expect(unnamed.description).not.toContain("The Unnamed");
+
+  const achievements = await html(AchievementList(search()));
+  expect(linked(achievements, "achievements")).toEqual(["50-loremaster"]);
+  expect(achievements).not.toMatch(/Maître|Quêtes/);
+  // Three installs confirm the entry and its points. The name is the files', so no line gives it to the players.
+  const achievement = await html(AchievementPage(page("50-loremaster")));
+  expect(achievement).not.toMatch(/Maître|Quêtes|Secret criterion/);
+  expect(achievement).not.toContain("as players reported it");
+  expect(achievement).toContain("Loremaster, confirmed by players, name from the game files");
+  expect(achievement).toMatch(/The points are as they reported them; the name[^.]* shown are the game files&#x27; \(build [^)]+\), unconfirmed/);
+  expect(achievement).toContain("Confirmed: three installs reported this achievement identically");
+  const chain = await html(ChainPage(page("1-the-missing-diplomat")));
+  expect(chain).not.toMatch(/as players reported it|Players agree on the name/);
+  expect(chain).toContain("The Missing Diplomat, confirmed by players, name from the game files");
+  expect(chain).toContain("The name is shown from the English game files");
+  expect(chain).toContain("Players reported it, three installs agreeing");
+  expect((await chainMetadata(page("1-the-missing-diplomat"))).description).toContain("the name is from the game files, unconfirmed");
+  expect(linked(await html(ChainList(search())), "quest-chains")).toEqual(["1-the-missing-diplomat"]);
+});
+
+test("a name players report in the files' own words stays theirs", async () => {
+  serve([...from(3, ach(50, "Loremaster", "Quests", 10, 1)), ...from(3, { kind: "quest_chain_catalog", questLineId: 1, name: "The Missing Diplomat", questIds: [11, 10] })]);
+  game.questLines = [{ id: 1, name: "The Missing Diplomat", questIds: [11, 10] }];
+  game.achievements = { "50": { title: "Loremaster", points: 10, criteria: [{ text: "Complete 700 quests" }] } };
+  expect(await html(AchievementPage(page("50-loremaster")))).toContain("Loremaster, as players reported it");
+  const chain = await html(ChainPage(page("1-the-missing-diplomat")));
+  expect(chain).toContain("The Missing Diplomat, as players reported it");
+  expect(chain).toContain("Players agree on the name.");
+});
+
+test("a faction file that cannot be read changes no reported name", async () => {
+  serve(from(3, rep(59, "Thorium Brotherhood")));
+  expect(linked(await html(FactionList(search())), "factions")).toEqual(["59-thorium-brotherhood"]);
 });

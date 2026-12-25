@@ -6,6 +6,7 @@ import { CLIENT_LAYER } from "@kb/client-layer-file";
 import EntityLink from "@/components/EntityLink";
 import { loadSiteAssets, loadSpellNames } from "@/lib/game-assets";
 import { CollectiblePage, collectibleMetadata, FILES_NAME } from "../../collectible-page";
+import { neighbours } from "../../short-page";
 
 export const dynamic = "force-dynamic";
 
@@ -35,12 +36,20 @@ export default async function PetPage(props: Props) {
     `The game files list it as pet species ${pet.id}, named by its creature (${pet.creatureId}) and summoned by spell ${pet.spellId}.`,
     FILES_NAME,
   ];
+  const pets = petEntries() ?? [];
+  const spell = <EntityLink kind="spell" id={pet.spellId} name={spellNames?.names.get(pet.spellId)} icon={assets?.spellIcons.get(pet.spellId)} />;
   return (
     <CollectiblePage
       list="/database/pets" path={path} name={pet.name} kind="Companion pet" id={pet.id}
       icon={assets?.petIcons.get(pet.id)}
+      // The files give a pet its summoning spell and nothing else a player can use, so every pet page is a short one.
+      meta={[<span key="spell">summoned by {spell}</span>]}
+      short={{
+        needs: ["How to get it.", "What it costs, if someone sells it."],
+        more: { heading: "More pets", links: neighbours(pets, (p) => p.id === pet.id).map((p) => ({ href: petHref(p.id, p.name), name: p.name })), all: { href: "/database/pets", name: "All companion pets" } },
+      }}
       facts={[
-        { label: "Summoned by", value: <EntityLink kind="spell" id={pet.spellId} name={spellNames?.names.get(pet.spellId)} icon={assets?.spellIcons.get(pet.spellId)} /> },
+        { label: "Summoned by", value: spell },
         { label: "Creature", value: pet.creatureId, numeric: true },
         { label: "Build", value: collectionsBuild() ?? "Unrecorded", numeric: true },
       ]}

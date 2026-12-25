@@ -82,7 +82,7 @@ test("a confirmed faction page has the header meta, the facts, In short, Open da
   expect(out).toContain("Players reported it in their reputation pane, three installs agreeing.");
   expect(out).toContain("The game files list it under Steamwheedle Cartel.");
   expect(out).toContain("No quest is linked to it yet.");
-  expect(out).toContain("Players agree on the name.");
+  expect(out).toContain("The name is shown from the English game files; players confirm the faction, in whatever language they play.");
   expect(out).toContain('href="/database#reading"');
   // Open data: the copy button, and no Raw JSON link since no tooltip route serves a faction.
   expect(out).toContain("Copy for AI");
@@ -103,7 +103,7 @@ test("the Open data text is the page's own lines with the source address", async
     "Players reported it in their reputation pane, three installs agreeing.",
     "The game files list it under Steamwheedle Cartel.",
     "No quest is linked to it yet.",
-    "Players agree on the name.",
+    "The name is shown from the English game files; players confirm the faction, in whatever language they play.",
     "Source: https://everloot.app/database/factions/21-booty-bay",
   ]);
 });
@@ -117,7 +117,7 @@ test("a faction only the game files know keeps an empty meter for player reports
   expect(out).toContain("The game files list it.");
   expect(out).toContain("The name is shown from the game files; players have not reported it yet.");
   expect(out).not.toContain("It has no agreed name yet");
-  expect(out).toContain("found in game files, unconfirmed");
+  expect(out).toContain("Found in game files, unconfirmed");
   expect(out).not.toContain("Not reported");
   expect(factOf(out, "Track this")).toContain('href="/tools/collections"');
   expect((await meta("529-argent-dawn")).description).toContain("Found in game files, unconfirmed");
@@ -130,7 +130,7 @@ test("a faction two installs reported shows a meter at two, and stays unconfirme
   const out = await html("529-argent-dawn");
   expect(factOf(out, "Player reports")).toContain('data-agreement="2"');
   expect(factOf(out, "Player reports")).toContain("2 of 3");
-  expect(out).toContain("found in game files, unconfirmed");
+  expect(out).toContain("Found in game files, unconfirmed");
   expect(out).not.toContain("3 of 3 installs agree");
 });
 

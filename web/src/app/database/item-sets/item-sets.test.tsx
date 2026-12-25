@@ -23,8 +23,11 @@ vi.mock("@/lib/game-assets", async (importOriginal) => ({
     unreachable: false, degraded: false, indexed: true,
   }),
 }));
+// The cron's stored item view, which the list's icons read; null is a view not written yet.
+const view = vi.hoisted(() => ({ stored: null as unknown, corpus: 0 }));
+vi.mock("@/lib/item-view-store", () => ({ loadItemView: async () => view.stored }));
 vi.mock("@/lib/shown-item-names", () => ({
-  loadShownNames: async () => ({
+  loadShownNames: async () => (view.corpus++, {
     facts: { unreachable: false }, agreed: new Map([[11729, "Savage Gladiator Chain"], [11728, "Savage Gladiator Leggings"]]), matched: null,
     named: { has: (id: number) => id === 11729 || id === 11728 }, showsTip: (id: number) => id === 11729 || id === 11728, degraded: false,
   }),
@@ -44,7 +47,7 @@ import ItemSetListPage from "./page";
 const html = async (id: string) => renderToStaticMarkup(await ItemSetPage({ params: Promise.resolve({ id }) }));
 const list = async (search: Record<string, string> = {}) => renderToStaticMarkup(await ItemSetListPage({ searchParams: Promise.resolve(search) }));
 
-beforeEach(() => { files.sets = true; seen.unreachable = false; seen.none = false; });
+beforeEach(() => { files.sets = true; seen.unreachable = false; seen.none = false; view.stored = null; view.corpus = 0; });
 
 test("a piece the files give only an icon for still shows that icon", async () => {
   const out = await html("1");
@@ -131,4 +134,16 @@ test("the list: every set by name, with pieces, bonuses and classes, filtered by
   const plain = await list();
   expect(plain).toContain(">Item set 1</a>");
   expect(plain).toContain("could not be read just now");
+});
+
+test("the list's icons come from the stored item view, and with none it lists the same sets without reading the uploads", async () => {
+  view.stored = { agreed: new Map([[11729, "Savage Gladiator Chain"]]), dropped: new Set() };
+  const row = (out: string) => out.split('href="/database/item-sets/1"')[0]!.split("<tr").at(-1)!;
+  const withIcons = await list({ q: "1" });
+  expect(row(withIcons)).toContain('src="https://assets.test/icon.webp"');
+  view.stored = null;
+  const without = await list({ q: "1" });
+  expect(without).toContain('<a href="/database/item-sets/1">The Gladiator</a>');
+  expect(row(without)).not.toContain("<img");
+  expect(view.corpus).toBe(0);
 });

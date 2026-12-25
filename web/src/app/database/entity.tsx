@@ -2,12 +2,14 @@ import { Fragment, isValidElement, type ReactNode } from "react";
 import Link from "@/components/Link";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import JsonLd from "@/components/JsonLd";
+import TrailNav from "@/components/TrailNav";
 import { AgreementMeter, Container, DataTable, Facts, GET_THE_ADDON, InShort, OpenData, QUALITY_TEXT, type Column, type Fact, type Quality } from "@/components/ui";
 import { trailFor } from "@/lib/breadcrumbs";
 import type { ModelPicture as ModelPictureFile } from "@/lib/game-renders";
 import { breadcrumbJsonLd, entityPageJsonLd, type Crumb } from "@/lib/jsonld";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import { pinLink, WORLD_MAP } from "@/lib/world-map";
+import { MoreOfKind, StillNeeded, type ShortPage } from "./short-page";
 
 // The layout every database entity page shares (item, NPC, object, quest, spell, vendor, achievement, faction, title,
 // quest chain, zone and instance), read like an item database: a compact title with its type line, the tooltip box
@@ -30,16 +32,7 @@ export function EntityHeader({ trail, title, quality, icon, meta = [], aside, sh
     <header data-slot="header" data-page-header data-entity-header className={`mb-4 flex min-w-0 items-center gap-3 ${aside || showTrail ? "flex-wrap" : ""}`.trim()}>
       {emitJsonLd && <JsonLd data={breadcrumbJsonLd(trail)} />}
       {showTrail && trail.length > 1 && (
-        <nav aria-label="Database breadcrumb" className="basis-full">
-          <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted">
-            {trail.slice(0, -1).map((crumb, i) => (
-              <li key={crumb.path} className="flex items-center gap-2">
-                {i > 0 && <span aria-hidden="true">/</span>}
-                <Link href={crumb.path} className={LINK}>{crumb.name}</Link>
-              </li>
-            ))}
-          </ol>
-        </nav>
+        <TrailNav links={trail.slice(0, -1)} />
       )}
       {icon}
       <div className={aside ? "min-w-0 flex-[1_1_16rem] max-sm:basis-0" : "min-w-0"}>
@@ -160,7 +153,6 @@ export const EMPTY = {
   /** `build` is the client build that was read. */
   files: (build: string) => `The game files list nothing here (build ${build}).`,
   criteria: "The criteria show once three installs report the same full list.",
-  titleRewards: "No achievement is linked to this title yet. The game files read so far name no title rewards; an achievement shows once 3 installs report it.",
 } as const;
 
 /** What a player-data tab says when storage cannot be read: unrecorded, never zero. */
@@ -262,15 +254,19 @@ export function EntitySidebar({ children }: { children: ReactNode }) {
  */
 export const ENTITY_SLOTS = ["header", "top", "notices", "side", "media", "summary", "map", "main", "related", "changes", "screenshots", "comments", "footer"] as const;
 
+/** The slots of a short page (EntityPage's `short`), in order: the last three sit inside its closed "Data details". */
+export const SHORT_ENTITY_SLOTS = ["header", "lead", "need", "notices", "map", "main", "related", "changes", "screenshots", "comments", "more", "top", "summary", "footer"] as const;
+
 /**
  * The one template every database entity page fills, so they all read alike: the header (icon, name, type line), the lead when present, the
  * top band (tooltip box or art, and the quick facts), any notices about them, the side column (a model picture or map,
  * then In short), the map of its positions (before the tabs, whose pin tables are its text), the main tabs, related
  * (lore, more sections), changes, screenshots, comments, and last the
  * open-data row with its Report wrong data link and any credit line. Pages pass what they have; they never reorder.
+ * A page with little to show passes `short` instead of a box, and gets the compact layout (./short-page.tsx).
  */
 export function EntityPage({
-  name, degraded, jsonLd, header, lead, box, facts, notices, media, summary, main, related, map, changes, screenshots, comments, community, openData, credit, collapseDetails = false,
+  name, degraded, jsonLd, header, lead, box, facts, notices, media, summary, main, related, map, changes, screenshots, comments, community, openData, credit, collapseDetails = false, short,
 }: {
   /** The plain name, for the quick facts' label. */
   name: string;
@@ -296,17 +292,58 @@ export function EntityPage({
   community?: ReactNode;
   /** Keep supporting facts and imagery in a disclosure on pages that lead with gameplay. */
   collapseDetails?: boolean;
+  /** A page we hold little about: the one compact layout. Its box is not drawn, so a line only the box held goes in the header or the lead. */
+  short?: ShortPage | null | false;
   openData?: Parameters<typeof OpenData>[0] | null | false;
   credit?: ReactNode;
 }) {
   const inShort = summary && summary.length > 0;
-  const top = <EntityTop box={box} facts={facts && <Facts layout="list" label={`${name}: quick facts`} items={foldUnreported(facts)} />} />;
+  const quickFacts = facts && <Facts layout="list" label={`${name}: quick facts`} items={foldUnreported(facts)} />;
+  const top = <EntityTop box={box} facts={quickFacts} />;
+  const shortLines = inShort && <div data-slot="summary"><InShort summary="In short" bullets={summary} note={<Link href="/database#reading" className={LINK}>How to read these numbers</Link>} /></div>;
   const side = (media || inShort) && (
     <EntitySidebar>
       {media && <div data-slot="media">{media}</div>}
-      {inShort && <div data-slot="summary"><InShort summary="In short" bullets={summary} note={<Link href="/database#reading" className={LINK}>How to read these numbers</Link>} /></div>}
+      {shortLines}
     </EntitySidebar>
   );
+  // flow-root: OpenData's own top margin adds to this one in the grid and in the flow alike.
+  const footer = (openData || credit) && (
+    <div data-slot="footer" className="mt-3 flow-root">
+      {openData && <OpenData {...openData} />}
+      {credit}
+    </div>
+  );
+  // Everything after the top of the page, in the one order both layouts keep.
+  const body = <>
+    {map && <div data-slot="map" className="mt-6">{map}</div>}
+    {main && <div data-slot="main" className="mt-6">{main}</div>}
+    {related && <div data-slot="related" className="mt-6 space-y-6 empty:hidden">{related}</div>}
+    {changes && <div data-slot="changes">{changes}</div>}
+    {screenshots && <div data-slot="screenshots">{screenshots}</div>}
+    {comments && <div data-slot="comments">{comments}</div>}
+    {community}
+  </>;
+  if (short) {
+    return (
+      <Container width="data">
+        {degraded !== undefined && <EdgeDegraded when={degraded} />}
+        {jsonLd && <JsonLd data={entityPageJsonLd(jsonLd)} />}
+        <EntityLayout singleColumn>
+          <EntityHeader {...header} />
+          {lead && <div data-slot="lead" className="mb-4 max-w-2xl text-fg-2">{lead}</div>}
+          <StillNeeded {...short} />
+          {notices && <div data-slot="notices">{notices}</div>}
+          {body}
+          <MoreOfKind {...short} />
+          <details className="border-y border-line py-1">
+            <summary className="min-h-10 cursor-pointer py-2 text-control font-medium text-fg">Data details</summary>
+            <div className="max-w-3xl py-2"><EntityTop box={null} facts={quickFacts} />{shortLines}{footer}</div>
+          </details>
+        </EntityLayout>
+      </Container>
+    );
+  }
   return (
     <Container width="data">
       {degraded !== undefined && <EdgeDegraded when={degraded} />}
@@ -322,20 +359,8 @@ export function EntityPage({
         ) : top}
         {notices && <div data-slot="notices">{notices}</div>}
         {!collapseDetails && side}
-        {map && <div data-slot="map" className="mt-6">{map}</div>}
-        {main && <div data-slot="main" className="mt-6">{main}</div>}
-        {related && <div data-slot="related" className="mt-6 space-y-6 empty:hidden">{related}</div>}
-        {changes && <div data-slot="changes">{changes}</div>}
-        {screenshots && <div data-slot="screenshots">{screenshots}</div>}
-        {comments && <div data-slot="comments">{comments}</div>}
-        {community}
-        {(openData || credit) && (
-          // flow-root: OpenData's own top margin adds to this one in the grid and in the flow alike.
-          <div data-slot="footer" className="mt-3 flow-root">
-            {openData && <OpenData {...openData} />}
-            {credit}
-          </div>
-        )}
+        {body}
+        {footer}
       </EntityLayout>
     </Container>
   );

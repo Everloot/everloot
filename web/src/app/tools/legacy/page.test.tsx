@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
@@ -5,6 +6,10 @@ import LegacyPerks from "./LegacyPerks";
 import { LEGACY_PERKS } from "@/data/game-data/legacy-perks";
 import { TOOL_GROUPS } from "@/data/tools";
 import { LegacyPerkCatalog } from "@kb/legacy-perks/catalog";
+import { lostOnPhone } from "@/test/phone-facts";
+
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: Document } } };
+const tablesOf = (page: string) => [...new JSDOM(page).window.document.querySelectorAll("table")];
 
 vi.mock("next/link", () => ({
   default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a>,
@@ -105,6 +110,15 @@ test("an unknown cost, cap or gate scope shows no number", () => {
   expect(html).toContain("Estimated shared cap unknown");
   expect(html).toContain("May need 5 points first (unconfirmed). Points counted are unknown.");
   expect(html).not.toContain('role="meter"');
+});
+
+test("on a phone each perk of the reference keeps its ids, ranks, requirement and gate under its name", async () => {
+  const tables = tablesOf(reference(await page()));
+  expect(tables).toHaveLength(LEGACY_PERKS.trees.length);
+  for (const table of tables) {
+    expect(table.querySelectorAll("[data-phone-facts]")).toHaveLength(table.querySelectorAll("tbody tr").length);
+    expect(lostOnPhone(table)).toEqual([]);
+  }
 });
 
 test("is in the Tools menu", () => {

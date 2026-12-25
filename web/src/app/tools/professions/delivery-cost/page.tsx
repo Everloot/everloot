@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
-import { formatCopper, itemMarket, marketHouses } from "@kb/market";
+import { itemMarket, marketHouses } from "@kb/market";
 import Link from "@/components/Link";
 import { Badge, Card, Container, DataTable, Input, PageHeader, SectionHeading, type Column } from "@/components/ui";
+import Coins from "@/components/ui/Coins";
 import { CLIENT_CRATES } from "@/data/game-data/client-crates";
 import { HOUSES, houseSlug, realmForSlug, realmSlug, scanDayText } from "@/lib/auction-house";
 import { realmChoice } from "@/lib/realms";
 import { trailFor } from "@/lib/breadcrumbs";
 import { STALE_DAYS } from "@/lib/crafting-profit";
+import { MONEY_PATTERN, parseMoney } from "@/lib/money-input";
 import { NAME_FROM, shownItemName, type ShownItemName } from "@/lib/items";
 import { pageMetadata } from "@/lib/seo";
 import { loadShownNames } from "@/lib/shown-item-names";
@@ -37,19 +39,37 @@ type Search = Record<string, string | string[] | undefined>;
 type Price = { copper: number | null; basis: string };
 type Result = { option: number; item: number | null; name: ShownItemName | null; cost: number | null; net: number | null; perFavor: number | null; price: Price };
 
-const first = (value: Search[string]) => (Array.isArray(value) ? value[0] : value)?.trim().slice(0, 40) ?? "";
+const first = (value: Search[string]) => (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
 const integer = (value: string) => /^\d{1,9}$/.test(value) ? Number(value) : null;
 const positive = (value: string) => integer(value) || null;
-const signedCopper = (value: number | null) => value === null ? "Unknown" : `${value < 0 ? "−" : ""}${formatCopper(Math.abs(value))}`;
+const price = (value: number | null) => value === null ? "Unknown" : <Coins copper={value} />;
 
-function NumberField({ name, label, search }: {
-  name: string; label: string; search: Search;
+function NumberField({ name, label, search, hint }: {
+  name: string; label: string; search: Search; hint?: string;
 }) {
-  return <label className="grid min-w-0 gap-1 text-cell text-fg-2">
-    {label}
-    <Input name={name} inputMode="numeric" pattern="[0-9]{1,9}" maxLength={9} defaultValue={first(search[name])} />
-  </label>;
+  return <div className="min-w-0">
+    <label className="grid gap-1 text-cell text-fg-2">
+      {label}
+      <Input name={name} inputMode="numeric" pattern="[0-9]{1,9}" maxLength={9} defaultValue={first(search[name])} aria-describedby={hint && `${name}-hint`} />
+    </label>
+    {hint && <p id={`${name}-hint`} className="mt-1 text-meta text-muted">{hint}</p>}
+  </div>;
 }
+
+/** A price as the game writes it, or a plain number of copper. No number keypad on a phone: it has no g, s or c. */
+function MoneyField({ name, label, search, hint }: { name: string; label: string; search: Search; hint?: string }) {
+  return <div className="min-w-0">
+    <label className="grid gap-1 text-cell text-fg-2">
+      {label}
+      <Input name={name} pattern={MONEY_PATTERN} title="A price like 1g 27s 2c" placeholder="1g 27s 2c" autoComplete="off" autoCapitalize="none" defaultValue={first(search[name])} aria-describedby={hint && `${name}-hint`} />
+    </label>
+    {hint && <p id={`${name}-hint`} className="mt-1 text-meta text-muted">{hint}</p>}
+  </div>;
+}
+
+/** An amount, or "Unknown" with what is missing to work it out. */
+const Amount = ({ value, needs }: { value: number | null; needs: string }) =>
+  value === null ? <>Unknown <span className="block text-meta text-muted">{needs}</span></> : price(value);
 
 /** A shown item name with its source: a tooltip for players' and the wiki's names, the unconfirmed marker for the files'. */
 function NameText({ name }: { name: ShownItemName }) {
@@ -60,7 +80,7 @@ function NameText({ name }: { name: ShownItemName }) {
 function quote(
   manual: string, itemId: number | null, lookup: (id: number) => Price,
 ): Price {
-  if (manual) return { copper: integer(manual), basis: "Your price" };
+  if (manual) return { copper: parseMoney(manual), basis: "Your price" };
   return itemId === null ? { copper: null, basis: "No unit price entered" } : lookup(itemId);
 }
 
@@ -94,7 +114,7 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
   const entryItem = first(search.entryItem);
   const crate = CRATES.find((c) => c.id === entryItem);
   const entry = quote(first(search.entry), positive(entryItem), lookup);
-  const payout = integer(first(search.payout));
+  const payout = parseMoney(first(search.payout));
   const favor = positive(first(search.favor));
   const options = BUNDLES.map((option) => {
     const item = first(search[`item${option}`]);
@@ -102,31 +122,34 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
     return { option, item, name, quantity: first(search[`quantity${option}`]), unit: first(search[`unit${option}`]) };
   });
   const bundles = options.filter(({ item, quantity, unit }) => item || quantity || unit);
-  const invalid = [first(search.entry), first(search.payout), first(search.favor), ...bundles.map((b) => b.unit)].some((v) => v && integer(v) === null)
+  const invalid = [first(search.entry), first(search.payout), ...bundles.map((b) => b.unit)].some((v) => v && parseMoney(v) === null)
+    || (first(search.favor) !== "" && integer(first(search.favor)) === null)
     || [first(search.entryItem), ...bundles.map((b) => b.item)].some((v) => v && positive(v) === null)
     || bundles.some((b) => positive(b.quantity) === null);
 
   const rows: Result[] = calculated && !invalid ? bundles.map((b) => {
     const item = positive(b.item);
     const quantity = positive(b.quantity)!;
-    const price = quote(b.unit, item, lookup);
-    const total = entry.copper === null || price.copper === null ? null : entry.copper + quantity * price.copper;
+    const unit = quote(b.unit, item, lookup);
+    const total = entry.copper === null || unit.copper === null ? null : entry.copper + quantity * unit.copper;
     const cost = Number.isSafeInteger(total) ? total : null;
     const net = cost === null || payout === null ? null : cost - payout;
-    return { option: b.option, item, name: b.name, price, cost, net, perFavor: net === null || favor === null ? null : Math.round(net / favor) };
+    return { option: b.option, item, name: b.name, price: unit, cost, net, perFavor: net === null || favor === null ? null : Math.round(net / favor) };
   }) : [];
   const lowest = rows.length > 1 && rows.every((r) => r.cost !== null) ? Math.min(...rows.map((r) => r.cost!)) : null;
+  const cheapest = (r: Result) => lowest !== null && r.cost === lowest;
   const columns: Column<Result>[] = [
     { key: "bundle", header: "Option", cell: (r) => <div>
       Bundle {r.option}{r.name ? <> · <NameText name={r.name} /></> : r.item === null ? "" : ` · Item ${r.item}`}
-      {lowest !== null && r.cost === lowest && <div className="text-meta text-accent">Lowest complete cost</div>}
+      {cheapest(r) && <div className="text-meta text-accent">Lowest complete cost</div>}
     </div> },
     { key: "unit", header: "Material unit price", cell: (r) => <div>
-      {signedCopper(r.price.copper)} <span className="block text-meta text-muted">{r.price.basis}</span>
+      {price(r.price.copper)} <span className="block text-meta text-muted">{r.price.basis}</span>
     </div> },
-    { key: "cost", header: "Total cost", numeric: true, cell: (r) => signedCopper(r.cost) },
-    { key: "net", header: "Cost after reward", numeric: true, cell: (r) => signedCopper(r.net) },
-    { key: "favor", header: "Net per Favor", numeric: true, cell: (r) => signedCopper(r.perFavor) },
+    { key: "cost", header: "Total cost", numeric: true, cell: (r) => <Amount value={r.cost} needs={
+      entry.copper === null ? "Needs the crate or writ price" : r.price.copper === null ? "Needs the material price" : "Too large to add up"} /> },
+    { key: "net", header: "Cost after reward", numeric: true, cell: (r) => <Amount value={r.net} needs={r.cost === null ? "Needs the total cost" : "Needs the coin reward"} /> },
+    { key: "favor", header: "Net per Favor", numeric: true, cell: (r) => <Amount value={r.perFavor} needs={r.net === null ? "Needs the cost after reward" : "Needs the Favor earned"} /> },
   ];
 
   return <Container width="data">
@@ -135,21 +158,8 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
       <form action={`${PATH}#delivery-result`} method="get" className="space-y-5">
         <input type="hidden" name="calculate" value="1" />
         <div className="space-y-2">
-          <SectionHeading as="h2">Waylaid Crates</SectionHeading>
-          <p className="text-sm text-fg-2">Choose a crate to fill in its material bundles from Forever client build {CLIENT_CRATES.build.version}. Prices, the coin reward and Favor stay blank for you to enter.</p>
-          <ul className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
-            {CRATES.map((c) => {
-              const name = nameOf(Number(c.id));
-              return <li key={c.id} className="min-w-0">
-                <Link href={realmHouseHref(PATH, crateSearch(c), realm, house)} prefetch={false} title={name && name.source !== "files" ? NAME_FROM[name.source] : undefined} className="text-fg underline underline-offset-4">{crateLabel(c.id, name)}</Link>
-                {name?.source === "files" && <> <Badge tone="files" /></>}
-              </li>;
-            })}
-          </ul>
-        </div>
-        <div className="space-y-2">
-          <SectionHeading as="h2">Prices</SectionHeading>
-          <p className="text-sm text-fg-2">Enter prices in copper (1 silver = 100 copper). Enter 0 for anything you already have. Leave a price blank to use a recent Everloot market value for its item ID.</p>
+          <SectionHeading as="h2">Where</SectionHeading>
+          <p className="text-sm text-fg-2">Choose a realm and auction house to fill blank prices from Everloot’s market values.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid min-w-0 gap-1 text-cell text-fg-2">Realm
               <select name="realm" className={STACKED_SELECT_CLASS} defaultValue={realm ?? ""}>
@@ -166,34 +176,49 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
             </label>
           </div>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <NumberField name="entryItem" label="Empty crate or writ item ID" search={search} />
-          <NumberField name="entry" label="Empty crate or writ price" search={search} />
-          <NumberField name="payout" label="Coin reward" search={search} />
-          <NumberField name="favor" label="Merchant’s Favor earned" search={search} />
+        <div className="space-y-3">
+          <SectionHeading as="h2">Crate</SectionHeading>
+          <p className="text-sm text-fg-2">Choose a Waylaid Crate to fill in its material bundles from Forever client build {CLIENT_CRATES.build.version}. Prices, the coin reward and Favor stay blank for you to enter.</p>
+          <ul className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            {CRATES.map((c) => {
+              const name = nameOf(Number(c.id));
+              return <li key={c.id} className="min-w-0">
+                <Link href={realmHouseHref(PATH, crateSearch(c), realm, house)} prefetch={false} title={name && name.source !== "files" ? NAME_FROM[name.source] : undefined} className="text-fg underline underline-offset-4">{crateLabel(c.id, name)}</Link>
+                {name?.source === "files" && <> <Badge tone="files" /></>}
+              </li>;
+            })}
+          </ul>
+          <p className="text-sm text-fg-2">Enter prices like 1g 27s 2c, or a plain number of copper. Enter 0 for anything you already have.</p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <NumberField name="entryItem" label="Empty crate or writ item ID" search={search} />
+            <MoneyField name="entry" label="Empty crate or writ price" search={search} />
+            <MoneyField name="payout" label="Coin reward" search={search} hint="Needed for the cost after reward" />
+            <NumberField name="favor" label="Merchant’s Favor earned" search={search} hint="Needed for the net per Favor" />
+          </div>
         </div>
         <div className="space-y-3">
-          <SectionHeading as="h2">Material bundles</SectionHeading>
-          <p className="text-sm text-fg-2">Enter one row per alternative. For a bundle with several materials, enter their total price and set the quantity to 1.</p>
+          <SectionHeading as="h2">Bundles</SectionHeading>
+          <p className="text-sm text-fg-2">Enter one row per alternative. For a bundle with several materials, enter their total price and set the quantity to 1. Leave a price blank to use a recent Everloot market value for its item ID.</p>
           {crate && <p className="text-sm text-fg-2">Choose one bundle for {crateLabel(crate.id, nameOf(Number(crate.id)))}. The quantities come from Forever client build {CLIENT_CRATES.build.version}. Enter the reward from your turn-in if known.</p>}
           {options.map(({ option, name }) => <fieldset key={option} className="grid gap-3 border-t border-line pt-3 sm:grid-cols-3">
             <legend className="pr-2 text-control text-fg">Bundle {option}{name && <> · <NameText name={name} /></>}</legend>
             <NumberField name={`item${option}`} label="Material item ID" search={search} />
             <NumberField name={`quantity${option}`} label="Quantity" search={search} />
-            <NumberField name={`unit${option}`} label="Price per unit" search={search} />
+            <MoneyField name={`unit${option}`} label="Price per unit" search={search} />
           </fieldset>)}
         </div>
         <button type="submit" className="btn btn-primary">Calculate costs</button>
       </form>
     </Card>
     {calculated && <div id="delivery-result" className="scroll-mt-24">
-      {invalid && <p role="alert" className="text-sm text-warning">Enter whole copper amounts and Favor, and positive item IDs and quantities. Leave an unknown reward or price blank.</p>}
+      {invalid && <p role="alert" className="text-sm text-warning">Enter prices like 1g 27s 2c, or a plain number of copper. Favor, item IDs and quantities are whole numbers. Leave an unknown reward or price blank.</p>}
       {!invalid && !bundles.length && <p role="status" className="text-sm text-fg-2">Enter at least one material bundle.</p>}
       {rows.length > 0 && <section aria-labelledby="delivery-estimate" className="space-y-3">
         <SectionHeading id="delivery-estimate">Estimated totals</SectionHeading>
-        <p className="text-sm text-fg-2">Empty crate or writ · {signedCopper(entry.copper)} · {entry.basis}</p>
+        <p className="text-sm text-fg-2">Empty crate or writ · {price(entry.copper)} · {entry.basis}</p>
         {market && house && <p className="text-sm text-fg-2">Using {market.name} · {house}</p>}
-        <DataTable caption="Estimated cost by material bundle" columns={columns} rows={rows} rowKey={(r) => String(r.option)} />
+        <DataTable caption="Estimated cost by material bundle" columns={columns} rows={rows} rowKey={(r) => String(r.option)}
+          rowClass={(r) => cheapest(r) ? "bg-accent/10" : undefined} />
       </section>}
     </div>}
   </Container>;

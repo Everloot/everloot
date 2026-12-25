@@ -7,7 +7,7 @@ const ENTRANCE = /^l['\u2019]entr[ée]e (?:de |du |des |d['\u2019])(.+)$/iu;
 export function readsAsFrench(question: string): boolean {
   const text = question.trim();
   if (/[¿¡]/u.test(text)) return false;
-  return /^(?:bonjour|salut|merci|combien|pourquoi)(?:\s|[!,.?]|$)|^(?:o[ùu] (?:est|sont|se trouve|trouver|puis-je)|comment (?:puis-je|aller|prendre|est-ce|se rendre|me rendre)|quel(?:s|les?)? (?:est|niveau|sont)|de quel niveau|[àa] quelle fr[ée]quence|que dit|qu['\u2019]est-ce que)\b/iu.test(text);
+  return /^(?:bonjour|salut|merci|combien|pourquoi)(?:\s|[!,.?]|$)|^(?:o[ùu] (?:est|sont|se trouve|trouver|puis-je)|comment (?:puis-je|aller|prendre|est-ce|se rendre|me rendre)|quel(?:s|les?)? (?:est|niveau|sont)|de quel niveau|[àa] quelle fr[ée]quence|pour quelle faction|que dit|qu['\u2019]est-ce que)\b/iu.test(text);
 }
 
 /** Translate supported intents without changing the player's spelling of a game name. */
