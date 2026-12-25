@@ -474,7 +474,8 @@ describe("a guide's page", () => {
     expect(article).not.toHaveProperty("author");
     expect(article.publisher).toEqual({ "@id": "https://everloot.app/#organization" });
     expect(visible(html)).toContain(article.description);
-    for (const shown of [article.datePublished, article.dateModified]) expect(visible(html)).toContain(shown);
+    // The same two days as the data above, in the form a page shows them.
+    for (const shown of ["Sep 1, 2026", "Oct 20, 2026"]) expect(visible(html)).toContain(shown);
     expect(JSON.stringify(blocks)).not.toMatch(/Rating|review"|ratingValue|"Person"/);
     const trail = blocks.find((b) => b["@type"] === "BreadcrumbList")!;
     expect(trail.itemListElement.map((i: { name: string; item: string }) => [i.name, i.item])).toEqual([
