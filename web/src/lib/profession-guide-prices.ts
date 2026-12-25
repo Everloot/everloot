@@ -18,12 +18,13 @@ export type GuideDisenchants = Readonly<Record<number, readonly Material[]>>;
 export type VendorPrices = Readonly<Record<number, number>>;
 
 /** Older lowest prices say what a recipe cost, not what it costs. */
-const MAX_LISTING_AGE_DAYS = 2;
+export const MAX_LISTING_AGE_DAYS = 2;
 export const FEW_LISTED = 2;
 
 /** The lowest listing of a recipe item on one realm and house. */
 export type RecipeListing = { itemId: number; copper: number; listed: number; day: string; ageDays: number };
-export type ListedRecipe = ProfessionGuideRecipe & { auction?: RecipeListing };
+/** `auctionOnly`: the guide knows no other way to learn it that a player can count on. */
+export type ListedRecipe = ProfessionGuideRecipe & { auction?: RecipeListing; auctionOnly?: boolean };
 
 /** Recipe items to look up. Ones that ask for reputation or a specialization are shown with that requirement, never planned. */
 export function recipeItemIds(recipes: readonly ProfessionGuideRecipe[]): number[] {
@@ -52,6 +53,10 @@ type RecipeItem = NonNullable<ProfessionGuideRecipe["tradableItems"]>[number];
 const canUse = (item: RecipeItem, standings?: Standings) => !item.requiredAbility
   && (!item.requiredStanding || (standings?.[item.requiredStanding.factionId] ?? 0) >= item.requiredStanding.standing);
 
+/** The first recipe item the player could learn from, if one can be sold at all. */
+export const openRecipeItem = (recipe: ProfessionGuideRecipe, standings?: Standings): number | undefined =>
+  recipe.tradableItems?.find(item => canUse(item, standings))?.itemId;
+
 /** The best listing the player could learn from, current ones first. */
 export function openListing(recipe: ProfessionGuideRecipe, quotes: Quotes, standings?: Standings): RecipeListing | undefined {
   return cheapest((recipe.tradableItems ?? []).filter(item => canUse(item, standings))
@@ -70,11 +75,12 @@ export function restrictedListing(recipe: ProfessionGuideRecipe, quotes: Quotes,
 export function listRecipe(recipe: ProfessionGuideRecipe, quotes: Quotes, standings?: Standings): ListedRecipe {
   const listing = openListing(recipe, quotes, standings);
   if (!usableListing(listing)) return recipe;
-  if (!needsPatternConfirmation(recipe)) {
+  const auctionOnly = needsPatternConfirmation(recipe);
+  if (!auctionOnly) {
     // A vendor sells it at a price we do not know. Keep that route as it is.
     if (typeof recipe.trainingCopper !== "number" || recipe.trainingCopper <= listing.copper) return recipe;
   }
-  return { ...recipe, trainingCopper: listing.copper, auction: listing };
+  return { ...recipe, trainingCopper: listing.copper, auction: listing, auctionOnly };
 }
 
 /** The items we actually need, including priced results and the materials they can disenchant into. */

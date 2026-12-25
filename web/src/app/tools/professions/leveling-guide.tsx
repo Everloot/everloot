@@ -6,14 +6,18 @@ import { Fragment, useDeferredValue, useEffect, useMemo, useState, type ReactNod
 import { Card, CopyButton, Input } from "@/components/ui";
 import Coins, { MoneyText } from "@/components/ui/Coins";
 import type { ProfessionGuideRecipe, ProfessionRankStop } from "@/lib/profession-guide-data";
-import { guideBuyPrice, priceGuideRecipe, requestedGuideItems, type GuideDisenchants, type VendorPrices } from "@/lib/profession-guide-prices";
-import { planGuideShopping, planGuideWithShopping } from "@/lib/profession-guide-shopping";
+import {
+  FEW_LISTED, MAX_LISTING_AGE_DAYS, guideBuyPrice, listRecipe, openListing, openRecipeItem, priceGuideRecipe, recipeItemIds, requestedGuideItems, restrictedListing,
+  type GuideDisenchants, type ListedRecipe, type RecipeListing, type VendorPrices,
+} from "@/lib/profession-guide-prices";
+import { findRecipeHints, planGuideShopping, planGuideWithShopping } from "@/lib/profession-guide-shopping";
 import type { GuideMode, GuideStep } from "@kb/profession-guide";
 import { needsPatternConfirmation, nextProfessionTarget, planProfessionLeveling, type LevelingOffer, type LevelingPlan, type LevelingQuote } from "@kb/profession-leveling";
 import { GuideMarketControls, useGuideMarket } from "./leveling-guide-market";
 import { STACKED_SELECT_CLASS } from "./controls";
 import { realmSlugOf } from "@/lib/crafting-profit";
 import { moneyLabel } from "@/lib/money-input";
+import type { FullPriceRow } from "@kb/market";
 import { realmLabel } from "@/lib/realms";
 import ProfessionItemLink from "./item-link";
 import styles from "./leveling-guide.module.css";
@@ -36,6 +40,8 @@ const EMPTY_MAP = new Map<number, number>();
 const EMPTY_VENDOR: VendorPrices = {};
 const EMPTY_DISENCHANTS: GuideDisenchants = {};
 const NO_RANK_STOPS: readonly ProfessionRankStop[] = [];
+const NO_RECIPES: readonly ProfessionGuideRecipe[] = [];
+const NO_QUOTES: ReadonlyMap<number, FullPriceRow> = new Map();
 const MIN_SKILL = 1;
 const MAX_SKILL = 300;
 const skillPercent = (skill: number) => (skill - MIN_SKILL) / (MAX_SKILL - MIN_SKILL) * 100;
@@ -43,13 +49,22 @@ const skillPercent = (skill: number) => (skill - MIN_SKILL) / (MAX_SKILL - MIN_S
 type Items = Readonly<Record<number, { name: string; icon?: string }>>;
 const STANDINGS = ["Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted"];
 const FACTIONS: Readonly<Record<number, string>> = {
-  92: "Gelkis Clan Centaur", 93: "Magram Clan Centaur", 2586: "Azeroth Commerce Authority", 2587: "Durotar Supply and Logistics",
+  529: "Argent Dawn", 92: "Gelkis Clan Centaur", 93: "Magram Clan Centaur", 2586: "Azeroth Commerce Authority", 2587: "Durotar Supply and Logistics",
 };
+
+const SPECIALIZATIONS: Readonly<Record<number, string>> = {
+  9787: "Weaponsmith", 9788: "Armorsmith", 17039: "Master Swordsmith", 17040: "Master Hammersmith", 17041: "Master Axesmith",
+  10656: "Dragonscale Leatherworking", 10658: "Elemental Leatherworking", 10660: "Tribal Leatherworking",
+  20219: "Gnomish Engineering", 20222: "Goblin Engineering",
+};
+
+const standingTerms = ({ standing, factionId }: { standing: number; factionId: number }) =>
+  `${STANDINGS[standing - 1]} with ${FACTIONS[factionId] ?? `faction ${factionId}`}`;
 
 function offerTerms(offer: LevelingOffer, items: Items): string {
   const rep = offer.reputation;
   return [
-    ...(rep ? [`${STANDINGS[rep.standing - 1]} with ${FACTIONS[rep.factionId] ?? `faction ${rep.factionId}`}`] : []),
+    ...(rep ? [standingTerms(rep)] : []),
     ...(offer.items ?? []).map(row => `${row.count} × ${items[row.itemId]?.name ?? (row.itemId === 254432 ? "Carved Centaur Totem" : `Item ${row.itemId}`)}`),
     ...(offer.currencies ?? []).map(row => `${row.count} ${row.currencyId === 3402 ? "Merchant’s Favor" : `currency ${row.currencyId}`}`),
     ...(offer.copper === undefined ? [] : [moneyLabel(offer.copper)]),
@@ -64,6 +79,8 @@ export type GuideCharacter = {
 type Props = {
   profession: string;
   recipes: readonly ProfessionGuideRecipe[];
+  /** Recipes known only from an item players can sell. They matter once a realm has a price for that item. */
+  auctionRecipes?: readonly ProfessionGuideRecipe[];
   items: Items;
   recipeIcons?: Readonly<Record<number, string>>;
   from: number;
@@ -83,6 +100,13 @@ type Props = {
 
 function GuideItem({ items, id, count, fallback = `Item ${id}` }: { items: Items; id: number; count?: number; fallback?: string }) {
   return <ProfessionItemLink id={id} name={items[id]?.name ?? fallback} icon={items[id]?.icon} count={count} />;
+}
+
+const priceAge = (days: number) => days <= 0 ? "price from today" : `price ${days} ${days === 1 ? "day" : "days"} old`;
+
+function Listing({ listing: { itemId, copper, listed, ageDays }, name, items }: { listing: RecipeListing; name: string; items: Items }) {
+  return <><GuideItem id={itemId} items={items} fallback={`Recipe for ${name}`} /> · <Coins copper={copper} />
+    {" · "}{listed <= FEW_LISTED ? `few listed (${listed})` : `${count(listed)} listed`} · {priceAge(ageDays)}</>;
 }
 
 function hasRankSource(stop: ProfessionRankStop) {
@@ -207,7 +231,7 @@ function routeRows(steps: readonly GuideStep[], gaps: readonly { fromSkill: numb
   return rows;
 }
 
-type StepProps = { group: StepGroup; recipe?: ProfessionGuideRecipe; items: Items; exclude: () => void };
+type StepProps = { group: StepGroup; recipe?: ListedRecipe; items: Items; exclude: () => void };
 
 function PhaseDetails({ step }: { step: GuideStep }) {
   return <>
@@ -234,7 +258,7 @@ function StepDetails({ group, recipe, items, exclude }: StepProps) {
     : null;
   return <div className="space-y-2 text-meta text-fg-2">
       {recipe && <p className="text-meta text-fg-2"><StepSource recipe={recipe} items={items} />
-        {step.trainingCopper !== undefined && <> · Training {step.trainingCopper === null ? "price unrecorded" : <Coins copper={step.trainingCopper} />}</>}
+        {step.trainingCopper !== undefined && <> · {recipe.auction ? "Recipe" : "Training"} {step.trainingCopper === null ? "price unrecorded" : <Coins copper={step.trainingCopper} />}</>}
       </p>}
       {output && <p>Produces {outputQuantity && `${outputQuantity} × `}<GuideItem id={output.itemId} items={items} />{outputQuantity && " per craft"}.</p>}
       {Boolean(recipe?.reagents.length) && <p>Materials per craft {recipe?.reagents.map(({ itemId, count }, index) =>
@@ -250,13 +274,13 @@ function StepDetails({ group, recipe, items, exclude }: StepProps) {
           <PhaseDetails step={phase} />
         </li>)}
       </ul>}
-      {group.phases.some(phase => phase.alternatives.length > 0) &&
+      {!recipe?.auction && group.phases.some(phase => phase.alternatives.length > 0) &&
         <button type="button" className="btn mt-2" onClick={exclude}>Skip {step.recipeName} and replan</button>
       }
   </div>;
 }
 
-function StepRow({ stops, icon, ...props }: StepProps & { stops: readonly ProfessionRankStop[]; icon?: string }) {
+function StepRow({ stops, icon, firstUse, ...props }: StepProps & { stops: readonly ProfessionRankStop[]; icon?: string; firstUse: boolean }) {
   const { group, recipe, items } = props;
   const [step] = group.phases;
   const outputId = recipe?.output?.itemId;
@@ -269,6 +293,11 @@ function StepRow({ stops, icon, ...props }: StepProps & { stops: readonly Profes
         : icon && <GameIcon src={icon} size={28} />}
       <div className="min-w-0 break-words">
         <p className="font-medium text-fg"><span className="whitespace-nowrap font-mono text-cell tabular-nums text-fg-2">{group.plannedCrafts} ×</span> <Link className="underline decoration-edge underline-offset-4 hover:decoration-fg" href={`/database/spells/${step.recipeId}`}>{step.recipeName}</Link></p>
+        {firstUse && recipe?.auction && <div className="my-1 space-y-1 text-cell text-fg-2">
+          <p><span className="font-medium text-fg">Buy this recipe at the auction house</span>{" "}
+            <Listing listing={recipe.auction} name={recipe.name} items={items} /></p>
+          <button type="button" className="btn" onClick={props.exclude} aria-label={`Plan without this recipe: ${recipe.name}`}>Plan without this recipe</button>
+        </div>}
         <GuideDetails label="Recipe details" source={recipe && SOURCES[recipe.source.kind]}><StepDetails {...props} /></GuideDetails>
         {stops.map(stop => <RankStop key={stop.cap} stop={stop} items={props.items} during />)}
       </div>
@@ -278,7 +307,7 @@ function StepRow({ stops, icon, ...props }: StepProps & { stops: readonly Profes
 }
 
 export default function LevelingGuide({
-  profession, recipes, items, recipeIcons, from, to, initialMode = "materials", initialRealm = "", initialHouse = "", initialModeled = true,
+  profession, recipes, auctionRecipes = NO_RECIPES, items, recipeIcons, from, to, initialMode = "materials", initialRealm = "", initialHouse = "", initialModeled = true,
   vendor = EMPTY_VENDOR, vendorNpcs = {}, disenchants = EMPTY_DISENCHANTS, rankStops = NO_RANK_STOPS, contextFields, factionIcons, character,
 }: Props) {
   const [inputs, setInputs] = useState({ from: String(from), to: String(to) });
@@ -310,7 +339,12 @@ export default function LevelingGuide({
     ...rankStops.flatMap(stop => stop.source?.kind === "quest" ? stop.source.requirements.map(row => row.itemId)
       : stop.source?.kind === "book" ? [stop.source.itemId] : []),
   ])].sort((a, b) => a - b), [recipes, disenchants, rankStops, personalInputs]);
-  const market = useGuideMarket(ids, { realm: initialRealm, house: initialHouse });
+  const laterIds = useMemo(() => {
+    const known = new Set(ids);
+    return [...new Set([...requestedGuideItems(auctionRecipes, EMPTY_DISENCHANTS), ...recipeItemIds([...recipes, ...auctionRecipes])])]
+      .filter(id => !known.has(id)).sort((a, b) => a - b);
+  }, [ids, recipes, auctionRecipes]);
+  const market = useGuideMarket(ids, { realm: initialRealm, house: initialHouse }, laterIds);
   // The realm choice opens above the guide when nothing names a market yet, and then stays there for this visit, so
   // the controls never move while they are in use. With a market already chosen it waits in "Prices & options".
   const [choiceOnTop, setChoiceOnTop] = useState(initialRealm ? undefined : true);
@@ -323,26 +357,52 @@ export default function LevelingGuide({
   const resaleValues = useMemo(() => market.market
     ? new Map([...market.market.quotes].flatMap(([id, row]) => typeof row[1] === "number" && Number.isFinite(row[1]) && row[1] >= 0 ? [[id, row[1]] as const] : []))
     : EMPTY_MAP, [market.market]);
-  const byId = useMemo(() => new Map(recipes.map(recipe => [recipe.id, recipe])), [recipes]);
-  const pricedRecipes = useMemo(() => personalInputs ? [] : recipes.map(recipe => ({
+  const quotes = market.market?.quotes ?? NO_QUOTES;
+  const recipesPriced = market.market !== undefined && market.market.recipes !== "loading";
+  const standings = character?.standings;
+  // Without prices for the recipes on sale the guide stays as it is without a realm.
+  const candidates = useMemo<readonly ListedRecipe[]>(() => recipesPriced
+    ? [...recipes, ...auctionRecipes].map(recipe => listRecipe(recipe, quotes, standings)) : recipes,
+  [recipesPriced, recipes, auctionRecipes, quotes, standings]);
+  const byId = useMemo(() => new Map<number, ListedRecipe>([...auctionRecipes, ...candidates].map(recipe => [recipe.id, recipe])), [auctionRecipes, candidates]);
+  const pricedRecipes = useMemo(() => personalInputs ? [] : candidates.map(recipe => ({
     ...recipe,
     windows: modeled ? recipe.windows : recipe.windows.filter(window => window.evidence !== "modeled"),
     prices: priceGuideRecipe(recipe, { buy: marketValues, resale: resaleValues }, vendor, market.house, recipe.output ? disenchants[recipe.output.itemId] : undefined),
-  })), [personalInputs, recipes, modeled, marketValues, resaleValues, market.house, vendor, disenchants]);
-  const { route: plan, shopping, shoppingThrough } = useMemo(() => {
-    const usable = pricedRecipes.filter(recipe => !needsPatternConfirmation(recipe));
+  })), [personalInputs, candidates, modeled, marketValues, resaleValues, market.house, vendor, disenchants]);
+  const { route: plan, shopping, shoppingThrough, search } = useMemo(() => {
+    const usable = pricedRecipes.filter(recipe => recipe.auction || !needsPatternConfirmation(recipe));
     const buy = (id: number) => guideBuyPrice(id, marketValues, vendor);
-    const result = planGuideWithShopping(usable,
-      { fromSkill: Math.min(range.fromSkill, Math.max(2, range.toSkill) - 1), toSkill: Math.max(2, range.toSkill),
-        mode, excludedRecipeIds: excluded, rankCaps: rankStops.map(stop => stop.cap) }, buy, { makeIfCheaper, rankRequirements });
+    const query = { fromSkill: Math.min(range.fromSkill, Math.max(2, range.toSkill) - 1), toSkill: Math.max(2, range.toSkill),
+      mode, excludedRecipeIds: excluded, rankCaps: rankStops.map(stop => stop.cap) };
+    const optionalRecipeIds = new Set(usable.filter(recipe => recipe.auctionOnly).map(recipe => recipe.id));
+    const result = planGuideWithShopping(usable, query, buy, { makeIfCheaper, rankRequirements, optionalRecipeIds });
+    const search = { usable, query, buy, result };
     const stop = Math.min(result.route.gaps[0]?.fromSkill ?? range.toSkill,
       rankStops.find(rank => !hasRankSource(rank) && rank.cap >= range.fromSkill && rank.cap < range.toSkill)?.cap ?? range.toSkill);
-    if (stop >= range.toSkill) return { ...result, shoppingThrough: range.toSkill };
+    if (stop >= range.toSkill) return { ...result, shoppingThrough: range.toSkill, search };
     const steps = result.route.steps.filter(step => step.toSkill <= stop);
     const shoppingThrough = steps.at(-1)?.toSkill ?? range.fromSkill;
-    return { route: result.route, shoppingThrough, shopping: planGuideShopping(steps, usable, buy,
+    return { route: result.route, shoppingThrough, search, shopping: planGuideShopping(steps, usable, buy,
       { makeIfCheaper, rankRequirements: rankRequirements.filter(rank => rank.beforeSkill < shoppingThrough) }) };
   }, [pricedRecipes, range, mode, excluded, marketValues, vendor, makeIfCheaper, rankRequirements, rankStops]);
+  // "None listed" needs a complete answer from the market, so a failed or running read shows no hints.
+  const recipesKnown = market.market?.recipes === "ready";
+  const hints = useMemo(() => recipesKnown && !personalInputs ? findRecipeHints(search.usable,
+    pricedRecipes.filter(recipe => !recipe.auction && needsPatternConfirmation(recipe) && openRecipeItem(recipe) !== undefined),
+    search.query, search.buy, { makeIfCheaper, rankRequirements }, search.result) : [],
+  [recipesKnown, personalInputs, search, pricedRecipes, makeIfCheaper, rankRequirements]);
+  const auctionBuys = (steps: readonly GuideStep[]) => [...new Set(steps.map(step => step.recipeId))].flatMap(id => {
+    const recipe = byId.get(id);
+    return recipe?.auction ? [{ id, name: recipe.name, ...recipe.auction }] : [];
+  });
+  const sumCopper = (rows: readonly { copper: number }[]) => rows.reduce((sum, row) => sum + row.copper, 0);
+  const routeRecipes = auctionBuys(plan.steps);
+  const routeRecipeCopper = sumCopper(routeRecipes);
+  const trainingCopper = plan.knownTrainingCopper - routeRecipeCopper;
+  const recipesToBuy = auctionBuys(plan.steps.filter(step => step.toSkill <= shoppingThrough));
+  const recipesToBuyCopper = sumCopper(recipesToBuy);
+  const recipeItemName = (row: { itemId: number; name: string }) => items[row.itemId]?.name ?? `Recipe for ${row.name}`;
   const materials = shopping.purchases.map(row => {
     const quote = market.market?.quotes.get(row.itemId);
     const unit = row.unitCopper;
@@ -355,6 +415,7 @@ export default function LevelingGuide({
     ...(market.market ? [`${realmLabel(market.realm)}, ${market.house} · Everloot listing estimates`] : []),
     ...(plan.probabilistic ? ["Estimated crafts based on average skill gains. Update your skill and recalculate as you go."] : []),
     ...plan.gaps.map(gap => `Recipe evidence missing for ${gap.fromSkill}–${gap.toSkill}`),
+    ...recipesToBuy.map(row => `1 × ${recipeItemName(row)} · ${moneyLabel(row.copper)} (${row.day})`),
     ...materials.map(shoppingLine),
     ...shopping.crafts.map(craft => `Make ${craft.crafts} × ${craft.recipeName} before skill ${craft.beforeSkill}`),
   ].join("\n");
@@ -400,6 +461,7 @@ export default function LevelingGuide({
   const rows = routeRows(plan.steps, plan.gaps, trainingStops);
   const materialIds = ids.filter(id => items[id]);
   const selectedId = Number(selectedMaterial || materialIds[0]);
+  const knowable = [...candidates, ...(recipesPriced ? [] : auctionRecipes.filter(recipe => learned.includes(recipe.id)))];
   const selectedRecipeId = Number(selectedRecipe || recipes[0]?.id);
   const capFor = (skill: number) => Number(cap || rankStops.find(stop => stop.cap >= skill)?.cap || MAX_SKILL);
   const trainedCap = capFor(range.fromSkill);
@@ -408,15 +470,20 @@ export default function LevelingGuide({
   const personal = useMemo(() => {
     if (!personalInputs) return null;
     const prices: Record<number, LevelingQuote> = {};
-    for (const id of ids) {
+    for (const id of [...ids, ...laterIds]) {
       const unit = marketValues.get(id);
       prices[id] = { unit: unit ?? undefined, vendor: vendor[id] };
+    }
+    const plannable: ListedRecipe[] = [...candidates, ...(recipesPriced ? [] : auctionRecipes.filter(recipe => learned.includes(recipe.id)))];
+    // An old listing says what a recipe cost, not what it costs.
+    for (const id of recipeItemIds(plannable)) {
+      if (prices[id] && (quotes.get(id)?.[8] ?? 0) > MAX_LISTING_AGE_DAYS) prices[id].unit = undefined;
     }
     const completed = new Set(character?.completedQuests);
     const eligible = (source: { kind: string; questIds?: readonly number[] } | undefined) =>
       source?.kind === "trainer" && source.questIds?.some(id => completed.has(id));
     const eligibility = Object.fromEntries([
-      ...recipes.filter(recipe => eligible(recipe.source)).map(recipe => [recipe.id, true]),
+      ...plannable.filter(recipe => eligible(recipe.source)).map(recipe => [recipe.id, true]),
       ...rankStops.filter(stop => eligible(stop.source)).map(stop => [stop.nextSpellId, true]),
     ]);
     return planProfessionLeveling({
@@ -427,11 +494,13 @@ export default function LevelingGuide({
       assumeRequirements: !character,
       learned: Object.fromEntries([...recipes.filter(recipe => recipe.source.kind === "starter").map(recipe => recipe.id), ...learned].map(id => [id, true])),
       prices, rankStops,
-      recipes: recipes.filter(recipe => !excluded.includes(recipe.id)).map(recipe => ({
-        ...recipe, acquisitionSkill: recipe.windows.length ? Math.min(...recipe.windows.map(window => window.fromSkill)) : 1,
+      recipes: plannable.filter(recipe => !excluded.includes(recipe.id)).map(recipe => ({
+        ...recipe,
+        ...(recipe.auction && recipe.auctionOnly ? { trainingCopper: null, source: { ...recipe.source, auctionItemId: recipe.auction.itemId } } : {}),
+        acquisitionSkill: recipe.windows.length ? Math.min(...recipe.windows.map(window => window.fromSkill)) : 1,
       })),
     });
-  }, [level, learned, owned, ids, marketValues, vendor, range, trainedCap, modeled, rankStops, recipes, excluded, character, personalInputs]);
+  }, [level, learned, owned, ids, laterIds, marketValues, quotes, vendor, range, trainedCap, modeled, rankStops, recipes, auctionRecipes, candidates, recipesPriced, excluded, character, personalInputs]);
   const first = personal?.steps[0];
   const blocker = personal?.firstBlocker;
   const startingRank = personal
@@ -449,18 +518,25 @@ export default function LevelingGuide({
     : first?.kind === "craft" ? firstNeeds.length > 0
       ? <>Get {firstNeeds.join(", ")} for your first {firstRecipe?.name ?? first.id} craft.</>
       : <>Craft {first.probabilistic ? "about " : ""}{first.crafts} × {firstRecipe?.name ?? first.id} to reach skill {first.toSkill}.</>
-    : learning ? <>Learn {learning.name}. <StepSource recipe={learning} items={items} /></>
+    : learning ? <>Learn {learning.name}. {first?.kind === "learnRecipe" && first.source.usedAuction && learning.auction
+      ? <>Buy this recipe at the auction house: <Listing listing={learning.auction} name={learning.name} items={items} /></>
+      : <StepSource recipe={learning} items={items} />}</>
     : startingCraft ? <>
       Craft {startingCraft.probabilistic ? "about " : ""}{startingCraft.plannedCrafts} × {startingCraft.recipeName} to reach skill {startingCraft.toSkill}.
-      {byId.get(startingCraft.recipeId)?.source.kind !== "starter" && <p className="mt-1 text-meta text-fg-2">Check Recipe details if you need to learn it.</p>}
+      {byId.get(startingCraft.recipeId)?.auction ? <p className="mt-1 text-meta text-fg-2">Buy its recipe at the auction house first.</p>
+        : byId.get(startingCraft.recipeId)?.source.kind !== "starter" && <p className="mt-1 text-meta text-fg-2">Check Recipe details if you need to learn it.</p>}
     </>
     : personal?.status === "invalid" ? "Enter a trained cap at or above your current skill."
     : range.fromSkill === range.toSkill ? "You’ve reached your target skill."
     : blocker ? BLOCKER_REASON[blocker.reason]
     : "Everloot has no usable recipe at this skill.";
-  const restrictedPatterns = recipes.filter(recipe => recipe.source.kind === "teaching-item" && recipe.source.offers?.length
-    && recipe.windows.some(window => window.fromSkill < range.toSkill && window.toSkill > range.fromSkill)
-    && !learned.includes(recipe.id));
+  const planned = new Set(routeRecipes.map(row => row.id));
+  const restrictedPatterns = candidates.flatMap(recipe => {
+    if (recipe.source.kind !== "teaching-item" || planned.has(recipe.id) || learned.includes(recipe.id)
+      || !recipe.windows.some(window => window.fromSkill < range.toSkill && window.toSkill > range.fromSkill)) return [];
+    const restricted = recipesPriced && !recipe.auction && needsPatternConfirmation(recipe) ? restrictedListing(recipe, quotes, standings) : undefined;
+    return recipe.source.offers?.length || restricted ? [{ recipe, source: recipe.source, restricted }] : [];
+  });
   return <section aria-labelledby="prof-path" className="space-y-4">
     <h2 id="prof-path" className="sr-only">{profession} leveling guide</h2>
     {choiceOnTop && <Card aria-labelledby="guide-market" className="space-y-2">
@@ -521,7 +597,7 @@ export default function LevelingGuide({
             <input type="checkbox" checked={makeIfCheaper} onChange={event => setMakeIfCheaper(event.target.checked)} />
             Make cheaper intermediate materials
           </label>}
-          {!personal && mode !== "materials" && <p className="text-meta text-fg-2">Net costs assume direct reagent purchases and resale or disenchanting of all output. The shopping list accounts for materials you keep. Recovery modes skip modeled chances under 10%.</p>}
+          {!personal && mode !== "materials" && <p className="text-meta text-fg-2">Net costs assume direct reagent purchases and resale or disenchanting of all output. The shopping list accounts for materials you keep. Recovery modes skip modeled chances under 10% and leave out recipes sold at the auction house.</p>}
         </div>
       </details>
     </Card>
@@ -561,7 +637,7 @@ export default function LevelingGuide({
           {recipes.length > 0 && <>
             <label className="grid gap-1 text-cell">Recipe you know
               <select className={STACKED_SELECT_CLASS} value={selectedRecipeId} onChange={event => setSelectedRecipe(event.target.value)}>
-                {recipes.map(recipe => <option key={recipe.id} value={recipe.id}>{recipe.name}</option>)}
+                {knowable.map(recipe => <option key={recipe.id} value={recipe.id}>{recipe.name}</option>)}
               </select>
             </label>
             <button className="btn" type="button" onClick={() => setLearned(previous =>
@@ -596,6 +672,11 @@ export default function LevelingGuide({
                 {step.kind !== "craft" && step.source.usedOffer && <p className="text-meta text-fg-2">
                   <MoneyText text={offerTerms(step.source.usedOffer, items)} /> · <Link prefetch={false} href={`/database/npcs/${step.source.usedOffer.npcId}`}>Vendor location</Link>
                 </p>}
+                {step.kind === "learnRecipe" && step.source.usedAuction && byId.get(step.id)?.auction && <p className="text-meta text-fg-2">
+                  Buy this recipe at the auction house: <Listing listing={byId.get(step.id)!.auction!} name={byId.get(step.id)!.name} items={items} />{" "}
+                  <button type="button" className="btn" onClick={() => setExcluded(previous => [...previous, step.id])}
+                    aria-label={`Plan without this recipe: ${byId.get(step.id)!.name}`}>Plan without this recipe</button>
+                </p>}
               </li>)}
             </ol>
           </div>
@@ -620,15 +701,20 @@ export default function LevelingGuide({
       <details>
         <summary className="cursor-pointer text-cell">Patterns with extra requirements</summary>
         <ul className="mt-2 space-y-2 text-cell">
-          {restrictedPatterns.map(recipe => recipe.source.kind === "teaching-item" && <li key={recipe.id}>
-            <GuideItem items={items} id={recipe.source.teachingItemIds[0]!} fallback={`Pattern for ${recipe.name}`} />
-            {recipe.source.requiredStanding && <span> · {STANDINGS[recipe.source.requiredStanding.standing - 1]} with faction {recipe.source.requiredStanding.factionId}</span>}
+          {restrictedPatterns.map(({ recipe, source, restricted }) => <li key={recipe.id}>
+            <GuideItem items={items} id={restricted?.listing.itemId ?? source.teachingItemIds[0]!} fallback={`Pattern for ${recipe.name}`} />
+            {!restricted && source.requiredStanding && <span> · {standingTerms(source.requiredStanding)}</span>}
+            {restricted?.item.requiredStanding && <span> · {standingTerms(restricted.item.requiredStanding)}</span>}
+            {restricted?.item.requiredAbility && <span> · Needs {SPECIALIZATIONS[restricted.item.requiredAbility] ?? <Link prefetch={false} className="underline underline-offset-4"
+              href={`/database/spells/${restricted.item.requiredAbility}`}>another specialization</Link>}</span>}
             <ul className="pl-4 text-meta text-fg-2">
-              {recipe.source.offers?.map(offer => <li key={offer.npcId}>
+              {restricted && <li>Auction house · <Coins copper={restricted.listing.copper} />
+                {" · "}{restricted.listing.listed <= FEW_LISTED ? `few listed (${restricted.listing.listed})` : `${count(restricted.listing.listed)} listed`} · {priceAge(restricted.listing.ageDays)}</li>}
+              {source.offers?.map(offer => <li key={offer.npcId}>
                 <MoneyText text={offerTerms(offer, items)} /> · <Link prefetch={false} href={`/database/npcs/${offer.npcId}`}>Vendor location</Link>
               </li>)}
             </ul>
-            {recipe.source.referenceUrl && <a className="text-meta underline" href={recipe.source.referenceUrl}>Pattern source</a>}
+            {source.referenceUrl && <a className="text-meta underline" href={source.referenceUrl}>Pattern source</a>}
           </li>)}
         </ul>
       </details>
@@ -644,8 +730,9 @@ export default function LevelingGuide({
             : <>Expected crafting cost <Coins copper={plan.expectedCopper} /></>}</span>
         </div>
         {plan.probabilistic && <p className="text-meta text-fg-2">Craft counts are estimates. Update your current skill as you go.</p>}
-        {plan.knownTrainingCopper > 0 && <p className="text-meta text-fg-2">
-          Known training fees <Coins copper={plan.knownTrainingCopper} />
+        {routeRecipes.length > 0 && <p className="text-meta text-fg-2">Recipes from the auction house <Coins copper={routeRecipeCopper} /></p>}
+        {trainingCopper > 0 && <p className="text-meta text-fg-2">
+          Known training fees <Coins copper={trainingCopper} />
           {plan.unknownTrainingCount > 0 && ` · ${plan.unknownTrainingCount} fees unrecorded`}
         </p>}
         {shoppingThrough < range.toSkill && <p className="text-meta text-fg-2">This is a partial route. Verify the missing recipe or rank unlock before buying materials for later steps.
@@ -662,10 +749,25 @@ export default function LevelingGuide({
             const { recipeId } = step.phases[0];
             return <Fragment key={step.fromSkill}>
               {stops.filter(stop => stop.cap === step.fromSkill).map(stop => <li key={stop.cap} className="border-b border-line py-3"><RankStop stop={stop} items={items} /></li>)}
-              <StepRow group={step} recipe={byId.get(recipeId)} icon={recipeIcons?.[recipeId]} items={items} stops={stops.filter(stop => stop.cap > step.fromSkill)} exclude={() => setExcluded(previous => [...previous, recipeId])} />
+              <StepRow firstUse={rows.find(row => row.kind === "step" && row.phases[0].recipeId === recipeId) === step} group={step} recipe={byId.get(recipeId)} icon={recipeIcons?.[recipeId]} items={items} stops={stops.filter(stop => stop.cap > step.fromSkill)} exclude={() => setExcluded(previous => [...previous, recipeId])} />
             </Fragment>;
           })}
         </ol>
+        {hints.length > 0 && <section aria-labelledby="recipe-hints" className="space-y-1 border-t border-line pt-3">
+          <h4 id="recipe-hints" className="font-medium text-fg">Could be cheaper if you find this recipe</h4>
+          <ul className="space-y-1 text-cell text-fg-2">
+            {hints.map(hint => {
+              const recipe = byId.get(hint.recipeId)!;
+              const listing = openListing(recipe, quotes);
+              return <li key={hint.recipeId} className="break-words">
+                <GuideItem id={listing?.itemId ?? openRecipeItem(recipe)!} items={items} fallback={`Recipe for ${recipe.name}`} />
+                {hint.savedCopper === null ? <> · would cover about {hint.closedSkills} more skill {hint.closedSkills === 1 ? "point" : "points"}</>
+                  : <> · about <Coins copper={hint.savedCopper} /> less in materials, before the price of the recipe</>}
+                {" · "}{listing ? `last listed ${listing.day}` : "none listed now"}
+              </li>;
+            })}
+          </ul>
+        </section>}
       </Card>
       {shoppingThrough > range.fromSkill && <Card id="shopping-list" className="space-y-3 scroll-mt-24">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -673,6 +775,15 @@ export default function LevelingGuide({
           <CopyButton text={shoppingText} label="Copy shopping list" />
         </div>
         {shoppingThrough < range.toSkill && <p className="text-cell text-fg-2">Materials through skill {shoppingThrough}, before the first gap.</p>}
+        {recipesToBuy.length > 0 && <div className="space-y-1">
+          <h4 className="font-medium text-fg">Recipes to buy</h4>
+          <ul className="space-y-1 text-cell">
+            {recipesToBuy.map(row => <li key={row.id} className="break-words">
+              <GuideItem id={row.itemId} items={items} count={1} fallback={recipeItemName(row)} />
+              <span className="text-meta text-fg-2"> · <Coins copper={row.copper} /> ({row.day})</span>
+            </li>)}
+          </ul>
+        </div>}
         {materials.length === 0 && <p className="text-cell text-fg-2">No materials to buy for this route.</p>}
         {materials.length > 0 && <ul className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
           {materials.map(row => <li key={row.itemId} className="break-words text-cell">
@@ -682,8 +793,8 @@ export default function LevelingGuide({
               href={`/database/npcs/${vendorNpcs[row.itemId]![0]}`}>Vendor location</Link>}
           </li>)}
         </ul>}
-        {shopping.copper !== null && materials.length > 0 && <p className="text-cell text-fg-2">Estimated purchases <Coins copper={shopping.copper} /></p>}
-        {shopping.copper === null && materials.some(row => row.unit !== null) && <p className="text-cell text-fg-2">Known purchase subtotal <Coins copper={shopping.knownCopper} /> · incomplete</p>}
+        {shopping.copper !== null && materials.length > 0 && <p className="text-cell text-fg-2">Estimated purchases{recipesToBuy.length > 0 && ", recipes included"} <Coins copper={shopping.copper + recipesToBuyCopper} /></p>}
+        {shopping.copper === null && materials.some(row => row.unit !== null) && <p className="text-cell text-fg-2">Known purchase subtotal{recipesToBuy.length > 0 && ", recipes included"} <Coins copper={shopping.knownCopper + recipesToBuyCopper} /> · incomplete</p>}
         {materials.length > 0 && materials.every(row => row.unit === null) && <p className="text-cell text-fg-2">Material prices are unavailable for this plan.</p>}
         {shopping.crafts.length > 0 && <div className="space-y-1">
           <h4 className="font-medium">Make before continuing</h4>
