@@ -280,3 +280,65 @@ test("a house picked on a linked realm shows its prices and leaves the player's 
     expect(memory()).toBeNull();
   });
 });
+
+const saved = (key: string) => JSON.parse(window.localStorage.getItem(key) ?? "null");
+
+test("a house the player's own realm lacks leaves that realm saved until they pick another", async () => {
+  const pve = { realm: "forever-pve", name: "Forever PvE", house: "horde" };
+  for (const from of ["picked", "shared", "old"]) {
+    await withPicker(async ({ host, render, chooseFaction, changeRealm }) => {
+      vi.stubGlobal("fetch", catalogOr({ houses }));
+      if (from === "shared") shared(pve.realm, pve.name, pve.house);
+      if (from === "old") window.localStorage.setItem(OLD_SLOT, JSON.stringify({ realm: "Forever PvE", house: "Horde" }));
+      await render("first");
+      if (from === "picked") await changeRealm("Forever PvE");
+      await chooseFaction("Alliance");
+      expect(host.querySelector("select")?.value, from).toBe("");
+      // Trying more houses before a realm does not lose it either.
+      await chooseFaction("All factions");
+      await chooseFaction("Alliance");
+      await render("back");
+      expect(host.querySelector("select")?.value, from).toBe("Forever PvE");
+      expect(host.querySelector("output")?.textContent, from).toBe("70");
+      await chooseFaction("Alliance");
+      await changeRealm("Forever PvP");
+      expect(saved(REALM_MEMORY_KEY), from).toEqual({ realm: "forever-pvp", name: "Forever PvP", house: "alliance" });
+    });
+  }
+});
+
+test("the guide's old choice never replaces the shared one", async () => {
+  await withPicker(async ({ host, render, chooseFaction, changeRealm }) => {
+    vi.stubGlobal("fetch", catalogOr({ houses }));
+    const pve = { realm: "forever-pve", name: "Forever PvE", house: "horde" };
+    window.localStorage.setItem(OLD_SLOT, JSON.stringify({ realm: "Forever PvP", house: "Horde" }));
+    shared(pve.realm, pve.name, pve.house);
+    // PvP is on screen because the link says so, whatever the old choice was.
+    await render("linked", "forever-pvp", "horde");
+    await chooseFaction("Alliance");
+    expect(host.querySelector("output")?.textContent).toBe("30");
+    expect(saved(REALM_MEMORY_KEY)).toEqual(pve);
+    // Taking the linked realm back leaves the saved one too.
+    await changeRealm("");
+    expect(saved(REALM_MEMORY_KEY)).toEqual(pve);
+
+    // While the shared realm has no prices the old one opens, and a house picked on it is kept there.
+    shared("gone", "Gone", "alliance");
+    await render("fallback");
+    expect(host.querySelector("select")?.value).toBe("Forever PvP");
+    await chooseFaction("Alliance");
+    expect(saved(REALM_MEMORY_KEY)?.realm).toBe("gone");
+    await render("fallback-again");
+    expect(host.querySelector("output")?.textContent).toBe("30");
+
+    // With no shared choice, a house picked on it carries over to the market pages.
+    window.localStorage.removeItem(REALM_MEMORY_KEY);
+    await render("old-only");
+    await chooseFaction("Horde");
+    expect(saved(REALM_MEMORY_KEY)).toEqual({ realm: "forever-pvp", name: "Forever PvP", house: "horde" });
+    expect(saved(OLD_SLOT)).toBeNull();
+    // Taking the player's own realm back forgets it.
+    await changeRealm("");
+    expect(saved(REALM_MEMORY_KEY)).toBeNull();
+  });
+});
