@@ -38,6 +38,8 @@ test("the vendor header names its NPC, reaction and zone; the facts count what i
   const header = out.split("</header>")[0]!;
   expect(header).toMatch(/href="\/database\/npcs\/1125"[^>]*>Brother Danil</);
   expect(header).toContain("Friendly");
+  // The header already says Vendor: the name stands alone.
+  expect(header).toMatch(/<h1[^>]*>Brother Danil<\/h1>/);
   expect(header).toContain('href="/database/zones/1429-elwynn-forest"');
   expect(fact(out, "Reaction")).toBe("Friendly");
   expect(fact(out, "Zone")).toContain('href="/database/zones/1429-elwynn-forest"');

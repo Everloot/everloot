@@ -153,7 +153,6 @@ export const EMPTY = {
   /** `build` is the client build that was read. */
   files: (build: string) => `The game files list nothing here (build ${build}).`,
   criteria: "The criteria show once three installs report the same full list.",
-  factionQuests: "No quest is linked to this faction yet. A quest shows once 3 installs report it, and the reputation it gives is in none of the game files read so far.",
 } as const;
 
 /** What a player-data tab says when storage cannot be read: unrecorded, never zero. */
