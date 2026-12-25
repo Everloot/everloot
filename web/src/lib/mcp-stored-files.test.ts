@@ -18,7 +18,7 @@ vi.mock("./upload-store", async (actual) => ({
     loadMarket: async () => ({ state: null, dataAsOf: null, unreachable: true }),
     loadCompletion: async () => ({ state: null, dataAsOf: null, unreachable: true }),
   },
-  sharingStore: { loadState: hoisted.sharing },
+  sharingStore: { loadState: hoisted.sharing, authorityMark: async () => markAt(await hoisted.sharing(), Date.now()) },
 }));
 vi.mock("./aggregate-store", async (actual) => ({ ...(await actual<typeof import("./aggregate-store")>()), loadStoredAggregates: hoisted.aggregates }));
 vi.mock("./player-store", async (actual) => ({ ...(await actual<typeof import("./player-store")>()), playerStore: () => hoisted.players }));
@@ -33,7 +33,8 @@ import { forgetStoredGuildLadder, GUILD_LADDER_KEY, writeGuildLadder } from "./g
 import { toolLoaders } from "./mcp-mount";
 import { createMemoryPlayerStore } from "./player-store";
 import { forgetStoredProfessions, PROFESSIONS_KEY, writeProfessions } from "./profession-store";
-import { currentAuthority, forgetSharedFacts, SHARED_FACTS_KEY, writeSharedFacts } from "./shared-facts-store";
+import { markAt } from "./sharing-store";
+import { forgetSharedFacts, SHARED_FACTS_KEY, writeSharedFacts } from "./shared-facts-store";
 
 const AT = "2026-11-12T00:00:00.000Z";
 const REALM = "Forever Pioneer";
@@ -88,7 +89,7 @@ async function runJob() {
   const run = { added: 1, dataAsOf: AT };
   await writeProfessions(run);
   await writeGuildLadder(run);
-  await writeSharedFacts(run, { read: async () => ({ authority: await currentAuthority(), corpus }) });
+  await writeSharedFacts(run, { read: async () => ({ authority: markAt(await hoisted.sharing(), Date.now()).key, corpus }) });
   hoisted.corpus.mockReset().mockRejectedValue(new Error("a public tool read every upload"));
 }
 
@@ -175,12 +176,45 @@ test("a character hidden after the job ran is gone from the next answer", async 
   expect(after).toContain("Bram");
 });
 
-test("a guild hidden after the job ran is gone from the next answer", async () => {
-  vi.stubEnv("EVERLOOT_GUILDS", "1");
+test.each(["", "1"])("a guild hidden after the job ran is gone from the next answer (guild switch %j)", async (on) => {
+  vi.stubEnv("EVERLOOT_GUILDS", on);
   expect(JSON.stringify(await ask("guild_board", CALLS.guild_board))).toContain("Ada");
   await hoisted.players!.suppressGuild(REALM, "Iron Oath");
-  const after = JSON.stringify(await ask("guild_board", CALLS.guild_board));
-  expect(after).not.toMatch(/Ada|Bram|Lucifron/);
+  for (const guildName of ["Iron Oath", " iron  oath ", "Iron-Oath"]) {
+    const after = await ask("guild_board", { ...CALLS.guild_board, guildName });
+    expect(JSON.stringify(after)).not.toMatch(/Ada|Bram|Lucifron/);
+    expect(after.text).toBe("This guild asked to be hidden. Nothing about it is shown.");
+  }
+});
+
+test.each(["", "1"])("a guild hidden while its board is being read is left out (guild switch %j)", async (on) => {
+  vi.stubEnv("EVERLOOT_GUILDS", on);
+  const options = toolLoaders();
+  const facts = options.storedFacts!;
+  const answer = await ask("guild_board", CALLS.guild_board, { ...options, storedFacts: async (tool) => {
+    const read = await facts(tool);
+    await hoisted.players!.suppressGuild(REALM, "Iron Oath");
+    return read;
+  } });
+  expect(JSON.stringify(answer)).not.toMatch(/Ada|Bram|Lucifron/);
+});
+
+test.each(["", "1"])("hidden guilds that cannot be read give no board (guild switch %j)", async (on) => {
+  vi.stubEnv("EVERLOOT_GUILDS", on);
+  vi.spyOn(hoisted.players!, "hiddenGuilds").mockRejectedValue(new Error("down"));
+  const answer = await ask("guild_board", CALLS.guild_board);
+  expect(answer.text).toMatch(NOT_NOW);
+  expect(JSON.stringify(answer)).not.toMatch(/Ada|Bram|Lucifron/);
+});
+
+test("the connector search says when players' names could not be searched, in both blocks", async () => {
+  const whole = await ask("search", { query: "zzqx" });
+  expect(whole.structured).toEqual({ results: [] });
+  hoisted.aggregates.mockResolvedValue(null);
+  const short = await ask("search", { query: "zzqx" });
+  expect(short.structured).toEqual({ results: [], note: expect.stringMatching(NOT_NOW) });
+  expect(JSON.parse(short.text)).toEqual(short.structured);
+  expect(z.object(MCP_TOOLS.search.outputSchema).strict().parse(short.structured)).toEqual(short.structured);
 });
 
 test.each(["", "1"])("a hide list that cannot be read is not an empty board (guild switch %j)", async (on) => {

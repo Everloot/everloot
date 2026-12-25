@@ -10,7 +10,7 @@ import { attributionHeaders } from "./data-guard";
 import { storedAuctionHistory } from "./auction-history-store";
 import { loadEcosystem } from "./ecosystem";
 import { filesIndex } from "./files-index";
-import { guildReader, guildsOn, hiddenPlayersOrNull, withoutHiddenPlayers } from "./guilds";
+import { guildReader, guildsOn, hiddenGuildsForIntake, hiddenOnRealm, hiddenPlayersOrNull, withoutHiddenPlayers } from "./guilds";
 import { loadStoredGuildLadder } from "./guild-ladder-store";
 import { loadStoredProfessions } from "./profession-store";
 import { accountMcpTools } from "./my-builds-tool";
@@ -86,7 +86,7 @@ async function toolFacts(tool: ToolName): Promise<{ facts: unknown; dataAsOf: st
       if (!stored) return null;
       // Read after the file, on every call, so a character hidden since the job ran is left out. With an unreadable list
       // nothing is shown, and an empty board would read as "nothing found", so the tool says it is not available right now.
-      // A hidden guild is the guild reader's to refuse (mcp-server.ts guild_board).
+      // A hidden guild is refused by guildHidden below, after this file is read (mcp-server.ts guild_board).
       const hidden = await hiddenPlayersOrNull();
       return hidden ? { facts: withoutHiddenPlayers(stored.rollup.facts, hidden), dataAsOf: stored.dataAsOf } : null;
     }
@@ -145,6 +145,11 @@ export function toolLoaders(): ToolOptions {
     },
     // The guild ladder, only while its switch is on: off, guild_search and guild_rankings are listed and say they are not available right now.
     ...(guildsOn() ? { guilds: guildReader } : {}),
+    // Whether a guild asked to be hidden, whatever the switch says: the officers' board is answered with it off too.
+    guildHidden: async (guildName, realm) => {
+      const hidden = await hiddenGuildsForIntake();
+      return hidden && hiddenOnRealm(hidden, realm, guildName);
+    },
     // The same census /census shows: counts only, under its thresholds.
     census: async () => {
       const loaded = await loadCensus({ storedOnly: true });

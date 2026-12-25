@@ -102,9 +102,24 @@ async function censusRun(opts: {
   for (const name of ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"]) vi.stubEnv(name, "synthetic");
   const loadCensus = vi.fn(opts.loadCensus);
   const missing = async () => ({ unreachable: true });
-  const loadCorpus = opts.loadCorpus ?? missing;
+  // As the real store does it: the choices are read with the uploads, and the records keep the mark they were picked under.
+  // `pickedUnder` names other choices than the ones around the read.
+  const loadState = opts.loadState ?? missing;
+  const { markAt } = await import("./sharing-store");
+  const markFor = (state: unknown) => markAt({ grants: [], suppressions: [], ...(state as object) }, Date.now());
+  const markNow = async () => markFor(await loadState());
+  let published: { records: unknown; mark: string } | null = null;
+  const loadCorpus = async () => {
+    const { key } = await markNow();
+    const read = await (opts.loadCorpus ?? missing)() as { records?: unknown; pickedUnder?: unknown };
+    published = { records: read.records, mark: read.pickedUnder ? markFor(read.pickedUnder).key : key };
+    return read;
+  };
   const uploadStore = { loadCensus, loadCensusTime: async () => opts.time, loadCorpus, loadCorpusTagged: loadCorpus, loadMarket: missing, forgetReads: () => {} };
-  vi.doMock("@/lib/upload-store", () => ({ uploadStore, sharingStore: { forgetPublished: () => {}, loadState: opts.loadState ?? missing } }));
+  vi.doMock("@/lib/upload-store", () => ({ uploadStore, sharingStore: {
+    forgetPublished: () => { published = null; }, loadState, authorityMark: markNow,
+    markOf: (records: unknown) => published && published.records === records ? published.mark : undefined,
+  } }));
   vi.stubGlobal("fetch", async (input: Request) => {
     const key = new URL(input.url).pathname.replace("/synthetic/", "");
     if (input.method === "PUT") {
@@ -202,5 +217,22 @@ test("a sharing choice that changes while the uploads are read makes the retry r
   });
   expect(result.failed).not.toContain("sharedFacts");
   expect(result.sharedFacts).toMatchObject({ written: true });
+  expect(files.get(SHARED)!.body).not.toContain("4242");
+});
+
+test("rows picked under choices that stood only during the read never get the mark of the choices around it", async () => {
+  const files = new Map<string, { body: string; stamp: string; authority?: string }>();
+  const hidden = { suppressions: [{ realm: "Forever Pioneer", character: "Ada" }], grants: [] };
+  let reads = 0;
+  const { result } = await censusRun({
+    files, time: AT, retries: 1, loadCensus: noCensus,
+    // Ada is hidden, shown just while the first rows are picked, and hidden again before that read ends.
+    loadCorpus: async () => ++reads === 1
+      ? { uploads: 1, records: [mount, { ...mount, eventId: "mine:2", itemId: 4242 }], dataAsOf: AT, unreachable: false, pickedUnder: { suppressions: [], grants: [] } }
+      : { uploads: 1, records: [mount], dataAsOf: AT, unreachable: false },
+    loadState: async () => hidden,
+  });
+  expect(reads).toBeGreaterThan(1);
+  expect(result.sharedFacts).toEqual({ written: true });
   expect(files.get(SHARED)!.body).not.toContain("4242");
 });

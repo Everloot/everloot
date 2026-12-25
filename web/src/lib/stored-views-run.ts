@@ -22,7 +22,7 @@ import { buildMapCellsFile, writeMapCells } from "@/lib/map-cells-store";
 import { buildCreatureHeat, writeCreatureHeat } from "@/lib/creature-heat-store";
 import { buildAgreedMounts, writeAgreedMounts } from "@/lib/agreed-mounts-store";
 import { writeGuildLadder } from "@/lib/guild-ladder-store";
-import { currentAuthority, SharingChanged, writeSharedFacts } from "@/lib/shared-facts-store";
+import { SharingChanged, writeSharedFacts } from "@/lib/shared-facts-store";
 import { forgetAllKept } from "@/lib/kept";
 import { writeViewsRun, type ViewsRun } from "@/lib/stored-views-status";
 import { writeDailyHistory } from "@/lib/platform-history";
@@ -142,8 +142,8 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   // and shared: each read runs the publication pass again. An unreachable corpus fails every view that asks for it.
   // A retried step reads it again if the shared read failed; the views after it share whatever that retry read.
   let corpusRead: Promise<Corpus> | null = null;
-  // The sharing choices as they stood just before that read, for the view that must prove they still stand.
-  let corpusAuthority: Promise<string | null> = Promise.resolve(null);
+  // The publication mark of that read's own records, for the view that must prove those choices still stand.
+  let corpusMark: string | null | undefined;
   let aggregatesRead: Promise<AggregateSet> | null = null;
   let censusRead: Promise<CensusRead> | null = null;
   const sharedFailed = { corpus: false, aggregates: false, census: false };
@@ -157,9 +157,10 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
     },
   });
   const readCorpus = async () => {
-    corpusAuthority = currentAuthority().catch(() => null);
-    await corpusAuthority;
-    return uploadStore.loadCorpus();
+    const read = await uploadStore.loadCorpus();
+    // Taken at once: a later read or releaseKept() drops the published copy the mark belongs to.
+    corpusMark = sharingStore.markOf(read.records);
+    return read;
   };
   const corpus = () => (corpusRead ??= readCorpus().then((c) => {
     if (c.unreachable) throw new Error("corpus unreachable");
@@ -244,9 +245,7 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   const sharedFacts = await step("sharedFacts", "shared facts", () => writeSharedFacts({ added, rebuild, dataAsOf }, {
     read: async () => {
       const read = await corpus();
-      const authority = await corpusAuthority;
-      if (authority === null) { sharedFailed.corpus = true; throw new Error("sharing choices could not be read"); }
-      return { corpus: read, authority };
+      return { corpus: read, authority: corpusMark };
     },
   }).catch((err: unknown) => {
     if (err instanceof SharingChanged) sharedFailed.corpus = true;

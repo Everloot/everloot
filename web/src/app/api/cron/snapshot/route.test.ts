@@ -3,7 +3,7 @@ vi.mock("@/lib/market-boards", () => ({ writeMarketBoards: vi.fn().mockResolvedV
 import { beforeEach, expect, test, vi } from "vitest";
 const store = vi.hoisted(() => ({ loadCorpus: vi.fn(), snapshotWork: vi.fn(), writeCronRun: vi.fn(), writeSnapshot: vi.fn(), writeMarket: vi.fn(), writeCompletion: vi.fn(), writeCensus: vi.fn(), prune: vi.fn(), forgetReads: vi.fn(), forgetPublished: vi.fn() }));
 vi.mock("@/lib/upload-store", () => ({ uploadStore: { loadCorpus: store.loadCorpus, snapshotWork: store.snapshotWork, writeCronRun: store.writeCronRun, writeSnapshot: store.writeSnapshot, writeMarket: store.writeMarket, writeCompletion: store.writeCompletion, writeCensus: store.writeCensus, forgetReads: store.forgetReads },
-  sharingStore: { loadState: async () => ({ grants: [], suppressions: [] }), forgetPublished: store.forgetPublished },
+  sharingStore: { loadState: async () => ({ grants: [], suppressions: [] }), forgetPublished: store.forgetPublished, markOf: () => null },
 }));
 vi.mock("@/lib/intake-quota", () => ({ intakeQuota: { prune: store.prune } }));
 const keys = vi.hoisted(() => ({ pruneKeys: vi.fn() }));
@@ -44,7 +44,7 @@ const creatureHeat = vi.hoisted(() => ({ writeCreatureHeat: vi.fn(), buildCreatu
 vi.mock("@/lib/creature-heat-store", () => creatureHeat);
 const agreedMounts = vi.hoisted(() => ({ writeAgreedMounts: vi.fn(), buildAgreedMounts: vi.fn() }));
 vi.mock("@/lib/agreed-mounts-store", () => agreedMounts);
-const shared = vi.hoisted(() => ({ writeSharedFacts: vi.fn(), currentAuthority: vi.fn() }));
+const shared = vi.hoisted(() => ({ writeSharedFacts: vi.fn() }));
 vi.mock("@/lib/shared-facts-store", () => ({ ...shared, buildSharedFacts: vi.fn(), SharingChanged: class extends Error {} }));
 const activity = vi.hoisted(() => ({ writeDatabaseActivity: vi.fn(), buildDatabaseActivity: vi.fn() }));
 vi.mock("@/lib/database-activity-store", () => ({ writeDatabaseActivity: activity.writeDatabaseActivity }));
@@ -59,7 +59,6 @@ import { writeMarketBoards } from "@/lib/market-boards";
 beforeEach(() => {
   store.loadCorpus.mockReset();
   shared.writeSharedFacts.mockReset().mockResolvedValue({ written: false });
-  shared.currentAuthority.mockReset().mockResolvedValue("same");
   guilds.writeGuildLadder.mockReset().mockResolvedValue({ written: false });
   searchNames.writeSearchNames.mockReset().mockResolvedValue({ written: false });
   farmAreas.writeFarmAreas.mockReset().mockResolvedValue({ written: false });

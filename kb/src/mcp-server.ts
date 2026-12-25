@@ -947,7 +947,9 @@ export interface ToolOptions { answerSources?: AnswerSourcesLoader; catalog?: Ca
    * This host answers from stored facts and nothing else: a tool whose facts are missing says it is not available
    * right now. The uploads are never read for an answer, whatever `corpus` holds.
    */
-  storedOnly?: true }
+  storedOnly?: true;
+  /** Whether a guild asked to be hidden, null when that cannot be told. guild_board asks it after its facts are read. */
+  guildHidden?: (guildName: string, realm: string) => Promise<boolean | null> }
 
 /**
  * The protocol's tools this host answers: always every one, so a client that kept the list never finds a tool gone.
@@ -1062,9 +1064,14 @@ export function createToolHandlers(db: ReleaseSource, host: ToolOptions = {}): T
       const ids = await confirmedOf(hits);
       return { text: withNames(await handleGetByName(db, args, catalog, ids), names), structured: { hits: annotate(await withPages(db, hits), ids) } };
     },
-    search: async (args) => jsonAnswer({
-      results: (await searchHits(db, { query: args.query, limit: 10 }, await catalogOf())).map((h) => ({ id: String(h.id), title: h.name, url: recordUrl(h, SITE) })),
-    }),
+    search: async (args) => {
+      const names: { namesMissing?: boolean } = {};
+      const hits = await searchHits(db, { query: args.query, limit: 10 }, await catalogOf(true, names));
+      return jsonAnswer({
+        results: hits.map((h) => ({ id: String(h.id), title: h.name, url: recordUrl(h, SITE) })),
+        ...(names.namesMissing ? { note: NAMES_NOT_NOW } : {}),
+      });
+    },
     fetch: async (args) => {
       const numeric = /^\d{1,15}$/.test(args.id) ? Number(args.id) : undefined;
       const names: { namesMissing?: boolean } = {};
@@ -1200,7 +1207,7 @@ export function createToolHandlers(db: ReleaseSource, host: ToolOptions = {}): T
         if (ladder.hidden) return { text: GUILD_HIDDEN, structured: { connected: true, dataAsOf: ladder.dataAsOf } };
       }
       const guildPage = ladder?.page ?? null;
-      return readPageIn("guild_board", (facts: ReturnType<typeof guildFactsFromRecords>) => {
+      const answer = await readPageIn("guild_board", (facts: ReturnType<typeof guildFactsFromRecords>) => {
         const page = guildBoard(args.guildName, args.realm, facts);
         const published = page.roster.length || page.progression.length || page.loot.length;
         const text = handleGuildBoard(args, facts);
@@ -1213,6 +1220,12 @@ export function createToolHandlers(db: ReleaseSource, host: ToolOptions = {}): T
           url: guildPageUrl(guildPage.summary.realm, guildPage.summary.guildName),
         };
       });
+      // Asked last, so a guild hidden while the facts were on their way is left out too, with or without a guild reader.
+      if (!options.guildHidden) return answer;
+      let hidden: boolean | null;
+      try { hidden = await options.guildHidden(args.guildName, args.realm); } catch { hidden = null; }
+      if (hidden === null) return notRead(GUILDS_UNREAD);
+      return hidden ? { text: GUILD_HIDDEN, structured: { connected: true, dataAsOf: null } } : answer;
     },
     guild_search: async (args) => {
       if (!options.guilds) return notRead(GUILDS_UNREAD);

@@ -2,10 +2,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { IntakeRecord } from "@everloot/protocol";
 import type { PublicationState } from "@kb/publication";
 const stores = vi.hoisted(() => ({ loadState: vi.fn() }));
-vi.mock("./upload-store", () => ({ uploadStore: {}, sharingStore: { loadState: stores.loadState } }));
+vi.mock("./upload-store", async () => {
+  const { markAt } = await import("./sharing-store");
+  return { uploadStore: {}, sharingStore: { authorityMark: async () => markAt(await stores.loadState(), Date.now()) } };
+});
 import { collectionFactsFromRecords } from "@kb/collection-gap";
 import { goldFactsFromRecords } from "@kb/gold-ledger";
-import { currentAuthority, forgetSharedFacts, loadSharedFacts, parseSharedFacts, SharingChanged, writeSharedFacts } from "./shared-facts-store";
+import { markAt } from "./sharing-store";
+import { forgetSharedFacts, loadSharedFacts, parseSharedFacts, SharingChanged, writeSharedFacts } from "./shared-facts-store";
 
 const cloud = { r2AccountId: "acct", r2AccessKeyId: "id", r2SecretAccessKey: "secret", r2Bucket: "uploads" };
 const at = "2026-11-12T00:00:00.000Z";
@@ -31,7 +35,9 @@ const storage = vi.fn(async (input: RequestInfo | URL) => {
   }
   return file ? new Response(req.method === "HEAD" ? null : file.body, { headers: file.headers }) : new Response(null, { status: 404 });
 });
-const build = vi.fn(async () => ({ authority: await currentAuthority(), corpus }));
+const mark = async () => markAt(await stores.loadState(), Date.now()).key;
+type Read = Parameters<typeof writeSharedFacts>[1]["read"];
+const build = vi.fn<Read>(async () => ({ authority: await mark(), corpus }));
 const write = (added = 1, read = build) => writeSharedFacts({ added, dataAsOf: at }, { cloud, fetch: storage, read });
 const load = () => loadSharedFacts({ cloud, fetch: storage });
 
@@ -44,7 +50,8 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 test("the stored facts are the ones the tools built from the uploads", async () => {
-  expect(await write()).toMatchObject({ written: true });
+  // Exactly this: the job prints it to a public log, so it carries no size.
+  expect(await write()).toEqual({ written: true });
   expect(await load()).toMatchObject({ dataAsOf: at, collection: collectionFactsFromRecords(records), gold: goldFactsFromRecords(records) });
 });
 
@@ -91,12 +98,27 @@ test("a first run with nothing new writes the missing file; a storage error does
 test("choices that change while the facts are built write nothing and leave the old file", async () => {
   await write();
   const before = file;
-  await expect(write(1, vi.fn(async () => {
-    const read = { authority: await currentAuthority(), corpus };
+  await expect(write(1, vi.fn<Read>(async () => {
+    const read = { authority: await mark(), corpus };
     stores.loadState.mockResolvedValue({ grants: [], suppressions: [] });
     return read;
   }))).rejects.toBeInstanceOf(SharingChanged);
   expect(file).toBe(before);
+});
+
+test("rows picked under other choices are not written, though the choices before and after the read are the same", async () => {
+  const during = markAt({ grants: [], suppressions: [] }, Date.now()).key;
+  await expect(write(1, vi.fn<Read>(async () => ({ authority: during, corpus })))).rejects.toBeInstanceOf(SharingChanged);
+  await expect(write(1, vi.fn<Read>(async () => ({ authority: undefined, corpus })))).rejects.toBeInstanceOf(SharingChanged);
+  expect(file).toBeNull();
+});
+
+test("rows that name nobody are served whatever the choices, and an idle run leaves their file alone", async () => {
+  const nobody = vi.fn<Read>(async () => ({ authority: null, corpus: { records: [], dataAsOf: at } }));
+  await write(1, nobody);
+  stores.loadState.mockResolvedValue({ grants: [], suppressions: [] });
+  expect(await load()).toMatchObject({ authority: null, collection: { catalog: [], owned: [] } });
+  expect(await write(0, nobody)).toEqual({ written: false });
 });
 
 test("a missing file is asked for again on the next answer, not remembered as missing", async () => {
@@ -113,6 +135,21 @@ test.each([
   expect(parseSharedFacts(text)).toBeNull();
   file = { body: text, headers: {} };
   expect(await load()).toBeNull();
+});
+
+/** Each field a tool reads: one row of one table without it, or with a wrong type, and the file is not used. */
+test.each([
+  ["collection", "catalog", ["installId", "collection", "source", "itemId"]], ["collection", "owned", ["installId", "collection", "itemId"]],
+  ["gold", "snapshots", ["installId", "character", "realm", "currentCopper", "peakCopper", "seenAt"]],
+  ["gold", "events", ["installId", "character", "realm", "category", "copper", "seenAt"]],
+] as const)("a row of %s.%s with a field missing or wrong gives no facts", async (part, table, fields) => {
+  await write();
+  expect(parseSharedFacts(file!.body)).not.toBeNull();
+  for (const field of fields) for (const value of [undefined, null, {}]) {
+    const raw = JSON.parse(file!.body);
+    raw.facts[part][table][0][field] = value;
+    expect(parseSharedFacts(JSON.stringify(raw)), `${table}.${field} ${JSON.stringify(value)}`).toBeNull();
+  }
 });
 
 test("without the cloud store there are no facts to answer from", async () => {
