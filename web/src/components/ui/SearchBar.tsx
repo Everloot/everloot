@@ -181,10 +181,10 @@ function useSuggestions(text: string, scope: string) {
  * With `pick` the field chooses an item for a form instead of opening its page: a row fills the field with the item's
  * name and ID ("Linen Cloth (2589)"), and Enter with no row picked sends the form, which reads a name or an ID.
  */
-export function SuggestField({ id, name = "q", label, placeholder, defaultValue = "", scope = "", className, listClassName = "inset-x-0", listFillsForm = false, inputRef, describedBy, after, pick = false, required = false, labelClassName = "sr-only" }: {
+export function SuggestField({ id, name = "q", label, placeholder, defaultValue = "", scope = "", className, listClassName = "inset-x-0", listFillsForm = false, inputRef, describedBy, after, pick = false, invalid = false, required = false, labelClassName = "sr-only" }: {
   id: string; name?: string; label: string; placeholder?: string; defaultValue?: string; scope?: string; className: string; listClassName?: string;
   listFillsForm?: boolean; inputRef?: RefObject<HTMLInputElement | null>; describedBy?: string; after?: ReactNode;
-  pick?: boolean; required?: boolean; labelClassName?: string;
+  pick?: boolean; invalid?: boolean; required?: boolean; labelClassName?: string;
 }) {
   const [text, setText] = useState(defaultValue);
   const [open, setOpen] = useState(false);
@@ -283,6 +283,7 @@ export function SuggestField({ id, name = "q", label, placeholder, defaultValue 
         aria-autocomplete="list"
         aria-activedescendant={shown && active >= 0 ? `${listId}-${active}` : undefined}
         aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
         onChange={(event) => { setText(event.target.value); setOpen(true); setPicked(null); }}
         onFocus={() => setOpen(true)}
         onBlur={() => { setOpen(false); setPicked(null); }}

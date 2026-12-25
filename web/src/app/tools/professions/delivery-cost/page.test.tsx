@@ -18,6 +18,15 @@ const fileNames: [number, string, "files" | "wiki"][] = [
   [2447, "Peacebloom", "wiki"], [2450, "Briarthorn", "wiki"],
 ];
 
+// The names the site's search matches; null when they can't be read.
+let searchNames: Map<number, string> | null = null;
+vi.mock("@/lib/shown-search-names", () => ({
+  loadSearchShown: async () => {
+    if (!searchNames) throw new Error("names unreachable");
+    return { names: { items: searchNames, npcs: new Map(), objects: new Map(), quests: new Map() }, showsTip: () => true };
+  },
+}));
+
 import { CLIENT_CRATES } from "@/data/game-data/client-crates";
 import DeliveryCostPage from "./page";
 import { moneyHtml } from "@/test/money";
@@ -34,6 +43,7 @@ const scans = (house: string, item: number, copper: number, days: number) => {
 };
 
 beforeEach(() => {
+  searchNames = new Map([...fileNames.map(([id, name]) => [id, name] as const), [50001, "Rough Stone"], [50002, "Rough Stone"], [50003, "Solid Stone"]]);
   vi.setSystemTime(now);
   market.loadMarket.mockReset().mockResolvedValue({
     state: foldMarket(emptyMarket(), [
@@ -299,10 +309,10 @@ test("a price typed with the first crate counts, and changing the crate drops it
     item1: "2447", quantity1: "20", unit1: "", item2: "765", quantity2: "20", unit2: "", item3: "2449", quantity3: "10", unit3: "",
     item4: "785", quantity4: "10", unit4: "", item5: "2450", quantity5: "10", unit5: "",
   });
-  expect(next.querySelector("form [role=status]")!.textContent).toBe("What you entered for Earthly Expert Herbs was cleared: crate or writ price, material prices, coin reward and Favor.");
+  expect(next.querySelector("form [role=status]:not([hidden])")!.textContent).toBe("What you entered for Earthly Expert Herbs was cleared: crate or writ price, material prices, coin reward and Favor.");
   // Nothing typed, nothing to say.
   const quiet = await page({ ...sent, ...blanks, crate: "248682" });
-  expect(quiet.querySelector("form [role=status]")).toBeNull();
+  expect(quiet.querySelector("form [role=status]:not([hidden])")).toBeNull();
   // Back to entering by hand: the crate's materials go too.
   const byHand = await page({ ...sent, crate: "" });
   expect(shownBundles(byHand)).toBe(1);
@@ -336,7 +346,7 @@ test("a phone shows every figure under its bundle", async () => {
 const send = async (document: Document, changes: Record<string, string>) => page({ ...formValues(document.documentElement.outerHTML), ...changes });
 const value = (document: Document, name: string) => document.querySelector<HTMLInputElement>(`form input[name=${name}]`)!.value;
 const pickedCrate = (document: Document) => document.querySelector<HTMLSelectElement>("select[name=crate]")!.value;
-const notice = (document: Document) => document.querySelector("form [role=status]")?.textContent ?? null;
+const notice = (document: Document) => document.querySelector("form [role=status]:not([hidden])")?.textContent ?? null;
 
 test("a crate picked over a priced writ drops the writ's prices and says so", async () => {
   const writ = await send(await page(), { entry: "3s", payout: "9s", favor: "15", item1: "3357", quantity1: "2", unit1: "7s" });
@@ -381,7 +391,7 @@ test("choosing to enter materials by hand holds, whatever item ID the writ field
   const again = await send(byHand, {});
   for (const document of [byHand, again]) {
     expect(pickedCrate(document)).toBe("");
-    expect(value(document, "entryItem")).toBe("248690");
+    expect(value(document, "entryItem")).toBe("Waylaid Crate: Earthly Expert Herbs (248690)");
     expect(value(document, "unit1")).toBe("7s");
   }
 });
@@ -409,4 +419,61 @@ test("a value the form cannot read comes back in an open section with what is wr
   expect(links.map((a) => a.textContent)).toEqual(["Writ price", "Merchant’s Favor earned", "Bundle 1, quantity", "Bundle 1, price per unit"]);
   expect(links.map((a) => sent.getElementById(a.getAttribute("href")!.slice(1)))).toEqual(marked);
   expect((await send(sent, { entry: "3s", favor: "", quantity1: "1", unit1: "1s" })).querySelector("[aria-invalid]")).toBeNull();
+});
+
+const alertLinks = (document: Document) => [...document.querySelectorAll<HTMLAnchorElement>("#delivery-result ul ul a")];
+
+test("a material typed by name is found, priced and written back with its ID", async () => {
+  const market = { realm: "forever-pvp", house: "horde" };
+  const sent = await send(await page(), { ...market, item1: "khadgar's whisker", quantity1: "10", entry: "0" });
+  expect(sent.querySelector("[aria-invalid]")).toBeNull();
+  expect(value(sent, "item1")).toBe("Khadgar's Whisker (3358)");
+  const row = sent.querySelector("#delivery-result tbody tr")!.textContent!;
+  expect(row).toContain("Khadgar's Whisker");
+  expect(row).toContain("39s 70c");
+  // What the field shows is read the same way when it is sent again, and an ID gives the same answer.
+  for (const item1 of ["Khadgar's Whisker (3358)", "3358"]) {
+    const again = await send(sent, { item1 });
+    expect(value(again, "item1")).toBe("Khadgar's Whisker (3358)");
+    expect(again.querySelector("#delivery-result tbody tr")!.textContent).toBe(row);
+  }
+});
+
+test("a name two items share is never guessed: each choice keeps the rest of the form", async () => {
+  const sent = await send(await page(), { entry: "3s", payout: "9s", item1: "Rough Stone", quantity1: "2", unit1: "7s", item2: "solid", quantity2: "4" });
+  expect(value(sent, "item1")).toBe("Rough Stone");
+  expect(sent.querySelector("#delivery-result tbody")).toBeNull();
+  const field = sent.querySelector("input[name=item1]")!;
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(sent.getElementById(field.getAttribute("aria-describedby")!)!.textContent).toContain("More than one item could match");
+  expect(adjust(sent).hasAttribute("open")).toBe(true);
+  const choices = alertLinks(sent);
+  expect(choices.map((a) => a.textContent)).toEqual(expect.arrayContaining(["Rough StoneItem 50001", "Rough StoneItem 50002"]));
+  const url = new URL(choices.find((a) => a.textContent!.includes("50002"))!.getAttribute("href")!, "https://everloot.app");
+  expect(url.hash).toBe("#delivery-result");
+  const next = await page(Object.fromEntries(url.searchParams));
+  expect(value(next, "item1")).toBe("Rough Stone (50002)");
+  expect(["entry", "payout", "quantity1", "unit1", "quantity2"].map((name) => value(next, name))).toEqual(["3s", "9s", "2", "7s", "4"]);
+  expect(notice(next)).toBeNull();
+});
+
+test("a name nothing matches, and names that can't be read, are told apart; an ID works either way", async () => {
+  const nothing = await send(await page(), { item1: "zzqqy", quantity1: "1", unit1: "1s", entry: "0" });
+  expect(nothing.querySelector("#delivery-result")!.textContent).toContain("No item found for “zzqqy”.");
+  expect(value(nothing, "item1")).toBe("zzqqy");
+  searchNames = null;
+  const unread = await send(await page(), { item1: "Liferoot", quantity1: "1", unit1: "1s", entry: "0" });
+  expect(unread.querySelector("#delivery-result")!.textContent).toContain("Item names could not be searched right now.");
+  expect(unread.querySelector("#delivery-result")!.textContent).not.toContain("No item found");
+  const byId = await send(unread, { item1: "3357" });
+  expect(byId.querySelectorAll("#delivery-result tbody tr")).toHaveLength(1);
+});
+
+test("a writ is found by name, and picking a crate afterwards says the writ and its materials went", async () => {
+  const writ = await send(await page(), { entryItem: "Solid Stone", item1: "Liferoot", quantity1: "1", unit1: "1s", entry: "2s" });
+  expect(value(writ, "entryItem")).toBe("Solid Stone (50003)");
+  const crate = await send(writ, { crate: "248690" });
+  expect(notice(crate)).toBe("What you entered by hand was cleared: crate or writ price, material prices, writ, materials and quantities.");
+  // A crate's own materials are not fields to fill in.
+  expect(crate.querySelector<HTMLInputElement>("input[name=item1]")!.type).toBe("hidden");
 });
