@@ -86,3 +86,17 @@ test("a published ledger answer keeps its words and shows money as coins", () =>
   expect(root.textContent).toContain("Peak:");
   expect(root.querySelectorAll("svg.coin")).toHaveLength(4);
 });
+
+test("a total past the safe number range keeps every digit", () => {
+  const root = document.createElement("div");
+  root.innerHTML = renderToStaticMarkup(<Coins copper={-90_071_992_547_409_931_234n} />);
+  expect(root.querySelector(".sr-only")?.textContent).toBe("minus 9,007,199,254,740,993 gold 12 silver 34 copper");
+});
+
+test.each(["-2s 50c", "−2s 50c"])("%s in a sentence is one negative price", (text) => {
+  const root = document.createElement("div");
+  root.innerHTML = renderToStaticMarkup(<MoneyText text={`Shortfall ${text} each`} />);
+  expect(root.querySelectorAll(".money")).toHaveLength(1);
+  expect(root.querySelector(".sr-only")?.textContent).toBe("minus 2 silver 50 copper");
+  expect(root.textContent).toMatch(/^Shortfall minus .* each$/);
+});

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { pageMetadata } from "@/lib/seo";
+import { foreverRealm } from "@/lib/realms";
 import { uploadStore } from "@/lib/upload-store";
 import { findBoard, indexable, realmHref, slugParam, slugWords } from "@/lib/auction-house";
 import { loadMarketBoards } from "@/lib/market-boards";
@@ -26,7 +27,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const q = ahQuery((await props.searchParams) ?? {});
   return {
     ...pageMetadata({
-      title: `WoW Forever ${name} Auction House Prices`,
+      title: `${foreverRealm(name)} Auction House Prices`,
       description: `Auction house prices on ${name} in WoW: Forever: market value, minimum buyout, units listed and the biggest price moves for ${items}, by category and house, from scans players upload.`,
       path: realmHref({ slug }),
     }),

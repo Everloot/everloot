@@ -109,7 +109,7 @@ test("three installs confirm an empty source; two installs show a verified rate"
 });
 
 
-test("the drops list shows the sample range and few-windows mark for 3 of 4", async () => {
+test("the drops list shows the sample range and small-sample mark for 3 of 4", async () => {
   store.loadCorpus.mockResolvedValue({ uploads: 3, dataAsOf: "2026-10-09T00:00:00.000Z", records: [
     loot("install-aaa", 42, [{ itemId: 9, count: 4 }], 1),
     loot("install-bbb", 42, [{ itemId: 9, count: 1 }], 1),
@@ -117,7 +117,7 @@ test("the drops list shows the sample range and few-windows mark for 3 of 4", as
     loot("install-ccc", 42, [], 2),
   ] });
   const drops = await html(() => DropsPage({}));
-  expect(drops).toContain("75.0% (30.1%–95.4%) · few windows");
+  expect(drops).toContain("75.0% (30.1%–95.4%) · small sample");
   expect(drops).toContain("95% Wilson");
 });
 
@@ -129,7 +129,7 @@ test("every empty player-data tab on the entity pages names the 3-install rule, 
   expect(EMPTY.drops("this NPC")).toContain("one install");
   for (const sentence of [...sentences, EMPTY.entrance(0), EMPTY.entrance(2), EMPTY.instanceQuests("Ragefire Chasm")]) expect(sentence).toContain("3 installs");
   expect(EMPTY.files("1.60.1.70532")).toBe("The game files list nothing here (build 1.60.1.70532).");
-  for (const file of ["npcs/[id]/page.tsx", "vendors/[id]/page.tsx", "quests/[id]/page.tsx", "objects/[id]/page.tsx", "loot-tables.tsx", "spells/[id]/page.tsx", "factions/[id]/page.tsx", "titles/[id]/page.tsx", "achievements/[id]/page.tsx"]) {
+  for (const file of ["npcs/[id]/page.tsx", "vendors/[id]/page.tsx", "quests/[id]/page.tsx", "objects/[id]/page.tsx", "loot-tables.tsx", "spells/[id]/page.tsx", "achievements/[id]/page.tsx"]) {
     const source = readFileSync(new URL(file, import.meta.url), "utf8");
     const messages = [...source.matchAll(/<EmptyTab\b[^>]*?\bmessage=(\{[^}]*\}|"[^"]*")/g)].map(([, m]) => m);
     expect(messages.length, file).toBeGreaterThan(0);

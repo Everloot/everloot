@@ -38,7 +38,10 @@ test.each(["missing", "malformed", "storage down"])("%s histories show no data",
   if (why === "missing") state.query.mockResolvedValue([]);
   if (why === "malformed") state.query.mockResolvedValue([{ region: "us", slug: slugs[0], kills: [{}] }]);
   if (why === "storage down") state.query.mockRejectedValue(new Error("down"));
-  expect((await loadCharacterProgression("us", slugs[0])).instances.every((r) => r.state === "no data")).toBe(true);
+  const character = await loadCharacterProgression("us", slugs[0]);
+  expect(character.instances.every((r) => r.state === "no data")).toBe(true);
+  // Only a failed read is marked: a character with no history was read.
+  expect(character.dungeons.unavailable).toBe(why === "missing" ? undefined : true);
   expect((await loadGuildProgression(members)).score).toBe(0);
   expect(await loadGuildProgressionRanking(null)).toEqual([]);
 });
@@ -127,7 +130,7 @@ test("a character's dungeons and raids keep the history's kill counts and first 
   expect(dungeons.instances.map((r) => r.id)).toEqual([33]);
   expect(dungeons.instances[0]!.bosses[0]).toMatchObject({ id: 2748, killed: true, kills: 4, firstKillDay: "2026-11-17", lastKillDay: "2026-11-18" });
   state.query.mockRejectedValue(new Error("down"));
-  expect((await loadCharacterProgression("us", slugs[0])).dungeons).toEqual({ synced: false, summary: null, instances: [] });
+  expect((await loadCharacterProgression("us", slugs[0])).dungeons).toEqual({ synced: false, summary: null, instances: [], unavailable: true });
 });
 test("instance clears stay dark until their switch is on, then read one instance's public histories", async () => {
   const clears = [{ region: "us", slug: "mira-dawn", name: "Mira", surname: "Dawn", kills: [{ ...kills[0], difficulty: 1, firstKillAt: "2026-11-17T01:00:00Z", killCount: 2 }] }];
