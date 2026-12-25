@@ -1,7 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
 import type { EdgeCacheStore } from "./cf-edge-cache";
 import { EDGE_KEY_ORIGIN, EDGE_TTL_SECONDS, edgeFileKey, edgeGeneration, readEdgeFile, writeEdgeFile } from "./game-data-edge-cache";
-import { forgetPrivateReads, privateStoreFromEnv } from "./game-assets";
+import { forgetPrivateReads, parseSiteManifest, privateStoreFromEnv, readItemLevels } from "./game-assets";
+import { itemIndex, shard0, siteManifest } from "./game-assets.fixture";
 
 /** A Cache API fake: keeps responses by URL, as caches.default does at one location. */
 function fakeStore() {
@@ -118,3 +119,73 @@ describe("the private store through the shared cache", () => {
   });
 });
 
+/** Item files behind a private store with the shared cache; `cold` is a page on an instance that kept nothing. */
+function itemFiles(shard: unknown) {
+  const { store } = fakeStore();
+  const files = { index: itemIndex as unknown, shard, shardReads: 0, indexReads: 0 };
+  const fetcher = async (input: Request) => {
+    if (input.url.endsWith("/items.json")) { files.indexReads++; return Response.json(files.index); }
+    files.shardReads++;
+    return Response.json(files.shard);
+  };
+  const assets = parseSiteManifest(siteManifest, "https://assets.example.test/build/70450")!;
+  const open = (edge: EdgeCacheStore | null = store) => privateStoreFromEnv(ENV, fetcher as unknown as typeof fetch, edge)!;
+  return { store, files, assets, open };
+}
+/** Runs at five past the hour, so the minutes a test passes stay in one generation. */
+async function atFivePast(run: (pass: (ms: number) => void) => Promise<void>) {
+  vi.useFakeTimers({ now: Date.UTC(2026, 11, 4, 10, 5, 0), toFake: ["Date"] });
+  try {
+    forgetPrivateReads();
+    await run((ms) => vi.setSystemTime(Date.now() + ms));
+  } finally {
+    vi.useRealTimers();
+  }
+}
+const BROKEN_SHARD = { ...shard0, 25: { n: 5 } };
+
+describe("a shared item shard with a broken record", () => {
+  for (const [where, newInstance, edge] of [["on the same instance", false, true], ["on a new instance", true, true], ["with no shared cache", false, false]] as const) {
+    test(`gives a repaired item's name after a minute ${where}`, () => atFivePast(async (pass) => {
+      const { files, assets, open } = itemFiles(BROKEN_SHARD);
+      const read = () => readItemLevels(assets, [9, 25], edge ? open() : open(null));
+      const before = await read();
+      expect(before.failed).toBe(true);
+      expect(before.levels.get(9)?.name).toBe("Linen Cloth");
+      expect(before.levels.has(25)).toBe(false);
+      files.shard = shard0;
+      // Within the minute the bucket is not asked on every search.
+      pass(59_000);
+      expect((await read()).failed).toBe(true);
+      expect(files.shardReads).toBe(1);
+      pass(2_000);
+      if (newInstance) forgetPrivateReads();
+      const after = await read();
+      expect(after.failed).toBe(false);
+      expect(after.levels.get(25)?.name).toBe("Worn Shortsword");
+      expect(files.shardReads).toBe(2);
+    }));
+  }
+
+  test("costs new instances one download a minute while it stays broken", () => atFivePast(async (pass) => {
+    const { files, assets, open } = itemFiles(BROKEN_SHARD);
+    const cold = () => { forgetPrivateReads(); return readItemLevels(assets, [25], open()); };
+    for (let i = 0; i < 4; i++) { expect((await cold()).failed).toBe(true); pass(250); }
+    expect(files.shardReads).toBe(1);
+    pass(60_000);
+    for (let i = 0; i < 4; i++) expect((await cold()).failed).toBe(true);
+    expect(files.shardReads).toBe(2);
+  }));
+
+  test("a shard or an index that is no such file is asked for again after a minute too", async () => {
+    for (const broken of ["shard", "index"] as const) await atFivePast(async (pass) => {
+      const { files, assets, open } = itemFiles(shard0);
+      const good = files[broken];
+      files[broken] = ["not one"];
+      expect((await readItemLevels(assets, [25], open())).failed).toBe(true);
+      files[broken] = good;
+      pass(61_000);
+      expect((await readItemLevels(assets, [25], open())).levels.get(25)?.name).toBe("Worn Shortsword");
+    });
+  });
+});
