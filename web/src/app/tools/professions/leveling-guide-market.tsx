@@ -143,9 +143,8 @@ export function useGuideMarket(ids: readonly number[], initial: Selection) {
     realm, house, faction: selection.house, market, markets,
     setRealm(next: string) { choose({ realm: next, house: next ? selection.house : "" }); },
     setFaction(next: string) {
-      const matching = marketRealms(markets, next);
-      const nextRealm = matching.includes(realm) ? realm : next && matching.length === 1 ? matching[0]! : "";
-      choose({ realm: nextRealm, house: next });
+      // A house never brings a realm with it, even when only one realm has that house: the player picks the realm.
+      choose({ realm: marketRealms(markets, next).includes(realm) ? realm : "", house: next });
     },
     pending: markets === undefined || Boolean(itemKey && realm && house && !market),
     load() { setRevision(value => value + 1); },

@@ -125,10 +125,12 @@ test("filters the realm list by faction and shows which factions lack prices", a
     expect(host.querySelector("output")?.textContent).toBe("50");
     await chooseFaction("Alliance");
     expect(options()).toEqual(["", "Forever PvP"]);
-    expect(host.querySelector("select")?.value).toBe("Forever PvP");
+    expect(host.querySelector("select")?.value).toBe("");
+    await changeRealm("Forever PvP");
     expect(endpoint(fetcher.mock.lastCall![0]).get("house")).toBe("Alliance");
     await chooseFaction("Neutral");
-    expect(host.querySelector("select")?.value).toBe("Neutral Realm");
+    expect(host.querySelector("select")?.value).toBe("");
+    await changeRealm("Neutral Realm");
     expect(endpoint(fetcher.mock.lastCall![0]).get("house")).toBe("Neutral");
     await chooseFaction("All factions");
     expect(options()).toEqual(["", "Forever PvE", "Forever PvP", "Neutral Realm"]);
@@ -138,6 +140,29 @@ test("filters the realm list by faction and shows which factions lack prices", a
     expect(factionButton("Alliance").disabled).toBe(true);
     expect(factionButton("Alliance").textContent).toContain("No prices");
     expect(factionButton("Horde").disabled).toBe(false);
+  });
+});
+
+test("a house never picks a realm for the player, even when one realm has that house", async () => {
+  const fetcher = vi.fn(async (input: string) => endpoint(input).has("items") ? quote(50) : response({ houses }));
+  await withPicker(async ({ host, render, chooseFaction, changeRealm, factionButton }) => {
+    vi.stubGlobal("fetch", fetcher);
+    const priced = () => fetcher.mock.calls.filter(([url]) => endpoint(url).has("items")).length;
+    // Nothing picked, one realm with an Alliance house: it waits in the list.
+    await render("plain");
+    await chooseFaction("Alliance");
+    expect(factionButton("Alliance").getAttribute("aria-pressed")).toBe("true");
+    expect(host.querySelector("select")?.value).toBe("");
+    expect(host.querySelector("output")?.textContent).toBe("Unpriced");
+    expect([priced(), window.localStorage.getItem(REALM_MEMORY_KEY)]).toEqual([0, null]);
+    // A linked realm without that house is not swapped for the one that has it.
+    await render("linked", "forever-pve", "horde");
+    const before = priced();
+    await chooseFaction("Alliance");
+    expect(host.querySelector("select")?.value).toBe("");
+    expect([priced(), window.localStorage.getItem(REALM_MEMORY_KEY)]).toEqual([before, null]);
+    await changeRealm("Forever PvP");
+    expect(JSON.parse(window.localStorage.getItem(REALM_MEMORY_KEY)!)).toEqual({ realm: "forever-pvp", name: "Forever PvP", house: "alliance" });
   });
 });
 
