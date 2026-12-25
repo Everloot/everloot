@@ -6,6 +6,7 @@ import {
   parseGuild,
   SkippedRow,
   type CharacterRow,
+  type KnownLevels,
 } from "./parse.js";
 import {
   StoreError,
@@ -74,6 +75,12 @@ function fitsDetails(details: unknown): boolean {
 const transient = (error: unknown) =>
   (error instanceof ApiError || error instanceof StoreError) && error.transient;
 /** Stored rows need an extra armory_character/armory_guild read; a future armory_take last_modified column could remove it. */
+export interface FileLevels {
+  /** Each item's level in the game files; an item they do not know is left out. */
+  levels: ReadonlyMap<number, number>;
+  /** False when a file those items need could not be read, so a missing item may still be a known one. */
+  complete: boolean;
+}
 export async function runCrawl(cfg: {
   region: Region;
   budget: number;
@@ -83,6 +90,11 @@ export async function runCrawl(cfg: {
   log?: (line: string) => void;
   dryRun?: boolean;
   details?: boolean;
+  /**
+   * The game files' levels for these items, asked only for a worn item with no level from Blizzard or the stored row.
+   * Without it, or when it fails, such an item stays without a level: the refresh never depends on the game files.
+   */
+  fileLevels?: (itemIds: readonly number[]) => Promise<FileLevels>;
 }): Promise<Summary> {
   if (!Number.isSafeInteger(cfg.budget) || cfg.budget < 0)
     throw Error("budget must be a nonnegative integer");
@@ -136,6 +148,18 @@ export async function runCrawl(cfg: {
     if (error === fatal) return;
     logError("fatal", error);
     fatal ??= new Error(reason(error));
+  }
+  let filesReported = false;
+  /** The game files' levels for `ids`; a file that cannot be read is said once per run and stops nothing. */
+  async function levelsFromFiles(ids: readonly number[]): Promise<ReadonlyMap<number, number>> {
+    const read = await cfg.fileLevels!(ids).catch((): FileLevels => ({ levels: new Map(), complete: false }));
+    if (!read.complete && !filesReported) {
+      filesReported = true;
+      cfg.log?.(
+        `::warning::armory ${region}: the game files could not be read in full; stored item levels are kept, and an item with no known level stays without one`,
+      );
+    }
+    return read.levels;
   }
   const authenticationFailure = (error: unknown) =>
     (error instanceof ApiError && error.phase === "oauth") ||
@@ -333,15 +357,23 @@ export async function runCrawl(cfg: {
           return;
         }
         if (pvp.status !== 200) throw Error("unexpected pvp status");
-        const parsed = parseCharacter(
-          result.body,
-          equipment.body,
-          pvp.body,
-          result.lastModified,
-          q.slug,
-          // Blizzard's equipment answer has no item levels since 2026-11-27: the stored row keeps them (parse.ts).
-          { stored: stored[0] },
-        );
+        const parse = (fileLevel?: KnownLevels["fileLevel"]) =>
+          parseCharacter(
+            result.body,
+            equipment.body,
+            pvp.body,
+            result.lastModified,
+            q.slug,
+            // Blizzard's equipment answer has no item levels since 2026-11-27: the stored row keeps them (parse.ts).
+            { stored: stored[0], fileLevel },
+          );
+        let parsed = parse();
+        // Worn items neither Blizzard nor the stored row has a level for: the game files' level for that item, if any.
+        const unknown = parsed.equipment.filter((i) => i.level === null).map((i) => i.item_id);
+        if (cfg.fileLevels && unknown.length) {
+          const levels = await levelsFromFiles([...new Set(unknown)]);
+          if (levels.size) parsed = parse((id) => levels.get(id) ?? null);
+        }
         if (parsed.slug !== q.slug) {
           await skip(kind, q.slug, "slug_mismatch");
           return;
