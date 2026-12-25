@@ -103,12 +103,14 @@ test("a character store that throws leaves the guilds, and unreachable guild sto
   const noCharacters = await peopleSearch("thrall");
   expect(noCharacters.characters).toEqual({ results: [], total: 0, capped: false });
   expect(noCharacters.guilds.total).toBe(2);
+  expect(noCharacters.incomplete).toBe(true);
   vi.restoreAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
   held.guilds = new Error("unreachable");
   const noGuilds = await peopleSearch("thrall");
   expect(noGuilds.guilds).toEqual({ results: [], total: 0, capped: false });
   expect(noGuilds.characters.total).toBe(2);
+  expect(noGuilds.incomplete).toBe(true);
 });
 
 test("a guild answer missing the players table's guilds is not kept in the cache; the next search asks again", async () => {
@@ -289,11 +291,15 @@ describe("one read for characters and guilds (site_people_search)", () => {
     allOn();
     const players = vi.spyOn(held.store!, "search");
     vi.spyOn(held.armory!, "people").mockResolvedValueOnce(null);
-    expect((await peopleSearch("thrall")).characters.total).toBe(2);
+    const before = await peopleSearch("thrall");
+    expect(before.characters.total).toBe(2);
+    // Not applied yet is not a failure.
+    expect(before).not.toHaveProperty("incomplete");
     expect(players).toHaveBeenCalledTimes(1);
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(held.armory!, "people").mockRejectedValueOnce(new Error("down"));
-    expect((await peopleSearch("thrall")).characters.total).toBe(2);
+    // Only that read knows the armory's guilds, so without it some may be missing.
+    expect(await peopleSearch("thrall")).toMatchObject({ characters: { total: 2 }, incomplete: true });
     expect(players).toHaveBeenCalledTimes(2);
     expect(log).toHaveBeenCalledOnce();
   });

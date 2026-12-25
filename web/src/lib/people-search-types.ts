@@ -13,4 +13,5 @@ export interface PersonResult { type: "character" | "guild"; label: string; href
  * as /players says "The first 25"). `results` holds the first `limit`.
  */
 export interface PersonGroup { results: PersonResult[]; total: number; capped: boolean }
-export interface PeopleSearch { characters: PersonGroup; guilds: PersonGroup }
+/** `incomplete` is set only when a lookup failed, so a page can say some names may be missing instead of "none". */
+export interface PeopleSearch { characters: PersonGroup; guilds: PersonGroup; incomplete?: true }

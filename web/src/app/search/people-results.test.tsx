@@ -54,8 +54,32 @@ test("more than the group lists links to the full search on its own page, and a 
   reply.body = { characters: { results: Array.from({ length: 8 }, (_, i) => character(`Thrall${"abcdefgh"[i]}`)), total: 25, capped: true }, guilds: { results: [], total: 0, capped: false } };
   await show("thrall");
   expect(container.querySelector("#results-character")!.textContent).toContain("Characters (25+)");
-  expect(container.querySelector('a[href="/players?q=thrall"]')!.textContent).toBe("More on Find a player");
   expect(container.querySelector("#results-guild")).toBeNull();
+  // Three rows first, so the item groups stay near; the button opens the rest in place and keeps the focus.
+  const rows = () => container.querySelectorAll("#results-character tbody tr").length;
+  const more = container.querySelector<HTMLButtonElement>("#results-character button")!;
+  expect(rows()).toBe(3);
+  expect(container.querySelector('a[href="/players?q=thrall"]')).toBeNull();
+  expect([more.textContent, more.getAttribute("aria-expanded")]).toEqual(["Show 5 more characters", "false"]);
+  more.focus();
+  await act(async () => more.click());
+  expect(rows()).toBe(8);
+  expect([more.textContent, more.getAttribute("aria-expanded")]).toEqual(["Show fewer characters", "true"]);
+  expect(document.activeElement).toBe(more);
+  expect(container.querySelector('a[href="/players?q=thrall"]')!.textContent).toBe("More on Find a player");
+});
+
+test("two groups start at three rows each on a wide screen and one each on a phone", async () => {
+  const guild = (name: string) => ({ type: "guild", label: name, href: `/guilds/pioneer/${name}`, meta: "Pioneer", exact: false });
+  reply.body = { characters: { results: ["Tha", "Thb", "Thc", "Thd"].map(character), total: 4 }, guilds: { results: ["a", "b"].map(guild), total: 2 } };
+  const rows = () => ["character", "guild"].map((t) => container.querySelectorAll(`#results-${t} tbody tr`).length);
+  await show("th");
+  expect(rows()).toEqual([1, 1]);
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  await show("th");
+  expect(rows()).toEqual([3, 2]);
 });
 
 test("each group opens on a visible heading with its count, like the database groups above it", async () => {
@@ -73,33 +97,68 @@ test("each group opens on a visible heading with its count, like the database gr
 test("no rows, or a failed request, leaves the fallback", async () => {
   await show("zzz");
   expect(container.textContent).toBe("Nothing matches that.");
+  // A failed lookup is not an answer: the page says so and keeps its own text.
   reply = { ok: false, body: null };
   await show("zzzz");
-  expect(container.textContent).toBe("Nothing matches that.");
+  expect(container.textContent).toBe("Characters and guilds could not be looked up right now. Try again in a minute.Nothing matches that.");
+  reply = { ok: true, body: { characters: { results: [], total: 0 }, guilds: { results: [], total: 0 }, incomplete: true } };
+  await show("zzzzz");
+  expect(container.textContent).toContain("could not be looked up right now");
 });
 
-test("while the answer is out the slot says it is searching, and a slow answer counts as none after the page timeout", async () => {
+test("while the answer is out the slot says it is searching, and a slow answer counts as failed after the page timeout", async () => {
   vi.useFakeTimers();
   try {
     reply.never = true;
     await show("slow");
     // Never "Nothing matches" first and then replaced, and never a blank page: a page with no database match says it
     // is still looking (/search?q=zzqxv stayed blank for seconds).
-    expect(container.querySelector('[role="status"]')!.textContent).toBe("Searching characters and guilds…");
+    expect(container.querySelector('[role="status"]')!.textContent).toBe("Looking for characters and guilds");
     expect(container.textContent).not.toContain("Nothing matches");
     await act(async () => { await vi.advanceTimersByTimeAsync(PEOPLE_PAGE_TIMEOUT_MS - 1); });
-    expect(container.textContent).toBe("Searching characters and guilds…");
+    expect(container.textContent).toBe("Looking for characters and guilds");
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
-    expect(container.textContent).toBe("Nothing matches that.");
+    expect(container.textContent).toMatch(/could not be looked up right now.*Nothing matches that\.$/);
   } finally {
     vi.useRealTimers();
   }
 });
 
-test("below database results the slot stays empty while it waits: no line that comes and goes between groups", async () => {
+test("above database results the space is held while it waits and with names, and closes to one line without", async () => {
+  const box = () => container.firstElementChild!;
+  const line = () => container.querySelector('[role="status"]')!;
+  const on = (q: string, kinds = {}) => act(async () => root.render(<PeopleResults q={q} {...kinds} />));
   reply.never = true;
-  await act(async () => root.render(<PeopleResults q="slow" />));
-  expect(container.textContent).toBe("");
+  await on("slow");
+  const announced = line();
+  expect(announced.textContent).toBe("Looking for characters and guilds");
+  expect(box().className).toContain("min-h-");
+  // Without JavaScript no name can arrive, so no space waits for one.
+  expect(box().className).toContain("scripting:none");
+  reply = { ok: true, body: { characters: { results: [character("Thrallina")], total: 1 } } };
+  await on("thrall");
+  expect(box().className).toContain("min-h-");
+  // The same line, so the change is announced; the groups say it on screen.
+  expect(line()).toBe(announced);
+  expect([announced.textContent, announced.className]).toEqual(["Found 1 character", "sr-only"]);
+  reply.body = { characters: { results: [], total: 0 }, guilds: { results: [], total: 0 } };
+  await on("zzz");
+  expect(box().className).not.toContain("min-h-");
+  expect(container.textContent).toBe("No characters or guilds match “zzz”.");
+  await on("zzz two", { characters: false });
+  expect(container.textContent).toBe("No guilds match “zzz two”.");
+  reply = { ok: false, body: null };
+  await on("zzzz", { characters: false });
+  expect(box().className).not.toContain("min-h-");
+  expect(container.textContent).toBe("Guilds could not be looked up right now. Try again in a minute.");
+});
+
+test("names that arrived while another lookup failed are shown, with a line that some may be missing", async () => {
+  reply.body = { characters: { results: [character("Thrallina")], total: 1 }, guilds: { results: [], total: 0 }, incomplete: true };
+  await show("thrall");
+  expect(container.querySelector("#results-character a")!.textContent).toBe("Thrallina");
+  expect(container.querySelector('[role="status"]')!.textContent).toBe("Some characters or guilds may be missing. Try again in a minute.");
+  expect(container.querySelector('[role="status"]')!.className).not.toContain("sr-only");
 });
 
 test("the Characters and Guilds tabs take their counts from the same answer", async () => {

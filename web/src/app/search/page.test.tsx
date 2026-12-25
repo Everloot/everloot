@@ -113,6 +113,17 @@ test("when the search read a typo, one line says what it searched for instead", 
   expect(await render({ q: "linen cloth" })).not.toContain("Showing results for");
 });
 
+test("names are matched as typed, so the corrected spelling is said after them, over the item groups it was used for", async () => {
+  siteSearch.groups = [{ type: "item", heading: "Items", total: 1, respelled: "stone", results: [{ label: "Stone", href: "/database/items/1", exact: false, id: 1 }] }];
+  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
+  const html = await render({ q: "stonez" });
+  expect(html.match(/Showing results for/g)).toHaveLength(1);
+  const order = ['aria-label="Result types"', "data-people", "Showing results for stone", 'id="results-item"'].map((s) => html.indexOf(s));
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  expect(order[0]).toBeGreaterThan(-1);
+  siteSearch.groups = [];
+});
+
 test("a recommended training guide leads with its faction link and details, ahead of historical lore", async () => {
   const route = "/tools/professions/cooking#training-horde";
   siteSearch.groups = [
@@ -194,7 +205,7 @@ test("a scoped search opens the database list with the query, a paged scope too,
   expect(await renderLore({ q: "thrall" })).toContain("Search the lore archive");
 });
 
-test("the tab row lists All, every group with its count opening its list, and Characters and Guilds when the text could start a name", async () => {
+test("the tab row lists All, Characters and Guilds when the text could start a name, then every group with its count opening its list", async () => {
   siteSearch.groups = [
     { type: "quest", heading: "Quests", total: 6, results: [{ label: "Test of Lore", href: "/database/quests/1152", exact: true, id: 1152 }] },
     { type: "lore", heading: "Lore archive", total: 20, results: [{ label: "Test of Lore", href: "/lore/1-test-of-lore", exact: true }] },
@@ -213,6 +224,7 @@ test("the tab row lists All, every group with its count opening its list, and Ch
   const thrall = (await render({ q: "thrall" })).match(/<nav aria-label="Result types"[\s\S]*?<\/nav>/)?.[0] ?? "";
   expect(thrall).toContain('href="/players?q=thrall"');
   expect(thrall).toContain('href="/rankings?guild=thrall#guilds"');
+  expect([...thrall.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1].split("?")[0])).toEqual(["/search", "/players", "/rankings", "/database/quests", "/search"]);
   // A guild name the Rankings search refuses (digits, a hyphen) gets no tab that would open an empty search.
   const refused = (await render({ q: "ash-2" })).match(/<nav aria-label="Result types"[\s\S]*?<\/nav>/)?.[0] ?? "";
   expect(refused).not.toContain("/rankings?guild=");
@@ -267,9 +279,10 @@ test("characters and guilds join the overview only with their switch on, never i
   vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
   const players = await render({ q: "thrall" });
   expect(players).toContain('data-people="thrall"');
-  // After the database groups, before the lore archive and tools.
-  expect(players.indexOf('id="results-npc"')).toBeLessThan(players.indexOf("data-people"));
-  expect(players.indexOf("data-people")).toBeLessThan(players.indexOf('id="results-lore"'));
+  // After the exact match and the tabs, before every other group.
+  const order = ["data-best-match", 'aria-label="Result types"', "data-people", 'id="results-npc"', 'id="results-tool"', 'id="results-lore"'].map((s) => players.indexOf(s));
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  expect(order[0]).toBeGreaterThan(-1);
   vi.unstubAllEnvs();
   vi.stubEnv("EVERLOOT_GUILDS", "1");
   expect(await render({ q: "thrall" })).toContain('data-people="thrall"');

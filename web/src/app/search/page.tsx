@@ -14,6 +14,7 @@ import { loadSearchShown } from "@/lib/shown-search-names";
 import { shownItemIcons } from "@/lib/item-icons";
 import { computeRollups, loadWorldFacts } from "@/lib/rollup-compute";
 import { npcRows, publicQuests, SIDE_LABEL, type NpcRow, type QuestRow } from "@/lib/world-lists";
+import { armoryNameQuery, armoryOn } from "@/lib/armory";
 import { guildSearchPrefix, guildsOn } from "@/lib/guilds";
 import { guildNamePrefix } from "@kb/guild-identity";
 import { playerPagesOn, searchPrefix } from "@/lib/player-pages";
@@ -164,24 +165,24 @@ export default async function SearchPage(props: { searchParams: Promise<Params> 
   const characters = named && playerPagesOn() && Boolean(searchPrefix(q));
   const guilds = named && guildsOn() && Boolean(guildSearchPrefix(q));
   const people = characters || guilds;
-  // One tab per type with results, each opening that type's list (or the lore list, or its section here), then a
-  // Characters or Guilds tab where the text could start such a name: their counts arrive in the browser with the rows.
+  // The kinds the lookup's own lines name. The lookup also finds armory characters by full name and armory guilds.
+  const kinds = { characters: characters || (armoryOn() && Boolean(armoryNameQuery(q))), guilds: guilds || (armoryOn() && Boolean(guildSearchPrefix(q))) };
+  // The tabs in the order of the page: a Characters or Guilds tab where the text could start such a name (their counts
+  // arrive in the browser with the rows), then one per type with results, each opening that type's list (or the lore
+  // list, or its section here).
   const currentGroups = groups?.filter((g) => g.type !== "lore") ?? [];
   const lore = groups?.find((g) => g.type === "lore");
-  // Keep an exact tool or doc where search ranked it. Trailing reference results follow people results.
-  let split = currentGroups.length;
-  while (split > 0 && (currentGroups[split - 1].type === "tool" || currentGroups[split - 1].type === "doc")) split--;
   const tabs = groups && groups.length > 0 ? [
     { label: "All", href: base, current: true },
+    ...(characters ? [{ label: <>Characters<PeopleTabCount q={q} kind="characters" /></>, href: `/players?q=${encodeURIComponent(q)}`, current: false }] : []),
+    // The tab opens the guild search on Rankings, so it shows only for text that search runs (guildNamePrefix).
+    ...(guilds && guildNamePrefix(q) ? [{ label: <>Guilds<PeopleTabCount q={q} kind="guilds" /></>, href: `/rankings?guild=${encodeURIComponent(q)}#guilds`, current: false }] : []),
     ...groups.map((g) => ({
       label: g.heading,
       count: g.total,
       href: listHrefFor(g.type, q) ?? (g.type === "lore" ? `${base}&in=lore` : `${base}#results-${g.type}`),
       current: false,
     })),
-    ...(characters ? [{ label: <>Characters<PeopleTabCount q={q} kind="characters" /></>, href: `/players?q=${encodeURIComponent(q)}`, current: false }] : []),
-    // The tab opens the guild search on Rankings, so it shows only for text that search runs (guildNamePrefix).
-    ...(guilds && guildNamePrefix(q) ? [{ label: <>Guilds<PeopleTabCount q={q} kind="guilds" /></>, href: `/rankings?guild=${encodeURIComponent(q)}#guilds`, current: false }] : []),
   ] : null;
   // No match: the query said back, then the lists a search covers and queries that find something.
   const nothing = (
@@ -191,6 +192,7 @@ export default async function SearchPage(props: { searchParams: Promise<Params> 
       <SearchStart heading="Browse instead" />
     </div>
   );
+  const respelled = groups?.[0]?.respelled && <p className="mb-2 text-cell text-fg-2">Showing results for {groups[0].respelled}</p>;
   const best = bestMatch(currentGroups);
   // A lone recommended guide is itself the guide section. Its result tab points here, so it needs no duplicate row.
   const guide = currentGroups.find((g) => g.type === "guide");
@@ -205,15 +207,15 @@ export default async function SearchPage(props: { searchParams: Promise<Params> 
         </div>
         <PendingResults q={q}>
           {groups === null ? <SearchStart /> : groups.length === 0 ? (
-            people ? <PeopleResults q={q} empty={nothing} /> : nothing
+            people ? <PeopleResults key={q} q={q} {...kinds} empty={nothing} /> : nothing
           ) : (
             <>
-              {groups[0]?.respelled && <p className="mb-2 text-cell text-fg-2">Showing results for {groups[0].respelled}</p>}
+              {!people && respelled}
               {best && <BestMatch hit={best.hit} type={best.type} icons={icons} unknown={unknown} facts={facts} id={featuredGuide ? "results-guide" : undefined} />}
               {tabs && <div className="mb-4"><LinkTabs label="Result types" tabs={tabs} /></div>}
-              {currentGroups.slice(0, split).filter((g) => !featuredGuide || g !== guide).map(table)}
-              {people && <PeopleResults q={q} />}
-              {currentGroups.slice(split).map(table)}
+              {/* Names are matched as typed, so a corrected spelling is said over the groups it was used for. */}
+              {people && <><PeopleResults key={q} q={q} {...kinds} />{respelled}</>}
+              {currentGroups.filter((g) => !featuredGuide || g !== guide).map(table)}
               {lore && !currentGroups.length && !people && (
                 <p className="mb-4 text-cell text-fg-2">No matching WoW: Forever results.</p>
               )}
