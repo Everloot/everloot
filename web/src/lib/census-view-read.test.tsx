@@ -15,11 +15,12 @@ const bucket = vi.hoisted(() => {
   // The store takes its settings and `fetch` when it is first imported, so both are in place before that.
   const before = Object.fromEntries(Object.keys(settings).map((name) => [name, process.env[name]]));
   Object.assign(process.env, settings);
-  const state = { before, realFetch: globalThis.fetch, keys: [] as string[], file: undefined as string | undefined, status: 200 };
+  const state = { before, realFetch: globalThis.fetch, keys: [] as string[], file: undefined as string | undefined, status: 200, down: false };
   globalThis.fetch = async (input) => {
     const key = new URL(input instanceof Request ? input.url : String(input)).pathname.replace("/bucket/", "");
     state.keys.push(key);
     if (key !== "snapshots/census-view.json") return Response.json({});
+    if (state.down) throw new TypeError("fetch failed");
     return state.file === undefined ? new Response("missing", { status: 404 }) : new Response(state.file, { status: state.status });
   };
   return state;
@@ -32,9 +33,10 @@ import { censusFromRows } from "@kb/census";
 import { CENSUS_VIEW_KEY, CENSUS_VIEW_REVISION, forgetStoredCensusView } from "./census-view-store";
 import { toolLoaders } from "./mcp-mount";
 import { loadCensus } from "./rollup-compute";
-import { STORAGE_UNREACHABLE, uploadStore, type CensusRead } from "./upload-store";
+import { uploadStore, type CensusRead } from "./upload-store";
 
 const AT = "2026-11-16T12:00:00.000Z";
+const UNAVAILABLE = "Census data is temporarily unavailable. Please try again later.";
 /** 40 Troll priests and 4 mages from three installs and addresses: the priests show, the mages are too few to. */
 const rows = Array.from({ length: 44 }, (_, i) => ({
   kind: "census_seen", installId: `install-secret-${i % 3}`, eventId: `event-secret-${i}`, capturedAt: "2026-11-15T10:00:00.000Z",
@@ -47,7 +49,7 @@ const html = async (search: Record<string, string> = {}) => renderToStaticMarkup
 
 beforeEach(() => {
   forgetStoredCensusView();
-  Object.assign(bucket, { file: fileOf(), status: 200 });
+  Object.assign(bucket, { file: fileOf(), status: 200, down: false });
   bucket.keys.length = 0;
 });
 afterAll(() => {
@@ -59,7 +61,7 @@ test("the page, with and without filters, and the MCP answer show the stored cou
   expect(await loadCensus()).toEqual({ view, unreachable: false, dataAsOf: AT });
   const pages = [await html(), await html({ window: "launch" }), await html({ race: "troll" }), await html({ class: "priest", faction: "horde" })];
   for (const page of pages) {
-    expect(page).not.toContain(STORAGE_UNREACHABLE);
+    expect(page).not.toContain(UNAVAILABLE);
     expect(page).toContain("3 reporting installs");
     expect(page).not.toMatch(/secret|987654/);
   }
@@ -79,11 +81,13 @@ test.each<[string, () => void]>([
   ["damaged", () => { bucket.file = fileOf({ view: { ...view, trend: [] } }); }],
   ["of an older revision", () => { bucket.file = fileOf({ revision: "census-0" }); }],
   ["refused by the store", () => { bucket.status = 503; }],
+  ["out of reach, with the store down before any good read", () => { bucket.down = true; }],
 ])("a file that is %s makes the census unavailable: no number, no zero, no full read", async (_, damage) => {
   damage();
   expect(await loadCensus()).toEqual({ view: null, unreachable: true, dataAsOf: null });
   const page = await html();
-  expect(page).toContain(STORAGE_UNREACHABLE);
+  expect(page).toContain(UNAVAILABLE);
+  expect(page).not.toMatch(/storage unreachable/i);
   expect(page).not.toContain("<table");
   expect(page).not.toContain("0 reporting installs");
   expect(await toolLoaders().census!()).toBeNull();
