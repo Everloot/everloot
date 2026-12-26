@@ -24,7 +24,7 @@ export default function ProfessionPicker({ professions, icons, current, context 
             key={p.slug}
             href={withClassContext(professionHref(p.slug), context)}
             aria-current={on ? "page" : undefined}
-            className={`inline-flex min-h-11 items-center gap-2 rounded-control border px-3 text-sm ${on ? "border-accent text-fg" : "border-line text-fg-2 hover:border-accent hover:text-fg"}`}
+            className={`inline-flex min-h-11 items-center gap-2 rounded-control border px-3 text-sm ${on ? "border-accent bg-accent/[0.14] text-fg" : "border-edge text-fg-2 hover:border-fg-2 hover:text-fg"}`}
           >
             {icon && <GameIcon src={icon} size={24} />}
             {p.name}
