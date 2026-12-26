@@ -2,6 +2,7 @@ import { auctionCut } from "@kb/auction-fees";
 import Link from "@/components/Link";
 import { Badge, DataTable, SectionHeading, type Column } from "@/components/ui";
 import Coins from "@/components/ui/Coins";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import { farmVendorPrices, loadFarmMarket } from "@/lib/farm-market";
 import { loadItemTips, loadSiteAssets, type ItemTip } from "@/lib/game-assets";
 import { farmValue, farmValuePerHour, MIN_FARM_WINDOWS } from "@/lib/farm-value";
@@ -100,7 +101,7 @@ export default async function FarmRankings({ candidates, level, search }: { cand
     {(min || max) && !showPace && <p className="text-cell text-fg-2">Enter a positive pace and an upper pace at least as high.</p>}
     {showPace && <p className="text-meta text-fg-2">Projection at {low}{low !== high ? `–${high}` : ""} looted corpses per hour. <Link href="/addon#gold-per-hour-title" className={LINK}>Measure a session in the addon</Link>.</p>}
     {selected && <p className="text-meta text-fg-2">{selected.label} · {visible.length === ranked.length ? `${ranked.length} ranked mobs` : `Top ${visible.length} of ${ranked.length} ranked mobs`}</p>}
-    {visible.length ? <DataTable dense columns={columns} rows={visible} rowKey={(mob) => String(mob.npcId)} caption="Mob farming estimates by potential value" />
+    {visible.length ? <DataTable dense columns={columns} rows={visible} rowKey={(mob) => String(mob.npcId)} meta={phoneFacts(columns)} caption="Mob farming estimates by potential value" />
       : <p className="text-cell text-fg-2">{selected ? "No mobs match these filters with enough loot evidence and a recent auction quote." : "Choose an auction house with public prices to rank mobs."}</p>}
     <LootValueMethod />
     {items.length > 0 && <FarmItems items={items} market={selected?.key === "forever-us-pvp:horde" && !process.env.NEXT_PUBLIC_ADSENSE_CLIENT ? "forever.pvp.horde.us" : null} />}

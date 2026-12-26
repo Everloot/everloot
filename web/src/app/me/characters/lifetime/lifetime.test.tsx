@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -16,7 +17,10 @@ const armory = vi.hoisted(() => ({ character: vi.fn() }));
 vi.mock("@/lib/armory-store", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/armory-store")>()), armoryStore: () => ({ character: armory.character }) }));
 
 import { armoryCharacter } from "@/lib/armory.fixture";
+import { lostOnPhone } from "@/test/phone-facts";
 import Page, { dynamic, metadata } from "./page";
+
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: Document } } };
 
 const USER = { id: "11111111-2222-4333-8444-555555555555", name: "Thrall#1" };
 const at = "2026-11-20T08:00:00.000Z";
@@ -84,7 +88,9 @@ test("with private sync on, the addon's gold joins each of the account's own cha
   expect(html).toMatch(/200 gold(?! \d)/);
   expect(html).not.toContain("200 gold 0 silver 30 copper");
   // Orla has no gold fact: "Not reported", never 0.
-  expect(html.match(/Not reported/g)).toHaveLength(2);
+  const table = new JSDOM(html).window.document.querySelector("table")!;
+  expect([...table.querySelectorAll("td:not(:first-child)")].filter((td) => td.textContent === "Not reported")).toHaveLength(2);
+  expect(lostOnPhone(table)).toEqual([]);
 });
 
 test("signed out goes to sign-in; with the armory or links off there is no page", async () => {

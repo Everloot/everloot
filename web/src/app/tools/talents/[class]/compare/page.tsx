@@ -6,6 +6,7 @@ import { CLASS_TEXT } from "@/components/talents/TalentTreeView";
 import { Container, PageHeader } from "@/components/ui";
 import { pageMetadata } from "@/lib/seo";
 import { TALENT_CLASSES, loadCatalog, type TalentClassSlug } from "@/lib/talents/catalogs";
+import { compareExample } from "@/lib/talents/compare-example";
 import { PUBLISHED_CHANGES, classTalentChanges } from "@/lib/talents/freshness-records";
 
 // Two plans of one class side by side: /tools/talents/<class>/compare#a=<code>&ao=<order>&b=<code>&bo=<order>. The plans
@@ -49,7 +50,7 @@ export default async function TalentComparePage({ params }: Params) {
         lede="Two plans side by side: the talents that differ, the points in each tree and, when both carry a spend order, each plan level by level. It compares choices, not damage."
         actions={<Link href={`/tools/talents/${slug}`} className="btn text-sm">{catalog.className} calculator</Link>}
       />
-      <TalentCompare catalog={catalog} changes={classTalentChanges(PUBLISHED_CHANGES, catalog.classId)} />
+      <TalentCompare catalog={catalog} changes={classTalentChanges(PUBLISHED_CHANGES, catalog.classId)} example={compareExample(catalog)} />
     </Container>
   );
 }
