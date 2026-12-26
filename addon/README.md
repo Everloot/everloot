@@ -283,7 +283,7 @@ Every command the addon answers. This table is the source for the in-game help l
 guide at everloot.app/docs/guides/addon; `addon/tests/commands_contract.py` fails when the three drift.
 `/everloot` on its own opens the planner workspace.
 Every command has a button too: the Settings' Actions page holds the buttons for the commands that had none
-(setup, status, version, where, bag check, Disenchant Review, link, ask and the talent checks), and its Commands
+(setup, status, version, where, bag check, Disenchant Review, Waylaid Crates, link, ask and the talent checks), and its Commands
 page lists each command beside the control that does the same. `scripts/check_controls.py` fails when a command has none.
 
 | Command | What it does |
@@ -491,6 +491,16 @@ Type `/everloot disenchant` to open **Disenchant Review** for your current bags.
 current estimates by gain per item and shows expected materials when you select a row. Bound items, and items this
 house has no price for, compare with vendor value. Rows with uncertain prices or binding are listed without a ranked gain. This review reads the bags
 without saving inventory or using items.
+
+Type `/everloot crates` (**Settings > Actions > Open crates**) to see what the Waylaid Crates in your bags cost to
+fill. Each material bundle is read live from the crate's own text; the addon has no crate list. For every bundle the
+page shows the count, how many are in your bags, how many are missing, the price of one, and the cost of the full
+bundle and of the missing part at this house. It marks the cheapest bundle, and says so when a different one costs
+least to finish from your bags. A material gets a price only when its name belongs to exactly one item Everloot can
+name; the two items named Dark Iron Ore stay without one. Missing and old prices, unreadable lines and texts that are
+still loading say so. Merchant's Favor and coin show as unknown, because the client does not report them for a crate.
+English client only for now. Craftsman's Writs are not included: the quest log does not say that a quest is a writ or
+which item it wants. The page saves nothing and never uses a crate.
 
 When a character on this install has disenchanted the item before, a last line says what those disenchants gave.
 Disenchant with Everloot's open-world collection on to start. The last 500 entries per character stay only in
