@@ -1,6 +1,7 @@
 import Link from "@/components/Link";
 import type { ReactNode } from "react";
 import { DataTable, type Column } from "@/components/ui";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import { chanceText } from "@/lib/disenchant";
 import { bandLabel, unitsRange, type BandYield, type DisenchantTally, type Placement, type YieldRow } from "@kb/disenchant";
 import { INDEPENDENT_INSTALLS } from "@kb/drop-rollup";
@@ -52,7 +53,7 @@ export function DisenchantPanel({ placement, band, own, title, item }: {
   const dated = band.first && band.last ? (band.first === band.last ? `, dated ${band.first}` : `, dated ${band.first} to ${band.last}`) : "";
   return <>
     <p className="py-3 text-meta text-fg">{`Disenchanting ${title} draws from the band for ${where}: every item in it gives from the same table.`}</p>
-    <DataTable dense caption={`What disenchanting ${title} gives`} columns={columns} rows={band.rows} rowKey={(r) => String(r.materialId)} />
+    <DataTable dense caption={`What disenchanting ${title} gives`} columns={columns} meta={phoneFacts(columns)} rows={band.rows} rowKey={(r) => String(r.materialId)} />
     <p className={NOTE}>{`Out of ${plural(band.windows, "disenchant")} in the band from ${plural(band.installs, "install")}${dated}, recorded by the Everloot addon. The average counts the disenchants that gave none of a material; it is not the next result.`}</p>
     {ownLine}
     {tool}

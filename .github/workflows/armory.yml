@@ -60,10 +60,17 @@ jobs:
         working-directory: kb
       - name: Read Blizzard
         if: steps.config.outputs.ready == 'true'
-        working-directory: kb
-        run: npm run kb -- armory-crawl --region ${{ matrix.region }}
+        working-directory: web
+        run: npm run armory-crawl -- --region ${{ matrix.region }}
         env:
           BNET_CLIENT_ID: ${{ secrets.BNET_CLIENT_ID }}
           BNET_CLIENT_SECRET: ${{ secrets.BNET_CLIENT_SECRET }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # The site's read-only game files, as deploy-worker.yml and stored-views.yml read them: the level of a worn
+          # item Blizzard sends none for. Without them the crawl still runs and says so.
+          NEXT_PUBLIC_GAME_ASSETS_URL: ${{ vars.NEXT_PUBLIC_GAME_ASSETS_URL }}
+          GAME_DATA_S3_ENDPOINT: ${{ secrets.GAME_DATA_S3_ENDPOINT }}
+          GAME_DATA_BUCKET: ${{ secrets.GAME_DATA_BUCKET }}
+          GAME_DATA_ACCESS_KEY_ID: ${{ secrets.GAME_DATA_ACCESS_KEY_ID }}
+          GAME_DATA_SECRET_ACCESS_KEY: ${{ secrets.GAME_DATA_SECRET_ACCESS_KEY }}

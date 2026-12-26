@@ -1,5 +1,6 @@
 import { DataTable, type Column } from "@/components/ui";
 import { CoinText } from "@/components/ui/Coins";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import type { BlizzardBrowseRead, BlizzardHistoryPrice } from "@/lib/blizzard-auctions";
 import { houseLabel, houseOrder } from "@/lib/blizzard-houses";
 import { formatCopper } from "@kb/market";
@@ -25,7 +26,7 @@ export function BlizzardHistory({ read, scope }: { read: BlizzardBrowseRead<Bliz
     {!houses.size && <p>{scope ? `No Blizzard auction house history for this item in ${scope} yet.` : "No Blizzard auction house history for this item yet."}</p>}
     {[...houses].map(([key, rows]) => <div key={key} className="mb-4">
       <h3 className="mb-2 text-control text-fg">{rows[0].region.toUpperCase()} · {houseLabel(rows[0].houseId, rows[0].houseName)}</h3>
-      <DataTable caption={`${rows[0].region.toUpperCase()} ${houseLabel(rows[0].houseId, rows[0].houseName)} daily unit prices`} columns={columns} rows={rows} rowKey={(r) => `${r.day}:${r.kind}`} />
+      <DataTable caption={`${rows[0].region.toUpperCase()} ${houseLabel(rows[0].houseId, rows[0].houseName)} daily unit prices`} columns={columns} rows={rows} rowKey={(r) => `${r.day}:${r.kind}`} meta={phoneFacts(columns)} />
     </div>)}
   </section>;
 }

@@ -130,16 +130,18 @@ test("two shown items side by side: names, item levels, tooltips and links to th
   expect(html).toContain('<section aria-label="How to get it" data-item="1002"');
 });
 
-test("a stat difference only where both items have an agreed number; the rest is unknown", async () => {
+test("both items' numbers are the tooltip's own; an unconfirmed one says so, and only a contested or missing one is unknown", async () => {
   const html = await render({ a: "1001", b: "1002" });
   // Stamina: 5 and 8, both agreed by 3 installs: the plain difference, B minus A.
   expect(row(html, "Stamina")).toMatch(/>5<.*>8<.*>\+3</s);
-  // Strength: 3 agreed against 4 from 2 installs (unconfirmed): no number for B, no difference.
+  expect(row(html, "Stamina")).not.toContain("unconfirmed");
+  // Strength: 3 agreed against 4 from 2 installs. The tooltip shows that 4 as unconfirmed, so the table does too, and
+  // the difference says it rests on an unconfirmed number and takes no better or worse colour.
+  expect(html).toContain("+4 Strength");
   const strength = row(html, "Strength");
-  expect(strength).toContain(">3<");
-  expect(strength).not.toContain(">4<");
-  expect(strength).toContain("Unknown");
-  expect(strength).not.toMatch(/>[+−-]1</);
+  expect(strength).toMatch(/>3<.*>4<.*unconfirmed, seen by 2 players.*>\+1<.*>unconfirmed</s);
+  expect(strength).not.toContain("Unknown");
+  expect(strength).not.toMatch(/text-(accent|danger)/);
   // Agility: installs disagree on A's number: unknown, no difference.
   const agility = row(html, "Agility");
   expect(agility).toContain("Unknown");
@@ -147,6 +149,21 @@ test("a stat difference only where both items have an agreed number; the rest is
   expect(agility).not.toMatch(/>[+−-]2</);
   // No score or simulation of any kind.
   expect(html).not.toMatch(/score|upgrade|DPS gain/i);
+});
+
+test("the item level row gives the difference, with its sign both ways round", async () => {
+  expect(row(await render({ a: "1001", b: "1002" }), "Item level")).toMatch(/>20<.*>25<.*>\+5</s);
+  expect(row(await render({ a: "1002", b: "1001" }), "Item level")).toMatch(/>25<.*>20<.*>-5</s);
+  expect(row(await render({ a: "1001", b: "1001" }), "Item level")).toMatch(/>20<.*>20<.*>0</s);
+});
+
+test("a phone keeps both items in view: each field's name over its values, still a table to a screen reader", async () => {
+  const html = await render({ a: "1001", b: "1002" });
+  expect(html).not.toContain("overflow-x-auto");
+  const level = row(html, "Item level");
+  expect(level).toMatch(/<tr role="row" class="[^"]*max-sm:grid-cols-3/);
+  expect(level).toMatch(/<th role="rowheader" scope="row" class="[^"]*max-sm:col-span-3/);
+  expect(level.match(/role="cell"/g)).toHaveLength(3);
 });
 
 test("numbers from different builds are visible but do not produce a difference", async () => {

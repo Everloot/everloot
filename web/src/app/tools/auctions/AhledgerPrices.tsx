@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Coins from "@/components/ui/Coins";
 import { DataTable, Segmented, type Column } from "@/components/ui";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import { AHLEDGER_SITE, ahledgerCredit, ahledgerItemUrl, ahledgerMarketLabel, salesText, type AhledgerPrice } from "@/lib/ahledger";
 import { utcStamp } from "@/lib/time";
 
@@ -73,7 +74,7 @@ export default function AhledgerPrices({ itemId, regions, title = "AH Ledger pri
       {read.state === "loading" && <p className="text-meta text-fg-2" role="status">Reading AH Ledger…</p>}
       {read.state === "failed" && <p className="text-meta text-fg-2" role="status">AH Ledger could not be read right now. Try again in a few minutes.</p>}
       {read.state === "rows" && (
-        <DataTable dense caption={caption ?? `${title}, ${region}`} columns={columns} rows={read.rows} rowKey={(r) => r.market} />
+        <DataTable dense caption={caption ?? `${title}, ${region}`} columns={columns} rows={read.rows} rowKey={(r) => r.market} meta={phoneFacts(columns)} />
       )}
       <p className="mt-2 text-meta text-fg-2">
         <a href={read.state === "rows" ? read.rows[0]?.credit ?? AHLEDGER_SITE : AHLEDGER_SITE} rel="noopener">Prices from AH Ledger</a>

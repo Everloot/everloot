@@ -1,4 +1,5 @@
 import { NAME_FROM } from "@/lib/items";
+import { CLIENT_LABEL } from "@kb/edges";
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
@@ -25,7 +26,7 @@ import { itemSetHref } from "@/lib/item-sets";
 import { shownItemName } from "@/lib/items";
 import { loadShownNames } from "@/lib/shown-item-names";
 import {
-  classSpellRanks, costText, dispelName, durationText, effectValue, flatManaCost, ITEM_TRIGGER, mechanicName, schoolNames, spellNumbers, spellRanks, spellUses,
+  classRankList, classSpellRanks, costText, dispelName, durationText, effectValue, flatManaCost, ITEM_TRIGGER, mechanicName, schoolNames, spellNumbers, spellRanks, spellUses,
   SPELLS_BUILD, timeText, tooltipRows,
 } from "@/lib/spell-card";
 import { CLIENT_PROFESSIONS, professionHref, recipeBySpell, type RecipeView } from "@/lib/professions";
@@ -92,6 +93,9 @@ function relationColumns(rel: Rel, recipe: RecipeView | undefined, item: (id: nu
     { key: "build", header: "Build", cell: (e) => e.build ?? "—" },
   ];
 }
+
+/** For a spell page missing something because a read failed: never a claim about what the files hold. */
+const FILES_UNREAD = "Some of the game files could not be read just now.";
 
 /** The row gate as the catalog states it: the points, and where they count when the files say. */
 function gateText(t: SpellTalent): string {
@@ -163,7 +167,11 @@ export default async function SpellPage(props: Props) {
   if (unknown) notFound();
   // The tooltip numbers and what uses the spell, from the committed game-data files (lib/spell-card.ts).
   const numbers = spellNumbers(spellId);
-  const ranks = spellRanks(spellId);
+  const spellName = (id: number) => spellNames?.names.get(id);
+  // The files' rank chain, else the class's spells of the same name by level (Fireball has no chain).
+  const chain = spellRanks(spellId);
+  const chained = chain.length > 1;
+  const ranks = chained ? chain : classRankList(spellId, (id) => spellName(id) || undefined);
   const rank = ranks.length > 1 ? ranks.indexOf(spellId) + 1 : 0;
   const uses = spellUses(spellId);
   const schools = schoolNames(numbers?.school);
@@ -189,10 +197,13 @@ export default async function SpellPage(props: Props) {
   const iconIds = [...new Set([...shownItems.map((u) => u.item), ...relationItems, ...teaching])].filter((id) => shown?.showsTip(id));
   const itemTips = iconIds.length ? await loadItemTips(assets, iconIds) : new Map<number, { icon: string | null }>();
   const itemLook = (id: number): ItemLook => ({ name: itemName(id)?.name, icon: itemTips.get(id)?.icon });
-  const spellName = (id: number) => spellNames?.names.get(id);
   // The rank the spell list gives it: the files' rank chain, else its place among the class's spells of its name.
   const shownRank = rank || classSpellRanks((id) => spellName(id) || undefined).get(spellId) || 0;
-  const title = name ?? tip?.name ?? `Spell ${spellId}`;
+  const named = name ?? tip?.name ?? undefined;
+  const title = named ?? `Spell ${spellId}`;
+  // The tooltips, or the names an unnamed spell would need, could not be read: what is missing here is unread, not
+  // something the files are known to leave out.
+  const unread = !assets || (!named && !spellNames);
   const build = edges.client.find((e) => e.fromId === spellId || e.toId === spellId)?.build ?? CLIENT_LAYER.build.version;
 
   // The page in three lines: what it is, what the files say it does, and where the name came from. A spell that creates
@@ -201,12 +212,13 @@ export default async function SpellPage(props: Props) {
     identity: [tip?.name ?? name, `Spell ${spellId}`].filter(Boolean).join(" · "),
     observed: creates.length
       ? `The files say it creates ${creates.length} ${creates.length === 1 ? "item" : "items"}${costs.length ? ` and costs ${costs.length} ${costs.length === 1 ? "reagent" : "reagents"}` : ""}.`
-      : rank ? `The files list ${ranks.length} ranks; this is rank ${rank}.`
+      : rank ? `The files list ${ranks.length} ${chained ? "ranks" : "spells of this name for the class"}; this is rank ${rank}.`
       // Only the items the Items tab lists: a development leftover it leaves out is not claimed here.
       : shownItems.length ? `The files list ${shownItems.length} ${shownItems.length === 1 ? "item that casts" : "items that cast"} it.`
       // Only a profession's recipe is expected to make something; an attack or an aura is not.
       : recipe || rel("in_skill_line").some((e) => CLIENT_PROFESSIONS.some((p) => p.id === otherEnd(e).id && otherEnd(e).kind === "skill")) ? "The files say nothing about what it creates."
       : numbers ? "Its tooltip numbers are from the game files."
+      : unread ? FILES_UNREAD
       : "The files give nothing more about it.",
     // Spell names come from the game files' names (or their tooltips); a wiki name only when the files have none.
     nameFrom: fromWiki ? "wiki" : name ? "files" : "none",
@@ -233,6 +245,12 @@ export default async function SpellPage(props: Props) {
   });
   const compareMana = rankRows.some((r) => r.spell !== spellId && r.manaChange !== undefined);
   type RankRow = (typeof rankRows)[number];
+  const rankCost = (r: RankRow) => r.numbers?.costs?.map((c) => costText(c)).join(", ") || null;
+  const rankChange = (r: RankRow) => r.manaChange === undefined ? null : r.manaChange === 0 ? "Same" : `${Math.abs(r.manaChange)} ${r.manaChange < 0 ? "less" : "more"} mana`;
+  // The other columns in one line, for phones, where the table shows only the spell.
+  const rankMeta = (r: RankRow) => [
+    `Rank ${r.rank}`, r.numbers?.level !== undefined ? `spell level ${r.numbers.level}` : null, rankCost(r) && r.manaChange ? `${rankCost(r)} (${Math.abs(r.manaChange)} ${r.manaChange < 0 ? "less" : "more"})` : rankCost(r),
+  ].filter(Boolean).join(" · ");
   type ItemRow = { item: number; trigger: number };
   type SetRow = { set: number; pieces: number };
   type EffectRow = NonNullable<NonNullable<typeof numbers>["effects"]>[number];
@@ -243,16 +261,15 @@ export default async function SpellPage(props: Props) {
       : null,
     ranks.length > 1 ? {
       id: "ranks", label: "Ranks", count: ranks.length,
-      panel: <>{filesLine}{compareMana && <p className="mb-2 text-meta text-fg-2">Before talents, buffs and other modifiers. The comparison uses ranks with a flat mana cost.</p>}<DataTable dense caption={`Ranks of ${title}`} rows={rankRows} rowKey={(r) => String(r.spell)} columns={[
-        { key: "rank", header: "Rank", nowrap: true, cell: (r: RankRow) => `Rank ${r.rank}` },
+      panel: <>{filesLine}{!chained && <p className="mb-2 text-meta text-fg-2">Ranks are the class&apos;s spells of this name in level order: the files do not link them to each other.</p>}{compareMana && <p className="mb-2 text-meta text-fg-2">Before talents, buffs and other modifiers. The comparison uses ranks with a flat mana cost.</p>}<DataTable dense caption={`Ranks of ${title}`} rows={rankRows} rowKey={(r) => String(r.spell)} meta={(r) => rankMeta(r)} columns={[
         { key: "spell", header: "Spell", cell: (r: RankRow) => r.spell === spellId
           ? <span aria-current="true" className="font-semibold text-fg">{spellName(r.spell) ?? `Spell ${r.spell}`} (this spell)</span>
           : <EntityLink kind="spell" id={r.spell} name={spellName(r.spell)} icon={assets?.spellIcons.get(r.spell)} /> },
+        { key: "rank", header: "Rank", nowrap: true, cell: (r: RankRow) => `Rank ${r.rank}` },
         { key: "level", header: "Spell level", numeric: true, cell: (r: RankRow) => r.numbers?.level ?? "—" },
-        { key: "cost", header: "Cost", nowrap: true, cell: (r: RankRow) => r.numbers?.costs?.map((c) => costText(c)).join(", ") ?? "—" },
+        { key: "cost", header: "Cost", nowrap: true, cell: (r: RankRow) => rankCost(r) ?? "—" },
         ...(compareMana ? [{
-          key: "mana-change", header: "Mana vs. this rank", numeric: true, nowrap: true, cell: (r: RankRow) =>
-            r.manaChange === undefined ? "—" : r.manaChange === 0 ? "Same" : `${Math.abs(r.manaChange)} ${r.manaChange < 0 ? "less" : "more"} mana`,
+          key: "mana-change", header: "Mana vs. this rank", numeric: true, nowrap: true, cell: (r: RankRow) => rankChange(r) ?? "—",
         }] : []),
       ]} /></>,
     } : null,
@@ -305,17 +322,28 @@ export default async function SpellPage(props: Props) {
   // What the build watch recorded about this spell, build by build; the slot stays out when it never changed.
   const changes = changesFor({ kind: "spell", id: spellId });
 
+  // A name and nothing else: no text, numbers or relation in the files, so no player report could fill it.
+  const short = !tabs.length && !tip?.text && !rows.length && !schools.length && !duration;
+
   return (
     <EntityPage
       name={title}
+      degraded={short && unread}
       jsonLd={{ name: title, path: `/database/spells/${spellId}`, identifier: `spell:${spellId}` }}
       header={{
         trail,
         icon: <EntityIcon src={icon} />,
         title: fromWiki ? <span title={NAME_FROM.wiki}>{title}<span className="sr-only">. {NAME_FROM.wiki}</span></span> : title,
-        meta: ["Spell", <span key="id" className="tabular-nums">ID {spellId}</span>],
+        // A short page has no tooltip box to name its source, so the type line does; with no name there is none to credit.
+        meta: ["Spell", short ? (fromWiki ? NAME_FROM.wiki : named ? CLIENT_LABEL : null) : <span key="id" className="tabular-nums">ID {spellId}</span>],
       }}
-      box={
+      short={short && {
+        needs: [`${named ? "What" : "Its name, what"} it does, what it costs and what uses it. ${unread ? FILES_UNREAD : "The game files list none of these."}`],
+        path: `/database/spells/${spellId}`,
+        askPlayers: false,
+        more: { heading: "More spells", all: { href: "/database/spells", name: "Look up another spell" } },
+      }}
+      box={!short &&
         <TooltipFrame
           name={shownRank ? <span className="flex justify-between gap-4"><span>{tip?.name ?? title}</span><span className="font-normal text-fg-2">Rank {shownRank}</span></span> : tip?.name ?? title}
           label={`${tip?.name ?? title}, from the game files`}
@@ -327,7 +355,7 @@ export default async function SpellPage(props: Props) {
               <span className="text-right">{r.right}</span>
             </p>
           ))}
-          {tip?.text ? <p className="text-tip-yellow">{tip.text}</p> : <p>No text for this spell in the client files.</p>}
+          {tip?.text ? <p className="text-tip-yellow">{tip.text}</p> : <p>The game files give no description for this spell.</p>}
           {(schools.length > 0 || duration) && (
             <div className="mt-1 text-muted">
               {schools.length > 0 && <p>School: {schools.join(", ")}</p>}
@@ -357,7 +385,7 @@ export default async function SpellPage(props: Props) {
       summary={summary}
       main={tabs.length
         ? <Tabs label={`${title}: relations`} tabs={tabs} />
-        : <EmptyTab message={EMPTY.files(build)} players={false} action={null} />}
+        : !short && <EmptyTab message={EMPTY.files(build)} players={false} action={null} />}
       changes={changes.length ? <EntityChanges changes={changes} name={title} /> : undefined}
       screenshots={<EntityScreenshots type="spell" id={spellId} name={title} />}
       comments={<EntityComments type="spell" id={spellId} />}

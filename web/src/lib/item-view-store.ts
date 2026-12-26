@@ -120,10 +120,10 @@ export function parseItemView(raw: unknown): ItemView | null {
 
 /** The read view with its maps built once, so each page view only looks things up. `reported` is null in an older file. */
 export interface ReadView { view: ItemView; agreed: Map<number, string>; dropped: Set<number>; seen: ItemSeen; reported: Map<number, ItemFactState> | null }
-const stored = keep<ReadView | null, { cloud: R2Config; fetch: typeof fetch }>(async ({ cloud, fetch: doFetch }) => {
+const stored = keep<ReadView | null, { cloud: R2Config; fetch: typeof fetch; signal?: AbortSignal }>(async ({ cloud, fetch: doFetch, signal }) => {
   let read: ReadView | null = null;
   try {
-    const res = await doFetch(await r2(cloud).sign(r2Url(cloud), { method: "GET", headers: { "accept-encoding": "identity" } }));
+    const res = await doFetch(await r2(cloud).sign(r2Url(cloud), { method: "GET", headers: { "accept-encoding": "identity" } }), ...(signal ? [{ signal }] : []));
     // Read through asciiJsonText: one name players give with a character above U+00FF would make `res.text()` two bytes a character.
     const view = res.ok ? parseItemView(JSON.parse(await asciiJsonText(res))) : null;
     if (view) {
@@ -135,21 +135,32 @@ const stored = keep<ReadView | null, { cloud: R2Config; fetch: typeof fetch }>(a
         reported: view.reported ? new Map(view.reported) : null,
       };
     }
-  } catch {
+  } catch (err) {
+    // A reader that stopped waiting says nothing about the file: keep nothing, so the next page still asks for it.
+    if (signal?.aborted) throw err;
     read = null;
   }
   // A missing or unreadable file is asked for again after a minute, not after the full KEEP_MS.
   return { value: read, keepMs: read ? KEEP_MS : 60_000 };
 }, { ttlMs: KEEP_MS, share: false });
 
-/** The stored view, kept KEEP_MS per server instance; null when there is none or it cannot be read. Never throws. */
-export async function loadItemView(deps: { cloud?: R2Config | null; fetch?: typeof fetch; now?: () => number } = {}): Promise<ReadView | null> {
+/**
+ * The stored view, kept KEEP_MS per server instance; null when there is none or it cannot be read. Never throws.
+ * `waitMs` is for a page that only takes an extra from it: the longest it waits for the whole answer, headers and body.
+ * After that the read is stopped and the page gets null.
+ */
+export async function loadItemView(deps: { cloud?: R2Config | null; fetch?: typeof fetch; now?: () => number; waitMs?: number } = {}): Promise<ReadView | null> {
   const now = (deps.now ?? Date.now)();
   const hit = stored.fresh(now);
   if (hit) return hit.value;
   const cloud = deps.cloud === undefined ? r2FromEnv() : deps.cloud;
   if (!cloud) return null;
-  return stored.get({ cloud, fetch: deps.fetch ?? fetch }, now);
+  const { fetch: doFetch = fetch, waitMs } = deps;
+  if (waitMs === undefined) return stored.get({ cloud, fetch: doFetch }, now);
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => { stop.abort(); resolve(null); }, waitMs); });
+  return Promise.race([stored.get({ cloud, fetch: doFetch, signal: stop.signal }, now).catch(() => null), late]).finally(() => clearTimeout(timer));
 }
 
 /** For tests: forget the kept file. */

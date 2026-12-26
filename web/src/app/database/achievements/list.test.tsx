@@ -83,10 +83,10 @@ test("a page where some achievements have points gives every row its points, 0 i
   expect(row("Explore Dun Morogh")).toMatch(/<td class="dt-td dt-num[^"]*">0<\/td>/);
 });
 
-test("a page whose achievements have no points leaves the Points column out, and says \"0 points\" nowhere", async () => {
+test("the Points column follows the whole list, not the filter in view: a category with no points still says 0", async () => {
   const out = await html({ category: "Eastern Kingdoms" });
   expect(out).toContain("Explore Dun Morogh");
-  expect(out).not.toMatch(/(?<!\d)0 points?\b/);
-  expect(out).not.toMatch(/<th[^>]*>(?:<[^>]*>)*Points</);
+  expect(out).toMatch(/<th[^>]*>(?:<[^>]*>)*Points</);
+  expect(out).toMatch(/0 points · 18 criteria/);
   expect(out).not.toMatch(/<td class="dt-td dt-num dt-fold"><span class="text-muted">—<\/span><\/td>/);
 });

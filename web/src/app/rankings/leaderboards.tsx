@@ -4,7 +4,7 @@ import Link from "@/components/Link";
 import ComparisonBar from "@/components/ui/ComparisonBar";
 import { CLASS_BG, classColour } from "@/components/ui/class-colour";
 import { Card, DataTable, LinkTabs, SectionHeading, Tooltip, type Column } from "@/components/ui";
-import { ARMORY_BOARDS, ARMORY_REGIONS, armoryBoardHref, armoryGuildPath, boardRanks, GEAR_SCORE_HINT, metricValue, rankable, readAt, readLine, regionLabel, type ArmoryRegion, type BoardRank } from "@/lib/armory";
+import { ARMORY_BOARDS, ARMORY_REGIONS, armoryBoardHref, armoryGuildPath, boardRanks, FILE_LEVELS_NOTE, GEAR_SCORE_HINT, metricValue, rankable, readAt, readLine, regionLabel, type ArmoryRegion, type BoardRank } from "@/lib/armory";
 import type { ArmoryBoardRow, ArmoryGuildRow } from "@/lib/armory-store";
 import { BOARD_TOP, type BoardTop, type GuildGear } from "@/lib/leaderboards";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
@@ -136,7 +136,8 @@ export function GuildBoards({ gear, progression }: { gear: GuildGear | null; pro
         <p className="text-meta text-muted">
           {gear.state === "ready" && gear.minRead !== undefined
             ? `Gear is the average item level of the members the armory has read, for guilds with at least ${gear.minRead} members read.`
-            : "Gear is the average item level of the members the armory has read."}
+            : "Gear is the average item level of the members the armory has read."}{" "}
+          {FILE_LEVELS_NOTE}
         </p>
       )}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -168,7 +169,7 @@ export function GuildBoards({ gear, progression }: { gear: GuildGear | null; pro
 /** Every class gets a place, even when its best character is outside the overall top 100. */
 export function BestOfClass({ rows }: { rows: ArmoryBoardRow[] | null }) {
   return <section aria-labelledby="best-of-class" className="space-y-3">
-    <SectionHeading id="best-of-class" note="The highest Gear Score read for each class, in the selected region.">Best of each class</SectionHeading>
+    <SectionHeading id="best-of-class" note={`The highest Gear Score read for each class, in the selected region. ${FILE_LEVELS_NOTE}`}>Best of each class</SectionHeading>
     {rows === null ? unreachable : <Card padding="none"><DataTable dense caption="Best of each class by Gear Score"
       columns={[
         { key: "class", header: "Class", cell: (r) => <span className="flex flex-wrap items-center gap-2"><BoardClass row={r} /><BoardName row={r} /></span> },

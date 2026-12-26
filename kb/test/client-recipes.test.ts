@@ -197,12 +197,12 @@ test("ClientRecipes: a file from before outputs still reads", () => {
   expect(ClientRecipes.parse(old).outputs).toBeUndefined();
 });
 
-// The committed catalog, regenerated from the owned 1.60.1.71346 snapshot.
+// The committed catalog, regenerated from the owned 1.60.1.71619 snapshot.
 test("the committed catalog: build-stamped outputs for ammunition, bolts, fish and Mooncloth", () => {
   const committed = ClientRecipes.parse(JSON.parse(committedText));
   const out = committed.outputs!;
-  expect(committed.build.version).toBe("1.60.1.71346");
-  expect(committed.outputSource?.snapshotSha256).toBe("052e3dafa83277ebf8e4ce2d5ac4c64b44cc298deea9dfb863797e4adc606c85");
+  expect(committed.build.version).toBe("1.60.1.71619");
+  expect(committed.outputSource?.snapshotSha256).toBe("a4f38930bfa2bfd60f58d8f03d663b9123c47ec484578402ebe3d71d7168b592");
   for (const spell of [3920, 3930, 3947]) expect(out[spell]).toMatchObject({ minimum: 200, maximum: 200 });
   for (const spell of [2963, 2964, 3865, 7751]) expect(out[spell]).toMatchObject({ minimum: 1, maximum: 1 });
   expect(out["18560"]).toEqual({ itemId: 14342, minimum: 1, maximum: 1, cooldownMs: 342000000 });

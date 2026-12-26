@@ -42,7 +42,7 @@ let calls: Call[];
 let modelTurns: number;
 
 /** This site and OpenRouter, mocked. The model looks Linen Cloth up once, then answers. */
-function api({ signed = true }: { signed?: boolean } = {}) {
+function api({ signed = true, free = [] }: { signed?: boolean; free?: string[] } = {}) {
   calls = [];
   modelTurns = 0;
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
@@ -50,6 +50,7 @@ function api({ signed = true }: { signed?: boolean } = {}) {
     calls.push({ url, init });
     if (url === "/api/auth/me") return Response.json({ user: signed ? { id: ME, name: "Jaina#1234" } : null });
     if (url === "/api/me/shell") return signed ? Response.json(shell) : Response.json({ error: "Sign in first." }, { status: 401 });
+    if (url === "/api/chat/free/names") return Response.json({ names: free });
     if (url.startsWith("/api/chat/dungeon?")) return new Response(null, { status: 404 });
     if (url.startsWith("/schema/mcp/")) return Response.json({ title: "T", inputSchema: { type: "object", properties: {} } });
     if (url.startsWith("/api/tools/answer_sources")) return Response.json({ text: EVIDENCE });
@@ -133,6 +134,7 @@ describe("the chat page", () => {
     await click(button("Connect AI"));
     expect(dialog.open).toBe(true);
     expect(dialog.querySelector('a[href="/docs/mcp/clients"]')?.getAttribute("target")).toBe("_blank");
+    await click(button("Add key"));
     const key = dialog.querySelector<HTMLInputElement>('input[name="key"]')!;
     key.value = KEY;
     await act(async () => key.form!.requestSubmit());
@@ -146,8 +148,8 @@ describe("the chat page", () => {
   });
 
   test("the mode picker switches to search and updates the disclosure", async () => {
-    api({ signed: false });
-    await render(<ChatClient freeChat={["Groq"]} />);
+    api({ signed: false, free: ["Groq"] });
+    await render(<ChatClient />);
     const picker = container.querySelector<HTMLSelectElement>('select[aria-label="Model"]')!;
     expect(picker.selectedOptions[0].textContent).toBe("Everloot Free");
     expect(text()).toContain("send your chat and attached context to Groq");
@@ -403,7 +405,7 @@ describe("the chat page", () => {
       expect(container.querySelector('ul[aria-label="Sugerencias"]')).toBeTruthy();
       expect(textarea().getAttribute("aria-label")).toBe("Tu pregunta");
       await click(button("Conectar IA"));
-      expect(container.querySelector("dialog[open]")?.textContent).toContain("Las claves se guardan en esta pestaña");
+      await click(button("Añadir clave"));
       expect(container.querySelector('select[aria-label="Proveedor"]')).toBeTruthy();
       expect(button("Guardar y usar clave")).toBeTruthy();
     } finally {
@@ -620,7 +622,7 @@ describe("the chat page", () => {
 });
 
 describe("the Chat keys section", () => {
-  const card = (name: string) => Array.from(container.querySelectorAll("section")).find((s) => s.querySelector("h3")?.textContent?.startsWith(name))!;
+  const card = (name: string) => Array.from(container.querySelectorAll("section")).find((s) => s.querySelector("h4")?.textContent?.startsWith(name))!;
   const inCard = (name: string, label: string) =>
     Array.from(card(name).querySelectorAll("button")).find((b) => b.textContent === label || b.getAttribute("aria-label") === label);
   const saved = () => JSON.parse(sessionStorage.getItem(PROVIDERS) ?? "null");
@@ -630,15 +632,14 @@ describe("the Chat keys section", () => {
     await settle();
   };
 
-  test("starts with three paths and only opens the chosen provider when setting up a key", async () => {
+  test("starts with free AI and the own key, and only opens the chosen provider when setting up a key", async () => {
     api();
-    await render(<ChatKeys free />);
-    expect(Array.from(container.querySelectorAll('ul[aria-label="Assistant options"] h3'), (h) => h.textContent)).toEqual(["Use Everloot free", "Connect your AI", "Bring your key"]);
+    await render(<ChatKeys names={["Groq"]} />);
+    expect(Array.from(container.querySelectorAll('ul[aria-label="Choose your AI"] h3'), (h) => h.textContent)).toEqual(["Use Everloot free", "Bring your key"]);
     expect(container.querySelector('a[href="/chat?mode=free"]')?.textContent).toBe("Open chat");
-    expect(container.querySelector('a[href="/docs/mcp/clients"]')?.textContent).toBe("Connection guide");
     expect(container.querySelectorAll("select")).toHaveLength(0);
     expect(calls).toHaveLength(0);
-    await click(button("Set up a key"));
+    await click(button("Add key"));
     expect(card("OpenRouter").querySelector("a")?.getAttribute("href")).toBe("https://openrouter.ai/keys");
     expect(card("OpenRouter").querySelector("a")?.getAttribute("rel")).toBe("noopener noreferrer");
     expect(container.querySelector('input[name="key"]')?.getAttribute("type")).toBe("password");
@@ -649,11 +650,11 @@ describe("the Chat keys section", () => {
 
   test("a key is added in its card, kept in this tab only, shown masked, tested with its provider alone and removable", async () => {
     api();
-    await render(<ChatKeys />);
-    await click(button("Set up a key"));
+    await render(<ChatKeys names={[]} />);
+    await click(button("Add key"));
     const key = card("OpenRouter").querySelector<HTMLInputElement>('input[name="key"]')!;
     expect(key.type).toBe("password");
-    expect(document.activeElement).toBe(key);
+    expect(document.activeElement).toBe(container.querySelector('select[aria-label="Provider"]'));
     expect(document.getElementById(key.getAttribute("aria-describedby")!)?.textContent).toContain("openrouter.ai/keys");
     key.value = KEY;
     await act(async () => key.form!.requestSubmit());
@@ -673,29 +674,32 @@ describe("the Chat keys section", () => {
     expect(text()).toContain("OpenRouter accepted the key.");
     expect(saved()[0].check.ok).toBe(true);
 
-    // The model is chosen inside the card, from what OpenRouter serves now at today's price.
+    // The model is chosen inside the card, from what OpenRouter serves now, without a price.
     const model = card("OpenRouter").querySelector<HTMLSelectElement>('select[aria-label="OpenRouter model"]')!;
     expect(Array.from(model.options).map((o) => o.textContent)).toEqual([
-      "DeepSeek V4.1 Flash · $0.03 / $0.40", "Qwen 3.7 Flash · $0.03 / $0.13", "NewLab: Cheap 1 · $0.10 / $0.20", "Another model id…",
+      "DeepSeek V4.1 Flash", "Qwen 3.7 Flash", "NewLab: Cheap 1", "Another model id…",
     ]);
     await act(async () => setValue(model, "qwen/qwen3.7-flash"));
     expect(saved()[0].model).toBe("qwen/qwen3.7-flash");
 
     await click(inCard("OpenRouter", "Remove OpenRouter"));
     expect(saved()).toBeNull();
-    expect(card("OpenRouter").textContent).toContain("Not set");
+    // The card is back in its first state, and the keyboard is on its button.
+    expect(card("OpenRouter")).toBeUndefined();
+    expect(text()).toContain("OpenRouter removed from this tab.");
+    expect(document.activeElement).toBe(button("Add key"));
   });
 
-  test("a key that fails its test says Invalid last time, until a new key replaces it", async () => {
+  test("a key that fails its test says Refused last time, until a new key replaces it", async () => {
     api();
     saveKey();
     const ok = globalThis.fetch;
     vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) =>
       String(input) === "https://openrouter.ai/api/v1/key" ? Response.json({ error: { message: "No auth credentials found" } }, { status: 401 }) : ok(input, init)));
-    await render(<ChatKeys />);
+    await render(<ChatKeys names={[]} />);
     await click(button("Manage keys"));
     await click(inCard("OpenRouter", "Test OpenRouter"));
-    expect(card("OpenRouter").textContent).toContain("Invalid last time");
+    expect(card("OpenRouter").textContent).toContain("Refused last time");
     expect(saved()[0].check.ok).toBe(false);
     await click(inCard("OpenRouter", "Replace OpenRouter key"));
     const key = card("OpenRouter").querySelector<HTMLInputElement>('input[name="key"]')!;
@@ -703,14 +707,14 @@ describe("the Chat keys section", () => {
     await act(async () => key.form!.requestSubmit());
     await settle();
     expect(card("OpenRouter").textContent).toContain("ending ••••5678");
-    expect(card("OpenRouter").textContent).not.toContain("Invalid last time");
+    expect(card("OpenRouter").textContent).not.toContain("Refused last time");
     expect(saved()[0]).not.toHaveProperty("check");
   });
 
   test("a second provider does not take over Chat; the default is a separate, explicit choice", async () => {
     api();
     saveKey();
-    await render(<ChatKeys />);
+    await render(<ChatKeys names={[]} />);
     await click(button("Manage keys"));
     await chooseProvider("anthropic");
     const key = card("Anthropic").querySelector<HTMLInputElement>('input[name="key"]')!;
@@ -728,20 +732,20 @@ describe("the Chat keys section", () => {
 
   test("a bad paste is refused and nothing is stored", async () => {
     api();
-    await render(<ChatKeys />);
-    await click(button("Set up a key"));
+    await render(<ChatKeys names={[]} />);
+    await click(button("Add key"));
     const key = card("OpenRouter").querySelector<HTMLInputElement>('input[name="key"]')!;
     key.value = "hunter2";
     await act(async () => key.form!.requestSubmit());
-    expect(text()).toContain("That does not look like the right key");
+    expect(text()).toContain("That does not look like a key from OpenRouter");
     expect(localStorage.getItem(PROVIDERS)).toBeNull();
     expect(beyondList()).toHaveLength(0);
   });
 
   test("Ollama needs no key: Set up offers the small recommended model first", async () => {
     api();
-    await render(<ChatKeys />);
-    await click(button("Set up a key"));
+    await render(<ChatKeys names={[]} />);
+    await click(button("Add key"));
     await chooseProvider("ollama");
     expect(card("Ollama").querySelector('input[name="key"]')).toBeNull();
     const picker = card("Ollama").querySelector<HTMLSelectElement>('select[name="model"]')!;
@@ -754,8 +758,8 @@ describe("the Chat keys section", () => {
 
   test("Ollama: Another model id takes any model the player pulled", async () => {
     api();
-    await render(<ChatKeys />);
-    await click(button("Set up a key"));
+    await render(<ChatKeys names={[]} />);
+    await click(button("Add key"));
     await chooseProvider("ollama");
     const picker = card("Ollama").querySelector<HTMLSelectElement>('select[name="model"]')!;
     await act(async () => { picker.value = picker.options[picker.options.length - 1].value; picker.dispatchEvent(new Event("change", { bubbles: true })); });
