@@ -44,7 +44,6 @@ vi.mock("@/lib/home-live", async (importOriginal) => ({
 }));
 
 import Home from "./page";
-import { LADDER_LINE, START_LINE } from "@/lib/guilds";
 import { COLLECTING_LINE, RANKINGS } from "@/lib/rankings";
 
 const NEWEST: HomeFact[] = [
@@ -119,17 +118,18 @@ test("the guild ladder shows the newest ladder's top rows, linked to each guild"
   expect(block).toContain('href="/guilds/nightslayer/merthy"');
   expect(block).toContain(">8/8<");
   expect(block).toContain('href="/rankings#guilds"');
-  // The panel says how it counts, which is not how the Rankings board does; before any kill too.
+  // The panel says how it counts, which is not how the Rankings board does.
   expect(block).toContain("A kill counts when two members&#x27; addons report it; the Rankings board counts linked characters instead.");
-  live.ladder = { instance: null, rows: [], total: 0, raidsOpen: false };
-  expect(panel(await render(), "live-ladder")).toContain("A kill counts when two members&#x27; addons report it");
 });
 
-test("before anyone has an agreed kill, the ladder says when ladders start; once raids open, what starts them", async () => {
-  live.ladder = { instance: null, rows: [], total: 0, raidsOpen: false };
-  expect(panel(await render(), "live-ladder")).toContain(LADDER_LINE);
-  live.ladder = { instance: null, rows: [], total: 0, raidsOpen: true };
-  expect(panel(await render(), "live-ladder")).toContain(START_LINE);
+test("while no guild is on the ladder, its panel is left out and the other two keep their place", async () => {
+  for (const raidsOpen of [false, true]) {
+    live.ladder = { instance: null, rows: [], total: 0, raidsOpen };
+    const html = await render();
+    expect(html).not.toContain('aria-labelledby="live-ladder"');
+    expect(html).toContain('aria-labelledby="live-newest"');
+    expect(html).toContain('aria-labelledby="live-week"');
+  }
 });
 
 test("with the guild pages off, there is no ladder panel at all", async () => {
@@ -250,7 +250,6 @@ test("what's new counts posts the way /changes folds them: a twin on the other f
 });
 
 test("round 5 copy: the panel notes say what each counts, the week names its window against /census, and no pending line", async () => {
-  live.ladder = { instance: null, rows: [], total: 0, raidsOpen: false };
   const html = await render();
   expect(panel(html, "live-ladder")).toContain("A kill counts when two members&#x27; addons report it; the Rankings board counts linked characters instead.");
   expect(panel(html, "live-ladder")).not.toContain("From kills two members");

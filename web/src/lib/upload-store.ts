@@ -896,6 +896,16 @@ export function createUploadStore(opts: {
   }
 
   /**
+   * The census's own time, from its index alone: the `dataAsOf` a cloud `loadCensus` gives, without reading a row. Null
+   * when there is no index to tell it (local uploads, a census the cron has not moved to day files yet) or it cannot be
+   * read: the caller then reads the census.
+   */
+  async function loadCensusTime(): Promise<string | null> {
+    if (unavailable || !cloud) return null;
+    try { return (await readCensusIndex())?.index?.generatedAt ?? null; } catch { return null; }
+  }
+
+  /**
    * What one install has already stored in the days a census row may still be dated, across all its uploads,
    * so the daily cap holds over many uploads and not only within one. Null when it cannot be read: the caller
    * then stores no census rows rather than guessing.
@@ -1573,7 +1583,7 @@ export function createUploadStore(opts: {
     completionCached = null; censusCached = null;
   }
 
-  return { putUpload, loadCorpus, loadCorpusTagged, loadCorpusStamp, loadCorpusMark, putWaitlist, snapshotWork, writeCronRun, readCronRun, writeSnapshot, sweepSnapshotParts, snapshotHealth, writeMarket, loadMarket, writeCompletion, loadCompletion, writeCensus, loadCensus, installCensus, forgetReads };
+  return { putUpload, loadCorpus, loadCorpusTagged, loadCorpusStamp, loadCorpusMark, putWaitlist, snapshotWork, writeCronRun, readCronRun, writeSnapshot, sweepSnapshotParts, snapshotHealth, writeMarket, loadMarket, writeCompletion, loadCompletion, writeCensus, loadCensus, loadCensusTime, installCensus, forgetReads };
 }
 
 /** The store the routes and pages use. */

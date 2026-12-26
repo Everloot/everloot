@@ -6,6 +6,7 @@ import { parseCraftShare } from "@/lib/crafting-profit";
 import type { ProfessionGuideRecipe } from "@/lib/profession-guide-data";
 import LevelingGuide from "./leveling-guide";
 import RecipeShopping from "./recipe-shopping";
+import { moneyText } from "@/test/money";
 
 const replace = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
@@ -52,9 +53,9 @@ test("a recipe card's canonical market link preselects and prices the leveling g
   const ui = await guide("forever-pvp", "horde");
   try {
     expect(ui.fetcher.mock.calls.map(([url]) => url)).toContain("/api/market/prices?realm=Forever+PvP&house=Horde&items=11&fields=full");
-    expect(ui.host.textContent).toContain("Forever PvP · Horde · Everloot listing estimates");
-    expect(ui.host.textContent).toContain("1s 20c");
-    expect(ui.host.textContent).not.toContain("The realm in this link has no public prices");
+    expect(moneyText(ui.host)).toContain("Forever PvP · Horde · Everloot listing estimates");
+    expect(moneyText(ui.host)).toContain("1s 20c");
+    expect(moneyText(ui.host)).not.toContain("The realm in this link has no public prices");
   } finally { await ui.done(); }
 });
 
@@ -76,13 +77,13 @@ test("the selected-route headline and copy flag stale intermediate inputs even w
       initial={{ recipe: 3755, crafts: 2, realm: "forever-pvp", house: "Horde", destination: "ah", strategy: "cheapest", make: [2963], have: [[2589, 12]] }}
       market={{ realm: "forever-pvp", realmName: "Forever PvP", house: "Horde" }}
       catalog={[{ recipeId: 2963, name: "Bolt", profession: "Tailoring", itemId: 2996, minimum: 1, maximum: 1, reagents: [[2589, 2]], cooldownMs: null }]} />));
-    expect(host.textContent).toContain("includes stale prices");
+    expect(moneyText(host)).toContain("includes stale prices");
     const button = (label: string) => [...host.querySelectorAll("button")].find(b =>
       (b.querySelector("[data-copy-labels] > span")?.textContent ?? b.textContent)?.trim() === label)!;
     await act(async () => button("Copy recipe shopping list").click());
     expect(copy.mock.calls.at(-1)![0]).toContain("Profit for 2 crafts: 63s 40c (includes stale prices)");
     await act(async () => button("Make allowed").click());
-    expect(host.textContent).not.toContain("includes stale prices");
+    expect(moneyText(host)).not.toContain("includes stale prices");
   } finally {
     await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); Reflect.deleteProperty(navigator, "clipboard");
   }
