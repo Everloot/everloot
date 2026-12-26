@@ -1,6 +1,8 @@
+import { createRequire } from "node:module";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
+import { lostOnPhone } from "@/test/phone-facts";
 import { LAUNCH } from "@/data/wow-forever";
 import { POSTS, RULESETS, RULESETS_POST } from "@/data/wow-forever-launch";
 import { postPath } from "@/lib/changes";
@@ -117,4 +119,33 @@ test("new players see start jobs before launch details and the chooser beside th
   expect(html.indexOf('aria-labelledby="start-here"')).toBeLessThan(html.indexOf('aria-labelledby="launch"'));
   expect(section(html, "rulesets")).toContain("Find your ruleset");
   expect(section(html, "rulesets")).toContain("Not confirmed yet");
+});
+
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: Document } } };
+const captioned = (document: Document, caption: string) =>
+  [...document.querySelectorAll("table")].find((t) => t.querySelector("caption")?.textContent === caption)!;
+
+test("on a phone the rulesets and racial traits keep every column under the row's name", async () => {
+  const { document } = new JSDOM(await at("2026-12-23T12:00:00Z")).window;
+  for (const caption of ["WoW: Forever rulesets", "Horde: racial traits", "Alliance: racial traits"])
+    expect(lostOnPhone(captioned(document, caption)), caption).toEqual([]);
+});
+
+test("on a phone each race names exactly the classes its row marks, and says which are new", async () => {
+  const { document } = new JSDOM(await at("2026-12-23T12:00:00Z")).window;
+  const words = (el: Element) => (el.textContent ?? "").replace(/\s+/g, " ").trim();
+  const lists = [...document.querySelectorAll("[data-phone-classes]")];
+  expect(lists).toHaveLength(10);
+  let fresh = 0;
+  for (const list of lists) {
+    const row = list.closest("tr")!;
+    const heads = [...row.closest("table")!.querySelectorAll("thead th")].slice(1).map(words);
+    // The wide table's own cells, in order: "Playable", "New" or "Not playable".
+    const expected = [...row.children].slice(1).map(words).flatMap((cell, i) =>
+      cell === "Not playable" ? [] : [cell === "New" ? `${heads[i]} New` : heads[i]!]);
+    expect(expected.length).toBeGreaterThan(0);
+    expect([...list.querySelectorAll("li")].map(words)).toEqual(expected);
+    fresh += expected.filter((c) => c.endsWith(" New")).length;
+  }
+  expect(fresh).toBeGreaterThan(0);
 });

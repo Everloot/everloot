@@ -237,10 +237,10 @@ test("wow-forever: race and faction emblems beside the names in the race and cla
   const html = await render(() => WowForeverPage());
   // The faction's emblem beside its heading, the race's beside its name in the first column.
   expect(html).toMatch(/<h3[^>]*><span[^>]*><img[^>]*emblems\/HordeEmblem\.webp"[^>]*alt=""[^>]*aria-hidden="true"[^>]*\/?>Horde<\/span><\/h3>/);
-  expect(html).toMatch(/<td[^>]*><span[^>]*><img[^>]*emblems\/raceicon128-human-female\.webp"[^>]*\/?>Human<\/span><\/td>/);
-  expect(html).toMatch(/<td[^>]*><span[^>]*><img[^>]*emblems\/raceicon128-nightelf-male\.webp"[^>]*\/?>Night Elf<\/span><\/td>/);
+  expect(html).toMatch(/<td[^>]*><span[^>]*><img[^>]*emblems\/raceicon128-human-female\.webp"[^>]*\/?>Human<\/span><div class="dt-meta/);
+  expect(html).toMatch(/<td[^>]*><span[^>]*><img[^>]*emblems\/raceicon128-nightelf-male\.webp"[^>]*\/?>Night Elf<\/span><div class="dt-meta/);
   // A race the upload has no icon for keeps its plain name.
-  expect(html).toMatch(/<td[^>]*><span[^>]*>Orc<\/span><\/td>/);
+  expect(html).toMatch(/<td[^>]*><span[^>]*>Orc<\/span><div class="dt-meta/);
   expect(html).not.toMatch(/data-game-credit|data-source-line/);
 });
 

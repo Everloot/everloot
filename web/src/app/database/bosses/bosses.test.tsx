@@ -141,8 +141,15 @@ test("an id that is no boss of a listed instance is a 404; a wrong slug redirect
 
 test("the list: every boss with its instance and order, filtered by name or id", async () => {
   const html = await list();
-  expect(html).toContain('href="/database/bosses/2732-oggleflint"');
-  expect(html).toContain('href="/database/instances/389-ragefire-chasm"');
+  const names = [...html.matchAll(/href="\/database\/bosses\/\d+-([a-z0-9-]+)"/g)].map((m) => m[1]!);
+  expect(names.length).toBeGreaterThan(40);
+  expect(names[0]!.startsWith("a")).toBe(true);
+  const ragefire = await list({ q: "oggleflint" });
+  expect(ragefire).toContain('href="/database/bosses/2732-oggleflint"');
+  expect(ragefire).toContain('href="/database/instances/389-ragefire-chasm"');
+  // By instance, its bosses keep the order the files fight them in.
+  const deadmines = await list({ sort: "instance", q: "sneed" });
+  expect(deadmines).toContain("2742-sneed");
   expect(text(html)).toContain("found in game files, unconfirmed");
   const found = await list({ q: "oggle" });
   expect(found).toContain("Oggleflint");

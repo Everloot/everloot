@@ -4,6 +4,7 @@ import type { AuctionHouse } from "@everloot/protocol";
 import JsonLd from "@/components/JsonLd";
 import { CoinText } from "@/components/ui/Coins";
 import { Card, Container, DataTable, Disclosure, EmptyState, PageHeader, SectionHeading, type Column } from "@/components/ui";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import { trailFor } from "@/lib/breadcrumbs";
 import { webApplicationJsonLd } from "@/lib/jsonld";
 import { pageMetadata } from "@/lib/seo";
@@ -74,6 +75,7 @@ export default async function BagsPage(props: { searchParams: Promise<Search> })
     { key: "market", header: "Market value", numeric: true, cell: (s) => (s.row ? <span className={s.row.value.market === null ? "text-muted" : undefined}><CoinText text={money(s.row.value.market)} /></span> : <span className="text-muted">—</span>) },
     { key: "day", header: "Price day", numeric: true, nowrap: true, cell: (s) => (s.row ? <>{s.row.value.day} <span className="text-muted">({days(s.row.value.ageDays)})</span></> : <span className="text-muted">—</span>) },
   ];
+  const sizeFacts = phoneFacts(sizeColumns);
   const swapColumns: Column<Upgrade>[] = [
     { key: "slots", header: "Slots", numeric: true, cell: (u) => u.slots },
     { key: "bag", header: "Bag", cell: (u) => bagLink(u.row) },
@@ -101,7 +103,7 @@ export default async function BagsPage(props: { searchParams: Promise<Search> })
             columns={sizeColumns}
             rows={sizeRows}
             rowKey={(s) => String(s.slots)}
-            meta={(s) => (s.row ? <><CoinText text={formatCopper(s.row.value.min)} />{` · ${s.row.value.day}`}</> : NO_PRICE)}
+            meta={(s) => (s.row ? sizeFacts(s) : NO_PRICE)}
             empty={<EmptyState framed={false} message="No plain bag has a public price on any house yet: a price shows once 3 reporters scan the same bag." />}
           />
         </section>
@@ -113,7 +115,7 @@ export default async function BagsPage(props: { searchParams: Promise<Search> })
             columns={swapColumns}
             rows={swaps}
             rowKey={(u) => String(u.slots)}
-            meta={(u) => <><CoinText text={formatCopper(u.row.value.min)} />{` · +${u.added} slots · `}<CoinText text={formatCopper(Math.round(u.perSlot))} />{" per slot"}</>}
+            meta={phoneFacts(swapColumns)}
             empty={<EmptyState framed={false} message={`No bag bigger than ${smallest} slots has a public price on this house yet.`} />}
           />
         </section>
