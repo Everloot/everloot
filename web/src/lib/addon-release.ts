@@ -11,7 +11,7 @@ export interface AddonRelease {
  * Whether the addon has been checked in the live Forever client. Only a person who ran it there can say so, so this
  * is flipped by hand, never by date; the home page and the addon page both read it.
  */
-// Release 0.3.46 awaits an in-game check of its exact archive.
+// Release 0.3.47 awaits an in-game check of its exact archive.
 export const ADDON_LIVE_VERIFIED = false;
 
 /**
@@ -20,8 +20,8 @@ export const ADDON_LIVE_VERIFIED = false;
  * on without it, so a summary of an older release never sits under a newer version.
  */
 export const RELEASE_SUMMARY = {
-  version: "0.3.46",
-  text: "When the full Auction House list arrives after a scan has switched to a partial sample, Everloot now keeps it as a full scan instead of dropping it. A partial sample says how many items got new prices and that all other prices were not refreshed, and /everloot status shows your last three scan outcomes. Shopping also keeps looking when the first page of results has no buyout. The 0.3.45 trainer window and price tooltip stay.",
+  version: "0.3.47",
+  text: "Everloot now keeps a snapshot of your own active auctions, and /everloot live-gold on writes your gold to the game's local log every 10 seconds for the session, so Everloot Desktop 0.1.26 can answer about your listings and your current gold. New farming sessions belong to the character who started them, the roster records a dated fire-resistance value for Onyxia prep, and built-in data follows game build 71619.",
 };
 
 const NAME = /^Everloot-(\d+)\.(\d+)\.(\d+)\.zip$/;
