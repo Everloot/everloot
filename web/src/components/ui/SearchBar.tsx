@@ -6,6 +6,7 @@ import GameIcon from "@/components/game/GameIcon";
 import { track } from "@/lib/analytics/track";
 import type { EventMap } from "@/lib/analytics/events";
 import type { PeopleSearch } from "@/lib/people-search-types";
+import { itemText, namedId } from "@/lib/item-text";
 import { CLASS_TEXT, classColour } from "./class-colour";
 import Icon from "./Icon";
 import { QUALITY_TEXT, qualityOf } from "./quality";
@@ -33,6 +34,9 @@ const labelColour = (row: Suggestion) =>
 export const SEARCH_SCOPES = [
   { value: "", label: "All" }, { value: "item", label: "Items" }, { value: "npc", label: "NPCs" }, { value: "quest", label: "Quests" }, { value: "object", label: "Objects" },
 ] as const;
+
+/** Said by a field that picks an item when the names cannot be read: that is not the same as no item by that name. */
+export const NAMES_UNREAD = "Item names could not be searched right now. An item ID still works here.";
 
 /** Database pages answered for a text, kept for the page's life. Characters and guilds are never kept, so a hide shows at once. */
 const cache = new Map<string, Suggestion[]>();
@@ -118,19 +122,20 @@ export const PEOPLE_TIMEOUT_MS = 800;
 /**
  * The suggestions for what is typed (2 characters or more), 200 ms after the last key; a newer text aborts the requests
  * of the older one. An unscoped box also asks /search/people (uncached) when the text could start a name; its rows
- * join the database rows when they arrive, and nothing waits for them.
+ * join the database rows when they arrive, and nothing waits for them. `failed` says the database pages could not be read.
  */
 function useSuggestions(text: string, scope: string) {
   const q = text.trim();
   const key = `${scope}|${q.toLowerCase()}`;
-  const [answer, setAnswer] = useState<{ key: string; rows: Suggestion[] }>();
+  const [answer, setAnswer] = useState<{ key: string; rows: Suggestion[]; failed: boolean }>();
   useEffect(() => {
     if (q.length < MIN_CHARS) { setAnswer(undefined); return; }
     const hit = cache.get(key);
     const ctrl = new AbortController();
     let database: Suggestion[] | null = hit ?? null;
+    let failed = false;
     let people: Suggestion[] = [];
-    const show = () => { if (database && !ctrl.signal.aborted) setAnswer({ key, rows: withPeople(database, people) }); };
+    const show = () => { if (database && !ctrl.signal.aborted) setAnswer({ key, rows: withPeople(database, people), failed }); };
     show();
     const timers: ReturnType<typeof setTimeout>[] = [];
     if (!hit) {
@@ -139,13 +144,14 @@ function useSuggestions(text: string, scope: string) {
         fetch(suggestUrl(q, scope), { signal: ctrl.signal })
           .then(async (r) => {
             if (!r.ok) throw new Error("Suggestions unavailable");
-            const body = (await r.json()) as { results?: Suggestion[] };
+            const body = (await r.json()) as { results?: Suggestion[]; unread?: boolean };
             if (ctrl.signal.aborted) return;
             database = body.results ?? [];
-            cache.set(key, database);
+            failed = body.unread === true;
+            if (!failed) cache.set(key, database);
             show();
           })
-          .catch(() => { database = []; show(); });
+          .catch(() => { database = []; failed = true; show(); });
       }, PAUSE_MS));
     }
     if (!scope && couldBeName(q)) {
@@ -162,7 +168,7 @@ function useSuggestions(text: string, scope: string) {
     }
     return () => { timers.forEach(clearTimeout); ctrl.abort(); };
   }, [key, q, scope]);
-  return answer?.key === key ? answer.rows : undefined;
+  return answer?.key === key ? answer : undefined;
 }
 
 /**
@@ -171,44 +177,55 @@ function useSuggestions(text: string, scope: string) {
  * one picked, or the first row named exactly what is typed, or searches; Escape closes. Inside a GET form, so without
  * JavaScript it is a plain search. With `listFillsForm` the list is as wide as the nearest positioned box around the
  * field (a `relative` form holding the field and its button) instead of the field alone.
+ *
+ * With `pick` the field chooses an item for a form instead of opening its page: a row fills the field with the item's
+ * name and ID ("Linen Cloth (2589)"), and Enter with no row picked sends the form, which reads a name or an ID.
  */
-export function SuggestField({ id, name = "q", label, placeholder, defaultValue = "", scope = "", className, listClassName = "inset-x-0", listFillsForm = false, inputRef, describedBy, after }: {
+export function SuggestField({ id, name = "q", label, placeholder, defaultValue = "", scope = "", className, listClassName = "inset-x-0", listFillsForm = false, inputRef, describedBy, after, pick = false, required = false, labelClassName = "sr-only" }: {
   id: string; name?: string; label: string; placeholder?: string; defaultValue?: string; scope?: string; className: string; listClassName?: string;
   listFillsForm?: boolean; inputRef?: RefObject<HTMLInputElement | null>; describedBy?: string; after?: ReactNode;
+  pick?: boolean; required?: boolean; labelClassName?: string;
 }) {
   const [text, setText] = useState(defaultValue);
   const [open, setOpen] = useState(false);
   // The picked row is held by its link, so rows added under it (characters, guilds) leave the pick where it is.
   const [picked, setPicked] = useState<string | null>(null);
-  const suggestions = useSuggestions(text, scope);
-  const sections = sectioned(suggestions ?? NO_SUGGESTIONS);
+  // An item already picked is not searched again.
+  const settled = pick && namedId(text) !== null;
+  const suggestions = useSuggestions(settled ? "" : text, scope);
+  const sections = sectioned(suggestions?.rows ?? NO_SUGGESTIONS);
   const found = sections.flatMap((s) => s.rows);
-  const rows = found.length ? [...found, allResultsRow(text, scope)] : found;
+  const rows = found.length && !pick ? [...found, allResultsRow(text, scope)] : found;
   const active = picked === null ? -1 : rows.findIndex((r) => r.href === picked);
   const list = useRef<HTMLUListElement>(null);
   const listId = `${id}-suggestions`;
   const shown = open && rows.length > 0;
-  const status = open && !shown && text.trim().length >= MIN_CHARS
-    ? suggestions ? "Search to see all results." : "Finding matches…"
+  const answered = !pick ? "Search to see all results." : suggestions?.failed ? NAMES_UNREAD : "No item found by that name. An item ID works too.";
+  const status = open && !shown && !settled && text.trim().length >= MIN_CHARS
+    ? suggestions ? answered : "Finding matches…"
     : "";
   useEffect(() => setPicked(null), [scope]);
   useEffect(() => {
     const scroller = list.current;
     const selected = scroller?.querySelector<HTMLElement>('[aria-selected="true"]');
     if (!shown || !scroller || !selected) return;
-    const footer = scroller.lastElementChild;
-    if (!footer || selected === footer) return;
+    // The "All results" row stays in view at the foot of the list and covers what is under it; a picking field has none.
+    const footer = pick ? null : scroller.lastElementChild;
+    if (selected === footer) return;
     const bounds = scroller.getBoundingClientRect();
     const row = selected.getBoundingClientRect();
-    const bottom = footer.getBoundingClientRect().top;
+    const bottom = footer ? footer.getBoundingClientRect().top : bounds.bottom;
     if (row.top < bounds.top) scroller.scrollTop += row.top - bounds.top;
     else if (row.bottom > bottom) scroller.scrollTop += row.bottom - bottom;
-  }, [active, shown]);
+  }, [active, shown, pick]);
+
+  const choose = (row: Suggestion) => { setText(itemText(row.id!, row.label)); setPicked(null); setOpen(false); };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
     if (event.key === "ArrowDown" && rows.length) { event.preventDefault(); setOpen(true); setPicked(rows[(active + 1) % rows.length].href); }
     else if (event.key === "ArrowUp" && rows.length) { event.preventDefault(); setOpen(true); setPicked(rows[active <= 0 ? rows.length - 1 : active - 1].href); }
+    else if (event.key === "Enter" && pick) { if (shown && active >= 0) { event.preventDefault(); choose(rows[active]!); } }
     // Each row is a link, so Enter follows the picked one the way a click does (client-side navigation).
     else if (event.key === "Enter" && shown && active >= 0) { event.preventDefault(); list.current?.querySelectorAll("a")[active]?.click(); setOpen(false); }
     else if (event.key === "Enter" && shown && bestExact(found, text)) {
@@ -222,16 +239,8 @@ export function SuggestField({ id, name = "q", label, placeholder, defaultValue 
     else if (event.key === "Escape" && (shown || status)) { event.preventDefault(); event.stopPropagation(); setOpen(false); setPicked(null); }
   };
 
-  const option = (row: Suggestion, i: number) => (
-    <li key={`${row.type}-${row.href}`} id={`${listId}-${i}`} role="option" aria-selected={i === active} className={row.type === "all" ? "sticky bottom-0 mt-1 border-t border-line bg-panel" : undefined}>
-      <Link
-        href={row.href}
-        tabIndex={-1}
-        // Pressing a row must not take focus from the field first, or the list closes before the click lands.
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => setOpen(false)}
-        className={`flex min-h-11 items-center gap-3 border-l-2 px-3 py-1 text-cell hover:bg-canvas sm:min-h-9 ${i === active ? "border-accent bg-canvas" : "border-transparent"}`}
-      >
+  const rowClass = (i: number) => `flex min-h-11 w-full items-center gap-3 border-l-2 px-3 py-1 text-left text-cell hover:bg-canvas sm:min-h-9 ${i === active ? "border-accent bg-canvas" : "border-transparent"}`;
+  const content = (row: Suggestion) => <>
         {row.icon && <GameIcon src={row.icon} size={18} quality={row.type === "item" && typeof row.quality === "number" ? qualityOf(row.quality) : undefined} />}
         {row.faction && <span role="img" aria-label={row.faction} className={`h-2 w-2 shrink-0 rounded-full ${row.faction === "Alliance" ? "bg-faction-alliance" : row.faction === "Horde" ? "bg-faction-horde" : "bg-muted"}`} />}
         {/* Never cut short: a long name ("Thunderfury, Blessed Blade of the Windseeker") wraps whole beside its ID at
@@ -239,13 +248,25 @@ export function SuggestField({ id, name = "q", label, placeholder, defaultValue 
         <span className={`min-w-0 flex-1 ${row.type === "all" ? "truncate" : "break-words"} ${labelColour(row)}`}>{row.label}</span>
         <span className="max-w-[45%] shrink-0 text-right text-cell-2 text-muted [overflow-wrap:anywhere]">{typeNote(row)}</span>
         {row.type === "all" && <Icon name="chevron" className="-rotate-90 shrink-0 text-muted" />}
-      </Link>
+  </>;
+  const option = (row: Suggestion, i: number) => (
+    <li key={`${row.type}-${row.href}`} id={`${listId}-${i}`} role="option" aria-selected={i === active} className={row.type === "all" ? "sticky bottom-0 mt-1 border-t border-line bg-panel" : undefined}>
+      {pick ? <button type="button" tabIndex={-1} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(row)} className={rowClass(i)}>{content(row)}</button> : <Link
+        href={row.href}
+        tabIndex={-1}
+        // Pressing a row must not take focus from the field first, or the list closes before the click lands.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => setOpen(false)}
+        className={rowClass(i)}
+      >
+        {content(row)}
+      </Link>}
     </li>
   );
 
   return (
     <div className={`${listFillsForm ? "" : "relative "}min-w-0 flex-1`}>
-      <label htmlFor={id} className="sr-only">{label}</label>
+      <label htmlFor={id} className={labelClassName}>{label}</label>
       <input
         ref={inputRef}
         id={id}
@@ -253,6 +274,7 @@ export function SuggestField({ id, name = "q", label, placeholder, defaultValue 
         type="search"
         value={text}
         maxLength={200}
+        required={required}
         autoComplete="off"
         placeholder={placeholder}
         role="combobox"
@@ -279,7 +301,7 @@ export function SuggestField({ id, name = "q", label, placeholder, defaultValue 
             </ul>
           </li>
         ))}
-        {found.length > 0 && option(rows[rows.length - 1], rows.length - 1)}
+        {found.length > 0 && !pick && option(rows[rows.length - 1], rows.length - 1)}
       </ul>
     </div>
   );
