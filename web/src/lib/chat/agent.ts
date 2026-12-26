@@ -181,6 +181,9 @@ export const RANKING_NOTE =
   "Everloot lists facts, not rankings: here is what its data has to compare. Add a model key on Account, Chat keys and a model weighs it for you.";
 
 const gameFilesLabel = (language: ChatLanguage) => chatLabel(language, "Game files, unconfirmed", "Archivos del juego, sin confirmar", "Fichiers du jeu, non confirmé");
+/** The label of a flight follow-up names the place that was looked up, so it is true whatever else the answer says. */
+const flightLabel = (language: ChatLanguage, place: string) => chatLabel(language, `${place} flight point: game files, unconfirmed`,
+  `Punto de vuelo de ${place}: archivos del juego, sin confirmar`, `Point de vol de ${place} : fichiers du jeu, non confirmé`);
 
 /**
  * A piece's bracketed source tag (kb/src/answer-sources.ts KIND_LABEL, written for a model) as a bold label a visitor
@@ -397,7 +400,8 @@ type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & {
   writingCheckedAnswer: boolean;
   language: ChatLanguage;
   contextualLevelQuestion?: string;
-  contextualFlightDestination?: RegExp;
+  /** The place whose flight record a follow-up's lookup found. */
+  contextualFlightDestination?: string;
 };
 
 const newFound = (language: ChatLanguage): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false, writingCheckedAnswer: false, language });
@@ -432,7 +436,7 @@ async function runTool(o: AnswerOptions, name: string, input: Record<string, unk
           : FLIGHT_QUALIFIER.test(asked);
         if (followUp && earlier(o).some((turn) => turn.role === "user" && (asksAboutFlight
           ? named.test(turn.content) : namesFlight(turn.content, named)))) {
-          found.contextualFlightDestination = named;
+          found.contextualFlightDestination = destination;
         }
       }
     }
@@ -657,13 +661,13 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
       if (found.outputs.length > 0) return foundSoFar(found, "no answer was returned");
       return { ...result, text: noSourcedAnswer(language) };
     }
-    const destination = found.contextualFlightDestination;
-    const resolvedFlightOnly = found.steps.length === 1 && destination && namesFlight(result.text, destination);
-    if ((found.gameFilesOnly || resolvedFlightOnly) && !result.text.includes(UNSOURCED)) {
+    const flightPlace = found.steps.length === 1 ? found.contextualFlightDestination : undefined;
+    const label = flightPlace ? flightLabel(language, flightPlace) : found.gameFilesOnly ? gameFilesLabel(language) : null;
+    if (label && !result.text.includes(UNSOURCED)) {
       const uncertainty = spanish ? /\bsin (?:confirmar|verificar)\b|\bno (?:est[aá]|se ha|ha sido) (?:confirmad|verificad)[oa]s?\b/i
-        : language === "fr" ? /\bnon (?:confirm[ée]|v[ée]rifi[ée])[es]?\b|\bpas (?:encore )?(?:confirm[ée]|v[ée]rifi[ée])[es]?\b/iu
+        : language === "fr" ? /\b(?:non|pas(?: encore)?) (?:confirm[ée]|v[ée]rifi[ée])e?s?(?!\p{L})/iu
         : /\bunconfirmed\b|\bnot (?:yet )?(?:independently )?(?:confirmed|verified)\b/i;
-      if (!uncertainty.test(result.text)) return { ...result, text: `**${gameFilesLabel(language)}.**\n\n${result.text}` };
+      if (!uncertainty.test(result.text)) return { ...result, text: `**${label}.**\n\n${result.text}` };
     }
     return result;
   } catch (err) {

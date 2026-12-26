@@ -2,6 +2,7 @@ import { Fragment, isValidElement, type ReactNode } from "react";
 import Link from "@/components/Link";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import JsonLd from "@/components/JsonLd";
+import TrailNav from "@/components/TrailNav";
 import { AgreementMeter, Container, DataTable, Facts, GET_THE_ADDON, InShort, OpenData, QUALITY_TEXT, type Column, type Fact, type Quality } from "@/components/ui";
 import { trailFor } from "@/lib/breadcrumbs";
 import type { ModelPicture as ModelPictureFile } from "@/lib/game-renders";
@@ -31,16 +32,7 @@ export function EntityHeader({ trail, title, quality, icon, meta = [], aside, sh
     <header data-slot="header" data-page-header data-entity-header className={`mb-4 flex min-w-0 items-center gap-3 ${aside || showTrail ? "flex-wrap" : ""}`.trim()}>
       {emitJsonLd && <JsonLd data={breadcrumbJsonLd(trail)} />}
       {showTrail && trail.length > 1 && (
-        <nav aria-label="Database breadcrumb" className="basis-full">
-          <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted">
-            {trail.slice(0, -1).map((crumb, i) => (
-              <li key={crumb.path} className="flex items-center gap-2">
-                {i > 0 && <span aria-hidden="true">/</span>}
-                <Link href={crumb.path} className={LINK}>{crumb.name}</Link>
-              </li>
-            ))}
-          </ol>
-        </nav>
+        <TrailNav links={trail.slice(0, -1)} />
       )}
       {icon}
       <div className={aside ? "min-w-0 flex-[1_1_16rem] max-sm:basis-0" : "min-w-0"}>
@@ -161,7 +153,6 @@ export const EMPTY = {
   /** `build` is the client build that was read. */
   files: (build: string) => `The game files list nothing here (build ${build}).`,
   criteria: "The criteria show once three installs report the same full list.",
-  factionQuests: "No quest is linked to this faction yet. A quest shows once 3 installs report it, and the reputation it gives is in none of the game files read so far.",
 } as const;
 
 /** What a player-data tab says when storage cannot be read: unrecorded, never zero. */

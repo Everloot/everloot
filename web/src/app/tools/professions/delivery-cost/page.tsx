@@ -44,22 +44,32 @@ const integer = (value: string) => /^\d{1,9}$/.test(value) ? Number(value) : nul
 const positive = (value: string) => integer(value) || null;
 const price = (value: number | null) => value === null ? "Unknown" : <Coins copper={value} />;
 
-function NumberField({ name, label, search }: {
-  name: string; label: string; search: Search;
+function NumberField({ name, label, search, hint }: {
+  name: string; label: string; search: Search; hint?: string;
 }) {
-  return <label className="grid min-w-0 gap-1 text-cell text-fg-2">
-    {label}
-    <Input name={name} inputMode="numeric" pattern="[0-9]{1,9}" maxLength={9} defaultValue={first(search[name])} />
-  </label>;
+  return <div className="min-w-0">
+    <label className="grid gap-1 text-cell text-fg-2">
+      {label}
+      <Input name={name} inputMode="numeric" pattern="[0-9]{1,9}" maxLength={9} defaultValue={first(search[name])} aria-describedby={hint && `${name}-hint`} />
+    </label>
+    {hint && <p id={`${name}-hint`} className="mt-1 text-meta text-muted">{hint}</p>}
+  </div>;
 }
 
 /** A price as the game writes it, or a plain number of copper. No number keypad on a phone: it has no g, s or c. */
-function MoneyField({ name, label, search }: { name: string; label: string; search: Search }) {
-  return <label className="grid min-w-0 gap-1 text-cell text-fg-2">
-    {label}
-    <Input name={name} pattern={MONEY_PATTERN} title="A price like 1g 27s 2c" placeholder="1g 27s 2c" autoComplete="off" autoCapitalize="none" defaultValue={first(search[name])} />
-  </label>;
+function MoneyField({ name, label, search, hint }: { name: string; label: string; search: Search; hint?: string }) {
+  return <div className="min-w-0">
+    <label className="grid gap-1 text-cell text-fg-2">
+      {label}
+      <Input name={name} pattern={MONEY_PATTERN} title="A price like 1g 27s 2c" placeholder="1g 27s 2c" autoComplete="off" autoCapitalize="none" defaultValue={first(search[name])} aria-describedby={hint && `${name}-hint`} />
+    </label>
+    {hint && <p id={`${name}-hint`} className="mt-1 text-meta text-muted">{hint}</p>}
+  </div>;
 }
+
+/** An amount, or "Unknown" with what is missing to work it out. */
+const Amount = ({ value, needs }: { value: number | null; needs: string }) =>
+  value === null ? <>Unknown <span className="block text-meta text-muted">{needs}</span></> : price(value);
 
 /** A shown item name with its source: a tooltip for players' and the wiki's names, the unconfirmed marker for the files'. */
 function NameText({ name }: { name: ShownItemName }) {
@@ -136,9 +146,10 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
     { key: "unit", header: "Material unit price", cell: (r) => <div>
       {price(r.price.copper)} <span className="block text-meta text-muted">{r.price.basis}</span>
     </div> },
-    { key: "cost", header: "Total cost", numeric: true, cell: (r) => price(r.cost) },
-    { key: "net", header: "Cost after reward", numeric: true, cell: (r) => price(r.net) },
-    { key: "favor", header: "Net per Favor", numeric: true, cell: (r) => price(r.perFavor) },
+    { key: "cost", header: "Total cost", numeric: true, cell: (r) => <Amount value={r.cost} needs={
+      entry.copper === null ? "Needs the crate or writ price" : r.price.copper === null ? "Needs the material price" : "Too large to add up"} /> },
+    { key: "net", header: "Cost after reward", numeric: true, cell: (r) => <Amount value={r.net} needs={r.cost === null ? "Needs the total cost" : "Needs the coin reward"} /> },
+    { key: "favor", header: "Net per Favor", numeric: true, cell: (r) => <Amount value={r.perFavor} needs={r.net === null ? "Needs the cost after reward" : "Needs the Favor earned"} /> },
   ];
 
   return <Container width="data">
@@ -181,8 +192,8 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <NumberField name="entryItem" label="Empty crate or writ item ID" search={search} />
             <MoneyField name="entry" label="Empty crate or writ price" search={search} />
-            <MoneyField name="payout" label="Coin reward" search={search} />
-            <NumberField name="favor" label="Merchant’s Favor earned" search={search} />
+            <MoneyField name="payout" label="Coin reward" search={search} hint="Needed for the cost after reward" />
+            <NumberField name="favor" label="Merchant’s Favor earned" search={search} hint="Needed for the net per Favor" />
           </div>
         </div>
         <div className="space-y-3">

@@ -138,6 +138,10 @@ export default function DataTable<Row>(props: DataTableProps<Row>) {
   );
 }
 
+/** What the next press on a dense table's sortable header asks for: the other way round, or a number's highest first. */
+export const nextDirection = (sorted: SortDirection | undefined, numeric?: boolean): SortDirection =>
+  sorted === "asc" ? "desc" : sorted === "desc" ? "asc" : numeric ? "desc" : "asc";
+
 /**
  * The dense list table. Every sortable header is a link that says its direction (▲ ascending, ▼ descending)
  * on the sorted column, with aria-sort. On a phone the first column carries the row; the others hide.
@@ -157,7 +161,7 @@ function DenseTable<Row>({ columns, rows, rowKey, rowClass, caption, sort, sortH
             <tr>
               {columns.map((col, i) => {
                 const sorted = sort?.key === col.key ? sort.direction : undefined;
-                const next: SortDirection = sorted === "asc" ? "desc" : sorted === "desc" ? "asc" : col.numeric ? "desc" : "asc";
+                const next = nextDirection(sorted, col.numeric);
                 const arrow = sorted && <span aria-hidden="true" className="text-[10px] text-accent">{sorted === "asc" ? "▲" : "▼"}</span>;
                 return (
                   <th
