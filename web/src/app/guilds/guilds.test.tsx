@@ -356,6 +356,10 @@ test("the reader tells a hidden guild from an unknown one", async () => {
   on();
   const { guildReader } = await import("@/lib/guilds");
   await holder.store!.suppressGuild("Forever Pioneer", "Iron Oath");
+  // The tools read the stored ladder only: without one they cannot tell, so they answer "not available right now".
+  expect(await guildReader.page("Nobody Here", "Forever Pioneer")).toBeNull();
+  const { buildGuildRollup } = await import("@/lib/guild-rollup");
+  holder.stored = { dataAsOf: AS_OF, rollup: buildGuildRollup("stored", holder.records, new Date(AS_OF)) };
   expect(await guildReader.page("Iron Oath", "Forever Pioneer")).toEqual({ page: null, hidden: true, dataAsOf: AS_OF });
   expect(await guildReader.page("Nobody Here", "Forever Pioneer")).toEqual({ page: null, hidden: false, dataAsOf: AS_OF });
 });

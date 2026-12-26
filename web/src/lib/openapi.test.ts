@@ -50,7 +50,7 @@ test("query parameters, operation ids and tags are well formed", () => {
   const corpus = doc.paths["/api/corpus/public"].get;
   expect(corpus.parameters?.map((p) => p.name)).toEqual(["kinds", "offset", "limit"]);
   expect(doc["x-everloot"].mcp.tools).toEqual(liveToolNames());
-  expect(doc["x-everloot"].mcp.tools).not.toContain("guild_search");
+  expect(doc["x-everloot"].mcp.tools).toContain("guild_search");
 });
 
 test("the route serves the document as cacheable JSON that round-trips", async () => {

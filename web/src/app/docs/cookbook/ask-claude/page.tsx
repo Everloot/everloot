@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Callout, C, H2, List, P, Step, Steps, Table, docLink } from "@/components/docs/blocks";
 import { CodeGroup } from "@/components/docs/DocsClient";
 import DocPage from "@/components/docs/DocPage";
-import { CONNECT_EXAMPLES as ex, MCP_URL } from "@/lib/docs/connect-data";
+import { CONNECT_EXAMPLES as ex, MCP_URL, REQUESTS_PER_HOUR } from "@/lib/docs/connect-data";
 import { pageMetadata } from "@/lib/seo";
 import Link from "@/components/Link";
 
@@ -75,7 +75,7 @@ export default function Page() {
         <li>Claude shows that it used an Everloot tool. If it answered from memory with no tool call, repeat the question and start it with &quot;Using Everloot&quot;.</li>
         <li>Answers built on player uploads end with the Everloot credit line. Keep it if you share them.</li>
       </List>
-      <P>The public server answers 200 requests an hour for each IP address. Past that, the server answers with a 429 until the hour has passed.</P>
+      <P>The public server answers {REQUESTS_PER_HOUR} requests an hour for each IP address. Past that, the answer is a 429 that says how many seconds to wait.</P>
 
       <H2 id="next-steps">Next steps</H2>
       <List>

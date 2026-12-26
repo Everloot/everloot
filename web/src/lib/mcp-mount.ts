@@ -10,17 +10,18 @@ import { attributionHeaders } from "./data-guard";
 import { storedAuctionHistory } from "./auction-history-store";
 import { loadEcosystem } from "./ecosystem";
 import { filesIndex } from "./files-index";
-import { guildReader, guildsOn } from "./guilds";
+import { guildReader, guildsOn, hiddenGuildsForIntake, hiddenOnRealm, hiddenPlayersOrNull, withoutHiddenPlayers } from "./guilds";
+import { loadStoredGuildLadder } from "./guild-ladder-store";
 import { loadStoredProfessions } from "./profession-store";
 import { accountMcpTools } from "./my-builds-tool";
 import { ownerCharacterMcpTools } from "./owner-character-tool";
 import { getRelease } from "./release";
 import { publicMcpCache } from "./mcp-response-cache";
 import { RECHECK_SCOPES } from "./recheck-scopes";
-import { loadCensus } from "./rollup-compute";
+import { loadCensus, loadStoredPopularAddons } from "./rollup-compute";
+import { loadSharedFacts } from "./shared-facts-store";
 import { readSettledList } from "./settled-store";
 import { settledKeys } from "@kb/settled-list";
-import { trustedInstalls } from "@kb/trusted-source";
 import { uploadStore } from "./upload-store";
 import { mcpLedgerMetrics } from "./question-ledger";
 import { mcpToolMetrics, recordUsage } from "./usage-metrics";
@@ -48,8 +49,8 @@ async function storedSet(): Promise<AggregateSet | null> {
  * A page tool's facts as the stored set already holds them: the value its fact builder (kb mcp-server.ts
  * TOOL_FACT_BUILDERS) makes from the corpus, assembled from the set's tables, which the cron built from the same
  * anonymous rows with the same scopes (aggregate-set.ts). Null for a tool whose facts are not in the set
- * (world_map_near, collection_gap, profession_path, recipe_thresholds, auction_history, gold_ledger, guild_board, answer_sources).
- * Tool-specific readers may supply a different stored view. mcp-stored-facts.test.ts holds the mappings equal to the corpus build.
+ * (collection_gap, profession_path, recipe_thresholds, auction_history, gold_ledger, guild_board, answer_sources):
+ * toolFacts below reads those from their own stored files. mcp-stored-facts.test.ts holds the mappings equal to the corpus build.
  */
 export function storedToolFacts(set: AggregateSet, tool: ToolName): unknown {
   switch (tool) {
@@ -61,7 +62,43 @@ export function storedToolFacts(set: AggregateSet, tool: ToolName): unknown {
       rates: set.drops.rates, measuredZeros: set.drops.measuredZeros, names: set.items.names, objects: set.items.objects,
       sightings: set.sightings, pending: set.items.pending, ...(set.world.recheck?.length ? { recheck: set.world.recheck } : {}),
     };
+    // The stored file keeps each NPC as its agreed row, not its sightings (npc-facts-store.ts).
+    case "world_map_near": return {
+      npcs: set.world.npcs, ...(set.world.agreedNpcs ? { agreedNpcs: set.world.agreedNpcs } : {}), vendors: set.world.vendors, recheck: set.world.recheck ?? [],
+      entrances: set.instances.entrances, sightings: set.sightings,
+    };
     default: return null;
+  }
+}
+
+/**
+ * One tool's facts from the file the stored-views job wrote for it, or null when that file cannot be read. The uploads
+ * themselves are never read here: a page request that replays them all can take the whole instance down (#2267).
+ */
+async function toolFacts(tool: ToolName): Promise<{ facts: unknown; dataAsOf: string | null } | null> {
+  switch (tool) {
+    case "profession_path": {
+      const view = await loadStoredProfessions();
+      return view ? { facts: view.facts, dataAsOf: view.dataAsOf } : null;
+    }
+    case "guild_board": {
+      const stored = await loadStoredGuildLadder();
+      if (!stored) return null;
+      // Read after the file, on every call, so a character hidden since the job ran is left out. With an unreadable list
+      // nothing is shown, and an empty board would read as "nothing found", so the tool says it is not available right now.
+      // A hidden guild is refused by guildHidden below, after this file is read (mcp-server.ts guild_board).
+      const hidden = await hiddenPlayersOrNull();
+      return hidden ? { facts: withoutHiddenPlayers(stored.rollup.facts, hidden), dataAsOf: stored.dataAsOf } : null;
+    }
+    case "collection_gap": case "gold_ledger": {
+      const shared = await loadSharedFacts();
+      return shared ? { facts: tool === "gold_ledger" ? shared.gold : shared.collection, dataAsOf: shared.dataAsOf } : null;
+    }
+    default: {
+      const set = await storedSet();
+      const facts = set ? storedToolFacts(set, tool) : null;
+      return facts === null ? null : { facts, dataAsOf: set!.dataAsOf };
+    }
   }
 }
 
@@ -76,12 +113,9 @@ export function toolLoaders(): ToolOptions {
       return set ? { facts: { items: set.items, world: set.world }, dataAsOf: set.dataAsOf } : null;
     },
     // The page tools' facts from the same stored set, so a tool call on a fresh instance reads the file the pages
-    // already keep instead of replaying the corpus (#1354). A tool the set has no table for reads the corpus below.
-    storedFacts: async (tool) => {
-      const set = await storedSet();
-      const facts = set ? storedToolFacts(set, tool) : null;
-      return facts === null ? null : { facts, dataAsOf: set!.dataAsOf };
-    },
+    // already keep instead of replaying the corpus (#1354). With no file a tool says it is not available right now.
+    storedFacts: toolFacts,
+    storedOnly: true,
     // The stored report the home page counts; "not measured yet" when it is missing or for another build, never a replay.
     coverage: () => loadCoverageForTool(),
     settledSummary: async (build) => {
@@ -92,36 +126,33 @@ export function toolLoaders(): ToolOptions {
     // before the tool filters or limits results; regional copies also stay on the site.
     changes: async () => (await loadTimeline()).filter((e) => e.source !== "manual").map(({ copies: _copies, ...e }) => e),
     // The registry and GitHub snapshot bundled with the site, joined with the same install counts as /addons/popular.
-    ecosystem: () => loadEcosystem(),
+    ecosystem: () => loadEcosystem(new Date(), loadStoredPopularAddons),
     // The committed game-data files' facts, for answer_sources: ids and facts only, labelled unconfirmed.
     gameData: () => filesIndex(),
     // The game-file catalogs the knowledge tools search beside the release: achievements, factions, titles and more.
     catalog: () => catalogIndex(),
-    // Shared by page tools and generic discovery: only names passing the existing agreement rules are indexed.
-    // Same deployment as the store: read the public records in process, no HTTP self-fetch or byte ceiling.
-    corpus: async () => {
-      const loaded = await uploadStore.loadCorpus();
-      return loaded.unreachable ? null : { records: loaded.records, dataAsOf: loaded.dataAsOf ?? null };
-    },
-    // auction_history reads the cron's stored days (auction-history-store.ts); with no file it reads the corpus above.
+    // auction_history reads the cron's stored days (auction-history-store.ts).
     auctionHistory: (realm, itemId) => storedAuctionHistory(realm, itemId),
     // The profession view already holds the observations and prices this tool reads.
     recipeThresholds: async () => {
       const view = await loadStoredProfessions();
       return view ? { facts: view.facts, dataAsOf: view.dataAsOf } : null;
     },
-    // Everloot's own installs: a browsing day one of them scanned is public under 3 when auction_history reads the corpus.
-    trusted: trustedInstalls(process.env.EVERLOOT_TRUSTED_INSTALLS),
     completion: (installId) => loadCompletion(installId),
     market: async () => {
       const loaded = await uploadStore.loadMarket();
       return loaded.state ? { state: loaded.state, dataAsOf: loaded.dataAsOf } : null;
     },
-    // The guild ladder, only while its switch is on: off, guild_search and guild_rankings are not listed.
+    // The guild ladder, only while its switch is on: off, guild_search and guild_rankings are listed and say they are not available right now.
     ...(guildsOn() ? { guilds: guildReader } : {}),
+    // Whether a guild asked to be hidden, whatever the switch says: the officers' board is answered with it off too.
+    guildHidden: async (guildName, realm) => {
+      const hidden = await hiddenGuildsForIntake();
+      return hidden && hiddenOnRealm(hidden, realm, guildName);
+    },
     // The same census /census shows: counts only, under its thresholds.
     census: async () => {
-      const loaded = await loadCensus();
+      const loaded = await loadCensus({ storedOnly: true });
       return loaded.view ? { view: loaded.view, dataAsOf: loaded.dataAsOf } : null;
     },
   };

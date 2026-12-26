@@ -14,13 +14,12 @@ export function guildsOn(env: Record<string, string | undefined> = process.env):
 export function guildIndexingOn(env: Record<string, string | undefined> = process.env): boolean {
   return guildsOn(env) && env.EVERLOOT_GUILDS_INDEX === "1";
 }
-/** The guild ladder's two MCP tools: listed and answered only while EVERLOOT_GUILDS is on. */
-export const GUILD_TOOL_NAMES: readonly McpToolName[] = ["guild_search", "guild_rankings"];
 
 /**
- * The tools the site's MCP mounts list today, in the protocol's order: the docs, llms.txt and the OpenAPI file name
- * these, so they never advertise a tool the server would refuse. The protocol's table keeps every tool.
+ * The tools the site's MCP mounts list, in the protocol's order: the docs, llms.txt and the OpenAPI file name these.
+ * Always every one, whatever is switched on (#2267): with the guild pages off, guild_search and guild_rankings answer
+ * that guild data is not available right now.
  */
-export function liveToolNames(env: Record<string, string | undefined> = process.env): McpToolName[] {
-  return MCP_TOOL_NAMES.filter((name) => guildsOn(env) || !GUILD_TOOL_NAMES.includes(name));
+export function liveToolNames(): McpToolName[] {
+  return [...MCP_TOOL_NAMES];
 }

@@ -34,10 +34,11 @@ const snapshot = parseSnapshot(snapshotFile);
 // workflow), so Forever-ready moves with the build instead of a number someone typed in.
 const forever = currentForeverInterface((buildsFile as unknown as { builds: { product: string; version: string; buildId: number }[] }).builds);
 
-export async function loadEcosystem(now: Date = new Date()): Promise<EcosystemView> {
+/** `usage` reads the install counts; the tools pass the stored counts alone, so an answer never replays the uploads. */
+export async function loadEcosystem(now: Date = new Date(), usageOf: typeof loadPopularAddons = loadPopularAddons): Promise<EcosystemView> {
   let popular: { name: string; installs: number }[] | null = null;
   try {
-    const usage = await loadPopularAddons();
+    const usage = await usageOf();
     popular = usage.unreachable ? null : usage.addons;
   } catch {
     popular = null;

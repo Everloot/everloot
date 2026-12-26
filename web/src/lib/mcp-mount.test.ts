@@ -32,8 +32,10 @@ vi.mock("./coverage-answer", () => ({ loadCoverageForTool: vi.fn(async () => nul
 vi.mock("./settled-store", () => ({ readSettledList: vi.fn() }));
 
 it("mount readers expose agreed gameplay names and released UiMap ids through generic tools", async () => {
-  const records = ["a", "b", "c"].map((installId) => ({ kind: "item_seen", installId, itemId: 2589, name: "Linen Cloth" }));
-  Object.assign(uploadStore, { loadCorpus: async () => ({ records, dataAsOf: "2026-11-10T00:00:00Z" }) });
+  const records = ["a", "b", "c"].map((installId) => ({ kind: "item_seen", installId, itemId: 2589, name: "Linen Cloth" })) as unknown as IntakeRecord[];
+  const loadCorpus = vi.fn();
+  Object.assign(uploadStore, { loadCorpus });
+  hoisted.stored.mockResolvedValueOnce(anonymousAggregates({ uploads: 3, records, dataAsOf: "2026-11-10T00:00:00Z" }));
   const db = openDb(":memory:");
   try {
     const h = createToolHandlers(db, toolLoaders());
@@ -41,6 +43,13 @@ it("mount readers expose agreed gameplay names and released UiMap ids through ge
     expect(item).toMatchObject({ structured: { hits: [{ gameId: 2589, sourceKind: "observed" }] } });
     const zone = await h.get_by_name({ name: "Elwynn Forest", kind: "zone" });
     expect(zone).toMatchObject({ structured: { hits: [{ gameId: 1429, sourceKind: "game-files" }] } });
+    // The stored names cannot be read: a miss says so instead of reading as "no such item".
+    hoisted.stored.mockResolvedValue(null);
+    for (const miss of [await h.search_knowledge({ query: "Zzyzx Cloth", kind: "item", limit: 3 }), await h.get_by_name({ name: "Zzyzx Cloth", kind: "item" })]) {
+      expect((miss as { text: string }).text).toContain("Names reported by players are not available right now");
+    }
+    expect((await h.get_by_name({ name: "Elwynn Forest", kind: "zone" }) as { text: string }).text).not.toContain("not available right now");
+    expect(loadCorpus).not.toHaveBeenCalled();
   } finally { db.close(); }
 });
 

@@ -691,7 +691,10 @@ export const MCP_TOOLS = {
     description:
       "Searches the knowledge base in the shape ChatGPT connectors and deep research call by name: up to 10 results, each with an id for fetch, a title and a URL to cite. It is the same search as search_knowledge. Use it only when the client expects the search and fetch pair; other clients should call search_knowledge. The text block is the same JSON as a string.",
     inputSchema: { query: z.string().max(1000).describe("What to look up: names, questions, keywords. Question words are ignored.") },
-    outputSchema: { results: z.array(searchResult) },
+    outputSchema: {
+      results: z.array(searchResult),
+      note: z.string().optional().describe("Present when part of the names could not be searched, so an empty or short list is not proof that nothing exists."),
+    },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   fetch: {

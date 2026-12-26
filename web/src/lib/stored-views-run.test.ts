@@ -4,7 +4,7 @@ import { runStoredViewsJob, stepRunner, type StoredViewsResult } from "./stored-
 const history = async () => {};
 const none: StoredViewsResult = {
   settled: null, itemView: null, npcFacts: null, aggregates: null, searchNames: null, farmAreas: null, instanceFacts: null, rankingWeeks: null, censusView: null, auctionHistory: null, professions: null, mapPins: null, mapCells: null, creatureHeat: null, agreedMounts: null,
-  databaseActivity: null, guildLadder: null, marketBoards: null, coverage: null, auctionReports: null, failed: [], timings: {},
+  databaseActivity: null, guildLadder: null, sharedFacts: null, marketBoards: null, coverage: null, auctionReports: null, failed: [], timings: {},
 };
 
 test("the job builds the views for the heartbeat's snapshot, adding no uploads, and holds the reports while a rollup is pending", async () => {
@@ -92,24 +92,43 @@ test("a fold that failed before the views is named first in failed and in the he
   expect(record).toHaveBeenCalledWith(expect.objectContaining({ dataAsOf: "2026-11-22T14:50:12Z", failed: ["snapshot", "coverage"] }));
 });
 /** runStoredViews with a census in a store that holds nothing else: the other steps fail on the unreachable corpus. */
-async function censusRun(opts: { files: Map<string, { body: string; stamp: string }>; time: string; loadCensus: () => Promise<unknown>; refuse?: string; retries?: number }) {
+async function censusRun(opts: {
+  files: Map<string, { body: string; stamp: string; authority?: string }>; time: string; loadCensus: () => Promise<unknown>; refuse?: string; retries?: number;
+  loadCorpus?: () => Promise<unknown>; loadState?: () => Promise<unknown>;
+}) {
   vi.resetModules();
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   for (const name of ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"]) vi.stubEnv(name, "synthetic");
   const loadCensus = vi.fn(opts.loadCensus);
   const missing = async () => ({ unreachable: true });
-  const uploadStore = { loadCensus, loadCensusTime: async () => opts.time, loadCorpus: missing, loadCorpusTagged: missing, loadMarket: missing, forgetReads: () => {} };
-  vi.doMock("@/lib/upload-store", () => ({ uploadStore, sharingStore: { forgetPublished: () => {} } }));
+  // As the real store does it: the choices are read with the uploads, and the records keep the mark they were picked under.
+  // `pickedUnder` names other choices than the ones around the read.
+  const loadState = opts.loadState ?? missing;
+  const { markAt } = await import("./sharing-store");
+  const markFor = (state: unknown) => markAt({ grants: [], suppressions: [], ...(state as object) }, Date.now());
+  const markNow = async () => markFor(await loadState());
+  let published: { records: unknown; mark: string } | null = null;
+  const loadCorpus = async () => {
+    const { key } = await markNow();
+    const read = await (opts.loadCorpus ?? missing)() as { records?: unknown; pickedUnder?: unknown };
+    published = { records: read.records, mark: read.pickedUnder ? markFor(read.pickedUnder).key : key };
+    return read;
+  };
+  const uploadStore = { loadCensus, loadCensusTime: async () => opts.time, loadCorpus, loadCorpusTagged: loadCorpus, loadMarket: missing, forgetReads: () => {} };
+  vi.doMock("@/lib/upload-store", () => ({ uploadStore, sharingStore: {
+    forgetPublished: () => { published = null; }, loadState, authorityMark: markNow,
+    markOf: (records: unknown) => published && published.records === records ? published.mark : undefined,
+  } }));
   vi.stubGlobal("fetch", async (input: Request) => {
     const key = new URL(input.url).pathname.replace("/synthetic/", "");
     if (input.method === "PUT") {
       if (key === opts.refuse) return new Response("down", { status: 503 });
-      opts.files.set(key, { body: await input.text(), stamp: input.headers.get("x-amz-meta-data-as-of") ?? "" });
+      opts.files.set(key, { body: await input.text(), stamp: input.headers.get("x-amz-meta-data-as-of") ?? "", authority: input.headers.get("x-amz-meta-authority") ?? undefined });
       return new Response(null);
     }
     const file = opts.files.get(key);
-    return file ? new Response(input.method === "HEAD" ? null : file.body, { headers: { "x-amz-meta-data-as-of": file.stamp } }) : new Response("missing", { status: 404 });
+    return file ? new Response(input.method === "HEAD" ? null : file.body, { headers: { "x-amz-meta-data-as-of": file.stamp, ...(file.authority && { "x-amz-meta-authority": file.authority }) } }) : new Response("missing", { status: 404 });
   });
   if (opts.retries) vi.stubGlobal("setTimeout", (run: () => void) => { queueMicrotask(run); return 0; });
   try {
@@ -167,4 +186,53 @@ test("a census that could not be read is read again by the retried step, and the
   });
   expect(result).toMatchObject({ rankingWeeks: { written: true }, censusView: { written: true } });
   expect(loadCensus).toHaveBeenCalledTimes(2);
+});
+
+const SHARED = "snapshots/shared-facts.json";
+const AT = "2026-11-23T02:41:00.000Z";
+const mount = { installId: "mine", eventId: "mine:1", capturedAt: AT, kind: "collection_owned", collection: "mounts", itemId: 10 };
+const noCensus = async () => ({ rows: [], dataAsOf: AT });
+
+test("a shared facts write that fails is named in failed, and the steps around it still write", async () => {
+  const files = new Map([[SHARED, { body: "last", stamp: "older" }]]);
+  const { result } = await censusRun({
+    files, time: AT, refuse: SHARED, loadCensus: noCensus,
+    loadCorpus: async () => ({ uploads: 1, records: [mount], dataAsOf: AT, unreachable: false }),
+    loadState: async () => ({ suppressions: [], grants: [] }),
+  });
+  expect(result.sharedFacts).toBeNull();
+  expect(result.failed).toContain("sharedFacts");
+  expect(files.get(SHARED)).toEqual({ body: "last", stamp: "older" });
+  expect(result).toMatchObject({ professions: { written: true }, databaseActivity: { written: true }, censusView: { written: true } });
+});
+
+test("a sharing choice that changes while the uploads are read makes the retry read them again", async () => {
+  const files = new Map<string, { body: string; stamp: string }>();
+  let reads = 0;
+  const { result } = await censusRun({
+    files, time: AT, retries: 1, loadCensus: noCensus,
+    // The first read ends just after the player hides Ada: its rows are already out of date.
+    loadCorpus: async () => ({ uploads: 1, records: ++reads === 1 ? [mount, { ...mount, eventId: "mine:2", itemId: 4242 }] : [mount], dataAsOf: AT, unreachable: false }),
+    loadState: async () => ({ suppressions: reads ? [{ realm: "Forever Pioneer", character: "Ada" }] : [], grants: [] }),
+  });
+  expect(result.failed).not.toContain("sharedFacts");
+  expect(result.sharedFacts).toMatchObject({ written: true });
+  expect(files.get(SHARED)!.body).not.toContain("4242");
+});
+
+test("rows picked under choices that stood only during the read never get the mark of the choices around it", async () => {
+  const files = new Map<string, { body: string; stamp: string; authority?: string }>();
+  const hidden = { suppressions: [{ realm: "Forever Pioneer", character: "Ada" }], grants: [] };
+  let reads = 0;
+  const { result } = await censusRun({
+    files, time: AT, retries: 1, loadCensus: noCensus,
+    // Ada is hidden, shown just while the first rows are picked, and hidden again before that read ends.
+    loadCorpus: async () => ++reads === 1
+      ? { uploads: 1, records: [mount, { ...mount, eventId: "mine:2", itemId: 4242 }], dataAsOf: AT, unreachable: false, pickedUnder: { suppressions: [], grants: [] } }
+      : { uploads: 1, records: [mount], dataAsOf: AT, unreachable: false },
+    loadState: async () => hidden,
+  });
+  expect(reads).toBeGreaterThan(1);
+  expect(result.sharedFacts).toEqual({ written: true });
+  expect(files.get(SHARED)!.body).not.toContain("4242");
 });

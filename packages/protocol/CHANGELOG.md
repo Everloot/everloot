@@ -17,6 +17,8 @@ required, or tightening a limit is a major release.
   `xp` (0 to 100,000,000), `copper` (0 to 10,000,000,000), `reputation` (up to 10 of `{ factionId, amount, name? }`,
   amount -1,000,000 to 1,000,000, the name 60 characters) and `choiceItemIds` (up to 20), with `turnInNpcId` and
   `rewardItemIds` as before. All optional; older rows and readers are unaffected. The pending additions below ride along.
+- Pending next minor package release: the connector `search` tool's answer gains an optional `note`, present when part
+  of the names could not be searched. `results` is unchanged. Record protocol unchanged.
 - Pending next minor package release: `loot` gains optional `instanceMapId` and `encounterId`, the instance and the
   encounter in progress or just killed when the window opened inside a dungeon or raid (addon 0.3.37). Nothing is tightened.
 - Pending next minor package release: `loot`'s `mapId`, `x` and `y` now also come on kill windows (`lootType` `kill`):

@@ -143,7 +143,7 @@ Additive, applied by hand before the switch goes on:
 
 | Switch | Effect |
 | --- | --- |
-| `EVERLOOT_GUILDS=1` | `/guilds` (hub, ladder, search), `/guilds/<realm>/<guild>`, the hide form, guild links on player pages, the two new MCP tools and the `guild_board` extension. Off: 404 for the pages and the new tools are not registered. The family pages and `/tools/guild-board` work either way. |
+| `EVERLOOT_GUILDS=1` | `/guilds` (hub, ladder, search), `/guilds/<realm>/<guild>`, the hide form, guild links on player pages, the two new MCP tools and the `guild_board` extension. Off: 404 for the pages and the new tools stay listed and say guild data is not available right now. The family pages and `/tools/guild-board` work either way. |
 | `EVERLOOT_GUILDS_INDEX=1` | Lets search engines index guild pages. |
 | `EVERLOOT_PLAYER_PAGES=1` | Needed for the seen roster and the search by name; without it a guild page shows kills and the officer board only. |
 

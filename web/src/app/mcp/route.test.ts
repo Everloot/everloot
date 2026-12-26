@@ -6,7 +6,8 @@ import { openDb } from "@kb/db";
 import { replaceSourceRows } from "@kb/entities";
 import { snapshot } from "@kb/snapshot";
 
-const store = vi.hoisted(() => ({ loadCorpus: vi.fn() }));
+const store = vi.hoisted(() => ({ loadCorpus: vi.fn(), shared: vi.fn() }));
+vi.mock("@/lib/shared-facts-store", () => ({ loadSharedFacts: store.shared }));
 vi.mock("@/lib/upload-store", () => ({ uploadStore: { loadCorpus: store.loadCorpus } }));
 
 let release = "";
@@ -71,8 +72,8 @@ test("bearer auth is required; with it the server initializes as everloot-knowle
   expect((await ok.json()).result.serverInfo.name).toBe("everloot-knowledge");
 });
 
-test("gameplay tools read the site's store in process, with its data age, and no HTTP", async () => {
-  store.loadCorpus.mockResolvedValue({ uploads: 0, records: [], dataAsOf: "2026-10-10T06:30:00.000Z" });
+test("gameplay tools read the site's stored facts in process, with their data age, and no HTTP", async () => {
+  store.shared.mockResolvedValue({ gold: { snapshots: [], events: [] }, collection: { catalog: [], owned: [] }, dataAsOf: "2026-10-10T06:30:00.000Z" });
   const fetchSpy = vi.spyOn(globalThis, "fetch");
   const { POST } = await route({ KB_SNAPSHOT_PATH: release, EVERLOOT_MCP_TOKEN: "test-token", EVERLOOT_PUBLIC_CORPUS_URL: "" });
   const call = new Request("https://everloot.app/mcp", {
@@ -84,7 +85,8 @@ test("gameplay tools read the site's store in process, with its data age, and no
   const text = body.result.content[0].text as string;
   expect(text).toContain("Gold unrecorded.");
   expect(text).toContain("Data as of 2026-10-10 06:30 UTC.");
-  expect(store.loadCorpus).toHaveBeenCalled();
+  expect(store.shared).toHaveBeenCalled();
+  expect(store.loadCorpus).not.toHaveBeenCalled();
   expect(fetchSpy).not.toHaveBeenCalled();
   fetchSpy.mockRestore();
 });
