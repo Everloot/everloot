@@ -5,6 +5,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { emptyMarket, foldMarket } from "@kb/market";
 import { tooltipMoney } from "@/lib/tip-line";
 import { BAGS_BUILD, PLAIN_BAGS } from "@/lib/bags";
+import { lostOnPhone } from "@/test/phone-facts";
 
 const store = vi.hoisted(() => ({ loadMarket: vi.fn(), loadCorpus: vi.fn() }));
 vi.mock("@/lib/upload-store", async (importOriginal) => ({
@@ -149,4 +150,22 @@ test("a CAMWOW realm is named by its short name in the sentences, never the reco
   const html = await page({ realm: "camwow-us1-realm-4-pvp", house: "horde" });
   expect(text(html)).toContain("in the Horde auction house on Realm 4 PvP");
   expect(html).not.toContain("CAMWOW");
+});
+
+test("on a phone each priced size names its bag, prices and price day, and an unpriced size says only that", async () => {
+  const { document } = new JSDOM(await page({ realm: "forever", house: "horde", b1: String(small), b2: String(big), b3: String(big), b4: String(big) })).window;
+  const [sizeTable, swapTable] = [...document.querySelectorAll("table")];
+  const rows = [...sizeTable!.querySelectorAll("tbody tr")];
+  const unpriced = rows.filter((tr) => tr.textContent!.includes("No public price on this house yet"));
+  expect(unpriced.length).toBeGreaterThan(0);
+  for (const tr of unpriced) {
+    expect(tr.querySelector(".dt-meta")!.textContent).toBe("No public price on this house yet");
+    tr.remove();
+  }
+  expect(sizeTable!.querySelectorAll("tbody tr")).toHaveLength(rows.length - unpriced.length);
+  expect(lostOnPhone(sizeTable!)).toEqual([]);
+  expect(swapTable!.querySelectorAll("tbody tr").length).toBeGreaterThan(0);
+  expect(lostOnPhone(swapTable!)).toEqual([]);
+  // The bag itself, with its link, was in neither line before.
+  expect([...swapTable!.querySelectorAll(".dt-meta a")].map((a) => a.getAttribute("href"))).toEqual([`/tools/auctions/forever/${bigB}?house=horde`]);
 });
