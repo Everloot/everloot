@@ -1,9 +1,16 @@
 import { sharingStore, uploadStore } from "@/lib/upload-store";
 import { releaseKept } from "@/lib/stored-views-run";
+import type { ScanCountRow } from "@kb/market-scan-counts";
+import type { ScanTallyResult } from "@/lib/upload-store";
 
 export type SnapshotWork = Awaited<ReturnType<typeof uploadStore.snapshotWork>>;
 export type SnapshotResult = { added: number; skipped?: boolean; dataAsOf: string | null; uploads?: number };
-export type MarketResult = { added: number; scans: number; remaining?: number; dropped?: number; released?: number; trimmedDays?: number };
+export type MarketResult = {
+  added: number; scans: number; remaining?: number; dropped?: number; released?: number; trimmedDays?: number;
+  /** Complete full scans per market per day, the last 14 days through today; unpublished realms in one hidden row. */
+  scanCounts?: ScanCountRow[];
+  scanTally?: ScanTallyResult;
+};
 export type CompletionResult = { added: number; remaining: number; trimmed: number; rebuilding: boolean };
 export type CensusResult = { added: number; rows: number; remaining: number; skipped?: boolean };
 
@@ -66,9 +73,11 @@ export async function runSnapshotPass(rebuild: boolean, work: SnapshotWork): Pro
   // The heartbeat: the corpus and the rollups are current. Everything after it is a stored view or file rewritten
   // whenever its stamp is not the snapshot's; /api/health says whether this pipeline runs, not whether every view did.
   // A rollup with uploads left over is pending: the next run folds them even when no new upload arrived. The settled
-  // week the heartbeat carried is kept as it was; the settled list's own stamp now carries its week.
+  // week the heartbeat carried is kept as it was; the settled list's own stamp now carries its week. A scan tally left
+  // behind the market (a catch-up left over, or a tally read or write that failed) is pending work too.
   await uploadStore.writeCronRun(
-    completion.remaining > 0 || completion.rebuilding || (market.remaining ?? 0) > 0 || (census?.remaining ?? 0) > 0,
+    completion.remaining > 0 || completion.rebuilding || (market.remaining ?? 0) > 0 || (census?.remaining ?? 0) > 0 ||
+      market.scanTally?.unfinished === true,
     result.dataAsOf,
     work.settledWeek ?? null,
   );
