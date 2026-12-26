@@ -190,7 +190,7 @@ export default function Composer(p: {
               : "Données du jeu avec sources · Sans fournisseur d\u2019IA"
           : active ? aiText(spanish, "help.key")
           // A question asked before the site has said can still go to free AI, so the line must not promise otherwise.
-          : p.free === null && p.mode !== "search" ? spanish ? "Si la IA gratuita está activa, puede enviar tu chat y el contexto adjunto a su proveedor." : "When free AI is on, it can send your chat and attached context to its provider."
+          : p.free === null && p.mode !== "search" ? spanish ? "Si la IA gratis está activa, puede enviar tu chat y el contexto adjunto a su proveedor." : "When free AI is on, it can send your chat and attached context to its provider."
           : asksFree ? aiText(spanish, "help.free", { names: names.join(spanish ? " o " : " or ") })
           : aiText(spanish, "help.search")}
       </p>
