@@ -78,27 +78,62 @@ test.each(["Were Artisan Writs daily before the hotfix?", "Where can I farm Arti
 
 const foreverFiles = () => readFilesIndex(fileURLToPath(new URL("../../web/src/data/game-data", import.meta.url)));
 
-test.each(["How do I fly to Lakeshire?", "¿Cómo vuelo a Lakeshire?"])("%s finds the named destination", async (question) => {
+test("a French flight lookup uses the same current files and source as English", async () => {
+  const db = await seed();
+  const files = foreverFiles();
+  const english = await answerSources(db, { question: "How do I fly to Lakeshire?", limit: 3 }, null, null, files);
+  const question = "Comment prendre un vol pour Lakeshire ?";
+  const french = await answerSources(db, { question, limit: 3 }, null, null, files);
+  expect(french.evidence).toHaveLength(1);
+  expect(french.evidence[0]).toEqual({ ...english.evidence[0],
+    claim: expect.stringMatching(/Lakeshire : point de vol à Redridge Mountains pour l\u2019Alliance.*débloqué.*Version de WoW: Forever/),
+  });
+  expect(french.unavailable).toBeUndefined();
+  expect(evidenceAnswers(question, french.evidence[0]!)).toBe(true);
+});
+
+test("a French current-level question keeps a wiki level historical", async () => {
+  const db = openDb(":memory:");
+  await replaceSourceRows(db, "warcraft-wiki-2023", ["lore_page"], [
+    row("tallowfang", "Tallowfang", "Tallowfang was a level 28 elite worg."),
+  ]);
+  const current = await answerSources(db, { question: "Quel est le niveau actuel de Tallowfang ?", limit: 3 }, null, null);
+  expect(current.unavailable?.predicate).toBe("level");
+  expect(current.evidence).toEqual([expect.objectContaining({ kind: "lore", claim: expect.stringContaining("level 28") })]);
+  const historical = await answerSources(db, { question: "Que dit la Warcraft Wiki de 2023 sur Tallowfang ?", limit: 3 }, null, null);
+  expect(historical.unavailable).toBeUndefined();
+  expect(historical.evidence).toEqual(current.evidence);
+});
+
+test.each([
+  ["How do I fly to Lakeshire?", /Lakeshire.*flight master in Redridge Mountains.*Alliance/],
+  ["¿Cómo vuelo a Lakeshire?", /Lakeshire.*punto de vuelo en Redridge Mountains.*la Alianza.*desbloqueaste.*Versión de WoW: Forever/],
+  ["Como volar a Lakeshire", /Lakeshire.*punto de vuelo en Redridge Mountains.*la Alianza/],
+])("%s finds the named destination in the language of the question", async (question, claim) => {
   const result = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
   expect(result.evidence).toHaveLength(1);
   const [answer] = result.evidence;
   expect(answer).toMatchObject({
-    claim: expect.stringMatching(/Lakeshire.*flight master in Redridge Mountains.*Alliance/),
+    claim: expect.stringMatching(claim),
     url: expect.stringMatching(/\/map\?zone=1433&x=/),
     source: { title: expect.stringMatching(/found in game files, unconfirmed/i) },
   });
   expect(evidenceAnswers(question, answer!)).toBe(true);
 });
 
-test("a destination flight lookup combines the faction entries at Booty Bay", async () => {
-  const result = await answerSources(await seed(), { question: "How do I fly to Booty Bay?", limit: 3 }, null, null, foreverFiles());
+test.each([
+  ["How do I fly to Booty Bay?", "Alliance and Horde"],
+  ["¿Cómo vuelo a Booty Bay?", "la Alianza y la Horda"],
+])("%s combines the faction entries at Booty Bay", async (question, factions) => {
+  const result = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
   expect(result.evidence).toHaveLength(1);
-  expect(result.evidence[0]).toMatchObject({ claim: expect.stringContaining("Alliance and Horde"), url: "https://everloot.app/map?zone=1434" });
+  expect(result.evidence[0]).toMatchObject({ claim: expect.stringContaining(factions), url: "https://everloot.app/map?zone=1434" });
 });
 
 test.each([
   "How do I fly to Summit of Eternity?",
   "How do I fly to Lakeshire from Stormwind?",
+  "¿Cómo vuelo a Lakeshire desde Stormwind?",
 ])("%s has no direct destination claim", async (question) => {
   const { evidence } = await answerSources(await seed(), { question, limit: 3 }, null, null, foreverFiles());
   expect(evidence.some((e) => evidenceAnswers(question, e))).toBe(false);
@@ -335,10 +370,69 @@ test("observed facts come first with install counts, then lore; every piece has 
     expect(e.source.url).toMatch(/^https:\/\//);
     expect(e.licence.length).toBeGreaterThan(0);
   }
-  expect(result.furtherReading.map((l) => l.site)).toEqual(["Warcraft Wiki", "Wowhead", "Icy Veins"]);
+  expect(result.furtherReading.map((l) => l.site)).toEqual(["Warcraft Wiki"]);
   const text = formatAnswerSources(result, true);
   expect(text).toContain("[observed in play, 3 installs]");
   expect(text).toContain("Further reading (links only, nothing fetched)");
+  expect(text).not.toMatch(/wowhead\.com|icy-veins\.com/i);
+});
+
+test.each(["What drops Synthetic Night Cloth?", "¿Qué suelta Synthetic Night Cloth?"])("%s distinguishes the three published drop tiers", async (question) => {
+  const db = openDb(":memory:");
+  const reporters = ["fixture-reporter-a", "fixture-reporter-b", "fixture-reporter-c"];
+  const item = { itemId: 800001, name: "Synthetic Night Cloth" };
+  const names = reporters.map((installId) => ({ kind: "item_seen", installId, ...item }));
+  try {
+    for (const [index, label] of ["reported by 1 player", "verified by 2 players", "confirmed by 3 players"].entries()) {
+      const count = index + 1;
+      const loot = reporters.slice(0, count).map((installId) => ({
+        kind: "loot", installId, sourceEvidence: "loot-api", sourceNpcId: 800002, items: [{ itemId: item.itemId, count: 1 }],
+      }));
+      const result = await answerSources(db, { question, limit: 3 }, answerSourcesFactsFromRecords([...names, ...loot]), "2026-12-18T00:00:00Z");
+      const evidence = result.evidence.find((piece) => piece.kind === "observed");
+      expect(evidence?.support).toBe(count);
+      expect(evidence?.claim).toContain(`${count} of ${count} loot windows`);
+      expect(evidence?.claim).toContain(label);
+      expect(JSON.stringify(result)).not.toContain("fixture-reporter-");
+    }
+  } finally { db.close(); }
+});
+
+test.each([
+  ["What is the drop rate for Synthetic Keeper's Cloth from Synthetic Moss Keeper's Guard?", true],
+  ["What's the drop chance from Synthetic Moss Keeper's Guard for Synthetic Keeper's Cloth?", true],
+  ["À quelle fréquence Synthetic Moss Keeper's Guard lâche Synthetic Keeper's Cloth ?", true],
+  ["À quelle fréquence Synthetic Ash Keeper's Guard lâche Synthetic Keeper's Cloth ?", false],
+  ["¿Cuál es la tasa de caída de Synthetic Keeper's Cloth que suelta Synthetic Moss Keeper's Guard?", true],
+  ["What is the drop rate for Synthetic Keeper’s  Cloth from Synthetic Moss Keeper’s Guard?", true],
+  ["¿Cuál es la tasa de caída de Synthetic Keeper’s Cloth que suelta Synthetic Moss  Keeper’s Guard?", true],
+  ["¿Qué tan seguido el Synthetic Moss Keeper’s Guard suelta Synthetic Keeper’s Cloth?", true],
+  ["Que tan seguido la Synthetic Moss Keeper’s Guard  suelta Synthetic Keeper’s Cloth", true],
+  ["What is the drop rate for Item 800001 from NPC 800002?", true],
+  ["What is the drop rate of Synthetic Keeper's Cloth from Moss Keeper's Guard?", false],
+  ["¿Cuál es la tasa de caída para Synthetic Keeper's Cloth que suelta Synthetic Reed Keeper?", false],
+  ["¿Qué tan seguido el Synthetic Reed Keeper suelta Synthetic Keeper’s Cloth?", false],
+])("%s only uses the requested loot source", async (question, matched) => {
+  const db = openDb(":memory:");
+  const item = { itemId: 800001, name: "Synthetic Keeper's Cloth" };
+  const npc = { npcId: 800002, name: "Synthetic Moss Keeper's Guard" };
+  const names = ["fixture-a", "fixture-b", "fixture-c"].flatMap((installId) => [
+    { kind: "item_seen", installId, ...item },
+    { kind: "npc_sighting", installId, ...npc, mapId: 141, x: 40, y: 61, positionKind: "npc" },
+  ]);
+  const hit = { kind: "loot", installId: "fixture-a", sourceEvidence: "loot-api", sourceNpcId: npc.npcId, items: [{ itemId: item.itemId, count: 1 }] };
+  const miss = { ...hit, installId: "fixture-b", items: [] };
+  try {
+    const result = await answerSources(db, { question, limit: 3 }, answerSourcesFactsFromRecords([...names, hit, miss]), null);
+    if (matched) {
+      expect(result.unavailable).toBeUndefined();
+      expect(result.evidence).toMatchObject([{ kind: "observed", support: 2, claim: expect.stringContaining("1 of 2 loot windows players opened (50%, verified by 2 players)") }]);
+    } else {
+      expect(result.unavailable?.predicate).toBe("drop source");
+      expect(result.evidence).toEqual([]);
+    }
+    expect(JSON.stringify(result)).not.toContain("fixture-");
+  } finally { db.close(); }
 });
 
 test("a known NPC name gives its agreed position; a name that only part of a word matches is left alone", async () => {
@@ -396,6 +490,8 @@ test("an accepted drop credits the installs that saw the item, not every window 
     const drops = result.evidence.filter((e) => e.claim.includes("dropped from"));
     expect(drops.length).toBeGreaterThan(0);
     expect(drops.every((e) => e.support === 3)).toBe(true);
+    // The label never credits the fourth install, which opened a window without the item.
+    expect(drops.every((e) => /(?:confirmed by 3 players|reported by 3 installs)/.test(e.claim))).toBe(true);
     const dropLines = formatAnswerSources(result, true).split("\n").filter((line) => line.includes("dropped from"));
     expect(dropLines.length).toBeGreaterThan(0);
     expect(dropLines.every((line) => line.includes("[observed in play, 3 installs]"))).toBe(true);
@@ -429,7 +525,7 @@ test("a drop from an NPC needs three installs that saw the item, not three that 
   }
   // Asked from the item's side only, the existing tiered drop is unchanged.
   const itemOnly = await answerSources(await seed(), { question: "What drops Peacebloom?", limit: 8 }, oneSaw, null);
-  expect(itemOnly.evidence.map((e) => e.claim)).toContain("Peacebloom dropped from NPC 456 Forest Spider in 1 of 3 loot windows players opened (33.3%).");
+  expect(itemOnly.evidence.map((e) => e.claim)).toContain("Peacebloom dropped from NPC 456 Forest Spider in 1 of 3 loot windows players opened (33.3%, confirmed by 3 players).");
   // Stored facts built before the per-item count never reach agreement.
   const stored = { ...oneSaw, items: { ...oneSaw.items, rates: oneSaw.items.rates.map(({ itemReporters: _drop, ...row }) => ({ ...row })) } };
   const old = await answerSources(await seed(), { question: "what does Forest Spider drop", limit: 8 }, stored, null);
@@ -455,6 +551,8 @@ test("an unrecorded name keeps its room after factual evidence within the limit"
   const result = await answerSources(await seed(), { question: "Did Thrall carry the Doomhammer?", limit: 2 }, answerSourcesFactsFromRecords(parsed.records), null);
   expect(result.evidence.map((e) => e.kind)).toEqual(["curated", "observed"]);
   expect(result.evidence[1]!.claim).toContain("unrecorded, not zero");
+  expect(result.evidence[1]!.support).toBeUndefined();
+  expect(formatAnswerSources(result, true)).toContain("[observed in play] Doomhammer is a known item");
   expect(result.evidence).toHaveLength(2);
 });
 
@@ -478,8 +576,10 @@ test("a question no page answers in full gets the pages with some of its words, 
   expect(formatAnswerSources(full, false)).not.toContain(SOME_WORDS);
 });
 
-test("further-reading links are search URLs with the question encoded, and nothing for an empty question", () => {
-  expect(furtherReading("Thrall & Jaina")[1].url).toBe("https://www.wowhead.com/search?q=Thrall%20%26%20Jaina");
+test("further reading links to Warcraft Wiki with the question encoded and skips empty questions", () => {
+  expect(furtherReading("Thrall & Jaina")).toEqual([{
+    site: "Warcraft Wiki", url: "https://warcraft.wiki.gg/index.php?search=Thrall%20%26%20Jaina",
+  }]);
   expect(furtherReading("   ")).toEqual([]);
 });
 
@@ -497,6 +597,35 @@ test.each(["Which bosses are in Deadmines?", "¿Qué jefes hay en Deadmines?"])(
   expect(answer.unavailable?.predicate).toBe("bosses");
   expect(formatAnswerSources(answer, false)).toContain("Archive lore is historical context");
   db.close();
+});
+
+test.each([
+  "What level is Tallowfang in Everloot's recorded data?",
+  "¿De qué nivel es Tallowfang según los datos registrados?",
+  "¿Qué nivel tiene Tallowfang actualmente?",
+  "¿Cuál es el nivel actual de Tallowfang?",
+])("only current evidence can answer the level requested by %s", async (question) => {
+  const db = openDb(":memory:");
+  try {
+    await replaceSourceRows(db, "warcraft-wiki-2023", ["lore_page"], [
+      row("tallowfang", "Tallowfang", "A level 28 elite worg."),
+    ]);
+    const args = { question, limit: 3 };
+    const gap = await answerSources(db, args, null, null);
+    expect(gap.evidence).toMatchObject([{ kind: "lore", claim: "Tallowfang: A level 28 elite worg.", asOf: "2023-11-13" }]);
+    expect(gap.unavailable?.predicate).toBe("level");
+
+    const files = { build: "synthetic-current", extractedAt: "2026-12-18", facts: [
+      { kind: "boss" as const, name: "Tallowfang", claim: "Tallowfang: a level 11 creature." },
+    ] };
+    const current = await answerSources(db, args, null, null, files);
+    expect(current.unavailable).toBeUndefined();
+    expect(current.evidence).toMatchObject([
+      { kind: "files", claim: "Tallowfang: a level 11 creature.", asOf: "2026-12-18" },
+      { kind: "lore", claim: "Tallowfang: A level 28 elite worg.", asOf: "2023-11-13" },
+    ]);
+    expect(formatAnswerSources(current, false)).toContain("[game files, found in game files and unconfirmed] Tallowfang: a level 11 creature.");
+  } finally { db.close(); }
 });
 
 test("question and game-name words do not introduce unrelated archive or curated evidence", async () => {

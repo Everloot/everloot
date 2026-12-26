@@ -122,6 +122,10 @@ export type ArmoryMetricKey = "item_level" | "gear_score" | "honorable_kills"
 /** The boards ranked from Blizzard's play history (achievements/statistics), in page order. */
 export const PLAY_HISTORY_METRICS: readonly ArmoryMetric[] = ["quests-completed", "creatures-killed", "fish-caught", "flight-paths", "dungeons-entered", "deaths"];
 /** The gear and PvP boards, first in every list of boards; the /rankings hub opens on the first. */
+/** Said wherever a ranked item level or Gear Score is published (docs/DATA_POLICY.md, "Item levels from the game files"). */
+export const FILE_LEVELS_NOTE = "Where Blizzard sends no item level, the game files' level may count.";
+/** The same for an API answer, beside the numbers it gives under Blizzard's credit. */
+export const GEAR_VALUES_NOTE = `Item levels and Gear Scores here are worked out by Everloot from the worn items, not sent by Blizzard. ${FILE_LEVELS_NOTE}`;
 export const HUB_PREVIEW_METRICS: readonly ArmoryMetric[] = ["item-level", "gear-score", "honorable-kills"];
 export const ARMORY_METRICS: readonly ArmoryMetric[] = [...HUB_PREVIEW_METRICS, ...PLAY_HISTORY_METRICS];
 export const isArmoryMetric = (s: string): s is ArmoryMetric => (ARMORY_METRICS as readonly string[]).includes(s);
@@ -130,11 +134,11 @@ const history = (key: ArmoryMetricKey, title: string, counts: string) =>
 export const ARMORY_BOARDS: Record<ArmoryMetric, { key: ArmoryMetricKey; title: string; column: string; lede: string }> = {
   "item-level": {
     key: "item_level", title: "Item level", column: "Item level",
-    lede: "Characters by the average item level of what they wear: 17 slots, an empty one counting 0, a two-handed weapon filling both hands.",
+    lede: `Characters by the average item level of what they wear: 17 slots, an empty one counting 0, a two-handed weapon filling both hands. ${FILE_LEVELS_NOTE}`,
   },
   "gear-score": {
     key: "gear_score", title: "Gear Score", column: "Gear Score",
-    lede: "Characters by Everloot Gear Score: item level weighted by each slot's stat budget.",
+    lede: `Characters by Everloot Gear Score: item level weighted by each slot's stat budget. ${FILE_LEVELS_NOTE}`,
   },
   "honorable-kills": {
     key: "honorable_kills", title: "Honorable kills", column: "Honorable kills",
@@ -152,7 +156,7 @@ export const ARMORY_BOARDS: Record<ArmoryMetric, { key: ArmoryMetricKey; title: 
  * slot weighted by its stat budget (kb/src/gear-score.ts), so a full kit at item level N scores N, and the two part only
  * when the heavy slots are ahead of or behind the rest.
  */
-export const GEAR_SCORE_HINT = "Gear Score weighs the same item levels by slot (head, chest and legs count most), so it matches item level unless those slots are ahead of or behind the rest.";
+export const GEAR_SCORE_HINT = `Gear Score weighs the same item levels by slot (head, chest and legs count most), so it matches item level unless those slots are ahead of or behind the rest. ${FILE_LEVELS_NOTE}`;
 export const metricOfKey = (key: string): ArmoryMetric | null => ARMORY_METRICS.find((m) => ARMORY_BOARDS[m].key === key) ?? null;
 export const armoryBoardPath = (metric: ArmoryMetric) => `/armory/rankings/${metric}`;
 /** The number a board or a fact shows: whole counts, item level and Gear Score to two decimals at most. */

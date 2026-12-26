@@ -235,3 +235,18 @@ test("no points is said once, in the facts, not again in the box or In short", a
   expect(out.split("No points in this game")).toHaveLength(2);
   expect(factOf(out, "Points")).toContain("No points in this game");
 });
+
+test("a long criteria list with no amounts runs in columns, every line kept; a short one or one with amounts stays a table", async () => {
+  const names = Array.from({ length: 18 }, (_, i) => `Zone ${i + 1}`);
+  game.achievements["627"] = { title: "Explore Kalimdor", points: 10, criteria: names.map((text) => ({ text })) };
+  const long = await html("627-explore-kalimdor");
+  const listed = /<ul data-criteria-list[^>]*>([\s\S]*?)<\/ul>/.exec(long)?.[1] ?? "";
+  expect(listed.match(/<li/g)).toHaveLength(18);
+  for (const name of names) expect(listed).toContain(name);
+  expect(long).toMatch(/<h2[^>]*>(?:<[^>]*>)*Criteria/);
+  game.achievements["628"] = { title: "Slayer", points: 10, criteria: names.map((text) => ({ text, amount: 25 })) };
+  const counted = await html("628-slayer");
+  expect(counted).not.toContain("data-criteria-list");
+  expect(counted).toContain("25");
+  expect(await html("5-two-steps")).not.toContain("data-criteria-list");
+});

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { computeCoverage } from "../src/coverage.js";
 import {
-  computeSettled, decodeIds, emptySettledList, encodeIds, factKey, LOOT_SOURCE_MIN_WINDOWS, listOf, matchSettled, parseSettledFile, parseSettledList,
+  beyondSettled, computeSettled, decodeIds, emptySettledList, encodeIds, factKey, LOOT_SOURCE_MIN_WINDOWS, listOf, matchSettled, parseSettledFile, parseSettledList,
   settledKeys, settledSkip, type SettledInput,
 } from "../src/settled-list.js";
 
@@ -122,6 +122,29 @@ test("the uploaders skip a row only for the list's own build, by NPC and map tog
   expect(settledSkip(list, undefined)).toBeUndefined();
   expect(settledSkip(null, BUILD)).toBeUndefined();
   expect(settledSkip(emptySettledList(BUILD), BUILD)).toBeUndefined();
+});
+
+test("a row stamped with another build or with a region is never skipped, even when the file's build matches the list", () => {
+  const list = { ...emptySettledList(BUILD), dataAsOf: day(30), loot: { npc: encodeIds([42]), obj: [] } };
+  const skip = settledSkip(list, BUILD)!;
+  const row = { kind: "loot", sourceNpcId: 42 };
+  expect(skip(row)).toBe(true);
+  expect(skip({ ...row, clientBuild: BUILD })).toBe(true);
+  // The list is per build and region-blind: it cannot say the source is settled for US and EU separately.
+  expect(skip({ ...row, clientBuild: BUILD, region: "EU" })).toBe(false);
+  expect(skip({ ...row, clientBuild: BUILD, region: "US" })).toBe(false);
+  expect(skip({ ...row, clientBuild: "1.60.0.70000", region: "EU" })).toBe(false);
+  expect(skip({ ...row, clientBuild: "1.61.0.71000", region: "US" })).toBe(false);
+  expect(skip({ ...row, clientBuild: "1.60.0.70000" })).toBe(false);
+});
+
+test("beyondSettled marks the rows the list cannot speak for: another build's stamp, or any region stamp", () => {
+  const row = { kind: "loot", sourceNpcId: 42 };
+  expect(beyondSettled(row, BUILD)).toBe(false);
+  expect(beyondSettled({ ...row, clientBuild: BUILD }, BUILD)).toBe(false);
+  expect(beyondSettled({ ...row, clientBuild: "1.60.0.70000" }, BUILD)).toBe(true);
+  expect(beyondSettled({ ...row, clientBuild: BUILD, region: "US" }, BUILD)).toBe(true);
+  expect(beyondSettled({ ...row, region: "EU" }, BUILD)).toBe(true);
 });
 
 test("a row that matches every settled value is a repeat; one that differs in any field is not", () => {

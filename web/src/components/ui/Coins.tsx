@@ -1,4 +1,5 @@
-import { tipLine, tooltipMoney, type Metal } from "@/lib/tip-line";
+import { Fragment } from "react";
+import { tipLine, type Metal } from "@/lib/tip-line";
 
 const METALS: Metal[] = ["gold", "silver", "copper"];
 
@@ -27,30 +28,37 @@ export function Coin({ metal }: { metal: Metal }) {
  * game prints a price ("2s 0c" shows as 2s); a price of nothing keeps its one coin (0c).
  */
 export function CoinText({ text }: { text: string }) {
-  const parsed = tipLine(`Sell Price: ${text.replace(/^-/, "")}`);
+  const parsed = tipLine(`Sell Price: ${text.replace(/^[-\u2212]/, "")}`);
   if (parsed.kind !== "price") return text;
-  const nonZero = parsed.coins.filter((c) => c.amount > 0);
-  const coins = nonZero.length ? nonZero : parsed.coins.slice(-1);
-  return <span className="whitespace-nowrap tabular-nums">
-    <span className="sr-only">{text.startsWith("-") ? "minus " : ""}{coins.map((c) => `${grouped(c.amount)} ${c.metal}`).join(" ")}</span>
-    <span aria-hidden="true">{text.startsWith("-") && "-"}{coins.map((c, i) => <span key={c.metal}>{i > 0 && " "}{grouped(c.amount)}<Coin metal={c.metal} /></span>)}</span>
+  return <CoinRow negative={/^[-\u2212]/.test(text)} coins={parsed.coins} />;
+}
+
+/** One price: the words for assistive technology, the coins for the eye. Every price is set in the `.money` face. */
+function CoinRow({ negative, coins: all }: { negative: boolean; coins: { metal: Metal; amount: number | bigint }[] }) {
+  const nonZero = all.filter((c) => c.amount > 0);
+  const coins = nonZero.length ? nonZero : all.slice(-1);
+  return <span className="money">
+    <span className="sr-only">{negative ? "minus " : ""}{coins.map((c) => `${grouped(c.amount)} ${c.metal}`).join(" ")}</span>
+    <span aria-hidden="true">{negative && "-"}{coins.map((c, i) => <Fragment key={c.metal}>{i > 0 && " "}<span>{grouped(c.amount)}<Coin metal={c.metal} /></span></Fragment>)}</span>
   </span>;
 }
 
 /** Thousands grouped, so a lifetime total like 1,234,567g reads at a glance; silver and copper never reach 1,000. */
-const grouped = (n: number) => n.toLocaleString("en-US");
+const grouped = (n: number | bigint) => n.toLocaleString("en-US");
 
 /**
  * A price in coins, leaving out a coin that is zero as the game's tooltips and vendor window print a price
- * ("1s", "1g 1c"; tooltipMoney in lib/tip-line.ts). Nothing at all is "0c".
+ * ("1s", "1g 1c"; tooltipMoney in lib/tip-line.ts). Nothing at all is "0c". A bigint total keeps every digit.
  */
-export default function Coins({ copper }: { copper: number | null }) {
-  if (copper === null) return "unrecorded";
-  const value = Math.round(Math.abs(copper));
-  return <CoinText text={`${copper < 0 && value > 0 ? "-" : ""}${value > 0 ? tooltipMoney(value) : "0c"}`} />;
+export default function Coins({ copper }: { copper: number | bigint | null }) {
+  if (copper === null) return <span className="font-sans">unrecorded</span>;
+  const value = typeof copper === "bigint" ? (copper < 0n ? -copper : copper) : BigInt(Math.round(Math.abs(copper)));
+  return <CoinRow negative={copper < 0 && value > 0n} coins={[
+    { metal: "gold", amount: value / 10_000n }, { metal: "silver", amount: value / 100n % 100n }, { metal: "copper", amount: value % 100n },
+  ]} />;
 }
 
 /** Money inside a prose answer retains its line breaks and surrounding words. */
 export function MoneyText({ text }: { text: string }) {
-  return text.split(/(-?(?:\d+g )?(?:\d+s )?\d+c)\b/g).map((part, i) => <CoinText key={i} text={part} />);
+  return text.split(/([-\u2212]?(?:\d+g )?(?:\d+s )?\d+c)\b/g).map((part, i) => <CoinText key={i} text={part} />);
 }

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { GAME_DATA_CREDIT, LICENCE, SITE, TALENT_CLASSES } from "@everloot/protocol";
 import { CLIENT_LABEL } from "./edges.js";
 import { FlightMap, flightPathClaim } from "./flight-evidence.js";
+import { readFrenchLookup } from "./french.js";
 import { slugify } from "./lore-slug.js";
 import { expandAliases } from "./name-aliases.js";
 import { allTerms, askingWord } from "./search.js";
@@ -20,7 +21,7 @@ export type FilesFactKind = "instance" | "boss" | "zone" | "flight" | "mount" | 
 
 /** Requested gameplay predicates. A subject mention or an arbitrary number is not an answer. */
 const PREDICATES: readonly [string, RegExp, RegExp][] = [
-  ["flight destination", /^[¿\s]*(?:how (?:do|can) i fly to|c[oó]mo (?:vuelo|volar) a)\b/i, /: destination flight master in\b/i],
+  ["flight destination", /^[¿\s]*(?:how (?:do|can) i fly to|c[oó]mo (?:vuelo|volar) a)\b/i, /: (?:destination flight master in\b|punto de vuelo en\b|point de vol à\s)/i],
   ["history", /\b(?:(?:price|auction|market)\s+(?:history|historical|trend)|(?:history|historical|trend|historial)\s+(?:of\s+)?(?:price|prices|auction|market|precio|precios))\b/i, /\b(?:history|trend)\b[^.]*\d{4}-\d{2}-\d{2}/i],
   ["class", /\b(?:which class|clase)\b/i, /\b\p{L}+(?: \p{L}+)? talent\b/iu],
   ["riding skill", /\b(?:riding|ride|equitaci[oó]n)\b/i, /\briding skill\s+\d/i],
@@ -35,15 +36,19 @@ const PREDICATES: readonly [string, RegExp, RegExp][] = [
   ["location", /\b(?:where|entrance|d[oó]nde|entrada)\b/i, /\b(?:entered from|was seen (?:in|on)|flight master in|zone of)\b|\b(?:under|located in|in)\s+(?!the game files)\p{Lu}/u],
 ];
 
+const SPANISH_CURRENT_LEVEL = /^[¿\s]*(?:qu[eé]\s+nivel\s+(?:es|son|tiene|tienen)|cu[aá]l\s+es\s+(?:el\s+)?nivel(?:\s+actual)?\s+de)\b/i;
+const HISTORICAL_LEVEL = /\b(?:wiki|lore|hist[oó]ric[oa]s?|antes|originalmente|classic|vanilla|20\d\d)\b|\barchivos?\b(?!\s+del juego)/i;
+
 /** Remove subject names before interpreting question words (including names containing colons). */
 export function requestedPredicate(question: string, names: readonly string[] = []): string | undefined {
-  let rest = question;
+  let rest = readFrenchLookup(question)?.query ?? question;
   for (const name of [...names].sort((a, b) => b.length - a.length)) {
     if (name && rest.toLowerCase().includes(name.toLowerCase())) rest = rest.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${escape(name)}(?=$|[^\\p{L}\\p{N}])`, "giu"), " ");
   }
   if (/\b(?:best|mejor)\b/i.test(rest)) return undefined;
   if (/\b(?:where|d[oó]nde)\b.*\b(?:riding|ride|equitaci[oó]n)\b/i.test(rest)) return "location";
-  return PREDICATES.find(([, asked]) => asked.test(rest))?.[0];
+  const spanishCurrentLevel = SPANISH_CURRENT_LEVEL.test(rest) && !HISTORICAL_LEVEL.test(rest);
+  return PREDICATES.find(([name, asked]) => asked.test(rest) || (name === "level" && spanishCurrentLevel))?.[0];
 }
 
 export function claimSubject(question: string, claim: string): string {
@@ -325,8 +330,12 @@ export function flightPathEvidence(question: string, index: FilesIndex | null): 
   if (!index?.flightMap) return;
   const answer = flightPathClaim(question, index.flightMap);
   if (answer) return {
-    ...answer,
-    claim: index.build ? `${answer.claim} From WoW: Forever build ${index.build}.` : answer.claim,
+    url: answer.url,
+    claim: !index.build ? answer.claim : answer.language === "fr"
+      ? `${answer.claim} Version de WoW: Forever : ${index.build}.`
+      : answer.language === "es"
+      ? `${answer.claim} Versión de WoW: Forever ${index.build}.`
+      : `${answer.claim} From WoW: Forever build ${index.build}.`,
     kind: "files",
     source: filesSource(index),
     licence: GAME_DATA_CREDIT,

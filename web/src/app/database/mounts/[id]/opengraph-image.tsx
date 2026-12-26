@@ -1,4 +1,4 @@
-import { loadAgreedMounts, mountEntries } from "@/lib/collectibles";
+import { loadAgreedMounts, mountEntries, mountReported } from "@/lib/collectibles";
 import { parseSegment } from "@/lib/completion-lists";
 import { CARD_SIZE } from "@/lib/og-card";
 import { provenance, shareImage } from "../../share-image";
@@ -13,6 +13,6 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const id = parseSegment((await params).id);
   const mount = id === null ? undefined : mountEntries()?.find((m) => m.id === id);
   if (!mount) return shareImage(null);
-  const confirmed = (await loadAgreedMounts())?.has(mount.spellId) ?? false;
+  const confirmed = mountReported(await loadAgreedMounts(), mount.spellId);
   return shareImage({ type: "Mount", title: mount.name, facts: [mount.ridingSkill ? `Riding skill ${mount.ridingSkill}` : null, provenance(confirmed)] });
 }

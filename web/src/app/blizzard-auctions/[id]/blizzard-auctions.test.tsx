@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { BlizzardPrice } from "@/lib/blizzard-auctions";
+import { lostOnPhone } from "@/test/phone-facts";
 
 const blizzard = vi.hoisted(() => ({ load: vi.fn(), history: vi.fn() }));
 vi.mock("@/lib/blizzard-auctions", () => ({ loadBlizzardPrices: blizzard.load, loadBlizzardHistory: blizzard.history }));
@@ -46,6 +47,10 @@ test("the section names its source and the oldest snapshot time, and each row ke
     expect.stringContaining("PvP, Blackwater"),
   ]);
   expect(trs.map((tr) => tr.querySelector("time")!.getAttribute("datetime"))).toEqual(["2026-11-13T12:22:37.000Z", "2026-11-13T12:20:05.000Z"]);
+  // On a phone the house, with its link, sits beside the region: a region alone names no row.
+  expect(lostOnPhone(doc.querySelector("table")!, ["Auction house"])).toEqual([]);
+  const linked = dom(renderToStaticMarkup(<BlizzardAuctions read={{ ok: true, rows }} itemId={2589} />));
+  expect(linked.querySelector("tbody td .sm\\:hidden a")!.getAttribute("href")).toBe(linked.querySelectorAll("tbody td")[1].querySelector("a")!.getAttribute("href"));
   expect(blizzardTime("2026-01-02T03:04:59Z")).toBe("2 Jan 2026, 03:04 UTC");
 });
 

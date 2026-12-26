@@ -1,12 +1,35 @@
 # Hosted assistant sign-in
 
-The hosted OAuth connector at `/mcp/character` uses the existing Everloot sign-in. The player approves one
-linked character with private inventory sync enabled. The connector offers `my_item_stock`, which reads one
-item's dated bag and bank counts. Access can be revoked in Settings → Integrations → Assistant connections.
+The hosted OAuth connector at `/mcp/character` uses the existing Everloot sign-in. It serves every public knowledge
+tool, the same as `/mcp/public`, plus private tools for one linked character the player approves. On the consent page
+the player picks the character and the parts an assistant may read. Each part is an OAuth scope stored on the grant
+(`assistant_oauth_grants.scopes`), and tools are listed only for granted parts:
+
+| Part | Scope | Tools | Needs |
+| --- | --- | --- | --- |
+| Character sheet | `read:character` | `my_character` (details, progression, sources) | A linked character |
+| Bags and bank | `read:inventory` | `my_inventory`, `my_sell_advice`, `my_item_stock` | Bag and bank sync on for that character |
+| Combat and PvP history | `read:combat` | `my_combat_history` | `EVERLOOT_COMBAT_HISTORY` on |
+
+`my_sell_advice` ranks the saved bags and bank by public auction value on the character's realm, in the houses that
+character can sell in (its faction's and the neutral one). It uses only public full-scan values with their days,
+reporters and units listed. It reads no game-file facts such as sell price or binding, which the MCP may not read
+(`docs/DATA_POLICY.md`), and it never estimates sales. Items with no public value are counted as unpriced.
+
+Grants made before parts existed keep `read:stock`, which lists `my_item_stock` only. Private tools refuse arguments
+they do not name, and every answer names its character. Private answers are never cached. While the knowledge release
+cannot open, the connector still serves the private tools alone.
+
+Turning off bag and bank sync removes only that part from each grant for the character; a grant with nothing left is
+deleted. Pausing combat history keeps the combat part on the grant, but `my_combat_history` answers that it is paused
+and the character sheet leaves out the last combat date until the player resumes it. Deleting combat history removes
+the saved entries for every reader. A character frozen because another account claimed it loses every grant. Access
+can be revoked in Settings → Integrations → Assistant connections.
 
 ## Enable in a test deployment
 
-Apply [the assistant OAuth migration](../supabase/migrations/20261217090000_assistant_oauth.sql). With the
+Apply [the assistant OAuth migration](../supabase/migrations/20261217090000_assistant_oauth.sql) and
+[the parts migration](../supabase/migrations/20261218160000_assistant_oauth_scopes.sql). With the
 existing character links, private sync and character inventory features enabled, set
 `EVERLOOT_ASSISTANT_OAUTH=1`. Set `NEXT_PUBLIC_SITE_URL` to the canonical HTTPS origin for the deployment.
 The same origin serves authorization and MCP metadata, consent, token exchange and the MCP endpoint.
@@ -28,6 +51,12 @@ with the `anon` and `service_role` roles and the test-only JWT secret `everloot-
 Run `ASSISTANT_OAUTH_TEST_REST=http://127.0.0.1:55483 npm exec -- vitest run src/lib/assistant-oauth.test.ts`
 from `web/`. Port 55483 is an example. The test does its own test-token signing and uses synthetic Everloot sessions.
 
+Set `KB_SNAPSHOT_PATH` to a knowledge snapshot to also check that the same connection lists and answers the public
+tools; without one, the test covers the private-only fallback.
+
 In each hosted provider, add the HTTPS connector and complete one real Everloot sign-in. Approve a linked test
-character and ask for an item with known stock and an unopened bank. Verify the dated count and unknown bank, then
-disconnect in Everloot and confirm the provider needs a new approval. Recheck `/mcp/public` without an account.
+character with the character sheet and bags and bank. Ask for its gear and attunements, for an item with known stock,
+and for the contents of an unopened bank. Verify the dates, the unknown bank, and that a game question (an item's drop
+sources) answers on the same connection. Turn off bag and bank sync and confirm the sheet still answers while bag
+questions stop. Then disconnect in Everloot and confirm the provider needs a new approval. Recheck `/mcp/public`
+without an account.

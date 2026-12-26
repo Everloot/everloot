@@ -105,7 +105,7 @@ answers 503 in that case and does not write.
 
 | Schedule | Route | What a run writes |
 |---|---|---|
-| `*/10 * * * *` | `/api/cron/snapshot` | The corpus snapshot, then the market, completion and census rollups, then the heartbeat object `cron/last-run.json`. After the heartbeat come the settled list (stamped with the snapshot and the ISO week, so a new week rewrites it with no new upload), the stored views (item view, aggregates, search names, auction history, professions, map pins, database activity), the guild ladder, the Auction House boards, the coverage score and the auction reports. Each of those is rewritten whenever its stamp is not the snapshot's, so an idle run catches up on one a run could not write. A failed snapshot, market or completion step answers 500 and does not move that heartbeat, so the next run retries the same uploads (`web/src/app/api/cron/snapshot/route.ts`, `web/src/lib/upload-store.ts`). |
+| `*/10 * * * *` | `/api/cron/snapshot` | The corpus snapshot, then the market, completion and census rollups, then the heartbeat object `cron/last-run.json`. After the heartbeat come the settled list (stamped with the snapshot and the ISO week, so a new week rewrites it with no new upload), the stored views (item view, aggregates, search names, auction history, professions, map pins, database activity, ranking weeks, census counts), the guild ladder, the Auction House boards, the coverage score and the auction reports. Each of those is rewritten whenever its stamp is not the snapshot's, so an idle run catches up on one a run could not write. A failed snapshot, market or completion step answers 500 and does not move that heartbeat, so the next run retries the same uploads (`web/src/app/api/cron/snapshot/route.ts`, `web/src/lib/upload-store.ts`). |
 | `*/10 * * * *` | `/api/cron/blue` | The objects `changes/blue-posts.json` and `changes/blue-fetch-state.json` (`web/src/lib/blue-store.ts`). New posts revalidate the `blue` cache tag (`web/src/app/api/cron/blue/route.ts`). |
 | `23 * * * *` | `/api/cron/indexnow` | Nothing in storage. When `/changes` has an entry from the last two hours, the run submits `/changes`, `/changes/feed.xml` and `/wow-forever` (`web/src/lib/indexnow.ts`). No `INDEXNOW_KEY` means nothing is sent. An empty list sends nothing (`web/src/app/api/cron/indexnow/route.ts`). |
 | `23 * * * *` | `/api/cron/purge` | Storage retention on its own schedule, not only at the end of a refresh or crawl: `blizzard_auctions_purge()` deletes Blizzard auction price rows and house document times past 30 days, and `armory_purge()` deletes armory details sections, members, characters and guilds past 30 days plus `armory_rank_snapshots` past 7 days. A function whose migration is not applied yet is reported as `null`, not a failure. The Actions `purge` job stays as a backup (`web/src/app/api/cron/purge/route.ts`, `web/src/lib/storage-purge.ts`). |
@@ -292,6 +292,14 @@ The switch is `NPC_SIGHTINGS_APART` in `web/src/lib/stored-views-run.ts`. Before
 past #1472, turn it off and let one job run write the sightings back: the older site code reads a file
 without them as no file. The job runs main's code as soon as a change merges, before the site deploy.
 
+Two views come from the census rows, not the corpus: `snapshots/ranking-weeks.json`
+(`web/src/lib/ranking-weeks-store.ts`) and `snapshots/census-view.json`
+(`web/src/lib/census-view-store.ts`), the counts `/census` shows. Both are stamped with the census's
+own time, from its index, and the rows are read once for the two, only when one of them is behind.
+**rebuild** rewrites neither while the census has not moved on. No page reads
+`snapshots/census-view.json` yet: `/census` and the MCP census answer move to it once the job has
+written it (#2177). The run's log shows it as `censusView`.
+
 A snapshot run that folded uploads into the corpus or a rollup also starts the workflow itself,
 right after its heartbeat, through GitHub's `workflow_dispatch` API
 (`web/src/lib/stored-views-dispatch.ts`), with the cron Worker's secret
@@ -300,8 +308,10 @@ only, with Actions read and write and nothing else. So does the first snapshot r
 so the auction reports and a view a failed job run left behind wait at most an hour. A dispatched
 run starts within seconds; the schedule stays as the backstop. The run's answer says `viewsJob`:
 `sent`, `off` (no token, or nothing to start it for) or `failed` (logged; the run still answers 200).
-The current token was made on 2026-11-22 and expires on 2026-12-22 at 06:42 UTC. To renew it: Settings > Developer settings > Fine-grained tokens, resource owner
-Everloot, then `npx wrangler secret put EVERLOOT_VIEWS_DISPATCH_TOKEN --name everloot-cron`. An
+The current token, "everloot-cron views dispatch 2026-11-22", was regenerated on 2026-12-21 for 90 days and expires on
+2027-03-21 at 08:50 UTC. To renew it: Settings > Developer settings > Fine-grained tokens, open that token and choose
+Regenerate token (it keeps the Everloot owner, the one repository and Actions read and write), then
+`npx wrangler secret put EVERLOOT_VIEWS_DISPATCH_TOKEN --name everloot-cron`. An
 expired token makes each dispatch answer `failed`; the cron Worker keeps working.
 
 **Watching it.** Each dispatch is recorded in `cron/views-dispatch.json`: when it was sent, GitHub's

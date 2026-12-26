@@ -180,6 +180,11 @@ afterEach(async () => {
 });
 
 const settle = async () => { for (let i = 0; i < 12; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+/** Keeps settling until `done` holds or `ms` pass, so a slow runner still sees the finished answer; the assertion after it decides. */
+async function until(done: () => boolean, ms = 5000) {
+  const end = Date.now() + ms;
+  while (!done() && Date.now() < end) await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+}
 const render = async (props: { workspace?: boolean; savedBuilds?: boolean } = { workspace: true }, openRail = true) => {
   await act(async () => root.render(<ChatClient {...props} />));
   await settle();
@@ -248,10 +253,12 @@ test("flag off: Chat stays in the browser and never calls the private workspace"
 test("Fury leveling uses the talent calculator in free search and follows the weapon choice in chat", async () => {
   await render({});
   await ask("Plan a level 40 Fury warrior");
+  await until(() => text().includes("Level 40 Fury Warrior · Dual-wield"));
   expect(text()).toContain("Level 40 Fury Warrior · Dual-wield");
   expect(text()).toContain("Bloodthirst");
   expect(container.querySelector('a[href^="/tools/talents/warrior#plan="]')?.getAttribute("href")).toContain("&order=");
   await click("Two-handed route");
+  await until(() => text().includes("Level 40 Fury Warrior · Two-handed"));
   expect(text()).toContain("Level 40 Fury Warrior · Two-handed");
   expect(calls.some((call) => call.url.startsWith("/api/tools/"))).toBe(false);
 });
@@ -261,6 +268,8 @@ test("a signed-in player's new chat goes to their account, each completed turn s
   expect(text()).toContain("In your account");
   expect(container.querySelector('[aria-label="Keep this chat in"]')).toBeNull();
   await ask("Plan a level 40 Fury warrior");
+  // The question is saved first and the answer when it ends, so wait for the second save and its status.
+  await until(() => posts("/api/me/chat/conversations").length >= 2 && text().includes("In your account · Saved"));
   const saves = posts("/api/me/chat/conversations");
   expect(saves.map((b) => b.expectedRevision)).toEqual([0, 1]);
   expect(saves.every((b) => b.expectedAccountId === ME)).toBe(true);
@@ -307,6 +316,8 @@ test("projects are created, renamed and removed; removing moves their chats to U
   expect(text()).toContain("In Warrior leveling");
   expect(container.querySelector('input[name="chat-store"]')).toBeNull();
   await ask("Plan a level 40 Fury warrior");
+  // The sidebar's project buttons stay off while an answer is written, so a click before it ends does nothing.
+  await until(() => !button("Warrior leveling")!.disabled);
   const chat = [...mine().conversations.values()][0];
   expect(chat.projectId).toBe(project.id);
 
@@ -464,6 +475,8 @@ test("a failed save says Not saved, keeps the chat, and Retry saves it without a
   failNext = { path: "/api/me/chat/conversations", status: 503, times: 2 };
   await type("Your question", "Plan a level 40 Fury warrior");
   await click("Send");
+  // Both saves fail first. Retry stays off while the answer is written, so a click before it ends does nothing.
+  await until(() => posts("/api/me/chat/conversations").length >= 2 && button("Retry")?.disabled === false);
   expect(text()).toContain("Not saved.");
   const searches = calls.filter((c) => c.url.startsWith("/api/tools/")).length;
   await click("Retry");
@@ -550,6 +563,8 @@ test("a finished answer is saved even when the player starts a new chat while an
   await render();
   const release = holdNext("/api/me/chat/conversations");
   await ask("Plan a level 40 Fury warrior");
+  // Only the first save is held. The shortcut does nothing while the answer is written, so wait for the answer to end.
+  await until(() => text().includes("Level 40 Fury Warrior · Dual-wield") && !button("Stop"));
   await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "O", ctrlKey: true, shiftKey: true, bubbles: true })); });
   await settle();
   expect(container.querySelector('[role="log"]')).toBeNull();
@@ -564,7 +579,11 @@ test("a chat whose save failed stays recoverable after leaving it, and Retry sav
   await render();
   failNext = { path: "/api/me/chat/conversations", status: 503, times: 2 };
   await ask("Plan a level 40 Fury warrior");
-  expect(text()).toContain("Not saved.");
+  await vi.waitFor(async () => {
+    await settle();
+    expect(text()).toContain("31 points");
+    expect(text()).toContain("Not saved.");
+  }, { timeout: 5_000 });
   await click("New chat");
   expect(text()).toContain("Not saved: Plan a level 40 Fury warrior");
   await click("Open unsaved chat Plan a level 40 Fury warrior");
@@ -702,6 +721,8 @@ test("when the first sign-in check fails, Chat waits and writes nothing to the b
   expect(localStorage.getItem("everloot.chat.conversations.v1")).toBeNull();
   await click("Try again");
   await ask("Plan a level 40 Fury warrior");
+  // The question is saved first and the answer when it ends.
+  await until(() => [...(mine()?.conversations.values() ?? [])][0]?.messages.length === 2);
   expect(localStorage.getItem("everloot.chat.conversations.v1")).toBeNull();
   expect([...mine().conversations.values()][0].messages).toHaveLength(2);
 });

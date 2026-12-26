@@ -105,3 +105,27 @@ test("forgetAllKept also empties a memo registered with forgetWithKept", () => {
   forgetAllKept();
   expect(memo).toBeNull();
 });
+
+test("a slow read that finishes after a later read or set does not put its older value back", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  const answers = ["old", "new"];
+  const k = keep<string>(async () => {
+    const value = answers.shift()!;
+    if (value === "old") await gate;
+    return { value };
+  }, { ttlMs: 1000, share: false });
+  const slow = k.get(undefined, 0);
+  expect(await k.reload(undefined, 0)).toBe("new");
+  release();
+  // The slow read still answers its own caller, but the newer entry stays kept.
+  expect(await slow).toBe("old");
+  expect(k.last()?.value).toBe("new");
+  expect(await k.get(undefined, 1)).toBe("new");
+
+  const later = keep<string>(async () => { await new Promise((r) => setTimeout(r, 5)); return { value: "read" }; }, { ttlMs: 1000, share: false });
+  const reading = later.get(undefined, 0);
+  later.set({ value: "written" }, 1);
+  await reading;
+  expect(later.last()?.value).toBe("written");
+});

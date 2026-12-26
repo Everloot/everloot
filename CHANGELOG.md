@@ -15,6 +15,13 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Site: connecting ChatGPT or Claude from an account with no linked character now lists the in-game steps to link one and explains that the request ends after 15 minutes, so the player connects again from the assistant once the character is linked.
+- Site: the Connect AI window and Settings show the ways to get AI answers side by side: Everloot's free AI or your own API key, in English and Spanish. When free AI reaches a limit, a line above the question box says why, and Everloot search keeps answering. An API key typed into the question box is not sent.
+- Desktop App: the local stdio MCP connector can now read the character sheet, gold and craft-or-sell answers with `--allow-character`, and the full bags and bank plus ranked sell advice with `--allow-inventory`. Craft-or-sell compares the product with its materials after the house cut and adds the character's own sales. Material counts on hand appear only when bags and bank are also approved.
+- Site: the ChatGPT and Claude character tools now declare the shape of each answer, so MCP clients receive it as structured data as well as text.
+- Site: Glint can suggest a follow-up in the empty question box. Space or the suggestion button fills the draft for editing.
+- Site: with bags and bank shared, ChatGPT and Claude can ask what to sell: Everloot ranks the character's saved bags and bank by public auction value on its realm, in its faction's house and the neutral one, with each value's scan day and reporters. Items with no public value are listed as unpriced, never as zero.
+- Site: the ChatGPT and Claude connector at /mcp/character answers game questions from the whole knowledge base and, after sign-in, reads the character you approve. On the consent page you choose its character sheet (gear, talents, professions, gold, quests, attunements, lockouts and more), its bags and bank, or both. Turning off bag and bank sync removes only that part, and Assistant connections shows what each connection can read.
 - Site: an opt-in hosted character connector lets ChatGPT and Claude sign in to Everloot and read dated bag and bank counts for one item on one approved character. Revoke connections from Account settings.
 - Desktop App: look up saved stock by exact item name, check active owned auctions, see the saved hearthstone and zone, and open a known active quest's attunement route. Local raid answers cover Onyxia, the Barrow Deeps and Hyjal Summit.
 - Desktop App: a local stdio MCP connector exposes one item's dated bag and bank counts for one approved character. Combat Reports include the selected player's longest recorded interval between successful casts.
@@ -388,6 +395,19 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: NPC drops and Farming show loot values for your auction house. Compare open-world mobs and their best drops by observed yield, check available demand estimates, and enter your pace to project an hourly return.
 
 ### Changed
+- Site: Compare builds, Guild board and Inventory value open on a labelled example instead of an empty box. You can use a build you saved, pick a guild from a list, and add items by name.
+- Site: three unfinished pages are offline. The class chooser stays closed until its questions and facts are reviewed, the made-up sample character is gone, and the page about the Olympus guilds now opens the guild search with the name filled in. The guild board links that search too.
+- Site: database pages put the answer first. Vendor prices come before the map, long achievement lists use up to three columns, pet abilities and class spells link their ranks, and set pieces show their quality color. Loot tables show the drop chance on phones, and a chest or object shows percentages only after players have looted it 50 times.
+- Site: while a player has paused combat history for a character, ChatGPT and Claude connections see that it is paused instead of the saved entries, and the character sheet leaves out the last combat date until it is resumed.
+- Site: database pages we know little about are now short. They show what the game files hold, a "What we still need" box with a way to help, and links to more of the same kind. IDs, the game version and "Copy for AI" sit under "Data details". Merchant's Favor now links to the delivery cost page.
+- Site: pages say plainly what is missing, and leave out what is empty. The raid planner opens on a labelled sample raid and shows its coverage as short scores. The home page, the addon boards and the instance list drop cards and columns with nothing in them. The delivery page says what each Unknown needs. A dungeon's lore says so when its text was written for another level. The email sign-up is gone from the profession pages.
+- Site: private character inventory, the owner character tools and ChatGPT and Claude sign-in are switched on. Owners choose which linked characters share bag and bank counts, "Read my linked characters" keys can be made, and an assistant reads stock only for the character the owner approves.
+- Site: the collections page shows every list as an icon tile with its count, and starts with how to connect the addon instead of an install ID box.
+- Site: Glint checks Everloot evidence before requesting an AI answer and can use the public map, entity relationships and recipe thresholds when it needs a more specific source.
+- Website: the smaller database lists (achievements, bosses, currencies, factions, holidays, item sets, mounts, objects, pet families, pets, quest chains, spells, titles, toys and vendors) now share one layout: the same trail back to the database, linked names with their icon, sorted by name, no column that says the same thing on every row, and one line above the list when nothing on it is confirmed yet.
+- Site: Glint shows lookup progress in plain language and groups the sources beneath each answer. Stop releases the composer immediately. If a model fails, retry or use Everloot search for that turn.
+- Site: Free AI can look up labelled Everloot evidence. If a model finishes with an empty answer after finding evidence, Glint shows what the lookup found.
+- Site: the daily auction report lists each item with its icon, old price, new price and change. A realm's market changes page gives one message when nothing moved. On Auction House Activity you can drop your Everloot.lua file and find an item by name.
 - Site: the /database pages key the edge cache on the filter values they actually read: a scraper's unique query string, a tracking tag or an unknown filter value now folds onto the page it renders instead of minting an entry and re-rendering it, and a query the page answers 404 for is never cached. An unknown filter value or an invalid class context no longer shows its error note on the /database lists, because those queries now fold onto the clean page.
 - Site: Signed-in Home features a World of Warcraft banner, a larger character roster with class and race art, and a raid-prep panel with current updates and saved builds.
 - Site: Chat presents Everloot Free as one mode, connects personal AI providers without leaving the conversation, and answers Master Cooking from the professions catalog.
@@ -450,6 +470,43 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: when Blizzard leaves out the level of a worn item, the armory refresh now takes it from the game files, so item level and Gear Score can still be shown. An item the files do not know stays without a level.
+- Site: Glint preserves the game-file uncertainty label when a follow-up resolves a flight destination from an earlier turn.
+- Site: Glint keeps the faction and unlock details when a standalone flight question has a sourced answer.
+- Site: when the knowledge archive does not open on the first try, Everloot's AI tools and the lore pages try again at once instead of saying it is unavailable for up to a minute.
+- Site: names players report from a game in another language now show in English on the faction, achievement and quest chain pages; a faction the English game files do not name says so. Holidays show what is running now and the next date only where the game files give a repeat rule, and "Dates not confirmed" elsewhere; events that share a name are told apart. Titles show a sample name in gray instead of `<Name>`. The WoW: Forever page is written for players new to a game that is out. Armory set bonuses show their piece count once, and realm page titles no longer say "Forever" twice.
+- Site: on the armory's character comparison the rank badges stay under their own character and the page no longer slides sideways. Either character can be swapped for another, and the shirt and tabard are left out.
+- Site: Glint's free AI has more than one model to try. It stays inside its providers' free limits, moves to the next model when one is at its limit or does not answer, and shows as on or off without waiting for a new build.
+- Site: mount pages open again. They, the mount list and the Mounts view of the collections tool now read the player-confirmed mounts from one small file, and say so when that file cannot be read, instead of calling every mount unconfirmed.
+- Site: The Auction House opens on the realm scanned last, lists the most gold on sale first, and greys prices older than a week with an "Old price" label. A link shows all realms.
+- Site: the Blizzard auction pages read a whole auction house at once. If the newest prices cannot be read, they show the last ones that were, with the time.
+- Site: item compare shows the item level difference and the same player-reported numbers as the tooltips, marked unconfirmed until three installs agree, and both items fit on a phone. Weapon tooltips say "Damage not confirmed yet" instead of question marks.
+- Site: gold, silver and copper look the same everywhere: coins with their numbers on the recipe planner, leveling guide, profit ranking, bag value, herb prices, price changes and upload report. The delivery calculator takes prices like 1g 27s 2c, marks the cheapest row and is split into Where, Crate and Bundles. (#1883, #1902)
+- Site: armory character and compare pages no longer show an item level or Gear Score that the worn gear proves wrong. The number then comes from the known item levels, or the page says too few are known, and no gear rank is shown for it. A number that cannot be checked yet stays, with a note.
+- Site: armory reads no longer store a far too low item level and Gear Score for a character whose item levels are mostly missing. The last number stays while the worn gear can still give it; else none is stored, so such a character does not pull down ranks and guild averages.
+- Site: French Glint conversations show French dictation controls and default to French speech recognition.
+- Site: Glint keeps archive-only NPC levels historical when a follow-up question names the NPC.
+- Site: Glint adds French chat controls, sourced flight lookups, archive labels, and model fallbacks.
+- Site: Glint keeps Spanish across chat controls, citations, evidence fallbacks and dungeon follow-ups, including in conversations that switch languages.
+- Site: Glint reserves the free Nemotron model's output budget for writing when a checked Everloot lookup already has the answer. Checked Spanish replies now receive Spanish evidence labels.
+- Site: Glint keeps historical NPC levels labelled when a follow-up lookup finds no current level.
+- Site and MCP: Everloot checks current level evidence for common Spanish questions starting with “Qué nivel tiene” and “Cuál es el nivel”.
+- Site: Glint keeps dated lore as context when a level is unrecorded and a lookup asks for the current level.
+- Site: Glint separates historical links from current game evidence in source-only lookups, with English or Spanish source headings.
+- Site and MCP: Glint keeps Spanish questions phrased as “¿Qué tan seguido … suelta …?” tied to the named loot source.
+- Site: Glint shows the related sources heading in Spanish when a Spanish lookup finds historical references for an unrecorded answer.
+- Site and MCP: Glint checks explicit drop-rate questions against the named item and source.
+- Site: Glint keeps the game-file source date separate from the player-data refresh date in flight replies.
+- Site: Glint explains missing records in Spanish when showing related archive pages and keeps archived levels separate from recorded levels.
+- Site and MCP: further reading in answer sources follows the source ledger and points to Warcraft Wiki.
+- Site: Glint repeats an explicitly named item and source when their drop rate is unrecorded.
+- Site: Glint keeps the unconfirmed label when a reply relies entirely on checked game-file evidence.
+- Site: Glint asks for the missing starting point or destination when a travel question leaves it unclear.
+- Site and MCP: drop evidence shows the player-report confidence tier and distinguishes an unrecorded rate from zero.
+- Site: Glint shows the evidence it found when a model reaches its reply limit partway through an answer.
+- Site: Glint keeps flight destination answers in Spanish if the model cannot reply.
+- Site: Glint gives a direct unknown drop-rate answer when the evidence contains no rate for the requested drop.
+- Site and MCP: recipe thresholds use the stored profession snapshot so a lookup no longer replays all player uploads.
 - Site: the public evidence tool answers Onyxia access questions from the raid guide so existing Desktop apps get the entry checklist too.
 - Site: the Legacy planner is prerendered and refreshed hourly again; reading the private game-data bucket at build no longer turns the page dynamic.
 - Site: the Legacy planner's perk effect text shows from the first deploy on: the site build now reads the private game-data bucket, so the prerendered page is not empty until its first hourly refresh.

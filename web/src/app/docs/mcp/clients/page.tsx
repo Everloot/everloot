@@ -35,8 +35,10 @@ export default function ClientsPage() {
       </div>
 
       <H2 id="character-sign-in">Connect your character to ChatGPT or Claude</H2>
-      <P>If Assistant connections appears in your Everloot Integrations settings, you can connect a private character.
-        Enable private bag and bank sync for a linked character in <Link href="/settings#characters" className={docLink}>Everloot Settings</Link>.</P>
+      <P>If Assistant connections appears in your Everloot Integrations settings, one connector answers game questions from
+        Everloot’s database and, after you sign in, reads the character you approve. Link a character in{" "}
+        <Link href="/settings#characters" className={docLink}>Everloot Settings</Link>, and turn on its bag and bank sync if
+        you want to share its bags and bank.</P>
       <CodeGroup title="Private character endpoint" tabs={[{ label: "URL", lang: "text", code: oauthResource() }]} />
       <Steps>
         <Step id="character-app" title="Add a custom connector">
@@ -44,12 +46,14 @@ export default function ClientsPage() {
             In Claude, add a custom connector using OAuth and select Automatic registration (DCR).</P>
         </Step>
         <Step id="character-consent" title="Sign in to Everloot and choose a character">
-          <P>Review the item-count permission, choose one character, and approve. Ask for a specific item ID such as
-            2589. An unobserved bag or bank counts as unknown.</P>
+          <P>Choose one character and tick what to share: its character sheet (gear, talents, professions, gold, quests,
+            attunements, lockouts and more), its bags and bank, or both. Then ask things like “what is in my bank?”,
+            “what should I sell?” or “which attunement steps are left?”. Anything never captured shows as unknown, not zero.</P>
         </Step>
         <Step id="character-revoke" title="Disconnect when you want">
           <P>Use <Link href="/account/assistant" className={docLink}>Assistant connections</Link> in Everloot Settings.
-            Access expires after 30 days. Turning off private inventory sync also disconnects the character.</P>
+            Access expires after 30 days. Turning off bag and bank sync removes only that part; the character sheet stays
+            connected until you disconnect it.</P>
         </Step>
       </Steps>
 

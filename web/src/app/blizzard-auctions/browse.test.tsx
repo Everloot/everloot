@@ -4,7 +4,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { BlizzardHouseItem } from "@/lib/blizzard-auctions";
 import { trailFor } from "@/lib/breadcrumbs";
+import { lostOnPhone } from "@/test/phone-facts";
 import Page, { dynamic, metadata } from "./page";
+import CrossHousePage from "./cross-house/page";
 import { BlizzardHistory } from "./[id]/history";
 
 const store = vi.hoisted(() => ({ load: vi.fn(), degraded: false }));
@@ -22,6 +24,7 @@ test("browse has labelled filters, bounded server pages, house labels, publish t
   const doc = await render();
   expect(store.load).toHaveBeenCalledWith("us", 110);
   expect(doc.querySelectorAll("tbody tr")).toHaveLength(50);
+  expect(lostOnPhone(doc.querySelector("table")!)).toEqual([]);
   expect(doc.querySelector('a[href="/blizzard-auctions/1?region=us&house=110"]')).not.toBeNull();
   expect(doc.querySelectorAll("label")).toHaveLength(5);
   expect(doc.querySelector('select[name="house"]')!.textContent).toContain("Roleplay PvP, Horde");
@@ -80,10 +83,46 @@ test("missing migration and failed reads never become empty prices; names can de
   expect((await render()).body.textContent).toContain("Name search may be incomplete");
 });
 
+test("prices from the last complete read say so, with that time; the filters still work on them", async () => {
+  expect((await render()).querySelector("[data-saved-copy]")).toBeNull();
+  const rows = Array.from({ length: 55 }, (_, i) => row(i + 1));
+  store.load.mockResolvedValue({ ok: true, rows, savedAt: "2026-11-15T11:30:00.000Z" });
+  const doc = await render({ q: "Item 55" });
+  const note = doc.querySelector("[data-saved-copy]")!;
+  expect(note.textContent).toContain("The newest prices could not be read. These are the last ones we read");
+  expect(note.querySelector("time")!.getAttribute("datetime")).toBe("2026-11-15T11:30:00.000Z");
+  expect(doc.querySelectorAll("tbody tr")).toHaveLength(1);
+});
+
+test("the Blackwater page reads its two houses apart and names the one whose prices are the last read", async () => {
+  const at = new Date(Date.now() - 1_800_000).toISOString();
+  const quote = (minUnit: number, typicalUnit: number) => ({ ...row(5), snapshotAt: at, minUnit, typicalUnit });
+  store.load.mockImplementation(async (_region: string, house: number) =>
+    house === 110 ? { ok: true, rows: [quote(100, 110)] } : { ok: true, rows: [quote(400, 500)], savedAt: at });
+  const show = async () => new JSDOM(renderToStaticMarkup(await CrossHousePage({ searchParams: Promise.resolve({}) }))).window.document;
+  const doc = await show();
+  // The calculation is the one column that does not join the phone's facts: it opens under them.
+  expect(lostOnPhone(doc.querySelector("table")!).map((lost) => lost.slice(0, 11))).toEqual(["Calculation"]);
+  expect(doc.querySelector(".dt-meta details")!.textContent).toBe(doc.querySelector("tbody td:last-child details")!.textContent);
+  expect(store.load.mock.calls).toEqual([["us", 110], ["us", 116]]);
+  expect(doc.querySelectorAll("tbody tr")).toHaveLength(1);
+  const notes = [...doc.querySelectorAll("[data-saved-copy]")];
+  expect(notes).toHaveLength(1);
+  expect(notes[0].textContent).toMatch(/The newest .*Blackwater.* prices could not be read\. The comparison uses the last ones we read, .*only while they are recent enough/);
+  // One market missing: nothing is compared, so no note says which prices are used.
+  store.load.mockImplementation(async (_region: string, house: number) => house === 110 ? { ok: true, rows: [quote(100, 110)], savedAt: at } : { ok: false, reason: "failed" });
+  const missing = await show();
+  expect(missing.querySelectorAll("[data-saved-copy]")).toHaveLength(0);
+  expect(missing.body.textContent).toContain("Both markets are needed");
+  store.load.mockImplementation(async (_region: string, house: number) => house === 110 ? { ok: true, rows: [] } : { ok: false, reason: "failed" });
+  expect((await show()).body.textContent).toContain("Both markets are needed");
+});
+
 test("history shows daily min and typical per house and kind, without filling missing days", () => {
   const price = { region: "us" as const, houseId: 110, houseName: "Alliance Auction House", kind: "items" as const, day: "2026-11-15", snapshotAt: row(1).snapshotAt, minUnit: 10, typicalUnit: 20, quantity: 4, auctions: 2 };
   const doc = new JSDOM(renderToStaticMarkup(<BlizzardHistory read={{ ok: true, rows: [price, { ...price, region: "eu", day: "2026-11-14", kind: "commodities" }] }} />)).window.document;
   expect(doc.querySelectorAll("table")).toHaveLength(2);
+  for (const table of doc.querySelectorAll("table")) expect(lostOnPhone(table)).toEqual([]);
   expect(doc.querySelectorAll("tbody tr")).toHaveLength(2);
   expect(doc.querySelectorAll("th")[2].textContent).toBe("Min unit price");
   expect(doc.querySelectorAll("th")[3].textContent).toBe("Typical unit price");

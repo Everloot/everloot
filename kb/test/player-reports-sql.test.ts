@@ -66,3 +66,40 @@ test("only the service role may run the functions", async () => {
     expect(grantees, name).toContain("service_role");
   }
 });
+
+const REVOKE = readFileSync(
+  new URL("../../supabase/migrations/20261219120000_player_reports_revoke_api_grants.sql", import.meta.url), "utf8");
+const ALL_RIGHTS = "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER";
+
+test("anon and authenticated keep no table rights, so they cannot truncate; the service role still files reports", async () => {
+  // Like Supabase: the schema's default privileges give every API role ALL on a new table.
+  const live = new PGlite();
+  try {
+    await live.exec(`create role anon; create role authenticated; create role service_role;
+      alter default privileges in schema public grant all on tables to anon, authenticated, service_role;`);
+    await live.exec(migration);
+    await live.exec("insert into player_reports (area, tool, what) values ('site', 'search', repeat('x', 20))");
+    await live.exec(REVOKE);
+    await live.exec(REVOKE); // safe twice
+    const rights = (await live.query<{ r: string; any_right: boolean }>(
+      `select r, has_table_privilege(r, 'public.player_reports', '${ALL_RIGHTS}') as any_right
+       from unnest(array['anon', 'authenticated', 'service_role']) r order by r`)).rows;
+    expect(rights).toEqual([
+      { r: "anon", any_right: false },
+      { r: "authenticated", any_right: false },
+      { r: "service_role", any_right: true },
+    ]);
+    for (const role of ["anon", "authenticated"]) {
+      await live.exec(`set role ${role}`);
+      await expect(live.exec("truncate public.player_reports"), role).rejects.toThrow(/permission denied/);
+      await live.exec("reset role");
+    }
+    await live.exec("set role service_role");
+    await live.query("select public.submit_player_report('addon', 'profit-list', $1, '', '', '', null, 'h', 'ua')", [WHAT]);
+    expect((await live.query<{ n: number }>("select count(*)::int as n from public.unfiled_player_reports(20)")).rows[0])
+      .toEqual({ n: 2 });
+    await live.exec("reset role");
+  } finally {
+    await live.close();
+  }
+});

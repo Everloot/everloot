@@ -1,3 +1,7 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ExtraTool } from "@kb/mcp-server";
 import { beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   query: vi.fn(), list: vi.fn(), session: vi.fn(), load: vi.fn(), inventory: vi.fn(), history: vi.fn(), on: vi.fn(), admit: vi.fn(),
@@ -122,4 +126,40 @@ it("reports owner source dates without returning any stock, equipment, or combat
   mocks.inventory.mockResolvedValueOnce({ grantedAt: null, locations: [{ location: "bags", capturedAt: at }] });
   const [tool] = await ownerCharacterMcpTools(req, JSON.stringify({ method: "tools/list" }));
   expect(await tool!.handler({ linkId: id, section: "sources" })).toMatchObject({ structured: { sources: { bagsCheckedAt: null } } });
+});
+
+/** Calls the tool through a real MCP client, which rejects structured content its output schema does not allow. */
+async function throughClient(tool: ExtraTool, args: Record<string, unknown>) {
+  const server = new McpServer({ name: "test", version: "1.0.0" });
+  server.registerTool(tool.name, { description: tool.def.description, inputSchema: tool.def.inputSchema, outputSchema: tool.def.outputSchema },
+    async (input: unknown) => {
+      const answer = await tool.handler(input);
+      return typeof answer === "string" ? { content: [{ type: "text" as const, text: answer }] }
+        : { content: [{ type: "text" as const, text: answer.text }], structuredContent: answer.structured as Record<string, unknown> };
+    });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverSide);
+  const client = new Client({ name: "test", version: "1.0.0" });
+  await client.connect(clientSide);
+  try {
+    await client.listTools(); // the client checks structured content only against output schemas it has listed
+    return (await client.callTool({ name: tool.name, arguments: args })).structuredContent;
+  } finally { await client.close(); }
+}
+
+it("declares its answer, so MCP clients receive structured content for every section", async () => {
+  const at = "2026-12-09T19:42:00Z";
+  mocks.list.mockResolvedValue([{ id, status: "linked", name: "Alena", realm: "Azeroth", class: "Mage", level: 60 }]);
+  mocks.load.mockResolvedValue({ character: { id }, details: { armory: { capturedAt: at } }, progression: { armory: {}, lockouts: null } });
+  mocks.inventory.mockResolvedValue({ grantedAt: at, locations: [{ location: "bags", capturedAt: at, items: [{ itemId: 456, count: 2 }] }] });
+  mocks.history.mockResolvedValue({ enabled: true, revision: 1, acceptAfter: null, entries: [], next: null });
+  const [tool] = await ownerCharacterMcpTools(request(), JSON.stringify({ method: "tools/list" }));
+  expect(tool!.def.outputSchema).toBeDefined();
+  expect(await throughClient(tool!, {})).toMatchObject({ characters: [{ id, name: "Alena" }] });
+  expect(await throughClient(tool!, { linkId: id })).toMatchObject({ details: { armory: { capturedAt: at } }, blizzardCredit: expect.any(String) });
+  expect(await throughClient(tool!, { linkId: id, section: "progression" })).toMatchObject({ progression: { lockouts: null } });
+  expect(await throughClient(tool!, { linkId: id, section: "sources" })).toMatchObject({ sources: { bagsCheckedAt: at } });
+  expect(await throughClient(tool!, { linkId: id, section: "inventory" })).toMatchObject({ source: "addon", inventory: { grantedAt: at } });
+  expect(await throughClient(tool!, { linkId: id, section: "inventory", itemId: 456 })).toMatchObject({ itemId: 456, stock: { bags: { count: 2 } } });
+  expect(await throughClient(tool!, { linkId: id, section: "combat-history" })).toMatchObject({ combatHistory: { enabled: true } });
 });

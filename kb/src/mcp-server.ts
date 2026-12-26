@@ -391,12 +391,61 @@ const MAX_CORPUS_BYTES = 128_000_000;
 /** A page from a newer snapshot than the first page: start again, the corpus moved on mid-read. */
 class SnapshotMoved extends Error {}
 
+/** How long a corpus read waits for each page, and how many more times it asks for a page that timed out or failed on the server. */
+export type CorpusReadPace = { pageTimeoutMs: number; pageRetries: number };
+/** Answers someone is waiting on: a short wait, no retry. */
+const ANSWER_PACE: CorpusReadPace = { pageTimeoutMs: 10_000, pageRetries: 0 };
+/**
+ * Batch jobs (the CLI's reports and the weekly spot check): the site's first read of the corpus after a deploy can
+ * take longer than an answer may wait, so a page gets a longer wait and one more try. A rate limit is never retried.
+ */
+export const BATCH_PACE: CorpusReadPace = { pageTimeoutMs: 45_000, pageRetries: 1 };
+
+/** A page that no second try can fix (too large, no body): fails the read at once. */
+class PageRefused extends Error {}
+
+/**
+ * One page, body included: the wait covers the headers and the whole body, so a page whose body stalls is asked
+ * again like one whose headers never came. Only a complete body is returned; a part read before a failure is dropped.
+ * `room`: the bytes the whole read may still take. `text` is null for a non-2xx answer.
+ */
+async function fetchPage(url: string, init: RequestInit, pace: CorpusReadPace, room: number): Promise<{ status: number; text: string | null; bytes: number }> {
+  for (let attempt = 0; ; attempt++) {
+    const last = attempt >= pace.pageRetries;
+    try {
+      const response = await fetch(url, { ...init, signal: AbortSignal.timeout(pace.pageTimeoutMs) });
+      if (response.status >= 500 && !last) { await response.body?.cancel(); continue; }
+      if (!response.ok) { await response.body?.cancel(); return { status: response.status, text: null, bytes: 0 }; }
+      if (Number(response.headers.get("content-length")) > MAX_PAGE_BYTES) {
+        await response.body?.cancel();
+        throw new PageRefused("Public corpus too large or unavailable");
+      }
+      const reader = response.body?.getReader();
+      if (!reader) throw new PageRefused("Public corpus has no body");
+      const chunks: Uint8Array[] = [];
+      let bytes = 0;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          bytes += value.byteLength;
+          if (bytes > MAX_PAGE_BYTES || bytes > room) { await reader.cancel(); throw new PageRefused("Public corpus too large"); }
+          chunks.push(value);
+        }
+      } finally { reader.releaseLock(); }
+      return { status: response.status, text: Buffer.concat(chunks).toString("utf8"), bytes };
+    } catch (err) {
+      if (err instanceof PageRefused || last) throw err;
+    }
+  }
+}
+
 /**
  * Every page of the feed at `url`. The site pages it when its data guard is on: follow `next`
  * within one byte ceiling. A `next` that cannot be followed (another origin, a bad URL), or a page
  * that fails, fails the whole read, so an answer is never built on part of the corpus.
  */
-async function readCorpusPages(url: string, key: string | undefined): Promise<{ records: unknown[]; dataAsOf: unknown }> {
+async function readCorpusPages(url: string, key: string | undefined, pace: CorpusReadPace): Promise<{ records: unknown[]; dataAsOf: unknown }> {
   const init: RequestInit = { cache: "no-store", ...(key ? { headers: { authorization: `Bearer ${key}` } } : {}) };
   const origin = new URL(url).origin;
   const records: unknown[] = [];
@@ -405,24 +454,11 @@ async function readCorpusPages(url: string, key: string | undefined): Promise<{ 
   let next: string | null = url;
   for (let page = 0; next; page++) {
     if (page >= MAX_CORPUS_PAGES) throw new Error("Public corpus has too many pages");
-    const response = await fetch(next, { ...init, signal: AbortSignal.timeout(10_000) });
-    if (response.status === 429 && !key) throw new Error(`Public corpus rate limited after ${page} pages; set EVERLOOT_API_KEY to read it in larger pages`);
-    if (!response.ok || Number(response.headers.get("content-length")) > MAX_PAGE_BYTES) throw new Error("Public corpus too large or unavailable");
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("Public corpus has no body");
-    const chunks: Uint8Array[] = [];
-    let pageSize = 0;
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        pageSize += value.byteLength;
-        size += value.byteLength;
-        if (pageSize > MAX_PAGE_BYTES || size > MAX_CORPUS_BYTES) { await reader.cancel(); throw new Error("Public corpus too large"); }
-        chunks.push(value);
-      }
-    } finally { reader.releaseLock(); }
-    const corpus = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { ok?: boolean; records?: unknown; dataAsOf?: unknown; next?: unknown };
+    const { status, text, bytes } = await fetchPage(next, init, pace, MAX_CORPUS_BYTES - size);
+    if (status === 429 && !key) throw new Error(`Public corpus rate limited after ${page} pages; set EVERLOOT_API_KEY to read it in larger pages`);
+    if (text === null) throw new Error("Public corpus too large or unavailable");
+    size += bytes;
+    const corpus = JSON.parse(text) as { ok?: boolean; records?: unknown; dataAsOf?: unknown; next?: unknown };
     if (corpus.ok !== true || !Array.isArray(corpus.records)) throw new Error("Invalid public corpus");
     if (page === 0) dataAsOf = corpus.dataAsOf;
     else if (corpus.dataAsOf !== dataAsOf) throw new SnapshotMoved("Public corpus changed while paging");
@@ -447,7 +483,7 @@ export function cachePublicCorpus(ms: number): void {
   corpusCache.clear();
 }
 
-async function fetchPublicCorpus(url: string): Promise<{ records: unknown[]; dataAsOf: unknown } | null> {
+async function fetchPublicCorpus(url: string, pace: CorpusReadPace = ANSWER_PACE): Promise<{ records: unknown[]; dataAsOf: unknown } | null> {
   const key = process.env.EVERLOOT_API_KEY?.trim();
   const cacheKey = `${key ? "key" : "anon"} ${url}`;
   const cached = corpusCache.get(cacheKey);
@@ -457,7 +493,7 @@ async function fetchPublicCorpus(url: string): Promise<{ records: unknown[]; dat
     // One retry when the snapshot moved on mid-read; a second move fails rather than mixing snapshots.
     for (let attempt = 0; !read; attempt++) {
       try {
-        read = await readCorpusPages(url, key);
+        read = await readCorpusPages(url, key, pace);
       } catch (err) {
         if (!(err instanceof SnapshotMoved) || attempt >= 1) throw err;
       }
@@ -587,10 +623,10 @@ export async function readTooledFacts<T>(
  * The public records of `kinds` and the corpus time, from the same sources as the tools (the public URL, then
  * local files), for a maintainer report. Null when no source is connected or the read failed.
  */
-export async function readCorpusRecords(kinds: readonly string[]): Promise<{ records: unknown[]; dataAsOf: string | null } | null> {
+export async function readCorpusRecords(kinds: readonly string[], pace: CorpusReadPace = ANSWER_PACE): Promise<{ records: unknown[]; dataAsOf: string | null } | null> {
   const base = process.env.EVERLOOT_PUBLIC_CORPUS_URL?.trim();
   if (base) {
-    const corpus = await fetchPublicCorpus(`${base}${base.includes("?") ? "&" : "?"}kinds=${kinds.join(",")}`);
+    const corpus = await fetchPublicCorpus(`${base}${base.includes("?") ? "&" : "?"}kinds=${kinds.join(",")}`, pace);
     return corpus ? { records: corpus.records, dataAsOf: typeof corpus.dataAsOf === "string" ? corpus.dataAsOf : null } : null;
   }
   const dir = process.env.EVERLOOT_UPLOADS?.trim();
@@ -897,6 +933,8 @@ function professionSkillLineId(profession: string): number | undefined {
 
 /** The readers a host lends the tools: the site's store in process, or nothing for a standalone server. */
 export interface ToolOptions { answerSources?: AnswerSourcesLoader; catalog?: CatalogLoader; corpus?: CorpusLoader; market?: MarketLoader; auctionHistory?: AuctionHistoryLoader; gameData?: GameDataLoader; completion?: CompletionLoader; changes?: ChangesLoader; ecosystem?: EcosystemLoader; census?: CensusLoader; coverage?: CoverageLoader; settledSummary?: SettledSummaryLoader; guilds?: GuildReader; recheck?: readonly RecheckScope[];
+  /** A host's stored recipe facts. When configured, a miss is unavailable and never replays the corpus. */
+  recipeThresholds?: () => Promise<{ facts: ReturnType<typeof recipeFactsFromRecords>; dataAsOf: string | null } | null>;
   /** Everloot's own install ids (trusted-source.ts): a browsing day one of them scanned is public under 3, as in the market rollup. */
   trusted?: ReadonlySet<string>;
   /** Per-tool facts the host worked out ahead of time (StoredFactsLoader): read before `corpus` by the page tools. */
@@ -1060,16 +1098,21 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
         return { text: formatProfessionPath(page), page, url };
       });
     },
-    recipe_thresholds: (args) => {
+    recipe_thresholds: async (args) => {
       const profession = professionArg(args.profession);
-      return readPageIn("recipe_thresholds", (facts: ReturnType<typeof recipeFactsFromRecords>) => {
+      const render = (facts: ReturnType<typeof recipeFactsFromRecords>) => {
         const page = recipeThresholdsStructured(args, facts.observations, facts.prices, facts.vendorPrices);
         return {
           text: handleRecipeThresholds(args, facts.observations, facts.prices, facts.vendorPrices),
           page,
           url: page.ranges.length ? professionsUrl(profession, undefined, undefined, professionSkillLineId(profession)) : undefined,
         };
-      });
+      };
+      if (!options.recipeThresholds) return readPageIn("recipe_thresholds", render);
+      const read = await options.recipeThresholds().catch(() => null);
+      if (read) return pageAnswer(render(read.facts), read.dataAsOf);
+      const reason = "Recipe observations are temporarily unavailable.";
+      return { text: reason, structured: { connected: false, dataAsOf: null, reason } };
     },
     item_page: async (args) => {
       const answer = await readPageIn("item_page", (facts: ReturnType<typeof itemToolFactsFromRecords>, dataAsOf) => {
@@ -1250,7 +1293,8 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
  * A tool the host adds for one request only, outside the protocol's table: the site's account tools, which read a
  * player's own data with their key. A server made without any lists exactly MCP_TOOL_NAMES.
  */
-export interface ExtraTool { name: string; def: McpToolDef; handler: (args: unknown) => ToolAnswer | Promise<ToolAnswer> }
+/** A host's own tool. strict refuses arguments the schema does not name, instead of dropping them. */
+export interface ExtraTool { name: string; def: McpToolDef; handler: (args: unknown) => ToolAnswer | Promise<ToolAnswer>; strict?: boolean }
 
 export function createKnowledgeServer(db: ReleaseSource, options: ToolOptions = {}, extraTools: readonly ExtraTool[] = []): McpServer {
   const server = new McpServer(
@@ -1258,10 +1302,10 @@ export function createKnowledgeServer(db: ReleaseSource, options: ToolOptions = 
     { instructions: SERVER_INSTRUCTIONS },
   );
   const handlers = createToolHandlers(db, options);
-  const register = (name: string, def: McpToolDef, handler: (args: unknown) => Answer | Promise<Answer>) => server.registerTool(
+  const register = (name: string, def: McpToolDef, handler: (args: unknown) => Answer | Promise<Answer>, strict = false) => server.registerTool(
     name,
     // The four hints come with the definition (the protocol's table, or an account tool's), so the schema files say the same.
-    { title: def.title, description: def.description, inputSchema: def.inputSchema, ...(def.outputSchema ? { outputSchema: def.outputSchema } : {}), annotations: { ...def.annotations, title: def.title } },
+    { title: def.title, description: def.description, inputSchema: strict ? z.strictObject(def.inputSchema) : def.inputSchema, ...(def.outputSchema ? { outputSchema: def.outputSchema } : {}), annotations: { ...def.annotations, title: def.title } },
     async (args: unknown) => {
       const answer = await handler(args);
       const text = typeof answer === "string" ? answer : answer.text;
@@ -1272,7 +1316,7 @@ export function createKnowledgeServer(db: ReleaseSource, options: ToolOptions = 
   );
   for (const name of registeredToolNames(options)) register(name, MCP_TOOLS[name], handlers[name] as (a: unknown) => Answer | Promise<Answer>);
   // After the public tools, so a clash with one of their names throws instead of replacing it.
-  for (const extra of extraTools) register(extra.name, extra.def, extra.handler);
+  for (const extra of extraTools) register(extra.name, extra.def, extra.handler, extra.strict);
   for (const uri of MCP_RESOURCE_URIS) {
     const def = MCP_RESOURCES[uri];
     server.registerResource(def.name, uri, { title: def.title, description: def.description, mimeType: def.mimeType }, () => {

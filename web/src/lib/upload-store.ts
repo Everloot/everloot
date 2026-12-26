@@ -50,6 +50,8 @@ export interface Corpus {
 /** `etag` is the snapshot object's, so a later read asks R2 whether it changed instead of downloading it again. */
 interface RawCorpus { uploads: number; state: CorpusState; unreachable?: boolean; dataAsOf: string | null; etag?: string }
 
+const strongTag = (etag: string | undefined): string | null => (etag && !etag.startsWith("W/") ? etag : null);
+
 function validTime(value: string): string | null {
   return value && Number.isFinite(Date.parse(value)) ? value : null;
 }
@@ -251,11 +253,13 @@ const SNAPSHOT_KEY = "snapshots/corpus.json";
 const SNAPSHOT_PARTS_PREFIX = "snapshots/corpus/";
 const SNAPSHOT_PART_CHARS = 2_000_000;
 /**
- * While one request of an instance reads a newer corpus, the others answer from the copy it already holds instead of
- * parsing a second one beside it (#1354). Past this long the read is taken for lost (a cancelled request) and the next
- * caller reads again.
+ * Each corpus read's limit: while one request of an instance reads, the others answer from the copy it already holds,
+ * or wait for that read, instead of parsing a second one beside it (#1354, #2123). Past this long the read is aborted
+ * (a cancelled request's read never settles) and its slot is free for the next.
  */
 const CORPUS_REFRESH_HOLD_MS = 60_000;
+/** Corpus reads one instance runs at once (#2123): each parsed copy is tens of MB. */
+const CORPUS_READ_SLOTS = 1;
 const MARKET_KEY = "snapshots/market.json";
 const COMPLETION_KEY = "snapshots/completion.json";
 const CENSUS_KEY = "snapshots/census.json";
@@ -311,6 +315,10 @@ export function createUploadStore(opts: {
   marketReadMs?: number;
   marketStaleMs?: number;
   marketRetryMs?: number;
+  /** Each corpus read's limit, which also bounds how long others wait on it; defaults to CORPUS_REFRESH_HOLD_MS. Tests shorten it. */
+  corpusWaitMs?: number;
+  /** Corpus reads the instance runs at once; defaults to CORPUS_READ_SLOTS. */
+  corpusReadSlots?: number;
   /** Uploads one market run folds at most; the next run continues from where it stopped. */
   marketBatch?: number;
   /** Uploads one completion run folds at most; the next run continues from where it stopped. */
@@ -335,6 +343,7 @@ export function createUploadStore(opts: {
   const marketReadMs = opts.marketReadMs ?? MARKET_PAGE_READ_MS;
   const marketStaleMs = opts.marketStaleMs ?? MARKET_STALE_MS;
   const marketRetryMs = opts.marketRetryMs ?? MARKET_RETRY_MS;
+  const corpusWaitMs = opts.corpusWaitMs ?? CORPUS_REFRESH_HOLD_MS;
   const marketBatch = opts.marketBatch ?? MARKET_UPLOADS_PER_RUN;
   const completionMaxBytes = opts.completionMaxBytes ?? COMPLETION_MAX_BYTES;
   const completionBatch = opts.completionBatch ?? COMPLETION_UPLOADS_PER_RUN;
@@ -469,13 +478,17 @@ export function createUploadStore(opts: {
     return { uploads: local.files, state, dataAsOf: now().toISOString() };
   }
 
-  async function listIndex(since?: string, installId?: string, max = Infinity): Promise<IndexRow[]> {
+  /** An R2 GET's signal for a read that `cancel` may end: the read's own limit beside the GET's usual one. */
+  const cancelable = (cancel: AbortSignal | undefined, ms = R2_READ_TIMEOUT_MS) => cancel ? AbortSignal.any([cancel, AbortSignal.timeout(ms)]) : undefined;
+
+  async function listIndex(since?: string, installId?: string, max = Infinity, cancel?: AbortSignal): Promise<IndexRow[]> {
     const filter = (since ? `&received_at=gte.${encodeURIComponent(since)}` : "") + (installId ? `&install_id=eq.${encodeURIComponent(installId)}` : "");
     const rows: IndexRow[] = [];
     for (let offset = 0; ; offset += PAGE) {
+      cancel?.throwIfAborted();
       const res = await doFetch(
         rest(`uploads?select=id,object_key,received_at&order=received_at.asc,id.asc&limit=${PAGE}&offset=${offset}${filter}`),
-        { headers: restHeaders() },
+        { headers: restHeaders(), ...(cancel ? { signal: cancel } : {}) },
       );
       if (!res.ok) throw new Error(`upload index read failed (${res.status})`);
       const page = (await res.json()) as IndexRow[];
@@ -487,13 +500,15 @@ export function createUploadStore(opts: {
   }
 
   /** Upload objects by key. A corrupt object reads as null; an unreachable one sets `missed`. */
-  async function readPayloads(keys: string[]): Promise<{ payloads: unknown[]; missed: boolean }> {
+  async function readPayloads(keys: string[], cancel?: AbortSignal): Promise<{ payloads: unknown[]; missed: boolean }> {
     const payloads: unknown[] = [];
     let missed = false;
     for (let i = 0; i < keys.length; i += PARALLEL_READS) {
+      // A canceled read starts no further batch; the batch in flight is aborted through its GETs' signals.
+      cancel?.throwIfAborted();
       const batch = await Promise.all(keys.slice(i, i + PARALLEL_READS).map(async (key) => {
         try {
-          const res = await r2Fetch(key, { method: "GET" });
+          const res = await r2Fetch(key, { method: "GET", signal: cancelable(cancel) });
           if (!res.ok) return { payload: null, missed: true };
           try {
             return { payload: JSON.parse(await res.text()) as unknown, missed: false };
@@ -504,6 +519,7 @@ export function createUploadStore(opts: {
           return { payload: null, missed: true };
         }
       }));
+      cancel?.throwIfAborted();
       for (const row of batch) {
         if (row.missed) missed = true;
         else payloads.push(row.payload);
@@ -512,8 +528,8 @@ export function createUploadStore(opts: {
     return { payloads, missed };
   }
 
-  async function readObjects(keys: string[], previous?: CorpusState): Promise<{ state: CorpusState; missed: boolean }> {
-    const { payloads, missed } = await readPayloads(keys);
+  async function readObjects(keys: string[], previous?: CorpusState, cancel?: AbortSignal): Promise<{ state: CorpusState; missed: boolean }> {
+    const { payloads, missed } = await readPayloads(keys, cancel);
     const batches = payloads.map((p) => ({ raw: rawRecordsOf(p), grants: grantsOf(p) }));
     return { state: mergeCorpusBatches(previous ?? mergeCorpus(undefined, []), batches), missed };
   }
@@ -880,6 +896,16 @@ export function createUploadStore(opts: {
   }
 
   /**
+   * The census's own time, from its index alone: the `dataAsOf` a cloud `loadCensus` gives, without reading a row. Null
+   * when there is no index to tell it (local uploads, a census the cron has not moved to day files yet) or it cannot be
+   * read: the caller then reads the census.
+   */
+  async function loadCensusTime(): Promise<string | null> {
+    if (unavailable || !cloud) return null;
+    try { return (await readCensusIndex())?.index?.generatedAt ?? null; } catch { return null; }
+  }
+
+  /**
    * What one install has already stored in the days a census row may still be dated, across all its uploads,
    * so the daily cap holds over many uploads and not only within one. Null when it cannot be read: the caller
    * then stores no census rows rather than guessing.
@@ -1045,9 +1071,11 @@ export function createUploadStore(opts: {
   }
 
   /** The snapshot, or "unchanged" when `etag` is given and still the object's: nothing is downloaded or parsed then. */
-  async function readSnapshotIfChanged(etag?: string): Promise<Snapshot | null | "unchanged"> {
+  async function readSnapshotIfChanged(etag?: string, cancel?: AbortSignal): Promise<Snapshot | null | "unchanged"> {
+    // `cancel` ends the whole read (rawCorpus's per-read limit): each GET still keeps its own R2 limit beside it.
+    const signal = () => cancelable(cancel);
     // Compression can turn the object's strong ETag into a weak response validator.
-    const res = await r2Fetch(SNAPSHOT_KEY, { method: "GET", headers: { "accept-encoding": "identity", ...(etag ? { "if-none-match": etag } : {}) } });
+    const res = await r2Fetch(SNAPSHOT_KEY, { method: "GET", signal: signal(), headers: { "accept-encoding": "identity", ...(etag ? { "if-none-match": etag } : {}) } });
     if (etag && res.status === 304) return "unchanged";
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`snapshot read failed (${res.status})`);
@@ -1063,7 +1091,8 @@ export function createUploadStore(opts: {
           typeof parsed.state !== "object" || parsed.state === null) throw new Error("snapshot part list is invalid");
       const events: CorpusState["events"] = [];
       for (const key of parsed.parts) {
-        const part = await r2Fetch(key, { method: "GET", headers: { "accept-encoding": "identity" } });
+        cancel?.throwIfAborted();
+        const part = await r2Fetch(key, { method: "GET", signal: signal(), headers: { "accept-encoding": "identity" } });
         if (!part.ok) throw new Error(`snapshot part read failed (${part.status})`);
         let list: unknown;
         try { list = JSON.parse(await part.text()); } catch { throw new Error("snapshot part is not JSON"); }
@@ -1198,14 +1227,16 @@ export function createUploadStore(opts: {
     return mergeCorpusBatches(start, batches);
   }
 
-  async function readCloud(last: RawCorpus | null): Promise<RawCorpus> {
-    const snapshot = await readSnapshotIfChanged(last?.etag);
+  async function readCloud(last: RawCorpus | null, cancel?: AbortSignal): Promise<RawCorpus> {
+    const snapshot = await readSnapshotIfChanged(last?.etag, cancel);
+    cancel?.throwIfAborted();
     // Unchanged: the same state object, so the public records and every rollup kept for it stay valid.
     if (snapshot === "unchanged") return last!;
     if (snapshot) return { uploads: snapshot.uploads, state: stateOf(snapshot), dataAsOf: validTime(snapshot.generatedAt), etag: snapshot.etag };
     const readAt = now().toISOString();
-    const keys = (await listIndex()).map((r) => r.object_key);
-    const read = await readObjects(keys);
+    const keys = (await listIndex(undefined, undefined, Infinity, cancel)).map((r) => r.object_key);
+    const read = await readObjects(keys, undefined, cancel);
+    cancel?.throwIfAborted();
     if (read.missed) throw new Error("upload object unreadable");
     return { uploads: keys.length, state: read.state, dataAsOf: readAt };
   }
@@ -1294,34 +1325,120 @@ export function createUploadStore(opts: {
    * One corpus per instance, kept `cacheMs`. Each request reads on its own (`share: false`, release.ts says why), but
    * an expired copy is re-read with its ETag, so an unchanged snapshot is neither downloaded nor parsed again.
    */
-  const corpusKept = keep<RawCorpus>(async (_, last) => {
-    const corpus = cloud ? await readCloud(last?.value ?? null) : await readLocal();
+  const corpusKept = keep<RawCorpus, AbortSignal | undefined>(async (cancel, last) => {
+    const corpus = cloud ? await readCloud(last?.value ?? null, cancel) : await readLocal();
     if (corpus.unreachable) throw new Error("corpus unreachable");
     return { value: corpus };
   }, { ttlMs: cacheMs, share: false });
-  let refreshing: { since: number } | null = null;
 
-  async function rawCorpus(): Promise<RawCorpus> {
-    const fresh = corpusKept.fresh();
-    if (fresh) return fresh.value;
-    const last = corpusKept.last();
-    if (last && refreshing && Date.now() - refreshing.since < CORPUS_REFRESH_HOLD_MS) return last.value;
-    const mine = { since: Date.now() };
-    refreshing = mine;
+  /**
+   * The corpus read gate. Each parsed corpus is tens of MB, so an instance runs at most `corpusReadSlots` reads at once
+   * (#2123): requests reading at the same time after a deploy ran it out of memory. Each read has its own limit,
+   * corpusWaitMs: then it is aborted (its R2 GETs stop) and its slot is free again, so a read whose request was canceled,
+   * which never settles, holds the slot only that long. Requests never start a read past the cap: they join the read
+   * for what they need, answer from a held copy, or wait for a slot within their own budget.
+   */
+  const corpusReadSlots = Math.max(1, opts.corpusReadSlots ?? CORPUS_READ_SLOTS);
+  let corpusReadsRunning = 0;
+  const signalled = () => { let resolve!: () => void; const promise = new Promise<void>((r) => { resolve = r; }); return { promise, resolve }; };
+  let slotFreed = signalled();
+  /**
+   * Reads other requests join (see rawCorpus): "cold" for an instance that holds no copy yet, and one per stamp for a
+   * held copy known to be older than that stamp. An entry leaves when its read settles or reaches its limit.
+   */
+  const joinable = new Map<string, { since: number; promise: Promise<RawCorpus> }>();
+
+  /** `promise`'s value, or null when it fails or has not settled within `ms` (a read whose request was canceled never does). */
+  async function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      return await corpusKept.get();
+      return await Promise.race([promise.catch(() => null), new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), Math.max(0, ms)); })]);
     } finally {
-      if (refreshing === mine) refreshing = null;
+      clearTimeout(timer);
     }
+  }
+
+  /** Start one corpus read in a free slot. The promise rejects when the read fails or reaches its limit. */
+  function startCorpusRead(key: string | null, reload: boolean): Promise<RawCorpus> {
+    corpusReadsRunning++;
+    const controller = new AbortController();
+    const since = Date.now();
+    let done = false;
+    const end = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (key && joinable.get(key) === run) joinable.delete(key);
+      corpusReadsRunning--;
+      const freed = slotFreed;
+      slotFreed = signalled();
+      freed.resolve();
+    };
+    const limit = new Promise<never>((_, reject) => controller.signal.addEventListener("abort", () => reject(controller.signal.reason), { once: true }));
+    limit.catch(() => {});
+    const timer = setTimeout(() => { controller.abort(new Error("corpus read timed out")); end(); }, corpusWaitMs);
+    const read = reload ? corpusKept.reload(controller.signal) : corpusKept.get(controller.signal);
+    const promise = Promise.race([read, limit]);
+    const run = { since, promise };
+    if (key) joinable.set(key, run);
+    read.then(end, end);
+    return promise;
+  }
+
+  /**
+   * `expect`: the snapshot's current strong ETag, when the caller already read it (loadCorpusStamp). A kept copy with
+   * another tag is known to be out of date, so it is read again at once (with its ETag), fresh or not, and is never
+   * answered while another request refreshes: the caller must not serve an older snapshot than the stamp it read (#1919).
+   * Each caller has a fixed budget, 3 x corpusWaitMs, to wait on other requests' reads and for a slot; a read it starts
+   * itself is bounded by that read's own limit. Past the budget it fails (an unreachable corpus) rather than read past
+   * the cap: a few late answers are cheaper than an instance out of memory, which fails every request on it.
+   */
+  async function rawCorpus(expect?: string | null): Promise<RawCorpus> {
+    const until = Date.now() + 3 * corpusWaitMs;
+    const behind = (kept: { value: RawCorpus } | null) => !!expect && !!kept && strongTag(kept.value.etag) !== expect;
+    for (;;) {
+      const fresh = corpusKept.fresh();
+      if (fresh && !behind(fresh)) return fresh.value;
+      const last = corpusKept.last();
+      // An expired copy that is not behind this caller's stamp answers while another read runs, instead of a second one.
+      if (last && !behind(last) && corpusReadsRunning > 0) return last.value;
+      // No copy held yet (a new instance, as after a deploy), or one older than this caller's stamp: the requests that
+      // need the same read share it, as pages share the market rollup's read (loadMarket).
+      const key = !last ? "cold" : behind(last) ? `stamp:${expect}` : null;
+      const current = key ? joinable.get(key) : undefined;
+      const left = until - Date.now();
+      if (current && Date.now() - current.since < corpusWaitMs) {
+        if (left <= 0) break;
+        const shared = await within(current.promise, Math.min(left, current.since + corpusWaitMs - Date.now()));
+        // A stamp read answers its waiters whatever it found, as a caller's own read would. A cold read older than this
+        // caller's stamp is held now, so the next pass joins or starts the stamp read.
+        if (shared && (key !== "cold" || !(expect && strongTag(shared.etag) !== expect))) return shared;
+        continue;
+      }
+      if (corpusReadsRunning < corpusReadSlots) return startCorpusRead(key, behind(last));
+      // Every slot is taken by a read this caller cannot use: wait for one to end, within the budget.
+      if (left <= 0) break;
+      await within(slotFreed.promise, left);
+    }
+    throw new Error("corpus reads busy");
   }
 
   /** The public records of one state, built once for it; the publication hook decides its own reuse. */
   let publicOf: { state: CorpusState; records: IntakeRecord[] } | null = null;
 
   async function loadCorpus(): Promise<Corpus> {
+    return (await loadCorpusTagged()).corpus;
+  }
+
+  /**
+   * The public corpus and the strong ETag of the snapshot it was read from. `tag` is null for a live read (no
+   * snapshot), a local store, a weak ETag or a failed read, so nothing can be filed under a state it was not built from.
+   * `expect` (the stamp the caller read) makes a kept copy with another tag be read again first.
+   */
+  async function loadCorpusTagged(expect?: string | null): Promise<{ corpus: Corpus; tag: string | null }> {
     try {
       if (unavailable) throw new Error("Production storage is not configured");
-      const corpus = await rawCorpus();
+      const corpus = await rawCorpus(expect);
       let records: IntakeRecord[];
       if (opts.publication) records = await opts.publication(corpus.state);
       else {
@@ -1329,13 +1446,31 @@ export function createUploadStore(opts: {
         records = publicOf.records;
       }
       return {
-        uploads: corpus.uploads,
-        records,
-        ...(corpus.state.legacyRecords ? { legacyRecords: corpus.state.legacyRecords } : {}),
-        dataAsOf: corpus.dataAsOf,
+        corpus: {
+          uploads: corpus.uploads,
+          records,
+          ...(corpus.state.legacyRecords ? { legacyRecords: corpus.state.legacyRecords } : {}),
+          dataAsOf: corpus.dataAsOf,
+        },
+        tag: strongTag(corpus.etag),
       };
     } catch {
-      return { uploads: 0, records: [], unreachable: true };
+      return { corpus: { uploads: 0, records: [], unreachable: true }, tag: null };
+    }
+  }
+
+  /**
+   * The snapshot's current strong ETag, from a HEAD request: no part list or event is read. Null with no snapshot,
+   * a local store, a weak ETag or a failed request. It names the corpus state without loading it (#1919).
+   */
+  async function loadCorpusStamp(): Promise<string | null> {
+    if (unavailable || !cloud) return null;
+    try {
+      const res = await r2Fetch(SNAPSHOT_KEY, { method: "HEAD", headers: { "accept-encoding": "identity" } });
+      await res.body?.cancel();
+      return res.ok ? strongTag(res.headers.get("etag") ?? undefined) : null;
+    } catch {
+      return null;
     }
   }
 
@@ -1443,12 +1578,12 @@ export function createUploadStore(opts: {
    * calls it between its steps; each kept copy is tens of MB that would otherwise sit beside the next step (#1354).
    */
   function forgetReads(): void {
-    corpusKept.forget(); refreshing = null; publicOf = null;
+    corpusKept.forget(); publicOf = null; joinable.clear();
     marketCached = null; marketRead = null;
     completionCached = null; censusCached = null;
   }
 
-  return { putUpload, loadCorpus, loadCorpusMark, putWaitlist, snapshotWork, writeCronRun, readCronRun, writeSnapshot, sweepSnapshotParts, snapshotHealth, writeMarket, loadMarket, writeCompletion, loadCompletion, writeCensus, loadCensus, installCensus, forgetReads };
+  return { putUpload, loadCorpus, loadCorpusTagged, loadCorpusStamp, loadCorpusMark, putWaitlist, snapshotWork, writeCronRun, readCronRun, writeSnapshot, sweepSnapshotParts, snapshotHealth, writeMarket, loadMarket, writeCompletion, loadCompletion, writeCensus, loadCensus, loadCensusTime, installCensus, forgetReads };
 }
 
 /** The store the routes and pages use. */

@@ -48,6 +48,9 @@ const known = (names: [number, string][]) => {
   files.unreachable = false;
 };
 
+/** The site's game files read in full, with nothing in them about the spell. */
+const readAssets = () => ({ spellIcons: new Map(), spellTips: new Map(), talents: new Map() });
+
 test("a spell page says what it is, in short, and names the build it was read from", async () => {
   const page = await render("1234");
   expect(page).toContain("In short");
@@ -102,10 +105,15 @@ test("Creates and Costs list the items whose edges point at the spell", async ()
   expect(page).toContain(`The files say it creates ${made.length} ${made.length === 1 ? "item" : "items"} and costs ${reagents.length}`);
 });
 
-test("a spell the files relate to nothing gets one plain line naming the build, never the addon link or the meter", async () => {
+test("a spell the files relate to nothing gets one plain line and its source, with the build under Data details, never the addon link or the meter", async () => {
   known([[1234, "Name Only"]]);
+  files.assets = readAssets();
   const page = await render("1234");
-  expect(page).toMatch(/The game files list nothing here \(build 1\.60\.1\.\d+\)\./);
+  const at = page.indexOf("<details");
+  expect(page.slice(0, at)).toContain("The game files list none of these.");
+  expect(page.slice(0, at)).toContain("Found in game files, unconfirmed");
+  expect(page.slice(0, at)).not.toContain("1.60.1.");
+  expect(page.slice(at)).toMatch(/Build(?:<[^>]*>)*1\.60\.1\.\d+/);
   expect(page).not.toContain('role="tab"');
   expect(page).not.toContain("Get the addon");
   expect(page).not.toContain("data-agreement");
@@ -117,6 +125,41 @@ test("a spell the files relate to nothing gets one plain line naming the build, 
   // The name comes from the game files, so the summary says so rather than that players agree on it.
   expect(page).toContain("The name is shown from the game files; players have not reported it yet.");
   expect(page).not.toContain("Players agree on the name.");
+});
+
+test("a spell with no name credits no source for one, and says what could not be read instead of what the files lack", async () => {
+  const top = async (id = "999999999") => { const page = await render(id); return page.slice(0, page.indexOf("<details")); };
+  const CREDIT = "Found in game files, unconfirmed", LACK = "The game files list none of these.", UNREAD = "Some of the game files could not be read just now.";
+  // Neither the names nor the tooltips could be read.
+  const nothing = await top();
+  expect(nothing).toContain("Its name, what it does, what it costs and what uses it.");
+  expect(nothing).toContain(UNREAD);
+  expect(nothing).not.toContain(CREDIT);
+  expect(nothing).not.toContain(LACK);
+  expect(await render("999999999")).not.toContain("The files give nothing more about it.");
+  // The tooltips were read, the names were not.
+  files.assets = readAssets();
+  expect(await top()).toContain(UNREAD);
+  // Both were read and only the uploads were not: the files are known to hold nothing.
+  files.spells = { version: "1.60.1.70532", names: new Map() };
+  const read = await top();
+  expect(read).toContain(LACK);
+  expect(read).not.toContain(UNREAD);
+  expect(read).not.toContain(CREDIT);
+  // A named spell whose tooltips could not be read keeps the credit for its name, and claims no more than that.
+  known([[1234, "Name Only"]]);
+  files.assets = null;
+  const named = await top("1234");
+  expect(named).toContain(CREDIT);
+  expect(named).toContain(UNREAD);
+  expect(named).not.toContain(LACK);
+  // One the wiki names is credited to the wiki.
+  known([]);
+  files.assets = readAssets();
+  files.wiki = { version: "x", names: new Map([[1234, { name: "Wiki spell", wikiPage: "https://warcraft.wiki.gg/wiki/Wiki_spell" }]]) };
+  const wiki = await top("1234");
+  expect(wiki).toContain("Name from the Warcraft Wiki");
+  expect(wiki).not.toContain(CREDIT);
 });
 
 test("a named spell is titled like the other database pages, with the brand added once by the layout", async () => {
@@ -250,6 +293,9 @@ test("linked spell ranks compare flat mana costs against the open rank", async (
   expect(ranks).toMatch(/\/database\/spells\/3110[^<]*[\s\S]*?10 less mana/);
   expect(ranks).toMatch(/\/database\/spells\/7800[^<]*[\s\S]*?15 more mana/);
   expect(ranks).toContain("Before talents, buffs and other modifiers");
+  // A phone shows only the spell column, so the rest of each row is in its line.
+  expect(ranks).toMatch(/>Rank 3 · spell level \d+ · \d+ Mana \(15 more\)</);
+  expect(ranks).toMatch(/>Rank 2 · spell level \d+ · \d+ Mana</);
 
   known([[7386, "Sunder Armor"], [7405, "Sunder Armor"]]);
   expect(panel(await render("7405"), "ranks")).not.toContain("Mana vs. this rank");
@@ -347,7 +393,7 @@ test("a set bonus links its set with the pieces it needs, and a companion's spel
 test("the Effect values tab gives each effect's value the way the talent tooltips resolve it", async () => {
   known([[133, "Fireball"]]);
   const effects = panel(await render("133"), "effects");
-  expect(effects).toContain("14 to 22");
+  expect(effects).toContain("16 to 24");
   expect(effects).toContain("2 sec");
 });
 
@@ -388,6 +434,7 @@ test("in short, a spell that creates nothing says what the files do give, not th
 test("in short, only a profession's recipe says the files say nothing about what it creates; an attack never makes items", async () => {
   // Frostbolt rank 6 and Holy Strength (the Crusader enchant's effect) create nothing and are no recipe.
   known([[8406, "Frostbolt"], [20007, "Holy Strength"]]);
+  files.assets = readAssets();
   // Frostbolt has tooltip numbers in the committed file; Holy Strength has none there.
   for (const [id, line] of [["8406", "Its tooltip numbers are from the game files."], ["20007", "The files give nothing more about it."]] as const) {
     const page = await render(id);
@@ -409,4 +456,17 @@ test("a spell the numbers file does not hold gets no invented tooltip lines", as
   expect(tip).not.toContain("data-tip-pair");
   expect(tip).not.toContain("Instant");
   expect(tip).not.toContain("School:");
+});
+
+test("a spell the files do not chain lists the class's spells of its name as ranks, and says that is what they are", async () => {
+  known([[133, "Fireball"], [143, "Fireball"], [145, "Fireball"]]);
+  const page = await render("143");
+  expect(page).toMatch(/role="tab"[^>]*>Ranks<span[^>]*> \(3\)<\/span>/);
+  expect(page).toContain("Ranks are the class&#x27;s spells of this name in level order: the files do not link them to each other.");
+  expect(page).toContain("The files list 3 spells of this name for the class; this is rank 2.");
+  expect(page).toContain('href="/database/spells/133"');
+  expect(page).toContain('href="/database/spells/145"');
+  // One spell alone of its name has no ranks to list.
+  known([[143, "Fireball"]]);
+  expect(await render("143")).not.toContain("Ranks are the class");
 });

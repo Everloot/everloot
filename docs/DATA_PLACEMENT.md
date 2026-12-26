@@ -48,8 +48,8 @@ Ask these in order. The first yes decides.
    names the pinned SHA-256. The site, the MCP server and `/api/tools` read the same release. A change is a new release, never an edit in place.
 6. **Is it a third party's licensed data?** Only with a row in `docs/sources/LEDGER.md` naming the
    licence and the credit. CC BY and CC BY-SA sources (the 2023 wiki dump, talentsforever, OpenMap tables)
-   enter the `kb` database and the release with credit. Link-only sources (Wowhead, Icy Veins, Questie,
-   Warcraft Logs, wowforevertools) are never stored. The live wiki is never synced.
+   enter the `kb` database and the release with credit. Link-only and research-only sources stay out of
+   the release. The ledger determines which source links the product can show. The live wiki is never synced.
 7. **Is it operational state?** Usage counters in Supabase. Small poller state (an ETag, a last-seen
    build) as one object in R2 or a committed generated file, whichever the job already writes. Logs stay
    in Cloudflare and GitHub; nothing copies them out.

@@ -119,9 +119,9 @@ describe("stored answer_sources facts", () => {
     { kind: "gear_snapshot", installId, character: "Suppressed Player", realm: "Realm Four", equipped: [] },
   ]);
   /** The set as loadStoredAggregates gives it: the file without the NPC sightings, with the stored NPC table on its world facts. */
-  function stored() {
-    const live = anonymousAggregates({ uploads: 3, records: records as unknown as IntakeRecord[], dataAsOf: date });
-    const set = parseAggregates(encodeAggregates(live, date))!.set;
+  function stored(input: unknown[] = records, dataAsOf = date) {
+    const live = anonymousAggregates({ uploads: 3, records: input as IntakeRecord[], dataAsOf });
+    const set = parseAggregates(encodeAggregates(live, dataAsOf))!.set;
     return { ...set, world: { ...set.world, agreedNpcs: parseNpcFacts(JSON.stringify(buildNpcFacts(live)))!.npcs } };
   }
 
@@ -161,6 +161,56 @@ describe("stored answer_sources facts", () => {
       const after = await createToolHandlers(db, { ...toolLoaders(), gameData: undefined }).answer_sources(args);
       expect(after).toEqual(before);
       expect(JSON.stringify(after)).not.toContain("loot windows");
+    } finally { hoisted.scopes.pop(); db.close(); }
+  });
+
+  it("answers from only post-recheck loot windows in English and Spanish", async () => {
+    const since = "2026-11-11T00:00:00Z";
+    const dataAsOf = "2026-11-12T00:00:00Z";
+    const loot = (items: { itemId: number; count: number }[], capturedAt?: string, installId = "fixture-current-reporter") => ({
+      kind: "loot", installId, sourceNpcId: 456,
+      sourceEvidence: "loot-api", items, capturedAt,
+    });
+    const drop = [{ itemId: 1234, count: 1 }];
+    const input = [
+      ...records,
+      loot(drop, since, "fixture-cutoff-reporter"),
+      loot(drop, undefined, "fixture-untimed-reporter"),
+      loot(drop, dataAsOf),
+      loot([], dataAsOf),
+    ];
+    hoisted.scopes.push({ since, source: "synthetic test", type: "drops", ids: [456] });
+    const db = openDb(":memory:");
+    try {
+      hoisted.stored.mockResolvedValue(stored(input, dataAsOf));
+      const live = createToolHandlers(db, { corpus: async () => ({ records: input, dataAsOf }), recheck: RECHECK_SCOPES });
+      const persisted = createToolHandlers(db, { ...toolLoaders(), gameData: undefined });
+      const recordedQuestions = [
+        "What drops Synthetic Cloth?", "¿Qué suelta Synthetic Cloth?",
+        "What is the drop rate for Synthetic Cloth from Synthetic Spider?",
+        "¿Cuál es la tasa de caída de Synthetic Cloth que suelta Synthetic Spider?",
+      ];
+      const unrecordedQuestions = [
+        "What is the drop rate for Synthetic Cloth from Synthetic Wolf?",
+        "¿Cuál es la tasa de caída de Synthetic Cloth que suelta Synthetic Wolf?",
+      ];
+      for (const question of [...recordedQuestions, ...unrecordedQuestions]) {
+        const args = { question, limit: 8 };
+        const result = await persisted.answer_sources(args);
+        expect(result).toEqual(await live.answer_sources(args));
+        if (typeof result === "string") throw new Error("expected structured answer");
+        if (recordedQuestions.includes(question)) {
+          expect(result.structured).toMatchObject({ evidence: [{
+            kind: "observed",
+            claim: "Synthetic Cloth dropped from NPC 456 Synthetic Spider in 1 of 2 loot windows players opened (50%, reported by 1 player).",
+            support: 1,
+            asOf: dataAsOf,
+          }] });
+        } else {
+          expect(result.structured).toMatchObject({ evidence: [], unavailable: { predicate: "drop source" } });
+        }
+        expect(JSON.stringify(result)).not.toContain("fixture-");
+      }
     } finally { hoisted.scopes.pop(); db.close(); }
   });
 
