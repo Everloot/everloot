@@ -892,6 +892,7 @@ addon/
 │   ├── minimap.lua     the minimap button: left-click the window, right-click the settings
 │   ├── drawer.lua      the button drawer: other addons' minimap buttons gathered into the Everloot button
 │   ├── shopping.lua    shopping lists saved in your file: items, wanted counts, max prices; one item or a whole list searched at a time
+│   ├── shopping_buy.lua buying gear from the Shopping page, one click per purchase; off until `E.SHOPPING_BUY` is on (`docs/RELEASING.md`)
 │   ├── auctiontab.lua  the Everloot tab at the auction house: scan, cooldown, Share now, price lookup, shopping lists
 │   ├── addons.lua      your installed addons' names, titles and versions; off until enabled
 │   ├── mapbounds.lua   each zone's corners in world coordinates, once per zone per build
