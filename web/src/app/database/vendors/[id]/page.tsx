@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import AdSlot from "@/components/AdSlot";
 import { pageMetadata } from "@/lib/seo";
 import Link from "@/components/Link";
@@ -41,6 +42,17 @@ export async function generateMetadata(props: { params: Promise<{ id: string }> 
   };
 }
 
+/** The tabs with the map in a column beside them from 1024 px and under them on a phone; without a map, the tabs alone. */
+function WithMap({ map, children }: { map: ReactNode; children: ReactNode }) {
+  if (!map) return children;
+  return (
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+      <div className="min-w-0">{children}</div>
+      <div data-slot="map" className="min-w-0">{map}</div>
+    </div>
+  );
+}
+
 interface Place extends Pin { href: string }
 
 const REACTION_LABELS = { friendly: "Friendly", neutral: "Neutral", hostile: "Hostile" } as const;
@@ -62,7 +74,7 @@ export default async function VendorPage(props: { params: Promise<{ id: string }
   const itemFacts = facts.unreachable || page.offers.length === 0 ? null : await loadItemFacts();
   const items = itemFacts && !itemFacts.unreachable ? itemNames(itemFacts) : new Map<number, string>();
   const vendorName = facts.unreachable ? undefined : npcNames(facts).get(page.vendorNpcId);
-  const title = vendorName ? `${vendorName} (vendor)` : `Vendor NPC ${page.vendorNpcId}`;
+  const title = vendorName ?? `Vendor NPC ${page.vendorNpcId}`;
   // Who sells: the NPC's reaction 3 installs agree on and the released zone it stands in, as on its NPC page.
   const reaction = facts.unreachable ? null : agreedNpc(page.vendorNpcId, facts)?.reaction ?? null;
   const zone = places[0] ? zoneByMapId(places[0].mapId) : undefined;
@@ -122,8 +134,8 @@ export default async function VendorPage(props: { params: Promise<{ id: string }
         { label: "Map positions", value: known(places.length || null), numeric: true },
       ]}
       summary={summary}
-      map={mapZones.length > 0 && <EntityMap name={title} zones={mapZones} />}
-      main={<Tabs
+      // The prices are what a vendor page is for: they come first, with the map beside them on a wide screen.
+      main={<WithMap map={mapZones.length > 0 && <EntityMap name={title} zones={mapZones} />}><Tabs
         label={`${title}: relations`}
         tabs={[
           {
@@ -142,7 +154,7 @@ export default async function VendorPage(props: { params: Promise<{ id: string }
               : <EmptyTab message={EMPTY.position} />,
           },
         ]}
-      />}
+      /></WithMap>}
       related={<>
         <LoreSection match={lore} />
         {!facts.unreachable && page.offers.length > 0 && <AdSlot slot="inContent" />}

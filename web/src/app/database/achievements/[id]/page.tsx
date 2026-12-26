@@ -27,6 +27,8 @@ export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ id: string }> };
 // Two criteria can read the same, so a row is keyed by its place in the list.
+/** From this many criteria on, a list with no amounts is set in columns. */
+const LIST_FROM = 6;
 type Criterion = { text: string; required: number; i: number };
 
 /** What the list's Confirmed column says of this achievement, in one line, with the word the column uses. */
@@ -104,6 +106,10 @@ export default async function AchievementPage(props: Props) {
   const exploredHref = explored ? zoneHref(explored.zone.mapId, explored.zone.name) : null;
   const criterionText = (text: string) => (explored && explored.places.has(text.trim().toLowerCase())
     ? <Link href={`${exploredHref}#places`} className={LINK}>{text}</Link> : text);
+  const criterionCell = (text: string) => (fromReports ? criterionText(text) : <span className="inline-flex items-baseline gap-1.5"><Badge tone="files" />{criterionText(text)}</span>);
+  const criteriaCaption = `Criteria of ${title}${fromReports ? ", as three installs reported them" : ""}`;
+  // A long list of plain criteria reads in columns; one that asks for amounts keeps the table that shows them.
+  const asList = fileCriteria.length >= LIST_FROM && fileCriteria.every((c) => !(c.required > 1));
   const assets = files ? await loadSiteAssets() : null;
   const icon = assets?.achievementIcons.get(id);
   const rewardItem = files?.rewardItem;
@@ -159,15 +165,23 @@ export default async function AchievementPage(props: Props) {
       notices={!entry && !files && <Unreachable />}
       summary={summary}
       main={<>
-        {fileCriteria.length > 0 && (
+        {asList && (
+          <section aria-labelledby="criteria">
+            <h2 id="criteria" className="mb-2 text-h2-sm text-fg sm:text-h2">Criteria</h2>
+            <ul data-criteria-list aria-label={criteriaCaption} className="grid gap-x-6 gap-y-1.5 text-cell sm:grid-cols-2 lg:grid-cols-3">
+              {fileCriteria.map((c, i) => <li key={i} className="min-w-0">{criterionCell(c.text)}</li>)}
+            </ul>
+          </section>
+        )}
+        {fileCriteria.length > 0 && !asList && (
           <DataTable
             dense
-            caption={`Criteria of ${title}${fromReports ? ", as three installs reported them" : ""}`}
+            caption={criteriaCaption}
             // Required is left out when no criterion needs more than one.
             columns={filledColumns<Criterion & { i: number }>([
               {
                 key: "text", header: "Criterion",
-                cell: (c: Criterion) => (fromReports ? criterionText(c.text) : <span className="inline-flex items-baseline gap-1.5"><Badge tone="files" />{criterionText(c.text)}</span>),
+                cell: (c: Criterion) => criterionCell(c.text),
               },
               { key: "required", header: "Required", numeric: true, blank: (c) => !(c.required > 1), cell: (c: Criterion) => (c.required > 1 ? c.required : null) },
             ], fileCriteria.map((c, i) => ({ ...c, i })))}

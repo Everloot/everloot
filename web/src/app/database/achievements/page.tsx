@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { AchievementEntry } from "@kb/completion";
 import Link from "@/components/Link";
-import { Card, Container, DataTable, DataTitle, FilterBar, ResultStrip, filledColumns, type FilterControl, type SparseColumn, stripBelow } from "@/components/ui";
+import { Card, Container, DataTable, DataTitle, FilterBar, ResultStrip, type FilterControl, stripBelow } from "@/components/ui";
 import { achievementHref, achievementRows, loadCatalog, type Listed } from "@/lib/completion-lists";
 import { loadSiteAssets } from "@/lib/game-assets";
 import { byRank, facetRows, nameMatches, Respelled,
-  ConfirmedCell, ConfirmationsUnread, listCaption, listMetadata, listQuery, NameCell, nextSort, NoMatches, noneListed, NoObservations, paged, sortRows, Unreadable, type ListQuery, type Search,
+  confirmedColumn, idColumn, listCaption, listColumns, listMetadata, listQuery, ListStatus, NameCell, nameOrder, nextSort, NoMatches, noneListed, NoObservations, paged, phoneLine, sortRows, Unreadable, type ListColumn, type ListQuery, type Search,
 } from "../list-parts";
 import { categoryGroups, categoryHref, inCategory, type CategoryTotal } from "./categories";
 import { ACHIEVEMENT_SORT_KEYS } from "@/lib/database-filters";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 
 const SORTS = ACHIEVEMENT_SORT_KEYS;
 type Sort = (typeof SORTS)[number];
-const DEFAULT_SORT = { key: "id" as Sort, desc: false };
+const DEFAULT_SORT = { key: "name" as Sort, desc: false };
 
 interface AchievementQuery extends ListQuery<Sort> { category?: string }
 
@@ -52,24 +52,22 @@ export default async function AchievementListPage(props: { searchParams?: Promis
     category: q.category ? (x: Listed<AchievementEntry>) => inCategory(x, q.category!) : null,
   });
   const sort = q.sort ?? DEFAULT_SORT;
-  const key = (x: Listed<AchievementEntry>): string | number | null => sort.key === "name" ? x.name.toLowerCase() : sort.key === "category" ? x.category.toLowerCase()
+  const key = (x: Listed<AchievementEntry>): string | number | null => sort.key === "name" ? nameOrder(x.name) : sort.key === "category" ? x.category.toLowerCase()
     : sort.key === "points" ? x.points : sort.key === "criteria" ? x.criteriaCount : x.achievementId;
   const rows = byRank(sortRows(matched, key, sort.desc, (x) => x.achievementId), ranked, Boolean(q.sort));
   const { shown, pages, per } = paged(rows, q);
-  // Points show on a page (column and phone line alike) only where a row there has some.
-  const pointsShown = shown.some((x) => x.points > 0);
   const here = (over: Partial<AchievementQuery>) => href({ ...q, page: 1, ...over });
 
-  const columns: SparseColumn<Listed<AchievementEntry>>[] = [
-    { key: "name", header: "Name", sortable: true, cell: (x) => <NameCell href={achievementHref(x.achievementId, x.name)} icon={assets?.achievementIcons.get(x.achievementId)}>{x.name}</NameCell> },
-    { key: "category", header: "Category", sortable: true, cell: (x) => x.category },
-    // The files give nearly every achievement 0 points (14 of 438): the column shows only on a page where a row has
-    // some, and there every row gives its points, 0 included, so a blank never reads as unknown.
-    { key: "points", header: "Points", numeric: true, sortable: true, blank: (x) => !x.points, cell: (x) => x.points },
-    { key: "criteria", header: "Criteria", numeric: true, sortable: true, cell: (x) => x.criteriaCount },
-    { key: "confirmed", header: "Confirmed", cell: (x) => <ConfirmedCell entry={x} confirmations={confirmations} /> },
-    { key: "id", header: "ID", numeric: true, sortable: true, cell: (x) => x.achievementId },
-  ];
+  const columns = listColumns<Listed<AchievementEntry>>([
+    { key: "name", header: "Name", sortable: true, cell: (x) => <NameCell linked href={achievementHref(x.achievementId, x.name)} icon={assets?.achievementIcons.get(x.achievementId)}>{x.name}</NameCell> },
+    { key: "category", header: "Category", sortable: true, cell: (x) => x.category, value: (x) => x.category, phone: (x) => x.category || null },
+    // The files give nearly every achievement 0 points: the column shows only while some achievement in the list has
+    // some, and then every row gives its points, 0 included, so a blank never reads as unknown.
+    { key: "points", header: "Points", numeric: true, sortable: true, cell: (x) => x.points, value: (x) => x.points, phone: (x) => plural(x.points, "point") },
+    { key: "criteria", header: "Criteria", numeric: true, sortable: true, cell: (x) => x.criteriaCount, value: (x) => x.criteriaCount, phone: (x) => `${x.criteriaCount} criteria` },
+    confirmedColumn(confirmations),
+    idColumn((x) => x.achievementId),
+  ] satisfies ListColumn<Listed<AchievementEntry>>[], all);
 
   const categories = [...new Set(all.flatMap((x) => (x.category ? [x.category] : [])))].sort((a, b) => a.localeCompare(b));
   const controls: FilterControl[] = [
@@ -93,8 +91,8 @@ export default async function AchievementListPage(props: { searchParams?: Promis
   return (
     <Container width="data">
       <article>
-        <DataTitle title="Achievements" aside={strip} />
-        {catalog && !confirmations && <ConfirmationsUnread />}
+        <DataTitle inDatabase title="Achievements" aside={strip} />
+        {catalog && <ListStatus noun="achievement" all={all} confirmations={confirmations} />}
         <FilterBar
           label="Achievement filters"
           search={{ action: "/database/achievements", value: q.q, placeholder: "Name or id", label: "Filter by name or id", keep }}
@@ -108,12 +106,12 @@ export default async function AchievementListPage(props: { searchParams?: Promis
           <DataTable
             dense
             caption={listCaption("achievements", rows, confirmations)}
-            columns={filledColumns(columns, shown)}
+            columns={columns}
             rows={shown}
             rowKey={(x) => String(x.achievementId)}
             sort={{ key: sort.key, direction: sort.desc ? "desc" : "asc" }}
             sortHref={(k, dir) => here({ sort: nextSort(k, dir, DEFAULT_SORT) })}
-            meta={(x) => [x.category, pointsShown && plural(x.points, "point"), `${x.criteriaCount} criteria`, `ID ${x.achievementId}`].filter(Boolean).join(" · ")}
+            meta={phoneLine(columns)}
             empty={empty}
           />
         </div>
