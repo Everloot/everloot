@@ -73,7 +73,7 @@ test("an item shows its game card, the canonical database link and published dro
   expect(text()).toContain("Not seen in 10 observed loot windows, 3 reporting installs");
   expect(text()).toContain("observed samples, not the game's drop rate");
   expect(text()).toContain("2 more loot windows with this item reported, not yet in the rates.");
-  expect(text()).toContain("2026-10-22");
+  expect(text()).toContain("Oct 22, 2026");
   expect(text()).not.toContain("xxxxx");
 });
 

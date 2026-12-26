@@ -60,7 +60,7 @@ test("/addons is a leaderboard ranked by GitHub stars, with logos and a change c
   expect(page).toContain('src="https://github.com/fitzforge.png?size=64"');
   expect(page).toContain('loading="lazy"');
   expect(page).toContain(">Change<");
-  expect(page).toMatch(/Change: stars since \d{4}-\d{2}-\d{2}/);
+  expect(page).toMatch(/Change: stars since [A-Z][a-z]{2} \d{1,2}, \d{4}/);
   expect(addonsMeta.alternates?.canonical).toBe("/addons");
 });
 
@@ -145,7 +145,7 @@ test("/addons and the tracker's Rising board print the same change for the same 
   const tracker = await html(EcosystemPage);
   for (const p of gains) {
     const label = starGainLabel(p.starGain7d!);
-    expect(label).toMatch(/^\+\d+ since \d{4}-\d{2}-\d{2}$/);
+    expect(label).toMatch(/^\+\d+ since [A-Z][a-z]{2} \d{1,2}, \d{4}$/);
     expect(leaderboard).toContain(label);
     expect(tracker).toContain(label);
   }
@@ -199,7 +199,7 @@ test("the Polestar page shows the live release and help-wanted issues when GitHu
   });
   const page = await html(PolestarPage);
   expect(page).toContain("v0.2.3");
-  expect(page).toContain("2026-10-14");
+  expect(page).toContain("Oct 14, 2026");
   expect(page).toContain("Navigation: help us map caves");
   expect(page).toContain("12 open bug reports");
   expect(page).toContain("label%3Abug");

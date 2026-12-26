@@ -927,7 +927,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
             {others.map((u) => (
               <li key={u.input.id} className="flex flex-wrap items-center gap-x-3 text-danger">
                 <span className="min-w-0 truncate">Not saved: {u.input.title}</span>
-                <button type="button" className="min-h-9 text-fg-2 underline underline-offset-4 hover:text-accent" disabled={busy}
+                <button type="button" className="min-h-9 text-fg-2 underline decoration-edge underline-offset-4 hover:decoration-fg" disabled={busy}
                   aria-label={`Open unsaved chat ${u.input.title}`} onClick={() => openUnsaved(u)}>Open</button>
               </li>
             ))}
@@ -1026,7 +1026,7 @@ export default function ChatClient({ savedBuilds = false, profiles = false, work
               {unknown ? (
                 <div role="status" className="mx-auto w-full max-w-reading shrink-0 px-4 text-sm text-fg-2">
                   {ws.error
-                    ? <>{ws.error} <button type="button" className="min-h-9 underline underline-offset-4 hover:text-accent" onClick={ws.recheck}>Try again</button></>
+                    ? <>{ws.error} <button type="button" className="min-h-9 underline decoration-edge underline-offset-4 hover:decoration-fg" onClick={ws.recheck}>Try again</button></>
                     : "Checking whether you are signed in…"}
                 </div>
               ) : <>{freeNote && (
@@ -1064,7 +1064,7 @@ function SaveLine({ meta, save, empty, projectName, busy, onRetry, onNewer, onCo
   onRetry: () => void; onNewer: () => void; onCopy: () => void; onNew: () => void;
 }) {
   const [replacing, setReplacing] = useState(false);
-  const link = "min-h-9 underline underline-offset-4 hover:text-accent";
+  const link = "min-h-9 underline decoration-edge underline-offset-4 hover:decoration-fg";
   const where = meta.store === "account" ? (projectName ? `In ${projectName}` : "In your account") : meta.store === "browser" ? "In this browser only" : "In this browser";
   return (
     <div role="status" className="ml-auto flex min-w-0 flex-wrap items-center gap-x-3 text-xs text-fg-2">

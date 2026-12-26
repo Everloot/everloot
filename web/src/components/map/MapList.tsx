@@ -66,7 +66,7 @@ export default function MapList({ zones, shown, show, pinTotal, spoilers, thumbs
                   <span className="min-w-0">
                     <span className="text-fg">{p.names.join(", ")}</span>
                     {" · "}{p.raid ? "raid" : "dungeon"}
-                    {" · "}<span className="font-mono text-xs text-muted">{Math.round(p.worldX)}, {Math.round(p.worldY)}</span>
+                    {" · "}<span className="text-xs tabular-nums text-muted">{Math.round(p.worldX)}, {Math.round(p.worldY)}</span>
                     {p.confirmed ? <>{" · "}{confirmedLine(p.confirmed, p.lastSeen)}</> : null}
                     {" · "}<ShowButton onClick={() => onShow(`e${p.id}`)} />
                   </span>
@@ -102,7 +102,7 @@ export default function MapList({ zones, shown, show, pinTotal, spoilers, thumbs
                 <li key={p.id}>
                   <Link href={`/database/npcs/${p.npcId}`} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{p.name ?? `NPC ${p.npcId}`}</Link>
                   {" · "}{p.kind}{" · "}{p.zoneName}{" "}
-                  <Link href={mapHref({ mapId: p.mapId, x: p.zoneX, y: p.zoneY })} className="font-mono text-xs text-muted hover:underline underline-offset-4">{p.zoneX}, {p.zoneY}</Link>
+                  <Link href={mapHref({ mapId: p.mapId, x: p.zoneX, y: p.zoneY })} className="text-xs tabular-nums text-muted hover:underline underline-offset-4">{p.zoneX}, {p.zoneY}</Link>
                   {" · "}{p.reporters} reporters
                   {p.heldBack && <> {"·"} <Badge tone="files">{HELD_LABEL}</Badge></>}
                   {" · "}<ShowButton onClick={() => onShow(p.id)} />
@@ -124,7 +124,7 @@ export default function MapList({ zones, shown, show, pinTotal, spoilers, thumbs
                 <li key={t.id}>
                   <Link href={`/database/objects/${t.objectId}`} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{t.name ?? `Object ${t.objectId}`}</Link>
                   {" · "}{t.zoneName}{" "}
-                  <Link href={mapHref({ mapId: t.mapId, x: t.zoneX, y: t.zoneY })} className="font-mono text-xs text-muted hover:underline underline-offset-4">{t.zoneX}, {t.zoneY}</Link>
+                  <Link href={mapHref({ mapId: t.mapId, x: t.zoneX, y: t.zoneY })} className="text-xs tabular-nums text-muted hover:underline underline-offset-4">{t.zoneX}, {t.zoneY}</Link>
                   {" · "}{confirmedLine(t.reporters, t.lastSeen ?? null)}
                   {" · "}<ShowButton onClick={() => onShow(t.id)} />
                 </li>

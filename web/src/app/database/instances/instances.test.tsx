@@ -73,7 +73,7 @@ test("raid preparation stays reachable before the global unlock even when a raid
   try {
     const html = renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({}) }));
     const group = html.split("data-raids-opening")[1]!.split("</section>")[0]!;
-    expect(text(group)).toContain("Raids opening December 9");
+    expect(text(group)).toContain("Raids opening Dec 9");
     expect(group).toContain('href="/database/instances/249-onyxia-s-lair"');
     expect(group).toContain('href="/database/instances/249-onyxia-s-lair#attunement"');
     for (const name of ["The Barrow Deeps", "Hyjal Summit"]) {
@@ -89,7 +89,7 @@ test("raid preparation stays reachable before the global unlock even when a raid
     vi.setSystemTime(new Date("2026-12-08T16:29:59Z"));
     expect(renderToStaticMarkup(await InstancesPage({}))).not.toContain('href="/news/wow-forever-raid-week-boss-loot-tables"');
     vi.setSystemTime(new Date("2026-12-09T23:00:00Z"));
-    expect(text(renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({}) })))).toContain("Raids that opened December 9");
+    expect(text(renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({}) })))).toContain("Raids that opened Dec 9");
   } finally {
     vi.useRealTimers();
   }
@@ -396,8 +396,13 @@ test("the entrance column and its line follow the data: one line while none is c
   const before = await list();
   expect(before).not.toContain("Entrance confirmed");
   expect(before).toContain(none);
-  // The files' mark is explained once, under the table.
-  expect(before).toContain("marks a name or a count from the game files that players have not confirmed yet.");
+  // The files' mark is explained once, above the rows, and stands beside the count in the Bosses column and in the line
+  // a phone reads instead of that column.
+  expect(before.match(/data-files-note/g)).toHaveLength(1);
+  const row = before.split("<tr").find((r) => r.includes('href="/database/instances/389-ragefire-chasm"')) ?? "";
+  const marked = row.split('data-badge="files"').slice(1).map((after) => text(after.slice(after.indexOf('class="sr-only"'))));
+  expect(marked).toHaveLength(2);
+  expect(marked.some((words) => /unconfirmed\W*4 bosses in game files/.test(words))).toBe(true);
   const entrances = ["install-a", "install-b", "install-c"].map((installId) => ({ installId, instanceMapId: 389, name: "Ragefire Chasm", instanceType: "party", mapId: 1454, x: 0.5, y: 0.5 }));
   state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances, encounters: [] } };
   const after = await list();
@@ -703,10 +708,10 @@ test("with some bosses confirmed, In short counts them of the table's rows, Inst
     // The phone line under each pending boss says "Not confirmed yet"; the legend names that text as well as the dash.
     expect(text(bosses)).toContain("Not confirmed yet");
     expect(text(bosses)).toContain("Not confirmed yet, or — in a column, means 3 installs have not reported that boss yet.");
-    // The legend also names the hollow diamond beside a boss named by the game files, drawn as the rows draw it.
+    // One line above the rows says what the hollow diamond beside a boss named by the game files means.
     expect(pending.some((r) => r.includes('data-badge="files"'))).toBe(true);
-    expect(bosses).toMatch(/data-badge="files"(?:(?!<tr)[\s\S])*?<\/span><\/span> marks a name from the game files, not yet confirmed by players\./);
-    expect(bosses.lastIndexOf('data-badge="files"')).toBeGreaterThan(bosses.lastIndexOf("</table>"));
+    expect(bosses.match(/data-files-note/g)).toHaveLength(1);
+    expect(bosses.indexOf("data-files-note")).toBeLessThan(bosses.indexOf("<table"));
   } finally {
     state.seen = { unreachable: true };
   }

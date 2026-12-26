@@ -1,5 +1,6 @@
 import { timeLeft, waitText } from "@/components/LaunchCountdown";
-import { LAUNCH, LAUNCH_AT, longDate } from "@/data/wow-forever";
+import { LAUNCH, LAUNCH_AT } from "@/data/wow-forever";
+import { utcDay } from "@/lib/time";
 
 /** One thing Glint says. `{when}` in `text` is the launch time, drawn as a <time> linked to /wow-forever. */
 export type GlintLine = { id: string; text: string; when?: string };
@@ -23,7 +24,7 @@ export function heroLines(now: number | null, at = Date.parse(LAUNCH_AT)): Glint
   }
   const countdown: GlintLine = left
     ? { id: "countdown", text: "{when} until Forever. My satchel's ready!", when: waitText(left) }
-    : { id: "countdown", text: "Forever launches {when}. My satchel's ready!", when: `${longDate(LAUNCH.date)}, 3:00 p.m. PST` };
+    : { id: "countdown", text: "Forever launches {when}. My satchel's ready!", when: `${utcDay(LAUNCH.date)}, 3:00 p.m. PST` };
   return [
     countdown,
     { id: "drops", text: "Haven't seen a single drop yet. Help me find them?" },

@@ -101,7 +101,7 @@ export default async function FarmRankings({ candidates, level, search }: { cand
     {(min || max) && !showPace && <p className="text-cell text-fg-2">Enter a positive pace and an upper pace at least as high.</p>}
     {showPace && <p className="text-meta text-fg-2">Projection at {low}{low !== high ? `–${high}` : ""} looted corpses per hour. <Link href="/addon#gold-per-hour-title" className={LINK}>Measure a session in the addon</Link>.</p>}
     {selected && <p className="text-meta text-fg-2">{selected.label} · {visible.length === ranked.length ? `${ranked.length} ranked mobs` : `Top ${visible.length} of ${ranked.length} ranked mobs`}</p>}
-    {visible.length ? <DataTable dense columns={columns} rows={visible} rowKey={(mob) => String(mob.npcId)} meta={phoneFacts(columns)} caption="Mob farming estimates by potential value" />
+    {visible.length ? <DataTable dense columns={columns} rows={visible} rowKey={(mob) => String(mob.npcId)} fromFiles={(mob) => mob.value.items.filter((item) => item.auction !== null).slice(0, 2).some((item) => tips.has(item.itemId))} meta={phoneFacts(columns)} caption="Mob farming estimates by potential value" />
       : <p className="text-cell text-fg-2">{selected ? "No mobs match these filters with enough loot evidence and a recent auction quote." : "Choose an auction house with public prices to rank mobs."}</p>}
     <LootValueMethod />
     {items.length > 0 && <FarmItems items={items} market={selected?.key === "forever-us-pvp:horde" && !process.env.NEXT_PUBLIC_ADSENSE_CLIENT ? "forever.pvp.horde.us" : null} />}

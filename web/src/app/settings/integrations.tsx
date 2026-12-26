@@ -8,7 +8,7 @@ import type { KeyRow } from "@/lib/api-keys";
 import { guardOn } from "@/lib/data-guard";
 import { DESKTOP_KEY_LABEL } from "@/lib/desktop-connect";
 import { MCP_URL } from "@/lib/docs/connect-data";
-import { timeAgo } from "@/lib/time";
+import { timeAgo, utcStamp } from "@/lib/time";
 import ProviderLogo, { hasProviderLogo } from "@/components/ProviderLogo";
 import SocialSignIn from "@/components/SocialSignIn";
 import { PROVIDER_NAMES, type SocialProvider } from "@/lib/auth/social";
@@ -88,7 +88,7 @@ function lastUsed(k: KeyRow, now: number): ReactNode {
   if (!k.last_used_at) return "never used";
   const at = Date.parse(k.last_used_at);
   if (!Number.isFinite(at)) return "never used";
-  return <>last used <time dateTime={k.last_used_at} title={`${k.last_used_at.slice(0, 16).replace("T", " ")} UTC`}>{timeAgo(at, now)}</time></>;
+  return <>last used <time dateTime={k.last_used_at} title={utcStamp(k.last_used_at) ?? undefined}>{timeAgo(at, now)}</time></>;
 }
 
 /** A live key as a connection: its name, its last four characters, when it was last used, and Disconnect (its Revoke). */

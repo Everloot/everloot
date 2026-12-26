@@ -273,7 +273,7 @@ function BestMatch({ hit, type, icons, unknown, facts, id }: { hit: SearchResult
     quest?.level != null && `Level ${quest.level}`, quest?.category, quest?.side && <Side side={quest.side} />,
     npc?.level != null && `Level ${npc.level}`, npc?.creatureType, npc?.zone?.name, npc?.drops ? `${npc.drops} drop${npc.drops === 1 ? "" : "s"}` : false,
     type !== "item" && noteOf(hit),
-    hit.id !== undefined && <>ID <span className="font-mono tabular-nums">{hit.id}</span></>,
+    hit.id !== undefined && <>ID <span className="tabular-nums">{hit.id}</span></>,
   ].filter(Boolean);
   return (
     <Card as="section" id={id} data-best-match aria-labelledby="best-match" padding="sm" className={`mb-4 scroll-mt-24 ${hit.recommended ? "border-l-2 border-l-accent" : ""}`}>

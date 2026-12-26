@@ -147,11 +147,11 @@ export function AssistantMessage({ m, spanish: spanishTurn, language: turnLangua
         <span>{m.model ?? t("Everloot search", "Búsqueda de Everloot", "Recherche Everloot")}</span>
         {m.steps.length > 0 && <span>{m.steps.length} {t("lookup", "consulta", "recherche")}{m.steps.length === 1 ? "" : "s"}</span>}
         {!isNoSourcedAnswer(m.text) && (
-          <CopyButton text={m.model && language !== "en" ? displayText : m.text} label={t("Copy", "Copiar", "Copier")} copiedLabel={t("Copied", "Copiado", "Copié")} className="min-h-9 underline underline-offset-4 hover:text-accent" />
+          <CopyButton text={m.model && language !== "en" ? displayText : m.text} label={t("Copy", "Copiar", "Copier")} copiedLabel={t("Copied", "Copiado", "Copié")} className="min-h-9 underline decoration-edge underline-offset-4 hover:decoration-fg" />
         )}
         {onSave && !isNoSourcedAnswer(m.text) && (
           // The selection is read as the pointer goes down, before the click can move it.
-          <button type="button" className="min-h-9 underline underline-offset-4 hover:text-accent"
+          <button type="button" className="min-h-9 underline decoration-edge underline-offset-4 hover:decoration-fg"
             onPointerDown={() => { const s = window.getSelection(); picked.current = s && !s.isCollapsed && body.current?.contains(s.anchorNode) && body.current.contains(s.focusNode) ? s.toString().trim() : ""; }}
             onClick={() => { onSave(picked.current || displayText); picked.current = ""; }}>
             {t("Save to project", "Guardar en el proyecto", "Enregistrer dans le projet")}

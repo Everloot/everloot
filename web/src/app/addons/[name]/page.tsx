@@ -9,6 +9,7 @@ import { loadPopularAddons } from "@/lib/rollup-compute";
 import { STORAGE_UNREACHABLE, STORAGE_UNREACHABLE_SHORT } from "@/lib/upload-store";
 import { trailFor } from "@/lib/breadcrumbs";
 import { Card, Container, EmptyState, Explainer, Facts, PageHeader, SectionHeading } from "@/components/ui";
+import { utcDay } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ const button = "btn min-h-11";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const percent = (share: number) => `${Number((share * 100).toFixed(1))}%`;
-const day = (iso: string) => new Date(iso).toISOString().slice(0, 10);
+const day = (iso: string) => utcDay(iso) ?? iso;
 
 type Props = { params: Promise<{ name: string }> };
 
@@ -106,7 +107,7 @@ function GithubFacts({ result, repo }: { result: AddonGithubResult; repo: string
           <p className="text-sm text-fg-2">
             Latest release{" "}
             <a className={link} href={g.release.url} rel={EXT}>{g.release.name ?? g.release.tag}</a>
-            {g.release.name && g.release.name !== g.release.tag ? ` (${g.release.tag})` : ""}, published {g.release.date}.
+            {g.release.name && g.release.name !== g.release.tag ? ` (${g.release.tag})` : ""}, published {day(g.release.date)}.
           </p>
           {g.release.notes && (
             <Card>
@@ -153,7 +154,7 @@ export default async function AddonProfilePage({ params }: Props) {
           trail={[...trailFor("/addons/popular")!, { name: title, path }]}
           title={title}
           lede="An addon for WoW: Forever, made by its own author. Everloot has not tested it, and neither Everloot nor the author of another addon vouches for it."
-          meta={<span className="font-mono text-xs">{unreachable ? STORAGE_UNREACHABLE_SHORT : dataAgeLabel(dataAsOf)}</span>}
+          meta={<span className="tabular-nums text-xs">{unreachable ? STORAGE_UNREACHABLE_SHORT : dataAgeLabel(dataAsOf)}</span>}
         />
 
         <div className="space-y-12">

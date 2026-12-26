@@ -4,6 +4,7 @@ import { BLIZZARD_CREDIT, NAME_PATTERN, readLine, regionLabel, SURNAME_PATTERN }
 import { pageMetadata } from "@/lib/seo";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import EdgeDegraded from "@/components/EdgeDegraded";
+import { utcDay } from "@/lib/time";
 
 /**
  * What every armory page shares. The pages carry no ad component (Blizzard Developer API Terms): a test reads every
@@ -17,7 +18,7 @@ export const armoryMetadata = (page: { title: string; description: string; path:
 
 export const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 export const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-export const day = (iso: string | null) => (iso && Number.isFinite(Date.parse(iso)) ? new Date(iso).toISOString().slice(0, 10) : null);
+export const day = (iso: string | null) => utcDay(iso);
 
 /**
  * The credit line and the time of the newest read, on every armory page. `of` names what the time is the newest of,

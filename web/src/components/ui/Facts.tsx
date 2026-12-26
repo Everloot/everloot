@@ -40,7 +40,7 @@ export default function Facts({ items, layout = "grid", label }: { items: Fact[]
         {items.map((item, i) => (
           <div key={i} className="contents">
             <dt className="text-muted">{item.label}</dt>
-            <dd className={`min-w-0 text-fg [overflow-wrap:anywhere] ${item.numeric ? "font-mono tabular-nums" : ""}`}>{item.value}</dd>
+            <dd className={`min-w-0 text-fg [overflow-wrap:anywhere] ${item.numeric ? "tabular-nums" : ""}`}>{item.value}</dd>
           </div>
         ))}
       </dl>
@@ -51,7 +51,7 @@ export default function Facts({ items, layout = "grid", label }: { items: Fact[]
       {items.map((item, i) => (
         <div key={i} className="min-w-0">
           <dt className="text-meta text-muted">{item.label}</dt>
-          <dd className={`mt-1 text-lg text-fg [overflow-wrap:anywhere] ${item.numeric ? "font-mono tabular-nums" : ""}`}>{item.value}</dd>
+          <dd className={`mt-1 text-lg text-fg [overflow-wrap:anywhere] ${item.numeric ? "tabular-nums" : ""}`}>{item.value}</dd>
         </div>
       ))}
     </dl>

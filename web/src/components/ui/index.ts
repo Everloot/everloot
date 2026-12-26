@@ -20,6 +20,7 @@ export { default as Icon, type IconName } from "./Icon";
 export { default as InShort } from "./InShort";
 export { default as OpenData } from "./OpenData";
 export { default as Field, Input } from "./Field";
+export { default as FilesNote } from "./FilesNote";
 export { default as LinkMenu, type LinkMenuGroup } from "./LinkMenu";
 export { default as LinkTabs, type LinkTab } from "./LinkTabs";
 export { default as PageHeader, type PageHeaderProps } from "./PageHeader";

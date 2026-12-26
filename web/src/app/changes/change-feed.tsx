@@ -20,7 +20,7 @@ function PostingTime({ at }: { at: string }) {
 function BuildRow({ entry, comparison }: { entry: ChangeEntry; comparison?: BuildEntityComparison }) {
   const { at, diffUrl, title, version } = entry;
   const name = version && title.endsWith(version)
-    ? <>{title.slice(0, -version.length)}<span className="font-mono tabular-nums">{version}</span></>
+    ? <>{title.slice(0, -version.length)}<span className="tabular-nums">{version}</span></>
     : title;
   return (
     <li data-change-row data-build-row className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-l-2 border-line bg-panel px-4 py-2">

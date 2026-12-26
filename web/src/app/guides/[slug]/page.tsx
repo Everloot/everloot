@@ -24,6 +24,7 @@ import EdgeDegraded from "@/components/EdgeDegraded";
 import { guideLinkTarget, sitePath } from "@kb/guides/guide";
 import { slugify } from "@kb/lore-slug";
 import { WikiBlock, type TextContext } from "../../wiki/wiki-text";
+import { utcDay } from "@/lib/time";
 
 // One published guide: how current it is, its plan, its four sections, its sources and its versions. Only published
 // guides are built and no other address renders, so a draft or an unknown slug is a 404 here and on its card. How
@@ -95,7 +96,7 @@ const STATE_TONE: Record<Exclude<GuideState, "current">, string> = { "review-due
 /** Who reviewed the guide against which build, and, when it is not current, why, in the freshness rules' words. */
 function Freshness({ guide, freshness }: { guide: Guide; freshness: GuideFreshness }) {
   const review = guide.reviewed && (
-    <>Reviewed by {guide.reviewed.by} on <time dateTime={guide.reviewed.on}>{guide.reviewed.on}</time> against game build {guide.reviewed.build}.</>
+    <>Reviewed by {guide.reviewed.by} on <time dateTime={guide.reviewed.on}>{utcDay(guide.reviewed.on)}</time> against game build {guide.reviewed.build}.</>
   );
   const { state } = freshness;
   if (state === "current") return <p data-guide-state="current" className="text-sm text-fg-2">{review}</p>;
@@ -148,7 +149,7 @@ export default async function GuidePage({ params }: Params) {
       items={[
         { label: "Author", value: guide.author },
         ...(guide.reviewed ? [
-          { label: "Reviewed", value: <>{guide.reviewed.by}, <time dateTime={guide.reviewed.on}>{guide.reviewed.on}</time></> },
+          { label: "Reviewed", value: <>{guide.reviewed.by}, <time dateTime={guide.reviewed.on}>{utcDay(guide.reviewed.on)}</time></> },
           { label: "Game build", value: guide.reviewed.build },
         ] : []),
         { label: "Version", value: <a href={`#version-${guide.version}`} className={LINK}>{guide.version}</a> },

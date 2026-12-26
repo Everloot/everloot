@@ -10,6 +10,7 @@ import { pageMetadata } from "@/lib/seo";
 import { auctionCut } from "@kb/auction-fees";
 import { GATHERING_GOLD_HREF, GATHERING_GOLD_REVIEW, GATHERING_GOLD_TITLE } from "./review";
 import HerbPrices from "./HerbPrices";
+import { utcDay } from "@/lib/time";
 
 // A cheat sheet for gathering to sell, from the site's own data: where players gathered (the gathering pages), the
 // herbs in the game files, and the selected house's prices read live in the browser. It states no price, rate or
@@ -40,7 +41,7 @@ export default async function GatheringForGold() {
     <Container width="data">
       <PageHeader title="Gathering for gold" lede="Pick a gathering profession, see where players gathered its materials, and check what they sell for on your auction house before you farm." />
       <p data-review-state className="mt-4 text-sm text-muted">
-        {GATHERING_GOLD_REVIEW ? `Reviewed by ${GATHERING_GOLD_REVIEW.by} on ${GATHERING_GOLD_REVIEW.on}.` : "Draft: not reviewed yet."}
+        {GATHERING_GOLD_REVIEW ? `Reviewed by ${GATHERING_GOLD_REVIEW.by} on ${utcDay(GATHERING_GOLD_REVIEW.on)}.` : "Draft: not reviewed yet."}
       </p>
 
       <section className="mt-8 space-y-3" aria-labelledby="where">

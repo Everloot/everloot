@@ -9,6 +9,7 @@ import { keepBrieflyIf } from "@/lib/degraded-render";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import { pageMetadata } from "@/lib/seo";
 import { LINK } from "../entity";
+import { utcStamp } from "@/lib/time";
 
 export const metadata: Metadata = pageMetadata({
   title: "Download the WoW Forever data",
@@ -20,7 +21,7 @@ export const metadata: Metadata = pageMetadata({
 export const revalidate = 300;
 
 const n = (x: number) => x.toLocaleString("en-US");
-const day = (iso: string | null) => (iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : "[?]");
+const day = (iso: string | null) => utcStamp(iso) ?? "[?]";
 const size = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 const H2 = "mt-8 mb-2 text-cell font-semibold text-fg";
@@ -96,7 +97,7 @@ export default async function DownloadPage() {
         <p className={P}>
           <code>observed/</code> is under <a href={LICENCE_URL} rel="noopener" className={LINK}>{LICENCE}</a>. Credit it with this line, and release what you build from it under the same licence:
         </p>
-        <p className="mt-2 max-w-reading rounded-card border border-line bg-panel px-3 py-2 font-mono text-meta text-fg">{CREDIT_LINE}</p>
+        <p className="mt-2 max-w-reading rounded-card border border-line bg-panel px-3 py-2 tabular-nums text-meta text-fg">{CREDIT_LINE}</p>
         <p className={P}>
           <code>game-files/</code> is Blizzard&apos;s data and is not under that licence. Each row is {GAME_FILES_LABEL.toLowerCase()}: it is in the files of the build named above,
           which does not mean it is, or will be, in the game. Everloot is a fan project and is not affiliated with or endorsed by Blizzard. The{" "}

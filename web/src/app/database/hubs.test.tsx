@@ -174,7 +174,7 @@ test("before launch the World group says when recording starts; after launch it 
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     vi.setSystemTime(new Date("2026-10-25T12:00:00Z"));
-    expect(section(await render(), "World")).toContain("The addon starts recording when the game launches on November 4, 2026.");
+    expect(section(await render(), "World")).toContain("The addon starts recording when the game launches on Nov 4, 2026.");
     vi.setSystemTime(new Date("2026-11-10T12:00:00Z"));
     const after = section(await render(), "World");
     expect(after).not.toContain("The addon starts recording");

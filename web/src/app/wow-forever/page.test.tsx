@@ -31,13 +31,13 @@ test("the page is for people new to the game: out since the launch date, first s
   expect(order.every((n) => n > 0)).toBe(true);
   expect([...order].sort((a, b) => a - b)).toEqual(order);
   const text = visible(html);
-  expect(visible(section(html, "launch"))).toContain("WoW: Forever is out. It launched on November 4, 2026, the date in Blizzard's announcement.");
+  expect(visible(section(html, "launch"))).toContain("WoW: Forever is out. It launched on Nov 4, 2026, the date in Blizzard's announcement.");
   for (const past of ["When does WoW: Forever launch", "reservation", "reserve character names", "Before launch", "Launch week", "Launch day", "Not open yet", "If Blizzard changes the date", "When do the raids open"])
     expect(text, past).not.toContain(past);
   const steps = section(html, "checklist");
   expect(visible(steps)).toContain("New here? Start with this");
   expect(steps.match(/<li/g)).toHaveLength(5);
-  expect(visible(steps)).toContain("Blizzard set December 9 for them");
+  expect(visible(steps)).toContain("Blizzard set Dec 9 for them");
   expect(steps).toContain('href="/tools/talents"');
   expect(steps).toContain('href="/addons"');
 });
@@ -45,7 +45,7 @@ test("the page is for people new to the game: out since the launch date, first s
 test("the page title, its description and the structured data say the same: out, with the launch date", async () => {
   const html = await at("2026-12-23T12:00:00Z");
   const said = `${metadata.title} ${metadata.description}`;
-  expect(said).toContain("out since November 4, 2026");
+  expect(said).toContain("out since Nov 4, 2026");
   expect(said).toContain("New Player Guide");
   expect(said).not.toMatch(/launch date|checklist/i);
   const data = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)![1]!;
@@ -68,10 +68,10 @@ test("the FAQ has seven questions, every answer carries a link, and each date ma
   expect(faq.match(/<h3/g)).toHaveLength(7);
   for (const answer of faq.split("<h3").slice(1)) expect(answer).toContain("<a ");
   const text = visible(faq);
-  expect(text).toContain("November 4, 2026, at 3:00 p.m. PST");
+  expect(text).toContain("Nov 4, 2026, at 3:00 p.m. PST");
   expect(text).toContain("Is WoW: Forever out? Yes. It launched on");
-  expect(text).toContain("Blizzard set December 9 for Barrow Deeps");
-  expect(text).toContain("closed it on October 23");
+  expect(text).toContain("Blizzard set Dec 9 for Barrow Deeps");
+  expect(text).toContain("closed it on Oct 23");
   expect(faq).toContain(`href="${LAUNCH.sourceUrl}"`);
   for (const ref of Object.values(POSTS)) expect(html).toContain(`href="${postPath(ref)}"`);
 });
@@ -79,9 +79,9 @@ test("the FAQ has seven questions, every answer carries a link, and each date ma
 test("after launch the page reads as launched: RP-PvP in the past tense, no name-reservation plan, no beta data, rebuilt hourly", async () => {
   const html = await at("2026-11-07T12:00:00Z");
   const text = visible(html);
-  expect(text).toContain("The RP-PvP ruleset opened with the launch on November 4.");
+  expect(text).toContain("The RP-PvP ruleset opened with the launch on Nov 4.");
   // The sentence and the link that follows it keep their space in the markup, not only after tags are stripped.
-  expect(html).toContain("November 4. <a");
+  expect(html).toContain("Nov 4. <a");
   expect(text).not.toContain("name reservations");
   expect(text).not.toContain("beta data");
   expect(text).toContain("unconfirmed, read from build 1.60.1");

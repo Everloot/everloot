@@ -28,7 +28,7 @@ export default function BuildsTable({ builds, facts, caption, onCharacterPage = 
           {/* The build is shown as saved: opening it lists each change, and nothing here re-stamps it. */}
           {fact(b).note && (
             <span className="block text-cell-2 text-fg-2">
-              {fact(b).note} <a href={editPath(b)} className="underline decoration-edge underline-offset-4 hover:text-accent">Open in the current calculator</a>
+              {fact(b).note} <a href={editPath(b)} className="underline decoration-edge underline-offset-4 hover:decoration-fg">Open in the current calculator</a>
             </span>
           )}
         </>

@@ -7,6 +7,7 @@ import { publicProfile, type PublicProfile } from "@/lib/account-shell";
 import { profilesOn } from "@/lib/profiles";
 import { savedBuildsOn, shortPath } from "@/lib/saved-builds";
 import { pageMetadata } from "@/lib/seo";
+import { utcDay } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +57,7 @@ export default async function PublicProfilePage({ params }: Props) {
   const buildColumns: Column<Build>[] = [
     { key: "name", header: "Build", cell: (b) => <a href={shortPath(b.slug)} className="text-fg hover:text-accent [overflow-wrap:anywhere]">{b.name}</a> },
     { key: "class", header: "Class", nowrap: true, cell: (b) => <span className={CLASS_TEXT[b.classSlug] ?? "text-fg-2"}>{className(b.classSlug)}</span> },
-    { key: "updated", header: "Updated", nowrap: true, cell: (b) => <time dateTime={b.updatedAt} className="font-mono tabular-nums text-fg-2">{b.updatedAt.slice(0, 10)}</time> },
+    { key: "updated", header: "Updated", nowrap: true, cell: (b) => <time dateTime={b.updatedAt} className="font-mono tabular-nums text-fg-2">{utcDay(b.updatedAt)}</time> },
   ];
 
   return (
@@ -76,7 +77,7 @@ export default async function PublicProfilePage({ params }: Props) {
           <section aria-labelledby="builds" className="space-y-2">
             <h2 id="builds" className="text-cell font-semibold text-fg">Shared builds</h2>
             <DataTable dense caption="Shared builds" columns={buildColumns} rows={builds} rowKey={(b) => b.slug}
-              meta={(b) => `${className(b.classSlug)} · ${b.updatedAt.slice(0, 10)}`}
+              meta={(b) => `${className(b.classSlug)} · ${utcDay(b.updatedAt)}`}
               empty={<p className="px-3 py-4 text-cell text-muted">No shared builds yet.</p>} />
           </section>
         )}

@@ -3,9 +3,9 @@ import Link from "@/components/Link";
 import { pageMetadata } from "@/lib/seo";
 import { CONTACT_EMAIL } from "@/lib/jsonld";
 import { REPO_URL } from "@/lib/source";
-import { longDate } from "@/data/wow-forever";
 import { trailFor } from "@/lib/breadcrumbs";
 import { Container, PageHeader, Prose, SectionHeading } from "@/components/ui";
+import { utcDay } from "@/lib/time";
 
 const description = "What Everloot aims for in accessibility, what is in place, what has been checked and what has not yet, and how to tell us when something is in the way.";
 
@@ -30,7 +30,7 @@ export default function AccessibilityPage() {
   return (
     <Container width="reading">
       <article>
-        <PageHeader trail={trailFor("/accessibility")!} title="Accessibility" meta={<span>Last updated: {longDate(UPDATED)}</span>} />
+        <PageHeader trail={trailFor("/accessibility")!} title="Accessibility" meta={<span>Last updated: {utcDay(UPDATED)}</span>} />
         <Prose>
           <p>
             Everloot should work with a keyboard, a screen reader, a phone, zoomed text or a high-contrast mode. This page
@@ -65,7 +65,7 @@ export default function AccessibilityPage() {
 
           <Section id="checked" title="What we have checked">
             <p>
-              On {longDate(AUDITED)} we ran an automated axe-core audit (the WCAG 2.0, 2.1 and 2.2 A and AA rules plus best
+              On {utcDay(AUDITED)} we ran an automated axe-core audit (the WCAG 2.0, 2.1 and 2.2 A and AA rules plus best
               practices) at phone and desktop widths on the home page, the database index, the upload page, search, the
               patch notes, How we count, Connect, About, Contact, the privacy policy, the terms and the security page. It
               reported no violations after one fix, the underlined links above. Automated checks find only part of the

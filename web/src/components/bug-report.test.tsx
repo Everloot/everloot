@@ -26,7 +26,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
 });
-const trigger = () => container.querySelector<HTMLButtonElement>('button[aria-label="Report a bug"]')!;
+const trigger = () => container.querySelector<HTMLButtonElement>('button[aria-label="Report a problem"]')!;
 const dialog = () => container.querySelector("dialog")!;
 const open = async () => { trigger().focus(); await act(async () => trigger().click()); };
 const report = () => new URL(container.querySelector<HTMLAnchorElement>('a[href^="https://github.com/Everloot/everloot/issues/new?"]')!.href);
@@ -77,7 +77,7 @@ test("closing restores focus and the previous body scroll style, keeping the rep
   document.body.style.overflow = "auto";
   await open();
   expect(document.body.style.overflow).toBe("hidden");
-  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Close bug report"]')!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Close problem report"]')!.click());
   expect(dialog().open).toBe(false);
   expect(document.activeElement).toBe(trigger());
   expect(document.body.style.overflow).toBe("auto");
@@ -108,7 +108,7 @@ test("a page change closes the dialog and the next report uses the new page", as
 test("the icon-only control stays named and gets focus back after a pointer click that did not focus it", async () => {
   await render(true);
   expect(trigger().textContent).toBe("");
-  expect(trigger().title).toBe("Report a bug");
+  expect(trigger().title).toBe("Report a problem");
   expect(trigger().querySelector("svg")).not.toBeNull();
   await act(async () => trigger().click());
   expect(dialog().open).toBe(true);

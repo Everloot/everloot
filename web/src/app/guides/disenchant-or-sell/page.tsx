@@ -17,6 +17,7 @@ import { RealmHousePicker, realmHouseHref, realmHouseParams } from "../../tools/
 import { realmDisplayName } from "../../tools/auctions/RealmName";
 import BandPrices from "./BandPrices";
 import { DISENCHANT_OR_SELL_HREF as PATH, DISENCHANT_OR_SELL_REVIEW as REVIEW, DISENCHANT_OR_SELL_TITLE as TITLE } from "./review";
+import { utcDay } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
@@ -77,7 +78,7 @@ export default async function DisenchantOrSell({ searchParams }: { searchParams:
     <Container width="data">
       <PageHeader trail={trailFor(PATH)!} title={TITLE}
         lede="Check what the gear and its materials are worth on your auction house, then compare what you would keep."
-        meta={<span data-review-state>{REVIEW ? `Reviewed by ${REVIEW.by} on ${REVIEW.on}.` : "Draft: not reviewed yet."}</span>}
+        meta={<span data-review-state>{REVIEW ? `Reviewed by ${REVIEW.by} on ${utcDay(REVIEW.on)}.` : "Draft: not reviewed yet."}</span>}
       />
 
       <section className="mt-8 space-y-3" aria-labelledby="compare">

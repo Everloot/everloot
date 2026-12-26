@@ -118,7 +118,7 @@ export default async function RankingsHub(props: { searchParams?: Promise<Search
               boards={<GuildBoards gear={boards.guildGear} progression={boards.progression} />} />
           )}
           {boards.characters !== null && <Card>
-            <p className="text-fg">Not on the boards? <Link href="/armory/submit" className="underline underline-offset-4">Add your character</Link> or <Link href="/armory/guilds/submit" className="underline underline-offset-4">Add your guild</Link>.</p>
+            <p className="text-fg">Not on the boards? <Link href="/armory/submit" className="underline decoration-edge underline-offset-4 hover:decoration-fg">Add your character</Link> or <Link href="/armory/guilds/submit" className="underline decoration-edge underline-offset-4 hover:decoration-fg">Add your guild</Link>.</p>
             <p className="mt-1 text-sm text-fg-2">The armory reads Blizzard&apos;s API on its next run, usually within hours.</p>
           </Card>}
           {leaderboards && (

@@ -137,7 +137,7 @@ export default function WorkspaceRail(p: {
           </button>
         )}
         {p.account && p.backups > 0 && (
-          <button type="button" className="block min-h-9 px-2 text-left text-sm text-fg-2 underline underline-offset-4" disabled={p.busy} onClick={p.onRemoveBackups}>
+          <button type="button" className="block min-h-9 px-2 text-left text-sm text-fg-2 underline decoration-edge underline-offset-4 hover:decoration-fg" disabled={p.busy} onClick={p.onRemoveBackups}>
             {spanish ? "Eliminar copias locales" : "Remove local copies"} ({p.backups})
           </button>
         )}
