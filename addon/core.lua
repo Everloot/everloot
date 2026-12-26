@@ -638,6 +638,7 @@ SlashCmdList["EVERLOOT"] = function(msg)
   local inventory = msg:match("^bagcheck%f[%s%z]%s*(.-)%s*$")
   if inventory and E.Inventory then return E.Inventory.OpenBagCheck(inventory == "" and "bags" or inventory) end
   if msg == "disenchant" and E.DisenchantReview then return E.DisenchantReview.Open() end
+  if msg == "shuffles" and E.ShufflesView then return E.ShufflesView.Open() end
   if msg == "report" and E.Report then return E.Report.Open() end
   if msg == "training" and E.ClassTraining then return E.ClassTraining.Command() end
   local tracker = msg:match("^tracker%f[%s%z]%s*(.-)%s*$")
