@@ -79,13 +79,22 @@ test("an item level from the game files is marked as theirs in its slot, and the
   expect(renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} />)).not.toContain("from the game files");
 });
 
-test("the slots sit as a paper doll: left, an empty model space, right, then the weapons", () => {
-  const html = renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} />);
+test("the summary reads between the columns on a wide screen and after the weapons below that, as each draws it", () => {
+  const html = renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} center={<p>Stats</p>} />);
   const at = (slot: string) => html.indexOf(`data-equipment-slot="${slot}"`);
-  expect(html).toContain("data-model-space");
-  expect(at("WRIST")).toBeLessThan(html.indexOf("data-model-space"));
-  expect(html.indexOf("data-model-space")).toBeLessThan(at("HANDS"));
+  expect(at("WRIST")).toBeLessThan(at("HANDS"));
   expect(at("TRINKET_2")).toBeLessThan(at("MAIN_HAND"));
+  const wide = html.indexOf('data-model-space="wide"'), narrow = html.indexOf('data-model-space="narrow"');
+  expect(at("WRIST")).toBeLessThan(wide);
+  expect(wide).toBeLessThan(at("HANDS"));
+  expect(at("RANGED")).toBeLessThan(narrow);
+  // Only one of the two is displayed at any width, so nothing is read twice.
+  const classes = (place: string) => html.match(new RegExp(`data-model-space="${place}" class="([^"]*)"`))![1]!.split(" ");
+  expect(classes("wide")).toEqual(expect.arrayContaining(["hidden", "lg:block"]));
+  expect(classes("narrow")).toContain("lg:hidden");
+  expect(classes("narrow")).not.toContain("hidden");
+  // No summary, no empty column.
+  expect(renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} />)).not.toContain("data-model-space");
   expect(html).toContain('aria-label="Weapons"');
 });
 

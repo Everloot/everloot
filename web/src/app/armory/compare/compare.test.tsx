@@ -216,7 +216,7 @@ test("the page stays out of search engines and places no ad", async () => {
 test("the character page links Compare with… from its header", async () => {
   const out = renderToStaticMarkup(await (await import("../[region]/[slug]/page")).default({ params: Promise.resolve({ region: "eu", slug: "velkara-duskmantle" }) }));
   expect(out).toContain('href="/armory/compare?a=eu%2Fvelkara-duskmantle"');
-  expect(out).toContain("Compare with…");
+  expect(out).toMatch(/>Compare<span class="max-sm:sr-only"> with…<\/span>/);
 });
 
 test("a count of 0 shows without a rank: it would only share the last place", async () => {

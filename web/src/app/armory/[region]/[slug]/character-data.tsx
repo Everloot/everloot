@@ -101,7 +101,7 @@ function historyRanks(c: ArmoryCharacter, ranks: ArmoryRank[]): HistoryRank[] {
 }
 
 /**
- * Every rank but the play-history ones shows as a badge under the facts strip, scoped by region and ruleset, in the
+ * Every rank but the play-history ones shows under its number in the page's head, scoped by region and ruleset, in the
  * same words as every other rank (rankText: the tie count and top share once the database returns them). `c` is the
  * character with trusted numbers only (withFileLevels): a gear rank by a wrong total is as wrong as the total (#2184).
  */
@@ -110,8 +110,9 @@ export function rankBadges(c: ArmoryCharacter, ranks: ArmoryRank[], history: rea
     const metric = metricOfKey(r.metric);
     if (!metric || historyKeys.has(r.metric)) return [];
     const previous = history.find((snapshot) => snapshot.metric === r.metric);
+    const scope = `${regionLabel(c.region)} ${c.ruleset}`, rank = rankText(r);
     return [{
-      label: `${regionLabel(c.region)} ${c.ruleset} · ${ARMORY_BOARDS[metric].title} ${rankText(r)}`,
+      label: `${scope} · ${ARMORY_BOARDS[metric].title} ${rank}`, metric, scope, rank,
       href: boardHref(c, metric), position: r.rank, population: r.of,
       change: previous ? { places: previous.position - r.rank, since: previous.captured_on } : undefined,
     }];

@@ -174,3 +174,21 @@ test("a valid encoded fragment opens its decoded tab", async () => {
   expect(selected()).toBe("Sources");
   expect(visiblePanel()).toBe("Game files");
 });
+
+test("a hash naming an element inside a closed panel opens that tab and goes to the element", async () => {
+  const tabs: TabItem[] = [TABS[0]!, { id: "gear", label: "Gear", panel: <h2 id="weapons">Weapons</h2> }];
+  const seen: string[] = [];
+  Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.closest("[role=tabpanel]")!.hasAttribute("hidden") ? "hidden" : this.id); };
+  try {
+    window.history.replaceState(null, "", "#weapons");
+    await act(async () => root.render(<Tabs label="Item" tabs={tabs} />));
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("Gear");
+    expect(document.getElementById("weapons")!.closest("[role=tabpanel]")!.hasAttribute("hidden")).toBe(false);
+    expect(seen).toEqual(["weapons"]);
+    // Already in the open tab: the browser goes there itself, so nothing scrolls twice.
+    await act(async () => { window.dispatchEvent(new HashChangeEvent("hashchange")); });
+    expect(seen).toEqual(["weapons"]);
+  } finally {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  }
+});
