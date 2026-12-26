@@ -427,11 +427,12 @@ it("isolates a rejected batch and preserves 99 good rows", async () => {
       return rows.length;
     });
     const log = vi.fn();
-    const pending = runCrawl({ region: "eu", budget: 300, store, api, log });
+    const report = vi.fn();
+    const pending = runCrawl({ region: "eu", budget: 300, store, api, log, report });
     const rejection = expect(pending).rejects.toThrow("row failures");
     await vi.runAllTimersAsync();
     await rejection;
-    const s = JSON.parse(log.mock.calls.at(-1)![0]);
+    const s = report.mock.calls[0][0];
     expect(s.characters.fetched).toBe(99);
     expect(s.rejected).toBe(1);
     expect(store.upsertCharacters.mock.calls).toHaveLength(101);
@@ -474,6 +475,7 @@ it.each(["schema", "href", 400, 410])(
   async (failure) => {
     const { store, api } = setup(12);
     const log = vi.fn();
+    const report = vi.fn();
     api.get.mockImplementation(async (path) => {
       if (path.includes("vale-0")) {
         if (typeof failure === "number") throw new ApiError(failure, "api");
@@ -500,7 +502,7 @@ it.each(["schema", "href", 400, 410])(
     });
     // One bad row among twelve is under the alert line: deferred, warned about, and the job succeeds.
     await expect(
-      runCrawl({ region: "eu", budget: 36, store, api, log }),
+      runCrawl({ region: "eu", budget: 36, store, api, log, report }),
     ).resolves.toMatchObject({ invalid: 1 });
     expect(store.retry).toHaveBeenCalledWith(
       "eu",
@@ -509,14 +511,14 @@ it.each(["schema", "href", 400, 410])(
       "7 days",
     );
     expect(store.retry).toHaveBeenCalledTimes(1);
-    const summary = JSON.parse(log.mock.calls.at(-1)![0]);
+    const summary = report.mock.calls[0][0];
     expect(summary.invalid).toBe(1);
     expect(summary.rejected).toBe(0);
     expect(summary.characters.fetched).toBe(11);
     expect(summary.characters.fetched + summary.invalid).toBe(12);
     expect(Object.values(summary.failures)).toEqual([1]);
     const warning = log.mock.calls.map((c) => String(c[0])).find((l) => l.startsWith("::warning::"));
-    expect(warning).toContain("1 of 12 rows deferred for 7 days, under the alert line of 3");
+    expect(warning).toContain("some rows could not be read and wait for a later run (row failure: ");
     // The log names the failure, never the character.
     expect(log.mock.calls.map((c) => String(c[0])).join("\n")).not.toContain("ember-vale");
     expect(store.purge).toHaveBeenCalled();
@@ -543,16 +545,17 @@ it("fails the job at the alert line: three bad rows, or 1% of the rows read", as
   expect(rowFailureLimit(1000)).toBe(10);
   const { store, api } = setup(12);
   const log = vi.fn();
+  const report = vi.fn();
   api.get.mockImplementation(async (path) => {
     if (/vale-[012]\//.test(path + "/") && path.endsWith("pvp-summary"))
       return { status: 200, body: {}, lastModified: null };
     return { status: 200, body: bodyFor(path), lastModified: null };
   });
-  await expect(runCrawl({ region: "eu", budget: 36, store, api, log })).rejects.toThrow(
-    "3 armory row failures deferred for 7 days",
+  await expect(runCrawl({ region: "eu", budget: 36, store, api, log, report })).rejects.toThrow(
+    "Too many armory row failures",
   );
   expect(log.mock.calls.some((c) => String(c[0]).startsWith("::warning::"))).toBe(false);
-  expect(JSON.parse(log.mock.calls.at(-1)![0]).invalid).toBe(3);
+  expect(report.mock.calls[0][0].invalid).toBe(3);
 });
 it("reads stored guild rosters conditionally and touches on 304 without guild GET", async () => {
   const { store, api } = setup(0);
@@ -680,18 +683,19 @@ it("stops fallback and the run if deferring an outage also fails", async () => {
 it("stops after ten non-transient row failures without deferring in-flight rows", async () => {
   const { store, api } = setup(40);
   const log = vi.fn();
+  const report = vi.fn();
   api.get.mockRejectedValue(new ApiError(400, "api"));
   await expect(
-    runCrawl({ region: "eu", budget: 120, store, api, log }),
-  ).rejects.toThrow("10 non-transient row failures");
+    runCrawl({ region: "eu", budget: 120, store, api, log, report }),
+  ).rejects.toThrow("repeated non-transient row failures");
   expect(store.retry).toHaveBeenCalledTimes(10);
   expect(store.retry.mock.calls.every((c) => c[3] === "7 days")).toBe(true);
   expect(api.get.mock.calls.length).toBeLessThanOrEqual(17);
   expect(store.purge).toHaveBeenCalled();
   expect(log.mock.calls.flat().join(" ")).toContain(
-    "10 non-transient row failures",
+    "repeated non-transient row failures",
   );
-  const s = JSON.parse(log.mock.calls.at(-1)![0]);
+  const s = report.mock.calls[0][0];
   expect(s.invalid).toBe(10);
 });
 it("stops a rejected-batch fallback after ten failures, leaving the rest untouched", async () => {
@@ -699,16 +703,17 @@ it("stops a rejected-batch fallback after ten failures, leaving the rest untouch
   try {
     const { store, api } = setup(100);
     const log = vi.fn();
+    const report = vi.fn();
     store.upsertCharacters.mockRejectedValue(new StoreError(400));
-    const pending = runCrawl({ region: "eu", budget: 300, store, api, log });
+    const pending = runCrawl({ region: "eu", budget: 300, store, api, log, report });
     const rejection = expect(pending).rejects.toThrow(
-      "10 non-transient row failures",
+      "repeated non-transient row failures",
     );
     await vi.runAllTimersAsync();
     await rejection;
     expect(store.upsertCharacters).toHaveBeenCalledTimes(11);
     expect(store.retry).toHaveBeenCalledTimes(10);
-    const s = JSON.parse(log.mock.calls.at(-1)![0]);
+    const s = report.mock.calls[0][0];
     expect(s.rejected).toBe(10);
     expect(store.purge).toHaveBeenCalled();
   } finally {
@@ -724,12 +729,13 @@ it.each(["character", "guild"] as const)(
         k === "guild" ? [{ slug: "copper-owls", tries: 0, stored: true }] : [],
       );
     const log = vi.fn();
+    const report = vi.fn();
     api.get.mockResolvedValue({ status: 304, body: null, lastModified: null });
     store.touch.mockRejectedValue(new StoreError(400));
     await expect(
-      runCrawl({ region: "eu", budget: 60, store, api, log }),
+      runCrawl({ region: "eu", budget: 60, store, api, log, report }),
     ).rejects.toThrow("touch updates failed");
-    const s = JSON.parse(log.mock.calls.at(-1)![0]);
+    const s = report.mock.calls[0][0];
     expect(store.retry).not.toHaveBeenCalled();
     expect(store.missing).not.toHaveBeenCalled();
     expect(s[kind === "guild" ? "guilds" : "characters"].unchanged).toBe(0);
@@ -745,15 +751,16 @@ it("reserves each bad-row count before awaiting slow retry storage", async () =>
   try {
     const { store, api } = setup(40);
     const log = vi.fn();
+    const report = vi.fn();
     let completed = 0;
     api.get.mockRejectedValue(new ApiError(400, "api"));
     store.retry.mockImplementation(async () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
       completed++;
     });
-    const pending = runCrawl({ region: "eu", budget: 120, store, api, log });
+    const pending = runCrawl({ region: "eu", budget: 120, store, api, log, report });
     const rejection = expect(pending).rejects.toThrow(
-      "10 non-transient row failures",
+      "repeated non-transient row failures",
     );
     await vi.advanceTimersByTimeAsync(0);
     expect(store.retry).toHaveBeenCalledTimes(8);
@@ -762,14 +769,14 @@ it("reserves each bad-row count before awaiting slow retry storage", async () =>
     expect(store.retry).toHaveBeenCalledTimes(10);
     expect(completed).toBe(8);
     expect(log.mock.calls.flat().join(" ")).toContain(
-      "10 non-transient row failures",
+      "repeated non-transient row failures",
     );
     await vi.runAllTimersAsync();
     await rejection;
     expect(store.retry).toHaveBeenCalledTimes(10);
     expect(completed).toBe(10);
     expect(store.retry.mock.calls.every((c) => c[3] === "7 days")).toBe(true);
-    expect(JSON.parse(log.mock.calls.at(-1)![0]).invalid).toBe(10);
+    expect(report.mock.calls[0][0].invalid).toBe(10);
     expect(store.purge).toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
@@ -820,7 +827,7 @@ it("counts zero-call runs and fails on the sixth in a row", async () => {
     const { store, api } = setup(0);
     store.recordRun.mockResolvedValue(streak);
     const run = runCrawl({ region: "us", budget: 12_000, store, api });
-    if (fails) await expect(run).rejects.toThrow(/no Blizzard calls for 6 runs in a row/);
+    if (fails) await expect(run).rejects.toThrow(/no Blizzard calls for several runs in a row/);
     else expect((await run).zero_runs).toBe(5);
     expect(store.recordRun).toHaveBeenCalledWith("us", 0);
   }
@@ -917,17 +924,16 @@ it("a re-read of a character whose equipment answer has no levels keeps the stor
 it("a failed purge leaves the run successful: warning, purge_failed and the run record", async () => {
   const { store, api } = setup();
   const log = vi.fn();
+  const report = vi.fn();
   store.purge.mockRejectedValue(new StoreError(500, "armory_purge"));
-  const s = await runCrawl({ region: "eu", budget: 6, store, api, log });
+  const s = await runCrawl({ region: "eu", budget: 6, store, api, log, report });
   expect(s.purge_failed).toBe("Armory RPC armory_purge HTTP 500");
   expect(s.purged).toBe(0);
   expect(store.recordRun).toHaveBeenCalledWith("eu", s.calls);
   const lines = log.mock.calls.map(([line]) => String(line));
   const warning = lines.indexOf("::warning::armory eu: purge failed (Armory RPC armory_purge HTTP 500)");
   expect(warning).toBeGreaterThan(-1);
-  // The summary stays the last line, and carries the failure.
-  expect(warning).toBeLessThan(lines.length - 1);
-  expect(JSON.parse(lines.at(-1)!)).toMatchObject({ purge_failed: "Armory RPC armory_purge HTTP 500" });
+  expect(report.mock.calls[0][0]).toMatchObject({ purge_failed: "Armory RPC armory_purge HTTP 500" });
   expect(lines.some((line) => line.startsWith("armory fatal:"))).toBe(false);
 });
 
@@ -956,4 +962,85 @@ it("a failed run record still fails the run after a failed purge", async () => {
   store.purge.mockRejectedValue(new StoreError(500, "armory_purge"));
   store.recordRun.mockRejectedValue(new StoreError(500, "armory_record_run"));
   await expect(runCrawl({ region: "eu", budget: 6, store, api })).rejects.toThrow("Armory RPC armory_record_run HTTP 500");
+});
+type StoredGear = { item_level: number | null; gear_score: number | null; equipment: { slot: string; item_id: number; level: number | null; level_source?: string }[] };
+/** One refresh of a stored character with no levels on any item, by a Blizzard answer that sends none. */
+async function refresh(fileLevels: Parameters<typeof runCrawl>[0]["fileLevels"], over: { equipment?: unknown; stored?: object; count?: number } = {}) {
+  const { store, api } = setup(over.count ?? 1);
+  const answer = over.equipment ?? noLevel;
+  api.get.mockImplementation(async (path) => ({ status: 200, lastModified: "new", body: path.endsWith("equipment") ? answer : bodyFor(path) }));
+  const gaps = noLevel.equipped_items.map((i) => ({ slot: i.slot.type, item_id: i.item.id, name: i.name, level: null, quality: i.quality.type, inventory_type: i.inventory_type.type }));
+  store.character.mockResolvedValue([{ last_modified: "date", item_level: null, gear_score: null, equipment: gaps, ...over.stored }]);
+  const log: string[] = [];
+  const summary = await runCrawl({ region: "eu", budget: 40, store, api, fileLevels, log: (line) => log.push(line) });
+  const rows = store.upsertCharacters.mock.calls.flatMap((c) => c[1]) as StoredGear[];
+  return { summary, rows, row: rows[0], log };
+}
+const wornIds = noLevel.equipped_items.map((i) => i.item.id);
+it("a refresh fills a stored character's missing item levels from the game files, and its numbers follow", async () => {
+  const before = await refresh(undefined);
+  expect(before.row.equipment.every((e) => e.level === null)).toBe(true);
+  expect(before.row).toMatchObject({ item_level: null, gear_score: null });
+  const after = await refresh(async (ids) => ({ levels: new Map(ids.map((id) => [id, 60])), complete: true }));
+  expect(after.row.equipment.map((e) => e.level)).toEqual(wornIds.map(() => 60));
+  expect(after.row.item_level).toBe(60);
+  expect(after.row.gear_score).toBeGreaterThan(0);
+  expect(after.log.join("\n")).not.toContain("game files");
+});
+it("asks the game files only for items without a level: a sent or stored one is never replaced", async () => {
+  const [sent, kept] = noLevel.equipped_items;
+  const stored = noLevel.equipped_items.map((i, n) => ({ slot: i.slot.type, item_id: i.item.id, level: n === 1 ? 58 : null, inventory_type: i.inventory_type.type }));
+  const asked = vi.fn(async (ids: readonly number[]) => ({ levels: new Map([...ids, sent.item.id, kept.item.id].map((id) => [id, 40])), complete: true }));
+  const { row } = await refresh(asked, {
+    equipment: { equipped_items: noLevel.equipped_items.map((i, n) => (n === 0 ? { ...i, level: { value: 66 } } : i)) },
+    stored: { equipment: stored },
+  });
+  expect(asked).toHaveBeenCalledTimes(1);
+  expect(asked.mock.calls[0][0]).toEqual([...new Set(wornIds.slice(2))]);
+  expect(row.equipment.map((e) => e.level)).toEqual(wornIds.map((_, n) => (n === 0 ? 66 : n === 1 ? 58 : 40)));
+  expect(row.equipment.map((e) => e.level_source)).toEqual(wornIds.map((_, n) => (n < 2 ? undefined : "files")));
+  // Every level sent: the files are not asked at all.
+  asked.mockClear();
+  await refresh(asked, { equipment });
+  expect(asked).not.toHaveBeenCalled();
+});
+it("an item the game files do not know stays without a level, and nothing is guessed from the others", async () => {
+  const { row, log } = await refresh(async (ids) => ({ levels: new Map(ids.slice(1).map((id) => [id, 60])), complete: true }));
+  expect(row.equipment.map((e) => e.level)).toEqual(wornIds.map((_, n) => (n === 0 ? null : 60)));
+  expect(log.join("\n")).not.toContain("game files");
+});
+it.each([
+  ["throws", async () => { throw new Error("bucket down at https://private.example/key"); }],
+  ["answers in part", async () => ({ levels: new Map<number, number>(), complete: false })],
+])("when the game files' reader %s, the refresh finishes, keeps the stored levels and warns once", async (_name, fileLevels) => {
+  const stored = noLevel.equipped_items.map((i, n) => ({ slot: i.slot.type, item_id: i.item.id, level: n ? 60 : null, inventory_type: i.inventory_type.type }));
+  const { summary, rows, log } = await refresh(fileLevels, { count: 3, stored: { equipment: stored, item_level: 57, gear_score: 900 } });
+  expect(summary).toMatchObject({ characters: { fetched: 3 }, invalid: 0 });
+  for (const row of rows) {
+    expect(row.equipment.map((e) => e.level)).toEqual(wornIds.map((_, n) => (n ? 60 : null)));
+    expect(row.item_level).toBe(57);
+  }
+  expect(log.filter((line) => line.startsWith("::warning::armory eu: the game files could not be read in full"))).toHaveLength(1);
+  expect(log.join("\n")).not.toContain("private.example");
+});
+
+it("prints no count, limit or name to the job log, in a run with every kind of failure", async () => {
+  const { store, api } = setup(12);
+  const log = vi.fn();
+  api.get.mockImplementation(async (path) =>
+    /vale-[01]\//.test(path + "/") && path.endsWith("pvp-summary")
+      ? { status: 200, body: {}, lastModified: null }
+      : /vale-[23]$/.test(path)
+        ? { status: 404, body: null, lastModified: null }
+        : /vale-[4-7]$/.test(path)
+          ? { status: 304, body: null, lastModified: null }
+          : { status: 200, body: bodyFor(path), lastModified: null },
+  );
+  store.touch.mockRejectedValue(new StoreError(400, "armory_touch"));
+  store.purge.mockRejectedValue(new StoreError(500, "armory_purge"));
+  await expect(runCrawl({ region: "eu", budget: 36, store, api, log })).rejects.toThrow(/^Some armory touch updates failed$/);
+  const lines = log.mock.calls.map(([line]) => String(line));
+  expect(lines.some((line) => line.startsWith("::warning::armory eu: some rows"))).toBe(true);
+  // The only numbers are HTTP statuses.
+  expect(lines.join("\n").replaceAll(/HTTP \d{3}/g, "HTTP")).not.toMatch(/\d|ember-vale/);
 });

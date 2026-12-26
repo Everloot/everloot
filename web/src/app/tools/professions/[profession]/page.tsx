@@ -9,7 +9,6 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
 import AdSlot from "@/components/AdSlot";
-import EmailCapture from "@/components/EmailCapture";
 import ClassContextChip from "@/components/classes/ClassContextChip";
 import GameIcon from "@/components/game/GameIcon";
 import { Badge, Card, Container, Contribute, Disclosure, EmptyState, FilterBar, PageHeader, QUALITY_TEXT, ResultStrip, SectionHeading, qualityOf } from "@/components/ui";
@@ -658,9 +657,6 @@ export default async function ProfessionPage(props: Props) {
           </Disclosure>
         </section>
 
-        <Card className="max-w-xl">
-          <EmailCapture toolSlug="professions" />
-        </Card>
         <AdSlot slot="belowTool" />
       </div>
     </Container>

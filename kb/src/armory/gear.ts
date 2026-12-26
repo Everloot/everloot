@@ -8,6 +8,9 @@ export interface EquipmentItem {
   quality: { type: string };
   inventory_type: { type: string };
 }
+/** `level_source` on a stored item whose level is the game files' and not one Blizzard sent; no other item has the key. */
+export const LEVEL_FROM_FILES = "files";
+
 /** Each armory slot's ranked slot; shirt, tabard and ammo are not ranked. */
 export const slots: Record<string, RankedSlot | null> = {
   SHIRT: null,

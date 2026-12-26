@@ -293,6 +293,9 @@ test("linked spell ranks compare flat mana costs against the open rank", async (
   expect(ranks).toMatch(/\/database\/spells\/3110[^<]*[\s\S]*?10 less mana/);
   expect(ranks).toMatch(/\/database\/spells\/7800[^<]*[\s\S]*?15 more mana/);
   expect(ranks).toContain("Before talents, buffs and other modifiers");
+  // A phone shows only the spell column, so the rest of each row is in its line.
+  expect(ranks).toMatch(/>Rank 3 · spell level \d+ · \d+ Mana \(15 more\)</);
+  expect(ranks).toMatch(/>Rank 2 · spell level \d+ · \d+ Mana</);
 
   known([[7386, "Sunder Armor"], [7405, "Sunder Armor"]]);
   expect(panel(await render("7405"), "ranks")).not.toContain("Mana vs. this rank");
@@ -453,4 +456,17 @@ test("a spell the numbers file does not hold gets no invented tooltip lines", as
   expect(tip).not.toContain("data-tip-pair");
   expect(tip).not.toContain("Instant");
   expect(tip).not.toContain("School:");
+});
+
+test("a spell the files do not chain lists the class's spells of its name as ranks, and says that is what they are", async () => {
+  known([[133, "Fireball"], [143, "Fireball"], [145, "Fireball"]]);
+  const page = await render("143");
+  expect(page).toMatch(/role="tab"[^>]*>Ranks<span[^>]*> \(3\)<\/span>/);
+  expect(page).toContain("Ranks are the class&#x27;s spells of this name in level order: the files do not link them to each other.");
+  expect(page).toContain("The files list 3 spells of this name for the class; this is rank 2.");
+  expect(page).toContain('href="/database/spells/133"');
+  expect(page).toContain('href="/database/spells/145"');
+  // One spell alone of its name has no ranks to list.
+  known([[143, "Fireball"]]);
+  expect(await render("143")).not.toContain("Ranks are the class");
 });
