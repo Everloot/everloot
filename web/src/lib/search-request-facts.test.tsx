@@ -68,9 +68,12 @@ test("blank and rejected searches do not start item fact reads", async () => {
 });
 
 
-test("a failed fact read rejects both searches without an unhandled promise or stale icon", async () => {
+test("a failed fact read rejects both searches, and tells an item box so, without an unhandled promise or stale icon", async () => {
   reads.items.mockRejectedValue(new Error("facts unavailable"));
-  await expect(GET(new Request("https://everloot.app/search/suggest?q=Linen&in=item"))).rejects.toThrow("facts unavailable");
+  await expect(GET(new Request("https://everloot.app/search/suggest?q=Linen"))).rejects.toThrow("facts unavailable");
+  const item = await GET(new Request("https://everloot.app/search/suggest?q=Linen&in=item"));
+  expect(await item.json()).toMatchObject({ results: [], unread: true });
+  expect(item.headers.get("Cache-Control")).toBe("no-store");
   await expect(SearchPage({ searchParams: Promise.resolve({ q: "Linen Cloth" }) })).rejects.toThrow("facts unavailable");
   expect(reads.tips).not.toHaveBeenCalled();
 });
