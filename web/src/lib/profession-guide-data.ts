@@ -30,6 +30,8 @@ const data = guideJson as unknown as {
   restrictedVendorItems: Record<number, true | undefined>;
   patternObservedCopper: Record<number, number | undefined>;
   patternStandings: Record<number, [factionId: number, standing: number] | undefined>;
+  boundTeachingItems: Record<number, true | undefined>;
+  teachingAbilities: Record<number, number | undefined>;
   quests: Record<string, QuestSourceRow>;
   rankStops: Record<number, ProfessionRankStop[] | undefined>;
 };
@@ -45,8 +47,18 @@ export type ProfessionGuideSource =
       requiredStanding?: LevelingOffer["reputation"]; referenceUrl?: string }
   | { kind: "quest"; questIds: number[]; teachingItemIds: number[]; minimumLevel: number; build: string; asOf: string; referenceUrl?: string };
 
+/** A recipe item players can trade, with what its game files ask for before it can be used. */
+export interface TradableRecipeItem {
+  itemId: number;
+  requiredStanding?: { factionId: number; standing: number };
+  /** A profession specialization spell. */
+  requiredAbility?: number;
+}
+
 export interface ProfessionGuideRecipe extends GuideRecipe {
   source: ProfessionGuideSource;
+  /** Ways to buy this recipe from other players. Only a current listing gives it a price. */
+  tradableItems?: TradableRecipeItem[];
   output: { itemId: number; minimum: number | null; maximum: number | null; vendorSellCopper?: number } | null;
   unlockReagents?: GuideRecipe["reagents"];
   repeatable?: boolean;
@@ -56,6 +68,8 @@ export interface ProfessionGuideRecipe extends GuideRecipe {
 }
 export interface ProfessionGuideData {
   recipes: ProfessionGuideRecipe[];
+  /** Recipes with no known source other than an item players can trade. They count toward no coverage claim. */
+  auctionRecipes: ProfessionGuideRecipe[];
   rankStops: ProfessionRankStop[];
   coverage: { knownSkills: number; modeledSkills: number; unverifiedRecipes: number };
   vendorBuyCopper: Record<number, number>;
@@ -255,6 +269,25 @@ function recipeAcquisition(
   return null;
 }
 
+/** Teaching items for this profession that are not bound, at the lowest skill any of them asks for. */
+function tradableItems(professionId: number, linked: number[]): { rank: number; items: TradableRecipeItem[] } | undefined {
+  if (data.version !== RECIPES_BUILD) return undefined;
+  const found = linked.flatMap(itemId => {
+    const requirement = data.teachingRequirements[itemId];
+    if (requirement?.[0] !== professionId || !validRank(requirement[1]) || data.boundTeachingItems[itemId]) return [];
+    const standing = data.patternStandings[itemId];
+    const requiredAbility = data.teachingAbilities[itemId];
+    return [{ rank: requirement[1], item: {
+      itemId,
+      ...(standing ? { requiredStanding: { factionId: standing[0], standing: standing[1] } } : {}),
+      ...(requiredAbility ? { requiredAbility } : {}),
+    } }];
+  });
+  if (!found.length) return undefined;
+  const rank = Math.min(...found.map(row => row.rank));
+  return { rank, items: found.filter(row => row.rank === rank).map(row => row.item) };
+}
+
 /** Reports justify use of a recipe without revealing one installation. Conflicting color spans are discarded. */
 function reportedColors(rows: readonly RecipeObservation[]): { from: number; yellow: number; grey: number } | null {
   const reports = rows.filter(r => r.installId.trim() && Number.isInteger(r.rank) && r.rank >= 1);
@@ -274,6 +307,7 @@ export function buildProfessionGuideData(
   vendorSellCopper?: (itemId: number) => number | undefined,
 ): ProfessionGuideData {
   const recipes: ProfessionGuideRecipe[] = [];
+  const auctionRecipes: ProfessionGuideRecipe[] = [];
   const nameKeys = new Map<string, number[]>();
   const spellIds = new Set(profession.recipes.map(r => r.spellId));
   for (const { spellId } of profession.recipes) {
@@ -302,8 +336,13 @@ export function buildProfessionGuideData(
     const reports = observations.get(row.spellId) ?? [];
     const colors = reportedColors(reports);
     const linked = teachingItemIds([row.spellId]);
-    const acquisition = recipeAcquisition(profession.id, row.spellId, client?.starter === true, trainers.get(row.spellId) ?? [],
+    const knownSource = recipeAcquisition(profession.id, row.spellId, client?.starter === true, trainers.get(row.spellId) ?? [],
       colors?.from ?? Infinity, linked, observedVendorPrices);
+    const tradable = !knownSource || knownSource.source.kind === "teaching-item" ? tradableItems(profession.id, linked) : undefined;
+    const acquisition: Acquisition | null = knownSource ?? (tradable ? {
+      rank: tradable.rank, trainingCopper: null,
+      source: { kind: "teaching-item", teachingItemIds: tradable.items.map(item => item.itemId), npcIds: [], offers: [] },
+    } : null);
     if (!acquisition) continue;
     const yellow = Math.min(row.yellow, colors?.yellow ?? Infinity);
     const grey = Math.min(row.grey, colors?.grey ?? Infinity);
@@ -313,7 +352,7 @@ export function buildProfessionGuideData(
     if (acquisition.rank < yellow) {
       const toSkill = Math.min(yellow, 300);
       windows.push({ fromSkill: acquisition.rank, toSkill, points, chance: 1, evidence: acquisition.source.kind === "observed" ? "observed" : "verified" });
-      for (let skill = acquisition.rank; skill < toSkill; skill++) known.add(skill);
+      for (let skill = acquisition.rank; skill < toSkill; skill++) if (knownSource) known.add(skill);
     }
     const fromEstimate = Math.max(acquisition.rank, yellow);
     const toEstimate = Math.min(grey, 300);
@@ -321,7 +360,7 @@ export function buildProfessionGuideData(
       const chance = (grey - fromEstimate) / (grey - yellow);
       const chanceAtEnd = (grey - toEstimate) / (grey - yellow);
       windows.push({ fromSkill: fromEstimate, toSkill: toEstimate, points, chance, chanceAtEnd, evidence: "modeled" });
-      for (let skill = fromEstimate; skill < toEstimate; skill++) modeled.add(skill);
+      for (let skill = fromEstimate; skill < toEstimate; skill++) if (knownSource) modeled.add(skill);
     }
     if (!windows.length) continue;
     for (const { itemId } of [...row.reagents, ...(acquisition.unlockReagents ?? [])]) {
@@ -338,9 +377,10 @@ export function buildProfessionGuideData(
     }
     const displayName = spellName(row.spellId) ?? reports.find(r => r.recipe.trim())?.recipe.trim() ?? `Recipe ${row.spellId}`;
     const sell = row.itemId === null ? undefined : vendorSellCopper?.(row.itemId);
-    recipes.push({
+    (knownSource ? recipes : auctionRecipes).push({
       id: row.spellId, name: displayName, reagents: row.reagents, windows, prices: { materials: null },
       source: acquisition.source, trainingCopper: acquisition.trainingCopper,
+      ...(tradable && tradable.rank <= acquisition.rank ? { tradableItems: tradable.items } : {}),
       ...(acquisition.unlockReagents ? { unlockReagents: acquisition.unlockReagents } : {}),
       output: row.itemId !== null ? {
         itemId: row.itemId, minimum: client?.quantity ?? null, maximum: client?.quantity ?? null, ...(sell === undefined ? {} : { vendorSellCopper: sell }),
@@ -353,6 +393,7 @@ export function buildProfessionGuideData(
   }
   return {
     recipes,
+    auctionRecipes,
     rankStops: professionRankStops(profession.id),
     coverage: { knownSkills: known.size, modeledSkills: new Set([...known, ...modeled]).size, unverifiedRecipes: eligibleRecipes - recipes.length },
     vendorBuyCopper, vendorNpcIds, vendorBuySources,
