@@ -153,11 +153,21 @@ function observedEvidence(
   const out: Evidence[] = [];
   const gaps: Evidence[] = [];
   const itemNames = agreedNames(facts.items.names.map((n) => ({ installId: n.installId, id: n.itemId, name: n.name })), ITEM_AGREEMENT);
+  const npcNames = agreedNpcNames(facts.world);
   for (const [itemId, name] of itemNames) {
     if (!mentions(question, name)) continue;
     const page = itemPage(itemId, facts.items);
     const url = `${SITE}/database/items/${itemId}`;
-    for (const drop of page.drops.slice(0, 5)) {
+    // A question that also names the drop's NPC asks what that NPC drops: that claim needs three installs that saw
+    // this item from it, as on the NPC's side below, and credits only those installs. Drops from sources the question
+    // does not name keep their tiers and their window-opener count.
+    const drops = page.drops.flatMap((drop) => {
+      const npcName = drop.sourceNpcId === undefined ? undefined : npcNames.get(drop.sourceNpcId);
+      if (npcName === undefined || !mentions(question, npcName)) return [drop];
+      const observers = itemObservers(facts.items, drop.sourceNpcId!, itemId);
+      return observers >= ITEM_AGREEMENT ? [{ ...drop, reporters: observers }] : [];
+    });
+    for (const drop of drops.slice(0, 5)) {
       out.push(dropEvidence(itemId, name, drop, dataAsOf));
     }
     if (page.drops.length === 0) {
@@ -167,11 +177,34 @@ function observedEvidence(
       });
     }
   }
-  const npcNames = agreedNpcNames(facts.world);
+  let itemNamesById: Map<number, string> | undefined;
   for (const [npcId, name] of npcNames) {
     if (!mentions(question, name)) continue;
     const page = npcPage(npcId, facts.world);
     const url = `${SITE}/database/npcs/${npcId}`;
+    // What this NPC drops, asked from the NPC's side: only drops that three installs saw from it (not merely opened its
+    // loot window), for items whose name three installs agree on. The rate still divides by every window opened. Counts
+    // only; an item the question already names has its own claim above, held to the same rule.
+    if (requestedPredicate(question, [name]) === "drop source") {
+      itemNamesById ??= agreedItemNames(facts.items);
+      const agreed = facts.items.rates
+        .filter((row) => row.sourceNpcId === npcId && (row.itemReporters ?? 0) >= ITEM_AGREEMENT && itemNamesById!.has(row.itemId));
+      const rows = agreed
+        .filter((row) => !mentions(question, itemNamesById!.get(row.itemId)!))
+        .sort((a, b) => b.kills - a.kills || b.rate - a.rate || a.itemId - b.itemId);
+      for (const row of rows.slice(0, 5)) {
+        out.push({
+          claim: `${itemNamesById.get(row.itemId)} dropped from ${name} in ${row.drops} of ${row.kills} loot windows players opened (${pct(row.rate)}), reported by ${row.itemReporters} installs.`,
+          kind: "observed", source: { title: `${name} on Everloot`, url }, licence: LICENCE, asOf: dataAsOf, support: row.itemReporters,
+        });
+      }
+      if (agreed.length === 0) {
+        gaps.push({
+          claim: `${name} is a known NPC; no drop from it has been seen by three installs yet, which is unrecorded, not zero.`,
+          kind: "observed", source: { title: `${name} on Everloot`, url }, licence: LICENCE, asOf: dataAsOf, support: ITEM_AGREEMENT,
+        });
+      }
+    }
     for (const pin of page.pins.slice(0, 3)) {
       out.push({
         claim: zones[pin.mapId] ? `${name} was seen in ${zones[pin.mapId]} at ${pin.x}, ${pin.y}.` : `${name} was seen on map ${pin.mapId} at ${pin.x}, ${pin.y}.`,
@@ -188,6 +221,11 @@ function observedEvidence(
   // An observed fact's source is its page on the site, named only once three installs agree on the name.
   const withPage = (e: Evidence) => ({ ...e, url: e.source.url });
   return { found: out.map(withPage), gaps: gaps.map(withPage) };
+}
+
+/** Installs that saw this item from this NPC; 0 for facts that predate the count, so they never reach agreement. */
+function itemObservers(items: ItemFacts, npcId: number, itemId: number): number {
+  return items.rates.find((row) => row.sourceNpcId === npcId && row.itemId === itemId)?.itemReporters ?? 0;
 }
 
 /** A search link to the live Warcraft Wiki, built from the question. */
