@@ -9,7 +9,7 @@ vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown, ...args: unknown[])
 vi.mock("./supabase/server", () => ({ authQuery: state.query, getUser: () => { throw new Error("Public progression must not read sessions"); } }));
 vi.mock("./rollup-compute", () => ({ loadInstanceFacts: state.facts }));
 vi.mock("./instance-facts-store", () => ({ loadStoredInstanceFacts: state.stored }));
-import { loadGuildProgression, loadGuildProgressionRanking, loadCharacterProgression, loadInstanceClears, loadRosterProgression } from "./progression";
+import { loadGuildProgression, loadGuildProgressionRanking, loadCharacterProgression, loadInstanceClears, loadRosterProgression, readInstanceClears } from "./progression";
 import { createCloudProgressionStore, progressionStore } from "./progression-store";
 
 const kills = [{ instanceMapId: 33, encounterId: 2748, lastKillAt: "2026-11-18T01:00:00Z" }];
@@ -137,6 +137,7 @@ test("instance clears stay dark until their switch is on, then read one instance
   state.query.mockResolvedValue(clears);
   vi.stubEnv("EVERLOOT_INSTANCE_CLEARS", "");
   expect(await loadInstanceClears(33)).toBeNull();
+  expect(await readInstanceClears(33)).toBeNull();
   expect(state.query).not.toHaveBeenCalled();
   vi.stubEnv("EVERLOOT_INSTANCE_CLEARS", "1");
   vi.stubEnv("EVERLOOT_ARMORY", "1"); // the clears link armory pages
@@ -145,4 +146,9 @@ test("instance clears stay dark until their switch is on, then read one instance
   expect(JSON.parse(state.query.mock.calls[0][1].body)).toEqual({ p_map: 33 });
   state.query.mockRejectedValue(new Error("migration not applied"));
   expect(await loadInstanceClears(33)).toBeNull();
+  // The reader tells that failure from the switch off and from an instance with no boss to clear, which reads nothing.
+  expect(await readInstanceClears(33)).toBe("unreachable");
+  state.query.mockClear();
+  expect(await readInstanceClears(999999)).toBeNull();
+  expect(state.query).not.toHaveBeenCalled();
 });

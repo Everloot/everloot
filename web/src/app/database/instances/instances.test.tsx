@@ -16,9 +16,9 @@ vi.mock("@/lib/rollup-compute", async (importOriginal) => ({
 }));
 // No lore archive here: the lookup answers "no page" (a missing release is an outage, which marks the page degraded).
 vi.mock("@/lib/lore", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/lore")>()), loreForEntity: async () => null }));
-// Linked characters' public clears: none unless a test hands them in (null is the switch off or storage down).
+// Linked characters' public clears: none unless a test hands them in (null is the switch off, "unreachable" a failed read).
 const clears = vi.hoisted(() => ({ value: null as unknown }));
-vi.mock("@/lib/progression", () => ({ loadInstanceClears: async () => clears.value }));
+vi.mock("@/lib/progression", () => ({ readInstanceClears: async () => clears.value }));
 vi.mock("@/lib/instances", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/instances")>()),
   loadSightings: async () => state.seen,
@@ -110,14 +110,15 @@ test("the raids card gives the Barrow Deeps and Hyjal Summit entry facts Blizzar
   expect(text(group)).toContain("All three raids reset weekly, at the same time in each region, as Blizzard currently plans.");
 });
 
-test("a players-reported Barrow Deeps or Hyjal Summit page leads with Blizzard's entry facts; other instances have none", async () => {
+test("a players-reported Barrow Deeps or Hyjal Summit page puts Blizzard's entry facts after its quick facts and before its tabs; other instances have none", async () => {
   // SYNTHETIC: three installs zoned into a raid named Hyjal Summit from the same spot in Winterspring.
   const entrances = ["install-a", "install-b", "install-c"].map((installId) => ({ installId, instanceMapId: 9001, name: "Hyjal Summit", instanceType: "raid", mapId: 1452, x: 60, y: 30, capturedAt: "2026-11-04T20:00:00Z" }));
   state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances, encounters: [] } };
   try {
     const html = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "9001-hyjal-summit" }) }));
-    expect(html.indexOf('id="entry"')).toBeGreaterThan(html.indexOf("data-entity-header"));
-    expect(html.indexOf('id="entry"')).toBeLessThan(html.indexOf('data-slot="main"'));
+    expect(html.indexOf('id="entry"')).toBeGreaterThan(html.indexOf('data-slot="top"'));
+    expect(html.indexOf('id="entry"')).toBeLessThan(html.indexOf('role="tablist"'));
+    expect(text(html.split("data-entity-sidebar")[1]!)).toContain("A level 60 raid for 20 players.");
     const entry = text(html.split('id="entry"')[1]!.split("</section>")[0]!);
     expect(entry).toMatch(/\|Raid size\|20 players\|/);
     expect(entry).toContain("Summit of Mount Hyjal, near the World Tree Nordrassil");
@@ -175,10 +176,21 @@ test("an instance's page lists its level from the files or from Blizzard's raid 
   expect(await facts("249-onyxia-s-lair")).toMatch(/\|Level\|60\|Blizzard\|/);
 });
 
-test("Onyxia's attunement and faction starter pins precede its data tabs even without player reports", async () => {
+test("Onyxia's attunement and faction starter pins stand between its facts and its data tabs, even without player reports", async () => {
   const html = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "249-onyxia-s-lair" }) }));
-  expect(html.indexOf('id="attunement"')).toBeGreaterThan(html.indexOf("data-entity-header"));
-  expect(html.indexOf('id="attunement"')).toBeLessThan(html.indexOf('data-slot="main"'));
+  expect(html.indexOf('id="attunement"')).toBeGreaterThan(html.indexOf('data-slot="top"'));
+  expect(html.indexOf('id="attunement"')).toBeLessThan(html.indexOf('role="tablist"'));
+  // The header carries no navigation of its own: the facts link the steps, and the tabs do the rest.
+  const header = html.split("data-entity-header")[1]!.split("</header>")[0]!;
+  expect(header).not.toContain('href="#');
+  expect(html.match(/href="#attunement"/g)).toHaveLength(1);
+  for (const id of ["maps", "entrance", "quests", "loot"]) {
+    expect(html).not.toContain(`href="#${id}"`);
+    expect(html).toContain(`id="${id}"`); // the hash other pages link still lands on the tabs
+  }
+  const short = text(html.split("data-entity-sidebar")[1]!);
+  expect(short).toContain("A level 60 raid for 40 players.");
+  expect(short).toContain("Every raider must carry the Drakefire Amulet.");
   expect(html).toContain('href="/database/items/16309"');
   expect(html).toContain('id="attunement-alliance"');
   expect(html).toContain('id="attunement-horde"');
@@ -263,9 +275,7 @@ test("an instance's page links its prep page only when a published wiki page bin
     // The published fixture binds the Deadmines; the draft fixture binds Ragefire Chasm.
     const prepared = await page("36-deadmines");
     expect(prepared.split('data-slot="top"')[0]).toMatch(/<a\b[^>]*href="\/wiki\/test-dungeon"[^>]*>Prepare for this dungeon<\/a>/);
-    expect(prepared).toContain('href="#entrance"');
-    expect(prepared).toContain('href="#quests"');
-    expect(prepared).toContain('href="#loot"');
+    expect(prepared.split("data-entity-header")[1]!.split("</header>")[0]).not.toContain('href="#');
     const draft = await page("389-ragefire-chasm");
     expect(draft).not.toContain("Prepare for this");
     expect(draft).not.toContain("/wiki/");
@@ -352,34 +362,34 @@ test("a boss tied to its creature by loot timing lists that creature's loot, as 
   }
 });
 
-test("a boss whose creature one install looted shows the reported rate; one nobody looted says so", async () => {
+test("a boss whose creature one install looted shows the reported rate; one nobody looted says so beside it", async () => {
   state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: killed(389, 2732, 11517) } };
   state.loot = looted(11517, ["install-a"], 2);
   try {
     const short = await lootOf("389-ragefire-chasm");
     expect(text(short)).toContain("reported by 1 player");
     expect(short).toContain("/database/items/");
-    state.loot = new Map();
-    expect(text(await lootOf("389-ragefire-chasm"))).toContain("Nobody has looted this NPC in Forever yet.");
+    // A second boss is tied to a creature nobody looted: its line says so, and its row has no loot to open.
+    state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: [...killed(389, 2732, 11517), ...killed(389, 2735, 11519)] } };
+    const html = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) }));
+    expect(text(panel(html, "loot"))).toContain("Nobody has looted this NPC in Forever yet.");
+    expect(html.match(/>View loot</g)).toHaveLength(1);
   } finally {
     state.seen = { unreachable: true };
     state.loot = new Map();
   }
 });
 
-test("the loot section names every boss with no creature yet in one line, not once per boss, and says storage is down when it is", async () => {
+test("with no creature tied to any boss, one line under the tabs says so and no link leads to an empty loot tab; storage down keeps the tab and says it", async () => {
   state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: killed(389, 2732, 11517).slice(0, 1) } };
   state.loot = looted(11517, INSTALLS, 2);
   try {
-    const none = await lootOf("389-ragefire-chasm");
     // The files list four encounters; one install is short of 3, so no creature is tied to any of them.
-    expect(none.match(/data-boss-loot=/g)).toBeNull();
-    expect(none.match(/data-boss-loot-pending/g)).toHaveLength(1);
-    expect(none.match(/Boss loot shows once 3 installs report which creature dropped it\./g)).toHaveLength(1);
-    expect(none).not.toContain("no creature is tied to this boss");
-    expect(text(none)).toContain("Not reported yet: |Oggleflint|, |Taragaman the Hungerer|");
-    expect(none).not.toContain("/database/items/");
-    expect(none).not.toContain("/database/npcs/");
+    const html = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) }));
+    expect(html).not.toContain('data-tab-panel="loot"');
+    expect(html).not.toContain("View loot");
+    expect(html.match(/boss loot shows once 3 installs report which creature dropped it\./g)).toHaveLength(1);
+    expect(html).not.toContain("/database/npcs/11517");
   } finally {
     state.seen = { unreachable: true };
     state.loot = new Map();
@@ -387,6 +397,33 @@ test("the loot section names every boss with no creature yet in one line, not on
   const down = await lootOf("389-ragefire-chasm");
   expect(text(down)).toContain("Storage unreachable.");
   expect(down).not.toContain("<table");
+});
+
+test("a tied creature nobody looted is a line under the tabs, not an empty loot tab or a link to one", async () => {
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: killed(389, 2732, 11517) } };
+  const page = async () => renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) }));
+  try {
+    const none = await page();
+    expect(none).not.toContain('data-tab-panel="loot"');
+    expect(none).not.toContain("View loot");
+    expect(none).toContain("No loot reported yet: nobody has looted the creatures tied to the bosses here.");
+    // Looted, and nothing in the windows: that is a report, so it keeps its tab.
+    state.loot = new Map([["npc:11517", { windows: 6, installs: new Set(INSTALLS), first: "2026-11-03T20:00:00Z", last: "2026-11-04T20:00:00Z", items: new Map() }]]);
+    const empty = await page();
+    expect(text(panel(empty, "loot"))).toContain("No items observed in");
+    expect(empty).toContain("View loot");
+    expect(empty).not.toContain("No loot reported yet");
+    // A failed read is not "none" either.
+    state.lootDown = true;
+    const down = await page();
+    expect(text(panel(down, "loot"))).toContain("Storage unreachable.");
+    expect(down).toContain("View loot");
+    expect(down).not.toContain("No loot reported yet");
+  } finally {
+    state.seen = { unreachable: true };
+    state.loot = new Map();
+    state.lootDown = false;
+  }
 });
 
 test("the entrance column and its line follow the data: one line while none is confirmed, the column once one is", async () => {
@@ -473,11 +510,6 @@ test("an instance's page lists the quests 3 installs file under its name, with i
     expect(text(row)).toContain("Nov 4, 2026");
     expect(quests).not.toContain("/database/quests/1098");
     expect(quests).not.toContain("/database/quests/1014");
-    // Every boss the files list is in the loot section, none with a creature tied yet.
-    const loot = await lootOf("33-shadowfang-keep");
-    expect(loot.match(/data-boss-loot-pending/g)).toHaveLength(1);
-    expect(loot.match(/<a [^>]*href="\/database\/bosses\//g)).toHaveLength(8);
-    expect(text(loot)).toContain("|Archmage Arugal|. Boss loot shows once 3 installs report which creature dropped it.");
   } finally {
     state.seen = { unreachable: true };
     state.quests = [];
@@ -488,7 +520,9 @@ test("an instance with no quest filed under its name says not reported yet; with
   state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: [] } };
   state.quests = reportedQuest(1013, "The Book of Ur", "Shadowfang Keep", INSTALLS);
   try {
-    expect(text(await questsOf("389-ragefire-chasm"))).toContain("Not reported yet: no quest has 3 installs filing it under Ragefire Chasm in the quest log.");
+    const html = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) }));
+    expect(html).not.toContain('data-tab-panel="quests"');
+    expect(text(html.split("data-instance-missing")[1]!.split("</ul>")[0]!)).toContain("Not reported yet: no quest has 3 installs filing it under Ragefire Chasm in the quest log.");
   } finally {
     state.seen = { unreachable: true };
     state.quests = [];
@@ -555,9 +589,28 @@ test("an instance's page counts linked characters' clears and each boss's kills,
   for (const name of ["Mira", "Tavi", "Ash", "/armory/us/"]) expect(section).not.toContain(name);
   const boss = section.split("<tr").find((r) => r.includes("Oggleflint")) ?? "";
   expect([...boss.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/g)].map((m) => text(m[1]!).replace(/^\||\|$/g, ""))).toEqual(["Oggleflint", "3", "7"]);
+  // No linked character has a kill here: a line under the tabs, not a tab of zeroes.
+  clears.value = instanceClears(389, []);
+  const zero = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) }));
+  expect(zero).not.toContain('data-tab-panel="clears"');
+  expect(zero).toContain("No clears yet: no linked character has a synced boss kill here.");
   clears.value = null;
   const off = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) }));
   expect(off).not.toContain('data-tab-panel="clears"');
+  // A failed read keeps the tab, says so and is not cached as a full page.
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: [] } };
+  try {
+    const page = async () => renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) }));
+    expect(edgeDegraded(await page())).toBe(false);
+    clears.value = "unreachable";
+    const down = await page();
+    expect(text(panel(down, "clears"))).toContain("Storage unreachable.");
+    expect(down).not.toContain("No clears yet");
+    expect(edgeDegraded(down)).toBe(true);
+  } finally {
+    state.seen = { unreachable: true };
+    clears.value = null;
+  }
 });
 
 const loading = (mapId: number, heldBack = false) => ({ mapId, name: "Ragefire Chasm", kind: "dungeon", heldBack, url: `https://a.test/loading/${mapId}.webp`, width: 1024, small: { url: `https://a.test/loading/${mapId}-small.webp`, width: 256 } });
@@ -574,7 +627,6 @@ test("the maps tab separates interior floor images and the outdoor entrance map"
     expect(maps).not.toContain("https://a.test/maps/3.webp");
     expect(maps).toContain("Outdoor entrance map");
     expect(maps).toContain("https://a.test/maps/orgrimmar.webp");
-    expect(html).toContain('href="#maps"');
   } finally {
     art.assets = null;
   }
@@ -602,19 +654,20 @@ test("an instance's header and top band show its loading screen when the upload 
   }
 });
 
-test("an instance's sections are tabs like the other entity pages, in the wide-screen layout, with one-line empty states", async () => {
+test("an instance's sections are tabs like the other entity pages, in the wide-screen layout; the ones with nothing reported are lines, not tabs", async () => {
   state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: [] } };
   try {
     const html = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) }));
     expect(html).toContain('class="entity-layout');
     expect(html.split("data-entity-sidebar")[1]).toContain("In short");
     expect(html).toContain('role="tablist"');
-    for (const id of ["bosses", "loot", "maps", "entrance", "quests"]) expect(html).toContain(`data-tab-panel="${id}"`);
+    for (const id of ["bosses", "maps", "entrance"]) expect(html).toContain(`data-tab-panel="${id}"`);
+    for (const id of ["loot", "quests", "clears"]) expect(html).not.toContain(`data-tab-panel="${id}"`);
     expect(panel(html, "maps")).toContain("Interior floor map unavailable");
     // No 20 px section headings for the data, and the empty lines are the shared one-line EmptyTab, not framed boxes with a button.
     expect(html).not.toMatch(/<h2[^>]*>(Bosses|Loot|Entrance|Quests)</);
     expect(html).not.toContain("btn shrink-0");
-    expect(text(panel(html, "quests"))).toContain("Not reported yet: no quest has 3 installs filing it under Ragefire Chasm in the quest log.");
+    expect(text(html.split("data-instance-missing")[1]!.split("</ul>")[0]!)).toContain("Not reported yet: no quest has 3 installs filing it under Ragefire Chasm in the quest log.");
   } finally {
     state.seen = { unreachable: true };
   }
@@ -624,11 +677,17 @@ test("each boss in the Bosses tab and the loot section links its boss page", asy
   const html = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "389-ragefire-chasm" }) }));
   const bosses = panel(html, "bosses");
   for (const href of ["/database/bosses/2732-oggleflint", "/database/bosses/2735-bazzalan"]) expect(bosses).toContain(`href="${href}"`);
-  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: [] } };
+  // One boss has a creature; the ones still waiting are named in the loot tab's pending line, once.
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: killed(389, 2732, 11517) } };
+  state.loot = looted(11517, INSTALLS, 2);
   try {
-    expect(await lootOf("389-ragefire-chasm")).toContain('href="/database/bosses/2732-oggleflint"');
+    const loot = await lootOf("389-ragefire-chasm");
+    expect(loot).toContain('href="/database/bosses/2732-oggleflint"');
+    expect(loot.match(/data-boss-loot-pending/g)).toHaveLength(1);
+    expect(loot.split("data-boss-loot-pending")[1]).toContain('href="/database/bosses/2735-bazzalan"');
   } finally {
     state.seen = { unreachable: true };
+    state.loot = new Map();
   }
 });
 
