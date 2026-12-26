@@ -16,7 +16,7 @@ does not post to Discord, open pull requests or hit the site from its own copy.
 | [`checks.yml`](../.github/workflows/checks.yml) | Every pull request, push to `main`, manual | Nothing | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) |
 | [`deploy-worker.yml`](../.github/workflows/deploy-worker.yml) | `Release checks` completed on `main`, manual | The live site (Cloudflare Worker) | [`2026-10-28-cloudflare-workers-migration.md`](2026-10-28-cloudflare-workers-migration.md) |
 | [`desktop-release.yml`](../.github/workflows/desktop-release.yml) | Tag `desktop-v*`, manual (dry run) | A GitHub release with the installers and `SHA256SUMS` | [`../desktop/README.md`](../desktop/README.md#release) |
-| [`discord-bridge.yml`](../.github/workflows/discord-bridge.yml) | `*/10 * * * *`, issues, release, discussion, push to `main`, `pull_request_target`, manual | Discord posts; GitHub issues mirrored from `#bug-reports` | [`2026-10-28-maintainer-access-and-support.md`](design/specs/2026-10-28-maintainer-access-and-support.md) |
+| [`discord-bridge.yml`](../.github/workflows/discord-bridge.yml) | `*/10 * * * *`, issues, release, discussion, push to `main`, `pull_request` (opened), manual | Discord posts; GitHub issues mirrored from `#bug-reports` | [`2026-10-28-maintainer-access-and-support.md`](design/specs/2026-10-28-maintainer-access-and-support.md) |
 | [`ecosystem.yml`](../.github/workflows/ecosystem.yml) | `23 */6 * * *`, manual | A rolling pull request from `data/ecosystem`; never merges | [`2026-10-18-ecosystem-tracker.md`](design/specs/2026-10-18-ecosystem-tracker.md) |
 | [`mcp-image.yml`](../.github/workflows/mcp-image.yml) | Manual | The `everloot-mcp` container image on GitHub Container Registry | [`2026-10-16-open-source-everloot.md`](design/plans/2026-10-16-open-source-everloot.md) |
 | [`nightly.yml`](../.github/workflows/nightly.yml) | `17 6 * * *`, manual | A `nightly-*` pre-release of the addon; deletes all but the newest five | [`RELEASING.md`](RELEASING.md#nightly) |
@@ -125,7 +125,7 @@ Cron times are UTC.
 
 - **Trigger.** `*/10 * * * *` and `0 16 * * 1` (Mondays); issues opened, edited, closed, reopened, labeled or unlabeled; a
   release published; a discussion created; a push to `main`; a pull request opened
-  (`pull_request_target`); and by hand. Sync runs queue behind each other; posts never wait.
+  from a branch in this repository, except by Dependabot; and by hand. Sync runs queue behind each other; posts never wait.
 - **What it does.** Runs `scripts/discord_bridge.py` from the default branch. The scheduled and
   issue-driven runs mirror `#help` posts tagged Bug and `#ideas` posts with GitHub issues (labelled
   `bug` or `idea`; add `planned` to an idea to tag it Planned), keep the known-issues list in the pinned
@@ -133,8 +133,9 @@ Cron times are UTC.
   answer Discord's "joined" message in `#general` with a hello that pings the maintainer. The Monday
   run posts last week's merged `feat`/`fix`/`perf` pull requests for the site, addon, app and MCP in
   `#updates`. An addon or desktop release (dispatched by its release workflow), discussion, commit
-  to `main` or new pull request becomes a post in the matching channel. The `pull_request_target` run reads the event as text only; it never checks out or runs
-  code from the pull request.
+  to `main` or new pull request becomes a post in the matching channel. The `pull_request` run reads the event as text only; it never checks out or runs
+  code from the pull request. Pull requests from forks and from Dependabot are skipped, because GitHub
+  gives them no secrets.
 - **What it needs.** `DISCORD_BOT_TOKEN` (secret). The built-in token writes issues.
 - **A failure means.** A post was not made or a sync did not finish; the next scheduled run tries
   the sync again. Nothing opens an issue about it, so the Actions tab is the place to look.
