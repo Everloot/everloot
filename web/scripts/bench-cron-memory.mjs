@@ -1,0 +1,190 @@
+#!/usr/bin/env node
+// Memory of one whole snapshot pass in the built cron Worker, at several retained-market sizes (#2085):
+//
+//   npm run bench:cron-memory                         sizes 1, 4, 7 and 10 MiB (MARKET_MAX_BYTES) under a 128 MiB heap
+//   npm run bench:cron-memory -- --sizes 3.2 --cap 0  one size, no cap
+//
+// It bundles the Worker as a deploy would (`wrangler deploy --dry-run`), runs it in workerd through Miniflare, and
+// sends the request the cron sends. R2 and the upload index are synthetic and live in this process. The build and this
+// script refuse any connection to another machine, and the build gets no storage credential (scripts/offline.mjs).
+// V8's inspector is asked for the heap about every 10 ms: a peak between two samples is not seen.
+//
+//   --sizes   retained market sizes in MiB, comma separated    --cap     V8 heap cap in MiB, 0 for none (128)
+//   --houses  auction houses, 3 to 15 (15)                     --uploads new uploads the pass folds (100)
+//   --bundle  a bundle directory to use instead of building    --json    write the rows to this file
+//   --build   build the Worker first: needed after a code change, and done when .open-next is missing
+//   --fail    refuse the writes of corpus, market, completion, census or heartbeat: the row must say `failed`
+//   --measured  one more size in MiB: calibration at the size production's market.json has. The maintainer supplies it.
+//
+// The local cap is not Cloudflare's limit: V8's heap is one part of what the platform counts, and the platform lets an
+// isolate pass 128 MB for a moment. So when a size runs in production and runs out of memory here, that is recorded as
+// the offset between the two (--measured looks for the first cap that passes), not as a broken Worker. A pass that
+// ends `failed` is not a memory result and has no offset (scripts/bench-calibration.mjs).
+//
+// Reading the table: `idle` is the started isolate before any request. `loaded` is the first storage call, when the
+// server has loaded and no data is read yet: what a pass adds is the peak above it. Heap figures include garbage V8
+// has not collected yet. `seconds` is the whole pass on this machine, with storage that answers at once. The corpus,
+// completion and census snapshots start empty, so only the market's size is modelled. `crashed` means the process ended
+// during the pass; under a cap that is V8 out of memory, and its own message is on stderr.
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { calibrate } from "./bench-calibration.mjs";
+import { retainedMarket } from "./bench-market-fixture.mjs";
+import { STEPS, syntheticStorage, unwritten } from "./bench-storage.mjs";
+import { buildOffline, offlineEnv } from "./offline.mjs";
+
+const WEB = fileURLToPath(new URL("..", import.meta.url));
+const MIB = 1024 * 1024;
+const SECRET = "synthetic-cron-secret";
+const { values: args } = parseArgs({ options: {
+  sizes: { type: "string", default: "1,4,7,10" }, cap: { type: "string", default: "128" }, houses: { type: "string", default: "15" },
+  uploads: { type: "string", default: "100" }, bundle: { type: "string" }, json: { type: "string" }, measured: { type: "string" },
+  build: { type: "boolean", default: false }, fail: { type: "string" },
+} });
+const number = (name, min, max) => {
+  const n = Number(args[name]);
+  if (!Number.isInteger(n) || n < min || n > max) throw new Error(`--${name} must be a whole number from ${min} to ${max}`);
+  return n;
+};
+if (args.fail !== undefined && !(args.fail in STEPS)) throw new Error(`--fail is one of ${Object.keys(STEPS).join(", ")}`);
+const cap = number("cap", 0, 4096), houses = number("houses", 3, 15), uploads = number("uploads", 1, 1500);
+const measured = args.measured === undefined ? null : Number(args.measured);
+const sizes = [...args.sizes.split(",").map(Number), ...(measured === null ? [] : [measured])];
+if (sizes.some((s) => !(s > 0 && s <= 10))) throw new Error("sizes are MiB, above 0 and at most 10 (MARKET_MAX_BYTES)");
+
+function run(command, argv) {
+  const done = spawnSync(process.execPath, [command, ...argv], { cwd: WEB, env: offlineEnv(), stdio: ["ignore", "ignore", "inherit"] });
+  if (done.status !== 0) throw new Error(`${relative(WEB, command)} ${argv.join(" ")} failed`);
+}
+
+/** The cron Worker's modules, as a deploy uploads them. */
+function bundle() {
+  let dir = args.bundle, temporary = null;
+  if (!dir) {
+    if (args.build || !existsSync(join(WEB, ".open-next/cf-entry.mjs"))) buildOffline(WEB);
+    dir = temporary = mkdtempSync(join(tmpdir(), "bench-cron-"));
+    run(join(WEB, "node_modules/wrangler/bin/wrangler.js"), ["deploy", "--dry-run", "--outdir", dir, "-c", "wrangler.cron.jsonc"]);
+  }
+  const typeOf = (name) => name === "cf-entry.js" ? "ESModule" : name.endsWith(".wasm") ? "CompiledWasm" : name.endsWith(".bin") ? "Data" : name.startsWith("repo/") ? "Text" : null;
+  const modules = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).flatMap((f) => {
+    const path = join(f.parentPath, f.name);
+    const type = typeOf(relative(dir, path).replaceAll("\\", "/"));
+    return type ? [{ type, path, contents: readFileSync(path) }] : [];
+  }).sort((a, b) => Number(b.type === "ESModule") - Number(a.type === "ESModule"));
+  if (temporary) rmSync(temporary, { recursive: true, force: true });
+  if (modules[0]?.type !== "ESModule") throw new Error(`no cf-entry.js in ${dir}`);
+  return { dir, modules };
+}
+
+const freePort = () => new Promise((ok, fail) => {
+  const server = createServer().once("error", fail).listen(0, "127.0.0.1", () => { const { port } = server.address(); server.close(() => ok(port)); });
+});
+
+/** A session on the Worker's V8 inspector. */
+async function inspect(port) {
+  const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+  const target = targets.find((t) => t.webSocketDebuggerUrl && t.title?.includes("everloot-cron"));
+  if (!target) throw new Error(`the inspector lists no everloot-cron: ${targets.map((t) => t.title).join(", ")}`);
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((ok, fail) => { socket.onopen = ok; socket.onerror = () => fail(new Error("no inspector")); });
+  const waiting = new Map();
+  let id = 0, open = true;
+  const end = () => { open = false; for (const { fail } of waiting.values()) fail(new Error("the Worker is gone")); waiting.clear(); };
+  socket.onclose = end;
+  socket.onmessage = ({ data }) => { const m = JSON.parse(data); waiting.get(m.id)?.ok(m.result ?? {}); waiting.delete(m.id); };
+  return {
+    send: (method) => new Promise((ok, fail) => {
+      if (!open) return fail(new Error("the Worker is gone"));
+      const timer = setTimeout(() => fail(new Error(`${method} timed out`)), 20_000);
+      const settle = (done) => (value) => { clearTimeout(timer); done(value); };
+      waiting.set(++id, { ok: settle(ok), fail: settle(fail) });
+      socket.send(JSON.stringify({ id, method }));
+    }),
+    gone: () => !open,
+    close: () => { end(); socket.close(); },
+  };
+}
+
+const { dir, modules } = bundle();
+const { Miniflare, convertV4MiniflareOptions } = await import("miniflare");
+const vars = JSON.parse(readFileSync(join(WEB, "wrangler.cron.jsonc"), "utf8").replace(/^\s*\/\/.*$/gm, "")).vars;
+
+/** One cold isolate, one pass. */
+async function pass(size, heapCap) {
+  const now = Date.now();
+  // 60,000 open scans are over 5 MiB on their own: a market below 7 MiB holds fewer, in proportion.
+  const openEntries = Math.min(60_000, Math.floor((size / 7) * 60_000));
+  const fixture = retainedMarket({ now, bytes: Math.floor(size * MIB), houses, openEntries, lastReceivedAt: new Date(now - 3_600_000).toISOString(), lastIds: ["before"] });
+  const store = syntheticStorage({ now, market: fixture.body, uploads, houses, fail: args.fail });
+  const inspectorPort = await freePort();
+  if (heapCap) process.env.MINIFLARE_WORKERD_V8_FLAGS = `--max-heap-size=${heapCap}`;
+  else delete process.env.MINIFLARE_WORKERD_V8_FLAGS;
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    inspectorPort,
+    workers: [{
+      name: "everloot-cron", modulesRoot: dir, modules, compatibilityDate: "2026-10-01", compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
+      bindings: {
+        ...vars, CRON_SECRET: SECRET, R2_ACCOUNT_ID: "bench", R2_BUCKET: "bench", R2_ACCESS_KEY_ID: "synthetic", R2_SECRET_ACCESS_KEY: "synthetic",
+        SUPABASE_URL: "https://index.invalid", SUPABASE_SERVICE_ROLE_KEY: "synthetic",
+      },
+      serviceBindings: { WORKER_SELF_REFERENCE: "everloot-cron" }, r2Buckets: ["NEXT_INC_CACHE_R2_BUCKET"],
+      d1Databases: ["NEXT_TAG_CACHE_D1", "KNOWLEDGE_D1"], durableObjects: { NEXT_CACHE_DO_QUEUE: "DOQueueHandler" }, outboundService: store.handler,
+    }],
+  }));
+  const peak = { used: 0, committed: 0, external: 0 };
+  let seconds = null, idle = 0, loaded = null, crashed = false, answer = null, sampling = true, inspector = null;
+  try {
+    await mf.ready;
+    inspector = await inspect(inspectorPort);
+    await inspector.send("Runtime.enable");
+    idle = (await inspector.send("Runtime.getHeapUsage")).usedSize;
+    const sampler = (async () => {
+      while (sampling) {
+        const asked = store.asked();
+        const heap = await inspector.send("Runtime.getHeapUsage").catch(() => null);
+        if (!heap) return;
+        if (asked) loaded ??= heap.usedSize;
+        peak.used = Math.max(peak.used, heap.usedSize);
+        peak.committed = Math.max(peak.committed, heap.totalSize);
+        peak.external = Math.max(peak.external, heap.backingStorageSize ?? 0);
+        await new Promise((ok) => setTimeout(ok, 10));
+      }
+    })();
+    const from = performance.now();
+    try {
+      const res = await mf.dispatchFetch("https://everloot.app/api/cron/snapshot", { headers: { authorization: `Bearer ${SECRET}` }, signal: AbortSignal.timeout(120_000) });
+      answer = await res.json();
+      seconds = +((performance.now() - from) / 1000).toFixed(1);
+    } catch { /* out of memory ends the process, and the request with it */ }
+    sampling = false;
+    await sampler;
+    crashed = inspector.gone();
+  } finally {
+    inspector?.close();
+    await mf.dispose().catch(() => {});
+  }
+  const written = store.objects.get("snapshots/market.json");
+  const missing = unwritten(store.objects);
+  const ok = answer?.ok === true && answer.market?.added === uploads && missing.length === 0;
+  const mib = (bytes) => +(bytes / MIB).toFixed(1);
+  return {
+    retainedMiB: +(fixture.bytes / MIB).toFixed(2), houses, openScans: fixture.openEntries, closedDays: fixture.closedDays, heapCapMiB: heapCap || null,
+    result: ok ? "ok" : crashed ? "crashed" : "failed", seconds,
+    idleMiB: mib(idle), loadedMiB: loaded === null ? null : mib(loaded), peakUsedMiB: mib(peak.used), peakCommittedMiB: mib(peak.committed), peakBuffersMiB: mib(peak.external),
+    writtenMiB: ok ? +(written.body.length / MIB).toFixed(2) : null, released: answer?.market?.released ?? null, trimmedDays: answer?.market?.trimmedDays ?? null,
+    ...(ok ? {} : { detail: `${missing.length ? `not written: ${missing.join(", ")}; ` : ""}${answer ? JSON.stringify(answer) : "no answer"}` }),
+  };
+}
+
+const rows = [];
+for (const size of sizes) rows.push(await pass(size, cap));
+console.table(rows.map(({ detail: _detail, closedDays: _closed, ...row }) => row));
+for (const row of rows) if (row.detail) console.log(`${row.retainedMiB} MiB ${row.result}: ${row.detail}`);
+if (measured !== null) console.log(await calibrate(rows.at(-1), cap, (next) => pass(measured, next)));
+if (args.json) writeFileSync(args.json, JSON.stringify(rows, null, 2));
+if (rows.some((r) => r.result !== "ok")) process.exitCode = 1;

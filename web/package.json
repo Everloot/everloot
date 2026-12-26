@@ -20,7 +20,8 @@
     "stored-views": "tsx --tsconfig tsconfig.scripts.json scripts/stored-views.ts",
     "cf:build": "opennextjs-cloudflare build && node scripts/cf-bundle-files.mjs",
     "cf:preview": "npm run cf:build && opennextjs-cloudflare preview",
-    "cf:deploy": "node scripts/cf-deploy.mjs"
+    "cf:deploy": "node scripts/cf-deploy.mjs",
+    "bench:cron-memory": "node --no-warnings scripts/bench-cron-memory.mjs"
   },
   "dependencies": {
     "@everloot/protocol": "file:../packages/protocol",

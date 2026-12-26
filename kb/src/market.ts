@@ -38,6 +38,7 @@
  * Trusted installs (trusted-source.ts): while few players upload, a scan from one of Everloot's own installs
  * is folded with TRUSTED_REPORTER as its reporter, and a day with that reporter in it is public under 3.
  */
+import { jsonBytes } from "./json-parts.js";
 import { AUCTION_HOUSES, UPLOAD_LIMITS, validRealm, type AuctionHouse } from "@everloot/protocol";
 import { z } from "zod";
 import { AUCTION_AGREEMENT } from "./auction-history.js";
@@ -244,8 +245,11 @@ function publicOf(installs: Record<string, InstallScan>): ClosedDay | null {
 /** Every bucket of the state: the house-unknown realm views, then the per-house views. */
 const buckets = (state: MarketState): Record<string, RealmDays>[] => [state.realms, state.houses ?? {}];
 
-/** Bytes of the serialised rollup, for the MARKET_MAX_BYTES guard. */
-export const marketBytes = (state: MarketState) => Buffer.byteLength(JSON.stringify(state));
+/** Levels of the state above one item (state, bucket map, bucket, items): it is written out an item at a time. */
+const ITEM_LEVELS = 4;
+
+/** Bytes of the serialised rollup, for the MARKET_MAX_BYTES guard. Measured an item at a time, never as one string. */
+export const marketBytes = (state: MarketState) => jsonBytes(state, ITEM_LEVELS);
 
 /** What a fold left out, so a full rollup is reported rather than silent. */
 export interface FoldStats {
@@ -265,10 +269,20 @@ export interface FoldStats {
  * only: its house's, or the realm-wide one when it names no house, so a new fold never mixes houses. The realm cap
  * counts realms, not buckets: a realm's houses share its place.
  * A scan from a `trusted` install, and any open scan already stored from one, gets TRUSTED_REPORTER as its reporter.
+ * `previous` is left as it was; `foldMarketInPlace` is the same fold without the copy.
  */
 export function foldMarket(previous: MarketState, records: readonly unknown[], now: Date, limits: Partial<typeof MARKET_LIMITS> = {}, stats?: FoldStats, trusted: ReadonlySet<string> = new Set()): MarketState {
+  const state = structuredClone(previous);
+  foldMarketInPlace(state, records, now, limits, stats, trusted);
+  return state;
+}
+
+/**
+ * `foldMarket` on a state the caller owns: `state` itself changes. A full rollup is tens of megabytes parsed, so a run
+ * that folds many batches must not copy it for each (#2085). After an error the state is half folded: throw it away.
+ */
+export function foldMarketInPlace(state: MarketState, records: readonly unknown[], now: Date, limits: Partial<typeof MARKET_LIMITS> = {}, stats?: FoldStats, trusted: ReadonlySet<string> = new Set()): void {
   const cap = { ...MARKET_LIMITS, ...limits };
-  const state: MarketState = structuredClone(previous);
   const itemCounts = new Map<RealmDays, number>();
   const countOf = (realm: RealmDays) => itemCounts.get(realm) ?? Object.keys(realm.items).length;
   const drop = (n = 1) => { if (stats) stats.dropped += n; };
@@ -400,7 +414,6 @@ export function foldMarket(previous: MarketState, records: readonly unknown[], n
     }
   }
   if (state.houses && !Object.keys(state.houses).length) delete state.houses;
-  return state;
 }
 
 /**
@@ -409,9 +422,14 @@ export function foldMarket(previous: MarketState, records: readonly unknown[], n
  * The input is left as it was. `trimmedDays` says how many days went, so the cron can report it.
  */
 export function trimMarket(state: MarketState, maxBytes: number): { state: MarketState; trimmedDays: number } {
-  let bytes = marketBytes(state);
-  if (bytes <= maxBytes) return { state, trimmedDays: 0 };
-  const out: MarketState = structuredClone(state);
+  if (marketBytes(state) <= maxBytes) return { state, trimmedDays: 0 };
+  const out = structuredClone(state);
+  return { state: out, trimmedDays: trimMarketInPlace(out, maxBytes) };
+}
+
+/** `trimMarket` on a state the caller owns: `out` itself changes. Returns how many days went. */
+export function trimMarketInPlace(out: MarketState, maxBytes: number): number {
+  let bytes = marketBytes(out);
   let trimmedDays = 0;
   while (bytes > maxBytes) {
     let oldest: string | null = null;
@@ -434,7 +452,7 @@ export function trimMarket(state: MarketState, maxBytes: number): { state: Marke
     trimmedDays++;
     bytes = marketBytes(out);
   }
-  return { state: out, trimmedDays };
+  return trimmedDays;
 }
 
 function publicDays(days: ItemDays, now: Date): PublicDay[] {
