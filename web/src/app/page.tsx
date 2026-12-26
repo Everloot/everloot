@@ -21,6 +21,10 @@ import { BannerArt } from "@/components/game/PageBanner";
 import LivePanels from "@/components/home/LivePanels";
 import { loadHomeLadder, loadHomeNewest, loadHomeWeek } from "@/lib/home-live";
 import { keepBriefly } from "@/lib/degraded-render";
+// Only whether the pages are on; no character or guild is read here.
+import { armoryOn } from "@/lib/armory";
+import { guildsOn } from "@/lib/guild-switch";
+import { playerPagesOn } from "@/lib/player-pages";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/", types: FEED },
@@ -83,7 +87,7 @@ export default async function Home() {
           <p className="mt-4 max-w-[40ch] text-lg text-fg-2 sm:mt-6">
             The open WoW: Forever database, written by the addons of the people who play it.
           </p>
-          <div className="mt-6 sm:mt-8"><HomeSearch /></div>
+          <div className="mt-6 sm:mt-8"><HomeSearch players={playerPagesOn() || armoryOn()} guilds={guildsOn() || armoryOn()} /></div>
         </Banner>
       </section>
 
