@@ -1,8 +1,11 @@
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { edgeDegraded } from "@/lib/cf-edge-cache";
+
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: Document } } };
 
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 // Storage is down unless a test hands in sightings: the pages are then built from the game files alone, which is
@@ -132,6 +135,18 @@ test("a players-reported Barrow Deeps or Hyjal Summit page leads with Blizzard's
   }
   const other = renderToStaticMarkup(await InstancePage({ params: Promise.resolve({ instance: "409-molten-core" }) }));
   expect(other).not.toContain('id="entry"');
+});
+
+test("the phone's Filters button counts New in Forever with the other filters, and Clear filters lifts it too", async () => {
+  const page = async (search: Record<string, string>) => renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve(search) }));
+  const count = (html: string) => new JSDOM(html).window.document.querySelector('[for="filter-sheet-instance-filters"]')?.textContent?.trim();
+  expect(count(await page({}))).toBe("Filters");
+  expect(count(await page({ new: "1" }))).toBe("Filters (1)");
+  const both = await page({ type: "raid", new: "1", per: "25" });
+  expect(count(both)).toBe("Filters (2)");
+  const clear = [...both.matchAll(/<a[^>]*href="([^"]*)"[^>]*>Clear filters<\/a>/g)].map((m) => m[1]);
+  expect(clear.length).toBeGreaterThan(0);
+  for (const href of clear) expect(href).toBe("/database/instances?per=25");
 });
 
 test("New in Forever includes announced dungeons under the same finder, without inventing a database record", async () => {
