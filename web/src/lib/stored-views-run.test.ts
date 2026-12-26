@@ -3,7 +3,7 @@ import { runStoredViewsJob, stepRunner, type StoredViewsResult } from "./stored-
 
 const history = async () => {};
 const none: StoredViewsResult = {
-  settled: null, itemView: null, npcFacts: null, aggregates: null, searchNames: null, farmAreas: null, instanceFacts: null, rankingWeeks: null, auctionHistory: null, professions: null, mapPins: null, mapCells: null, creatureHeat: null,
+  settled: null, itemView: null, npcFacts: null, aggregates: null, searchNames: null, farmAreas: null, instanceFacts: null, rankingWeeks: null, censusView: null, auctionHistory: null, professions: null, mapPins: null, mapCells: null, creatureHeat: null, agreedMounts: null,
   databaseActivity: null, guildLadder: null, marketBoards: null, coverage: null, auctionReports: null, failed: [], timings: {},
 };
 
@@ -90,4 +90,81 @@ test("a fold that failed before the views is named first in failed and in the he
   expect(run).toHaveBeenCalledOnce();
   expect(result.failed).toEqual(["snapshot", "coverage"]);
   expect(record).toHaveBeenCalledWith(expect.objectContaining({ dataAsOf: "2026-11-22T14:50:12Z", failed: ["snapshot", "coverage"] }));
+});
+/** runStoredViews with a census in a store that holds nothing else: the other steps fail on the unreachable corpus. */
+async function censusRun(opts: { files: Map<string, { body: string; stamp: string }>; time: string; loadCensus: () => Promise<unknown>; refuse?: string; retries?: number }) {
+  vi.resetModules();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  for (const name of ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"]) vi.stubEnv(name, "synthetic");
+  const loadCensus = vi.fn(opts.loadCensus);
+  const missing = async () => ({ unreachable: true });
+  const uploadStore = { loadCensus, loadCensusTime: async () => opts.time, loadCorpus: missing, loadCorpusTagged: missing, loadMarket: missing, forgetReads: () => {} };
+  vi.doMock("@/lib/upload-store", () => ({ uploadStore, sharingStore: { forgetPublished: () => {} } }));
+  vi.stubGlobal("fetch", async (input: Request) => {
+    const key = new URL(input.url).pathname.replace("/synthetic/", "");
+    if (input.method === "PUT") {
+      if (key === opts.refuse) return new Response("down", { status: 503 });
+      opts.files.set(key, { body: await input.text(), stamp: input.headers.get("x-amz-meta-data-as-of") ?? "" });
+      return new Response(null);
+    }
+    const file = opts.files.get(key);
+    return file ? new Response(input.method === "HEAD" ? null : file.body, { headers: { "x-amz-meta-data-as-of": file.stamp } }) : new Response("missing", { status: 404 });
+  });
+  if (opts.retries) vi.stubGlobal("setTimeout", (run: () => void) => { queueMicrotask(run); return 0; });
+  try {
+    const { runStoredViews } = await import("./stored-views-run");
+    const result = await runStoredViews({ added: 0, rebuild: false, dataAsOf: opts.time, reportsDue: false, retries: opts.retries });
+    return { result, loadCensus };
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.doUnmock("@/lib/upload-store");
+    vi.restoreAllMocks();
+  }
+}
+const WEEKS = "snapshots/ranking-weeks.json";
+const COUNTS = "snapshots/census-view.json";
+
+test("the ranking weeks and the census counts share one read of the census, made only when one of the two is behind", async () => {
+  const files = new Map<string, { body: string; stamp: string }>();
+  const at = "2026-11-23T02:41:00.000Z";
+  const loadCensus = async () => ({ rows: [], dataAsOf: at });
+  const first = await censusRun({ files, time: at, loadCensus });
+  expect(first.result).toMatchObject({ rankingWeeks: { written: true }, censusView: { written: true } });
+  expect(first.loadCensus).toHaveBeenCalledOnce();
+  const { rankingWeeks } = await import("./rankings");
+  expect(JSON.parse(files.get(WEEKS)!.body)).toEqual(JSON.parse(JSON.stringify({ version: 1, revision: "weeks-1", dataAsOf: at, weeks: rankingWeeks([], at) })));
+
+  const idle = await censusRun({ files, time: at, loadCensus });
+  expect(idle.result).toMatchObject({ rankingWeeks: { written: false }, censusView: { written: false } });
+  expect(idle.loadCensus).not.toHaveBeenCalled();
+
+  // The first run after this step ships: the ranking weeks are current and only the counts are missing.
+  files.delete(COUNTS);
+  const weeks = files.get(WEEKS);
+  const counts = await censusRun({ files, time: at, loadCensus });
+  expect(counts.result).toMatchObject({ rankingWeeks: { written: false }, censusView: { written: true } });
+  expect(counts.loadCensus).toHaveBeenCalledOnce();
+  expect(files.get(WEEKS)).toBe(weeks);
+});
+
+test("a census counts write that fails is named in failed, and the ranking weeks and the last counts stay", async () => {
+  const files = new Map([[COUNTS, { body: "last", stamp: "older" }]]);
+  const at = "2026-11-23T02:41:00.000Z";
+  const { result } = await censusRun({ files, time: at, loadCensus: async () => ({ rows: [], dataAsOf: at }), refuse: COUNTS });
+  expect(result).toMatchObject({ rankingWeeks: { written: true }, censusView: null });
+  expect(result.failed).toContain("censusView");
+  expect(files.get(COUNTS)).toEqual({ body: "last", stamp: "older" });
+});
+
+test("a census that could not be read is read again by the retried step, and the next view shares that read", async () => {
+  const at = "2026-11-23T02:41:00.000Z";
+  let reads = 0;
+  const { result, loadCensus } = await censusRun({
+    files: new Map(), time: at, retries: 1,
+    loadCensus: async () => (++reads === 1 ? { rows: [], dataAsOf: null, unreachable: true } : { rows: [], dataAsOf: at }),
+  });
+  expect(result).toMatchObject({ rankingWeeks: { written: true }, censusView: { written: true } });
+  expect(loadCensus).toHaveBeenCalledTimes(2);
 });

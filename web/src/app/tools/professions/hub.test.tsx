@@ -10,7 +10,6 @@ vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
 }));
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`NEXT_REDIRECT ${to}`); } }));
-vi.mock("@/components/EmailCapture", () => ({ default: () => null }));
 
 import ProfessionsPage from "./page";
 
@@ -23,7 +22,13 @@ test("the hub lists every profession from the game files with its recipe count, 
   expect(html).toContain('href="/tools/professions/first-aid"');
   expect(html).toContain("Leveling route and shopping list");
   expect(html).toContain("Gathering zones and trainers");
-  expect(html).toContain("Reference recipes from game files, build 1.60.1.71346");
+  expect(html).toContain("Reference recipes from game files, build 1.60.1.71619");
+});
+
+test("the hub asks for no email address", async () => {
+  const html = await render();
+  expect(html).not.toMatch(/type="email"/);
+  expect(html).not.toContain("Want a heads-up");
 });
 
 test("the old form's links go to the profession's page with the same range and class context", async () => {

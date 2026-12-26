@@ -48,7 +48,6 @@ vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("NEXT_NOT_FOUND"); },
   permanentRedirect: (to: string) => { throw new Error(`308 ${to}`); },
 }));
-vi.mock("@/components/EmailCapture", () => ({ default: () => null }));
 // AH Ledger is read on the server for the crafting margins; no test reaches the real API.
 const ledger = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock("@/lib/ahledger-proxy", () => ({ readAhledgerPage: ledger.read }));
@@ -65,6 +64,7 @@ vi.mock("@/lib/character-armory", async (importOriginal) => ({
 
 import ProfessionPage, { generateMetadata } from "./page";
 import { professionBySegment } from "@/lib/professions";
+import { moneyHtml } from "@/test/money";
 
 const obs = (installId: string, rank: number, difficulty: string, recipe = "Lesser Healing Potion") => ({
   kind: "recipe_observed", eventId: `${installId}:${rank}`, installId, capturedAt: "2026-10-10T00:00:00.000Z",
@@ -118,7 +118,7 @@ test("the game file recipes show in skill brackets, labelled, with the item and 
   store.loadCorpus.mockResolvedValue(empty);
   const html = await renderReference();
   expect(html).toContain("Alchemy profession reference");
-  expect(html).toContain("Found in game files, unconfirmed, build 1.60.1.71346");
+  expect(html).toContain("Found in game files, unconfirmed, build 1.60.1.71619");
   expect(html).toContain('data-skill-group="1"');
   expect(html).toContain("Skill 1–75");
   // The recipe spell links to its spell page, the item it makes to its item page under the name rule.
@@ -708,7 +708,7 @@ test("a realm and house in the link rank the profession on the server, labelled 
   expect(html).toContain("Separate from AH");
   expect(html).not.toMatch(/data-profit-ranking[\s\S]*sales per day:/i);
   // 500 less the 5% cut is 475; materials 84: 391 a craft.
-  const ranked = html.slice(html.indexOf('data-ranked="2329"'));
+  const ranked = moneyHtml(html.slice(html.indexOf('data-ranked="2329"')));
   expect(ranked).toContain("3s 91c");
   expect(ranked).toContain("84c");
   expect(html).toContain('href="/tools/professions/alchemy?realm=camwow-us1-realm-2-pvp&amp;house=horde&amp;view=reference&amp;recipe=2329&amp;size=200#recipe-shopping"');
@@ -723,7 +723,7 @@ test("a realm and house in the link rank the profession on the server, labelled 
   store.loadMarket.mockResolvedValue({ state: neutral, dataAsOf: null });
   const n = await renderReference("alchemy", { realm: "camwow-us1-realm-2-pvp", house: "neutral" });
   expect(n).toContain("after the 15% auction cut");
-  expect(n.slice(n.indexOf('data-ranked="2329"'))).toContain("3s 41c");
+  expect(moneyHtml(n.slice(n.indexOf('data-ranked="2329"')))).toContain("3s 41c");
 });
 
 test("an unknown realm, a missing half or a repeated key ranks nothing, says why and still renders the page", async () => {

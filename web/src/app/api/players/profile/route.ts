@@ -2,6 +2,7 @@ import { safePortrait } from "@kb/armory/details";
 import { characterParts } from "@/app/characters/[ruleset]/[realm]/[name]/character-view";
 import { className, raceName } from "@/app/players/player-view";
 import { BLIZZARD_CREDIT, armoryOn, isArmoryRegion, regionLabel, slugFromSegment, validArmorySlug } from "@/lib/armory";
+import { gearNumbersNote, trustedNumbers } from "@/lib/armory-file-levels";
 import { armoryStore } from "@/lib/armory-store";
 import { bossKillSyncOn } from "@/lib/boss-kill-sync";
 import { admit } from "@/lib/data-guard";
@@ -29,14 +30,15 @@ export async function GET(request: Request) {
       if (!armoryOn() || !isArmoryRegion(region) || !slug || !validArmorySlug(slug)) return absent();
       const character = await armoryStore().character(region, slug);
       if (!character) return absent();
-      const c = character;
+      const c = trustedNumbers(character);
+      const gearNote = gearNumbersNote(character, ["gearScore"]);
       const avatar = c.details?.avatar;
       const progression = bossKillSyncOn() ? await loadCharacterProgression(region, slug).catch(() => null) : null;
       return reply({ path, profile: {
         source: "armory", credit: BLIZZARD_CREDIT, name: `${c.name} ${c.surname}`, level: c.level, race: c.race, className: c.class,
         faction: c.faction, realm: `${regionLabel(region)} ${c.ruleset}`, guild: c.guildName, asOf: c.fetchedAt,
         portrait: avatar && safePortrait(avatar.url) ? { url: avatar.url, asOf: avatar.asOf } : undefined,
-        itemLevel: c.equippedItemLevel, gearScore: c.gearScore, honorableKills: c.honorableKills,
+        itemLevel: c.equippedItemLevel, gearScore: c.gearScore, ...(gearNote ? { gearNote } : {}), honorableKills: c.honorableKills,
         equipment: c.equipment.map(({ slot, itemId, name, level }) => ({ slot, itemId, name, level })),
         professions: c.details?.professions,
         progression: progression?.dungeons,

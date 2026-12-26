@@ -35,7 +35,7 @@ const GLOSS: Readonly<Record<string, string>> = {
   oro: "gold", ruta: "route", rapida: "fastest", rapido: "fastest",
   mejor: "best", mejores: "best", clase: "class", clases: "classes",
   profesion: "profession", profesiones: "professions", llave: "key", recompensa: "reward",
-  vende: "sells", venden: "sells", dropea: "drop", dropean: "drop", entrada: "entrance",
+  vende: "sells", venden: "sells", dropea: "drop", dropean: "drop", botin: "loot", entrada: "entrance",
   jefe: "boss", jefes: "bosses", mision: "quest", misiones: "quests", logro: "achievement", logros: "achievements",
   montura: "mount", monturas: "mounts", raza: "race", razas: "races", faccion: "faction", jugadores: "players",
   personaje: "character", datos: "data", hago: "make", hacer: "make", completo: "complete",
@@ -44,7 +44,9 @@ const GLOSS: Readonly<Record<string, string>> = {
 
 /** Whether the question reads as Spanish: an inverted mark, or a word only Spanish questions use. */
 export function readsAsSpanish(text: string): boolean {
-  return /[¿¡]/.test(text) || (text.match(TOKEN) ?? []).some((w) => MARKERS.has(fold(w)));
+  return /[¿¡]/.test(text) || /^(?:hola|buenas|gracias)[!.\s]*$/i.test(text.trim())
+    || /^(?:nivel|jefes|bot[ií]n|misiones|entrada(?: y mapas)?) (?:de|en)\s+/i.test(text.trim())
+    || (text.match(TOKEN) ?? []).some((w) => MARKERS.has(fold(w)));
 }
 
 /**
