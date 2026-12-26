@@ -5,6 +5,7 @@ import { chatLabel, chatLanguage, type ChatLanguage } from "./language";
 import { resolveItem } from "./items";
 import { freeSignal, ProviderError, redactKeys, type FreeSignal } from "./ai-options";
 import { answerMarketQuestion, marketChatEvidence } from "./market-question";
+import { PLACE_NAMES } from "./place-names";
 import type { ChatProviderPreset } from "./providers";
 import type { AnswerSources } from "@kb/answer-sources";
 import { dropRatePair } from "@kb/drop-rate-question";
@@ -397,7 +398,7 @@ type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & {
   writingCheckedAnswer: boolean;
   language: ChatLanguage;
   contextualLevelQuestion?: string;
-  contextualFlightDestination?: RegExp;
+  contextualFlightDestination?: CheckedFlight;
 };
 
 const newFound = (language: ChatLanguage): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false, writingCheckedAnswer: false, language });
@@ -407,8 +408,35 @@ const FLIGHT_WORD = /\b(?:fly|flights?|volar|vuelos?|vols?)\b/i;
 const FLIGHT_REFERENCE = /(?<!\p{L})(?:(?:fly|flights?|get|go|travel) there|all[aá]|all[ií]|ah[ií]|y aller)(?!\p{L})/iu;
 const FLIGHT_QUALIFIER = /(?<!\p{L})(?:factions?|facci[oó]n|side|bando|unlock(?:ed)?|desbloquea(?:r(?:lo|la)?)?|d[ée]bloqu(?:er|[ée]))(?!\p{L})/iu;
 
-function namesFlight(text: string, destination: RegExp): boolean {
-  return text.split(/\n|[.!?;]\s+/).some((sentence) => FLIGHT_WORD.test(sentence) && destination.test(sentence));
+/** The checked flight point: its place, and the region the game files put it in. */
+interface CheckedFlight { place: string; region?: string }
+
+/** A pattern for one name as a whole word, in any case; "The Barrens" is also written "Barrens". */
+const nameSource = (name: string) => `(?<![\\p{L}\\p{N}])${name.replace(/^the /i, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`;
+const wholeName = (name: string) => new RegExp(nameSource(name), "iu");
+const PLACES = new RegExp(PLACE_NAMES.map(nameSource).join("|"), "giu");
+
+/** "or" and "not" in the chat's three languages. */
+const OR_NOT = /(?<!\p{L})(?:x?or|nor|not|cannot|neither|never|no|o|u|ni|nunca|ou|non|ne|pas|jamais|ning[uú]n[ao]?|aucune?)(?!\p{L})|n't(?!\p{L})|(?<!\p{L})n'/iu;
+/** Capitalised words that are not places. */
+const NOT_A_PLACE = /^(?:The|El|La|Los|Las|Le|Les|Alliance|Alianza|Horde|Horda|WoW|Forever|Everloot|Flights?|Points?|Masters?|Paths?|Puntos?|Vuelos?|Vols?)$/u;
+
+/**
+ * Whether a sentence is about a flight and this place alone. One that names a second place, or says "or" or "not", does
+ * not qualify: which place the flight belongs to is then open to reading, and no label is better than a wrong one. A
+ * capitalised word counts as a place unless it opens the sentence or is known not to be one.
+ */
+function namesFlight(text: string, { place, region = "" }: CheckedFlight): boolean {
+  const named = wholeName(place);
+  const own = `${place} ${region}`;
+  // "South of Lakeshire" and "outside Lakeshire" are a second place without a name.
+  const beside = new RegExp(`(?<!\\p{L})(?:(?:north|south|east|west|out|norte|sur|este|oeste|nord|sud|est|ouest|cerca|fuera|afueras|pr[eè]s|hors) (?:of |de |d')|(?:near|outside|beside) )${nameSource(place)}`, "iu");
+  // Links and emphasis are read as their text.
+  const plain = text.replace(/\[([^\][]*)\]\([^()\s]*\)/g, "$1").replace(/[*_`]/g, "").replace(/\u2019/g, "'");
+  return plain.split(/\n|[.!?;]\s+/).some((sentence) => FLIGHT_WORD.test(sentence) && named.test(sentence)
+    && !OR_NOT.test(sentence) && !beside.test(sentence)
+    && [...sentence.matchAll(PLACES)].every(([name]) => wholeName(name).test(own))
+    && [...sentence.matchAll(/(?<=\p{L}.*)(?<![\p{L}\p{N}])\p{Lu}\p{L}+/gu)].every(([word]) => NOT_A_PLACE.test(word) || wholeName(word).test(own)));
 }
 
 /** Records a tool call and its checked context for the reply. */
@@ -423,16 +451,17 @@ async function runTool(o: AnswerOptions, name: string, input: Record<string, unk
       && found.sources.some((source) => sourceHref(source) === flight.source.url)) {
       const destination = flight.claim.split(":")[0]?.trim();
       if (destination) {
-        const escaped = destination.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const named = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu");
+        const named = wholeName(destination);
+        const region = /:\s*(?:destination flight master in|punto de vuelo en|point de vol à)\s+(.+?)(?:, listed for | para | pour |[.;]|$)/iu.exec(flight.claim)?.[1];
+        const checked = { place: destination.replace(/\u2019/g, "'"), region: region?.replace(/\u2019/g, "'") };
         const asked = o.evidenceQuestion ?? "";
         const asksAboutFlight = FLIGHT_WORD.test(asked);
         const followUp = asksAboutFlight
           ? named.test(asked) || FLIGHT_REFERENCE.test(asked)
           : FLIGHT_QUALIFIER.test(asked);
         if (followUp && earlier(o).some((turn) => turn.role === "user" && (asksAboutFlight
-          ? named.test(turn.content) : namesFlight(turn.content, named)))) {
-          found.contextualFlightDestination = named;
+          ? named.test(turn.content) : namesFlight(turn.content, checked)))) {
+          found.contextualFlightDestination = checked;
         }
       }
     }

@@ -472,6 +472,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 ### Fixed
 - Site: when Blizzard leaves out the level of a worn item, the armory refresh now takes it from the game files, so item level and Gear Score can still be shown. An item the files do not know stays without a level.
 - Site: Glint preserves the game-file uncertainty label when a follow-up resolves a flight destination from an earlier turn.
+- Site: Glint no longer puts the game-files label on a follow-up answer about a flight to a different place.
 - Site: Glint keeps the faction and unlock details when a standalone flight question has a sourced answer.
 - Site: when the knowledge archive does not open on the first try, Everloot's AI tools and the lore pages try again at once instead of saying it is unavailable for up to a minute.
 - Site: names players report from a game in another language now show in English on the faction, achievement and quest chain pages; a faction the English game files do not name says so. Holidays show what is running now and the next date only where the game files give a repeat rule, and "Dates not confirmed" elsewhere; events that share a name are told apart. Titles show a sample name in gray instead of `<Name>`. The WoW: Forever page is written for players new to a game that is out. Armory set bonuses show their piece count once, and realm page titles no longer say "Forever" twice.
