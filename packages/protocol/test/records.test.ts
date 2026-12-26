@@ -54,7 +54,8 @@ test("profession observations retain optional numeric identities across localize
 
 describe("intake contract", () => {
   test("all record kinds exist", () => {
-    expect(ALL_RECORD_KINDS).toHaveLength(42);
+    expect(ALL_RECORD_KINDS).toHaveLength(43);
+    expect(ALL_RECORD_KINDS).toContain("bug_report");
     expect(ALL_RECORD_KINDS).toContain("instance_run");
     expect(ALL_RECORD_KINDS).toContain("pull_summary");
     expect(ALL_RECORD_KINDS).toContain("guild_kill");

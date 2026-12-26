@@ -8,5 +8,6 @@
   "realmsPerUpload": 3,
   "censusSeenPerDay": 500,
   "censusSelfPerDay": 50,
-  "playersPerUpload": 1000
+  "playersPerUpload": 1000,
+  "reportsPerUpload": 3
 }

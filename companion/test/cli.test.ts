@@ -54,10 +54,11 @@ test("before sending, the companion says how uploads are licensed and where the 
 });
 
 test("an upload's line says how many rows the site turned away, and only when it turned some away", () => {
-  const r = { sent: 500, batches: 2, skipped: 0, heldNamed: 1, heldLegacy: 0, heldAddons: 0, heldCensus: 0, heldPlayers: 0, heldRuns: 0, invalid: 0, rejected: 2000 };
+  const r = { sent: 500, batches: 2, skipped: 0, heldNamed: 1, heldLegacy: 0, heldAddons: 0, heldCensus: 0, heldPlayers: 0, heldRuns: 0, heldReports: 0, invalid: 0, rejected: 2000 };
   expect(uploadSummary("Everloot.lua", r)).toBe("Everloot.lua: sent 500 new events in 2 batch(es); the site turned away 2000 rows, which stay unsent and go again next run; kept 1 named, 0 installed-addon, 0 census, 0 player and 0 legacy rows here.");
   expect(uploadSummary("Everloot.lua", { ...r, rejected: 0 })).toBe("Everloot.lua: sent 500 new events in 2 batch(es); kept 1 named, 0 installed-addon, 0 census, 0 player and 0 legacy rows here.");
   expect(uploadSummary("Everloot.lua", { ...r, rejected: 0, heldRuns: 3 })).toBe("Everloot.lua: sent 500 new events in 2 batch(es); kept 1 named, 0 installed-addon, 0 census, 0 player and 0 legacy rows here. 3 runs and boss pulls wait here until the site reads them.");
+  expect(uploadSummary("Everloot.lua", { ...r, rejected: 0, heldReports: 1 })).toBe("Everloot.lua: sent 500 new events in 2 batch(es); kept 1 named, 0 installed-addon, 0 census, 0 player and 0 legacy rows here. 1 problem report waits here until the site reads them.");
 });
 
 test("two account files with one install id keep upload history whole; a file that cannot be read does not count", () => {
@@ -166,7 +167,7 @@ describe("the upload, watch and prices loop, with a fake uploader and price writ
   const dirs: string[] = [];
   afterEach(() => { vi.useRealTimers(); for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-  const UPLOAD = { sent: 1, batches: 1, skipped: 0, heldNamed: 0, heldLegacy: 0, heldAddons: 0, heldCensus: 0, heldPlayers: 0, heldRuns: 0, invalid: 0, rejected: 0 };
+  const UPLOAD = { sent: 1, batches: 1, skipped: 0, heldNamed: 0, heldLegacy: 0, heldAddons: 0, heldCensus: 0, heldPlayers: 0, heldRuns: 0, heldReports: 0, invalid: 0, rejected: 0 };
   /** A game folder with one account file; the state file sits beside it so nothing is written to the user's app data. */
   function game() {
     const d = mkdtempSync(join(tmpdir(), "everloot-loop-"));

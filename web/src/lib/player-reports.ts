@@ -108,3 +108,61 @@ export async function storePlayerReport(report: PlayerReport, req: Request, env:
     return response.status >= 400 && response.status < 500 ? "refused" : "failed";
   } catch { return "failed"; }
 }
+
+/** A report the addon queued and an uploader sent in an upload (`bug_report`): the fields the RPC takes. */
+export interface GameReport {
+  reportId: string;
+  area: Area;
+  tool: string;
+  what: string;
+  steps?: string;
+  block?: string;
+}
+
+export type GameStoreResult = "stored" | "duplicate" | "capped" | "unconfigured" | "failed";
+
+/** Why a game report the protocol accepted is still refused, or null: the same tool list and length as the form. */
+export function gameReportProblem(report: GameReport): string | null {
+  if (!toolSlugs(report.area).has(report.tool)) return "This report names a tool the report form does not offer.";
+  if (report.what.trim().length < WHAT_MIN) return `Say what happened in at least ${WHAT_MIN} characters.`;
+  return null;
+}
+
+/**
+ * A keyed one-way hash (HMAC-SHA-256) of the install id, used only to count the daily cap and to store a re-sent report
+ * once. The install id itself is never written to the reports table. The key is its own server-held secret
+ * (`GAME_REPORT_HASH_KEY`), not the Supabase credential, so rotating that credential keeps every install's cap and
+ * duplicate check, while a client-chosen install id still cannot be matched to its stored hash without the key.
+ */
+export async function installHash(installId: string, hashKey: string): Promise<string> {
+  const subtle = globalThis.crypto.subtle;
+  const key = await subtle.importKey("raw", new TextEncoder().encode(hashKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = await subtle.sign("HMAC", key, new TextEncoder().encode(`everloot:game-report:${installId}`));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+}
+
+/**
+ * Stores a game report through `submit_game_report`, which holds it for triage on /ops/reports and keeps at most
+ * 5 per install a day. Without Supabase or `GAME_REPORT_HASH_KEY`: "unconfigured" outside production, "failed" in it
+ * (the report is refused and stays queued in the addon); never throws.
+ */
+export async function storeGameReport(report: GameReport, installId: string, env: Record<string, string | undefined> = process.env, fetchImpl: typeof fetch = fetch): Promise<GameStoreResult> {
+  const url = env.SUPABASE_URL?.trim();
+  const key = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const hashKey = env.GAME_REPORT_HASH_KEY?.trim();
+  if (!url || !key || !hashKey) return env.NODE_ENV === "production" ? "failed" : "unconfigured";
+  try {
+    const response = await fetchImpl(`${url.replace(/\/$/, "")}/rest/v1/rpc/submit_game_report`, {
+      method: "POST", cache: "no-store", signal: AbortSignal.timeout(8000),
+      headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        p_install_hash: await installHash(installId, hashKey), p_client_report_id: report.reportId, p_area: report.area,
+        p_tool: report.tool, p_what: report.what.trim(), p_steps: (report.steps ?? "").trim(),
+        p_status_block: (report.block ?? "").replace(/\r\n?/g, "\n").trim(),
+      }),
+    });
+    if (!response.ok) return "failed";
+    const answer = await response.json().catch(() => null);
+    return answer === "stored" || answer === "duplicate" || answer === "capped" ? answer : "failed";
+  } catch { return "failed"; }
+}

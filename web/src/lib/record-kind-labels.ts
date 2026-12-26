@@ -47,6 +47,7 @@ export const RECORD_KIND_LABEL: Record<RecordKind, string> = {
   character_link: "Character links",
   guild_kill: "Guild kills",
   pull_summary: "Boss pulls",
+  bug_report: "Problem reports",
 };
 
 /** A kind's preview name; a kind the protocol does not know keeps its key. */
