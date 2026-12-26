@@ -336,7 +336,7 @@ export default function SearchBar({ action, label, placeholder, defaultValue = "
           {SEARCH_SCOPES.map((s) => (
             <label key={s.value} className="cursor-pointer">
               <input type="radio" name="in" value={s.value} checked={scope === s.value} onChange={() => setScope(s.value)} className="peer sr-only" />
-              <span className="ctl inline-flex items-center border border-edge px-3 text-fg-2 hover:text-fg peer-checked:border-accent peer-checked:text-fg peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-accent">{s.label}</span>
+              <span className="ctl inline-flex items-center border border-edge px-3 text-fg-2 hover:text-fg peer-checked:border-accent peer-checked:bg-accent/[0.14] peer-checked:text-fg peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-accent">{scope === s.value && <Icon name="check" className="mr-1.5 shrink-0 text-accent" />}{s.label}</span>
             </label>
           ))}
         </fieldset>

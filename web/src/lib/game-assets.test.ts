@@ -282,6 +282,26 @@ test("#1923 a failed or broken levels read is not kept: the next render asks aga
   expect(good.reads.length).toBe(2);
 });
 
+test("readItemLevels names the items it could not read, apart from those the files give no numbers for", async () => {
+  const a = parseSiteManifest(siteManifest, BASE)!;
+  const unread = async (ids: number[], store: Parameters<typeof readItemLevels>[2]) => [...(await readItemLevels(a, ids, store)).unread];
+  expect(await unread([9], null)).toEqual([9]);
+  expect(await unread([9], { read: async () => PRIVATE_UNREACHABLE })).toEqual([9]);
+  expect(await unread([9], memoryStore({ ...privateFiles, [`${FOLDER}/items/0.json`]: "x" }))).toEqual([9]);
+  // One shard fails: only its items are named, and the rest keep their numbers.
+  const files = memoryStore({ ...privateFiles, [`${FOLDER}/items.json`]: { ...itemIndex, shards: { ...itemIndex.shards, "4": { file: "items/4.json" } } } });
+  const far = itemIndex.shardSize * 4;
+  const part = await readItemLevels(a, [9, far], { read: async (path: string) => path.endsWith("/4.json") ? PRIVATE_UNREACHABLE : files.read(path) });
+  expect([part.levels.has(9), [...part.unread]]).toEqual([true, [far]]);
+  // A record that is not one is unread, also when the answer comes from the kept numbers.
+  const bad = memoryStore({ ...privateFiles, [`${FOLDER}/items/0.json`]: { ...shard0, "9": { n: 1 } } });
+  expect(await unread([9], bad)).toEqual([9]);
+  expect(await unread([9], bad)).toEqual([9]);
+  forgetItemLevels();
+  // The files hold nothing for it: read, with no numbers.
+  expect(await unread([9, 24], memoryStore(privateFiles))).toEqual([]);
+});
+
 test("a stack size from a newer shard prints above the sell price; an older shard, or keys this reader does not know, still read", async () => {
   const a = parseSiteManifest(siteManifest, BASE)!;
   // A newer extractor's record: the stack size, and a key no reader knows yet (what a later shard may add).

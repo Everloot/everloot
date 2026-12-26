@@ -668,7 +668,7 @@ export default function RaidBuilder({ art = null, initialCode, classContext = fa
                   id="raid-move"
                   value={moveTo}
                   onChange={(e) => setMoveTo(e.target.value)}
-                  className="min-h-10 rounded-control border border-edge bg-canvas px-3 text-sm text-fg"
+                  className="ctl"
                 >
                   <option value="">Choose a slot</option>
                   {slots.map((s, i) => i === selected ? null : (
