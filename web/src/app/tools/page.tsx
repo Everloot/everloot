@@ -29,6 +29,7 @@ const TOOL_ICONS: Record<string, IconPick[]> = {
   "/tools/talents": [{ class: "mage" }],
   "/tools/item-compare": [{ poi: "chest" }],
   "/tools/professions": [{ profession: "Blacksmithing" }],
+  "/tools/professions/delivery-cost": [{ profession: "Tailoring" }], // crates and writs take crafted goods; no other tool uses this one
   "/tools/farming-routes": [{ poi: "herb" }, { profession: "Herbalism" }],
   "/tools/legacy": [{ poi: "quest" }],
   "/tools/gold-ledger": [{ currency: 3469 }], // Tarnished Undermine Real, a coin
