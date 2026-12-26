@@ -62,6 +62,16 @@ vi.mock("@/lib/character-armory", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/character-armory")>()), ownCharacterArmory: linked.armory,
 }));
 
+// The guide as the page draws it, with the market it is opened on kept for a look.
+const opened = vi.hoisted(() => ({ market: [] as (string | undefined)[] }));
+vi.mock("../leveling-guide", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../leveling-guide")>();
+  return { ...real, default: (props: Parameters<typeof real.default>[0]) => {
+    opened.market = [props.initialRealm, props.initialHouse];
+    return <real.default {...props} />;
+  } };
+});
+
 import ProfessionPage, { generateMetadata } from "./page";
 import { professionBySegment } from "@/lib/professions";
 import { moneyHtml } from "@/test/money";
@@ -836,4 +846,38 @@ test("the selected recipe's recorded cooldown reaches the card", async () => {
   };
   walk(element);
   expect(found[0].rootCooldownMs).toBe(342_000_000);
+});
+
+test("a link's faction picks the house as its house does, and house wins when both are there", async () => {
+  store.loadCorpus.mockResolvedValue(empty);
+  const market = async (search: Record<string, string>) => { await render("alchemy", search); return opened.market; };
+  const realm = "camwow-us1-realm-2-pvp";
+  expect(await market({ realm, house: "horde" })).toEqual([realm, "horde"]);
+  expect(await market({ realm, faction: "horde" })).toEqual([realm, "horde"]);
+  expect(await market({ realm, faction: "horde", house: "alliance" })).toEqual([realm, "alliance"]);
+  expect(await market({ realm, faction: "horde", house: "" })).toEqual([realm, "horde"]);
+  expect(await market({ faction: "alliance" })).toEqual(["", "alliance"]);
+  expect(await market({})).toEqual(["", ""]);
+
+  // The recipe reference reads the same link the same way, and its links carry `house` alone.
+  const state = foldMarket(emptyMarket(), alchemyScans("CAMWOW US1 Realm 2 PvP", "Horde", ELIXIR), new Date());
+  store.loadMarket.mockResolvedValue({ state, dataAsOf: null });
+  const reference = await renderReference("alchemy", { realm, faction: "horde" });
+  expect(reference).toContain('data-profit-ranking="horde"');
+  expect(reference).not.toContain("faction=");
+});
+
+test("a linked character opens the guide on their own realm and house; a link to another realm asks for its house", async () => {
+  store.loadCorpus.mockResolvedValue(empty);
+  linked.user.mockResolvedValue({ id: "owner" });
+  linked.link.mockResolvedValue({ status: "linked", ruleset: "forever", name: "Firsthide", faction: "Horde", realm: "CAMWOW US1 Realm 4 PvP", level: 60 });
+  linked.armory.mockResolvedValue({ character: { level: 60, details: { professions: { asOf: "2026-11-29T00:00:00.000Z", rows: [{ name: "Leatherworking", max: 225, rank: 201 }] } } } });
+  const market = async (search: Record<string, string>) => {
+    await render("leatherworking", { character: "2b6f1c1e-3f43-4a4e-9a51-3d2a1f0c9e22", to: "225", ...search });
+    return opened.market;
+  };
+  expect(await market({})).toEqual(["CAMWOW US1 Realm 4 PvP", "Horde"]);
+  expect(await market({ realm: "camwow-us1-realm-4-pvp" })).toEqual(["camwow-us1-realm-4-pvp", "Horde"]);
+  expect(await market({ faction: "alliance" })).toEqual(["CAMWOW US1 Realm 4 PvP", "alliance"]);
+  expect(await market({ realm: "camwow-us1-realm-2-pvp" })).toEqual(["camwow-us1-realm-2-pvp", ""]);
 });
