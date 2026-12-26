@@ -16,6 +16,7 @@ import WikiIndex from "../wiki/WikiIndex";
 import { GUIDE_CONTRACT_URL, GUIDE_SUBMISSION_URL } from "./GuidesEmpty";
 import { DISENCHANT_OR_SELL_HREF, DISENCHANT_OR_SELL_REVIEW, DISENCHANT_OR_SELL_TITLE } from "./disenchant-or-sell/review";
 import { GATHERING_GOLD_HREF, GATHERING_GOLD_REVIEW } from "./gathering-for-gold/review";
+import { utcDay } from "@/lib/time";
 
 // The published guides by class, each marked when it is not current. A link's class, activity, role and level narrow
 // the list through the guide reader (guidesFor); a narrowed list stays out of search, canonical to the plain one. The
@@ -158,7 +159,7 @@ export default async function GuidesIndex({ searchParams }: Props) {
                     )}
                     <p className="mt-1 text-sm text-fg-2">{g.summary}</p>
                     <p className="mt-1 text-meta text-muted">
-                      {`${ACTIVITY_LABEL[g.activity]} · Levels ${g.levels.from}–${g.levels.to} · ${g.roles.map((r) => ROLE_LABEL[r]).join(", ")}${g.reviewed ? ` · Reviewed ${g.reviewed.on}` : ""}`}
+                      {`${ACTIVITY_LABEL[g.activity]} · Levels ${g.levels.from}–${g.levels.to} · ${g.roles.map((r) => ROLE_LABEL[r]).join(", ")}${g.reviewed ? ` · Reviewed ${utcDay(g.reviewed.on)}` : ""}`}
                     </p>
                   </li>
                 ))}

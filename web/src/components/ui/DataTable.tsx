@@ -45,6 +45,8 @@ export interface DataTableProps<Row> {
   dense?: boolean;
   /** On a phone: the other columns' facts under the first cell, in place of the columns (phoneFacts makes them from the columns). */
   meta?: (row: Row) => ReactNode;
+  /** With `meta`: the first column a phone folds away, 1 unless a table's next columns are narrow enough to stay. */
+  foldFrom?: number;
   /** Sort links carry rel="nofollow": for a table whose every order is its own URL a crawler should not walk. */
   nofollow?: boolean;
   /**
@@ -74,8 +76,10 @@ const ariaSort = (direction: SortDirection | undefined, sortable: unknown) =>
  */
 export default function DataTable<Row>(props: DataTableProps<Row>) {
   if (props.dense) return <DenseTable {...props} />;
-  const { columns, rows, rowKey, rowClass, caption, sort, sortHref, empty, footer, toolbar, nofollow, meta } = props;
-  const fold = (i: number) => (meta && i > 0 ? "hidden sm:table-cell" : "");
+  const { columns, rows, rowKey, rowClass, caption, sort, sortHref, empty, footer, toolbar, nofollow, meta, foldFrom = 1 } = props;
+  const fold = (i: number) => (meta && i >= foldFrom ? "hidden sm:table-cell" : "");
+  // Columns a phone keeps stand closer together on the narrowest screens.
+  const pad = meta && foldFrom > 1 ? "px-4 max-[359px]:px-2" : "px-4";
   return (
     <div data-table className="min-w-0 overflow-hidden rounded-card border border-line bg-panel">
       {toolbar && <div className="border-b border-line">{toolbar}</div>}
@@ -94,7 +98,7 @@ export default function DataTable<Row>(props: DataTableProps<Row>) {
                     key={col.key}
                     scope="col"
                     aria-sort={ariaSort(sorted, col.sortable && sortHref)}
-                    className={`h-th whitespace-nowrap border-b border-line bg-canvas px-4 text-th ${sorted ? "text-fg" : "text-muted"} ${col.numeric ? "text-right" : "text-left"} ${fold(i)}`}
+                    className={`h-th whitespace-nowrap border-b border-line bg-canvas ${pad} text-th ${sorted ? "text-fg" : "text-muted"} ${col.numeric ? "text-right" : "text-left"} ${fold(i)}`}
                   >
                     {col.sortable && sortHref ? (
                       <Link href={sortHref(col.key, next)} rel={nofollow ? "nofollow" : undefined} className="inline-flex min-h-6 items-center gap-1 hover:text-fg">
@@ -122,7 +126,7 @@ export default function DataTable<Row>(props: DataTableProps<Row>) {
                 {columns.map((col, i) => (
                   <td
                     key={col.key}
-                    className={`h-11 px-4 py-2 align-middle text-fg ${col.numeric ? "text-right font-mono tabular-nums" : "text-left"} ${col.nowrap || col.numeric ? "whitespace-nowrap" : ""} ${fold(i)}`}
+                    className={`h-11 ${pad} py-2 align-middle text-fg ${col.numeric ? "text-right font-mono tabular-nums" : "text-left"} ${col.nowrap || col.numeric ? "whitespace-nowrap" : ""} ${fold(i)}`}
                   >
                     {col.numeric ? sansWords(col.cell(row)) : col.cell(row)}
                     {meta && i === 0 && <div className="dt-meta">{meta(row)}</div>}
@@ -146,11 +150,11 @@ export const nextDirection = (sorted: SortDirection | undefined, numeric?: boole
  * The dense list table. Every sortable header is a link that says its direction (▲ ascending, ▼ descending)
  * on the sorted column, with aria-sort. On a phone the first column carries the row; the others hide.
  */
-function DenseTable<Row>({ columns, rows, rowKey, rowClass, caption, sort, sortHref, empty, footer, toolbar, meta, nofollow, stickyHeader = true }: DataTableProps<Row>) {
+function DenseTable<Row>({ columns, rows, rowKey, rowClass, caption, sort, sortHref, empty, footer, toolbar, meta, foldFrom = 1, nofollow, stickyHeader = true }: DataTableProps<Row>) {
   // Without a phone line the other columns cannot fold away. Either way a table too wide for its column scrolls inside
   // itself below 1024 px (the sticky header needs the page as its scroll parent, so it applies from `lg`).
   const folds = Boolean(meta);
-  const phoneHidden = (i: number) => (folds && i > 0 ? "hidden sm:table-cell" : "");
+  const phoneHidden = (i: number) => (folds && i >= foldFrom ? "hidden sm:table-cell" : "");
   return (
     <div data-table data-dense className="min-w-0">
       {toolbar}
@@ -194,7 +198,7 @@ function DenseTable<Row>({ columns, rows, rowKey, rowClass, caption, sort, sortH
                   // One short class per cell (globals.css): a 50-row table repeated the full list some 650 times.
                   <td
                     key={col.key}
-                    className={`dt-td${col.numeric ? " dt-num" : col.nowrap ? " dt-nowrap" : ""}${folds && i > 0 ? " dt-fold" : ""}`}
+                    className={`dt-td${col.numeric ? " dt-num" : col.nowrap ? " dt-nowrap" : ""}${folds && i >= foldFrom ? " dt-fold" : ""}`}
                   >
                     {col.numeric ? sansWords(col.cell(row)) : col.cell(row)}
                     {folds && i === 0 && <div className="dt-meta">{meta!(row)}</div>}

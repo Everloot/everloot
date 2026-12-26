@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LAUNCH, LAUNCH_AT, longDate } from "@/data/wow-forever";
+import { LAUNCH, LAUNCH_AT } from "@/data/wow-forever";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { NPC_CREATURE_TYPES, NPC_RANKS, type NpcRank, type NpcReaction } from "@kb/world-pages";
@@ -18,6 +18,7 @@ import { byRank, countBy, facetRows, nameMatches, Respelled, unrecordedNote,
 } from "../list-parts";
 import { NPC_REACTION_KEYS, NPC_SORT_KEYS } from "@/lib/database-filters";
 import { npcListHref as href } from "../list-hrefs";
+import { utcDay } from "@/lib/time";
 
 const META = { title: "WoW Forever NPC Lookup", description: "Look up a WoW: Forever NPC by id. A name or a map pin becomes public only after three installs agree, and single reports stay queued.", path: "/database/npcs" };
 export const dynamic = "force-dynamic";
@@ -177,7 +178,7 @@ export default async function NpcListPage(props: { searchParams?: Promise<Search
         <NoMatches noun="NPCs" chips={chips} clearHref="/database/npcs" />
         {id !== null && <p className="pb-4 text-cell"><Link prefetch={false} href={`/database/npcs/${id}`} className={LINK}>Open NPC {id}</Link></p>}
       </>
-    : <NoObservations>{`NPCs are listed once players report them. ${Date.now() < Date.parse(LAUNCH_AT) ? `The addon starts recording when the game launches on ${longDate(LAUNCH.date)}, and an` : "An"} NPC shows here once 3 installs agree on it.`}</NoObservations>;
+    : <NoObservations>{`NPCs are listed once players report them. ${Date.now() < Date.parse(LAUNCH_AT) ? `The addon starts recording when the game launches on ${utcDay(LAUNCH.date)}, and an` : "An"} NPC shows here once 3 installs agree on it.`}</NoObservations>;
 
   return (
     <Container width="data">

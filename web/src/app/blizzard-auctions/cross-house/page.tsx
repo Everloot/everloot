@@ -7,8 +7,9 @@ import { BLIZZARD_HOUSES, blizzardMarketQuery, houseLabel } from "@/lib/blizzard
 import { loadShownNames } from "@/lib/shown-item-names";
 import { shownItemName } from "@/lib/items";
 import { formatCopper } from "@kb/market";
-import { SavedPricesNote, blizzardTime } from "../[id]/blizzard-auctions";
+import { SavedPricesNote } from "../[id]/blizzard-auctions";
 import { blackwaterHouse, crossHousePrices, factionHouseForComparison } from "./compare";
+import { utcStamp } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -48,8 +49,8 @@ export default async function CrossHousePage({ searchParams }: { searchParams: P
   </Disclosure>;
   const columns: Column<Deal>[] = [
     { key: "item", header: "Item", cell: (row) => <a className="underline underline-offset-4" href={`/blizzard-auctions/${row.itemId}?${blizzardMarketQuery({ region, house: buyHouse(row) })}`}>{itemName(row.itemId)}</a> },
-    { key: "buy", header: "Source min per unit", cell: (row) => <>{name(buyHouse(row))} · {coins(row.buy)}<br /><time className="text-meta text-fg-2" dateTime={row.buyAt}>{blizzardTime(row.buyAt)}</time></> },
-    { key: "sell", header: "Destination typical per unit", cell: (row) => <>{name(sellHouse(row))} · {coins(row.resale)}<br /><time className="text-meta text-fg-2" dateTime={row.sellAt}>{blizzardTime(row.sellAt)}</time></> },
+    { key: "buy", header: "Source min per unit", cell: (row) => <>{name(buyHouse(row))} · {coins(row.buy)}<br /><time className="text-meta text-fg-2" dateTime={row.buyAt}>{utcStamp(row.buyAt)}</time></> },
+    { key: "sell", header: "Destination typical per unit", cell: (row) => <>{name(sellHouse(row))} · {coins(row.resale)}<br /><time className="text-meta text-fg-2" dateTime={row.sellAt}>{utcStamp(row.sellAt)}</time></> },
     { key: "net", header: deposit === null ? "Est. before deposit" : "Est. after deposit", numeric: true, cell: (row) => coins(row.net) },
     { key: "breakEven", header: "Break-even ask", numeric: true, cell: (row) => coins(row.breakEven) },
     { key: "details", header: "Calculation", cell: calculation },

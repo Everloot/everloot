@@ -2,6 +2,7 @@ import { Disclosure } from "@/components/ui";
 import {
   BLIZZARD_HOTFIXES, CLASS_HOTFIX_NOTES, HOTFIX_BUILD, HOTFIX_REVIEW_DATE, HOTFIX_REVIEW_LABEL,
 } from "@/lib/talents/hotfixes";
+import { utcDay } from "@/lib/time";
 
 const source = <a href={BLIZZARD_HOTFIXES} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Blizzard hotfix notes</a>;
 
@@ -19,7 +20,7 @@ export function TalentClassHotfixes({ build, slug }: { build: string; slug: stri
   return (
     <Disclosure as="h2" summary="Recent talent hotfixes">
       <ul className="space-y-2 text-sm">
-        {notes.map(({ date, text }) => <li key={date}><time dateTime={date} className="font-mono text-xs text-muted">{date}</time>{" · "}{text}</li>)}
+        {notes.map(({ date, text }) => <li key={date}><time dateTime={date} className="font-mono text-xs text-muted">{utcDay(date)}</time>{" · "}{text}</li>)}
       </ul>
       <p className="text-sm">{source}</p>
     </Disclosure>

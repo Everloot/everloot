@@ -106,7 +106,7 @@ export default async function RankingsHub(props: { searchParams?: Promise<Search
           <Disclosure summary="Find a character" wide>
             <form action="/players" method="get" role="search" aria-label="Find character" className="flex max-w-reading flex-wrap items-end gap-2">
               <div className="min-w-0 flex-1"><Field label="Character name" name="q" type="search" maxLength={40} required autoComplete="off" /></div>
-              <button type="submit" className="min-h-11 shrink-0 rounded-control border border-edge px-3 text-control text-fg hover:bg-panel">Find character</button>
+              <button type="submit" className="btn btn-sm min-h-11 shrink-0">Search</button>
             </form>
           </Disclosure>
           {!leaderboards && <RankingRail row />}

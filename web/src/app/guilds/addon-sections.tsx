@@ -4,6 +4,7 @@ import type { GuildMember, GuildPageData } from "@/lib/guilds";
 import { realmLabel } from "@/lib/realms";
 import { className, classText } from "@/app/players/player-view";
 import { link, number } from "./parts";
+import { utcDay } from "@/lib/time";
 
 /**
  * What Everloot's addon knows of a guild, shown after Blizzard's sections on the one guild page (the armory page, or
@@ -19,7 +20,7 @@ function memberColumns(withAlts: boolean): Column<GuildMember>[] {
     { key: "class", header: "Class", nowrap: true, cell: (m) => <span className={classText(m.class)}>{className(m.class)}</span> },
     { key: "level", header: "Level", numeric: true, cell: (m) => m.level },
     { key: "rank", header: "Rank", cell: (m) => m.rank ?? none },
-    { key: "seen", header: "Last seen", numeric: true, cell: (m) => (m.lastSeen ? <span className="font-mono tabular-nums">{m.lastSeen}</span> : none) },
+    { key: "seen", header: "Last seen", numeric: true, cell: (m) => (m.lastSeen ? <span className="font-mono tabular-nums">{utcDay(m.lastSeen)}</span> : none) },
     ...(withAlts ? [{
       key: "alts", header: "Alts",
       cell: (m: GuildMember) => (m.alts.length
@@ -29,7 +30,7 @@ function memberColumns(withAlts: boolean): Column<GuildMember>[] {
   ];
 }
 
-const memberMeta = (m: GuildMember) => [`${m.level} ${className(m.class)}`, m.rank, m.lastSeen ? `seen ${m.lastSeen}` : null].filter(Boolean).join(" · ");
+const memberMeta = (m: GuildMember) => [`${m.level} ${className(m.class)}`, m.rank, m.lastSeen ? `seen ${utcDay(m.lastSeen)}` : null].filter(Boolean).join(" · ");
 
 /** "Seen by the addon: 3 kills reported by members." The members' agreed kills; officers' kills carry no day and are left out. */
 export function reportedKillsLine(kills: number): string {

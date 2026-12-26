@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import DocsIcon from "@/components/docs/DocsIcon";
 import Coins from "@/components/ui/Coins";
+import Segmented from "@/components/ui/Segmented";
 import { readSaleLedger, SALE_CYCLES, saleCycles, type SaleCycle, type SaleLedger } from "@/lib/sale-cycles";
+import { utcStamp } from "@/lib/time";
 
 const MAX_FILE_BYTES = 20_000_000;
 export const hourLabel = (hour: number) => `${String(hour % 24).padStart(2, "0")}:00`;
@@ -88,7 +90,7 @@ export default function SaleReport({ initialName }: { initialName?: string }) {
       {error && <p role="alert" className="text-warning">{error}</p>}
       {report && <>
         <label className="grid max-w-sm gap-1 text-sm">Product (by item name)
-          <select className="min-h-10 rounded-control border border-line bg-canvas px-2" value={item} onChange={e => setItem(e.target.value)}>
+          <select className="ctl" value={item} onChange={e => setItem(e.target.value)}>
             <option value="">All products</option>
             {names.map(name => <option key={name} value={name}>{name}</option>)}
           </select>
@@ -112,12 +114,9 @@ export default function SaleReport({ initialName }: { initialName?: string }) {
         </section>
         <section className="space-y-2" aria-labelledby="products-title">
           <h3 id="products-title" className="font-semibold">Your top-selling products</h3>
-          <div role="group" aria-label="Sales cycle" className="flex flex-wrap gap-2">
-            {SALE_CYCLES.map(([key, label]) => <button className="btn aria-pressed:border-accent" key={key} type="button"
-              aria-pressed={key === cycle} onClick={() => setCycle(key)}>{label}</button>)}
-          </div>
+          <Segmented label="Sales cycle" value={cycle} onChange={setCycle} options={SALE_CYCLES.map(([value, label]) => ({ value, label }))} />
           {start == null ? <p className="text-sm text-fg-2">This file has no current weekly reset time. Open Everloot in game and reload before reading a fresh copy.</p> : <>
-            <p className="text-sm text-fg-2">Payouts collected since {new Date(start * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.</p>
+            <p className="text-sm text-fg-2">Payouts collected since {utcStamp(new Date(start * 1000).toISOString())}.</p>
             {rows.length ? <table className="w-full text-sm">
               <thead><tr className="border-b border-line text-left"><th scope="col" className="py-2">Product</th>
                 <th scope="col" className="px-2 text-right">Paid auctions</th><th scope="col" className="text-right">Net proceeds</th></tr></thead>

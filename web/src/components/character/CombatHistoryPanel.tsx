@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { CombatHistoryEntry } from "@/lib/character-combat-history-contract";
+import { utcStamp } from "@/lib/time";
 
 export interface CombatHistoryPage {
   enabled: boolean;
@@ -79,7 +80,7 @@ export function CombatHistoryPanel({ linkId, initial, frozen = false }: { linkId
               <div className="flex flex-wrap justify-between gap-x-4 gap-y-1">
                 <strong className="text-fg">{label(entry)}{entry.outcome && entry.outcome !== "unknown" ? ` · ${entry.outcome}` : ""}</strong>
                 <div className="flex flex-wrap gap-x-3">
-                  <time dateTime={entry.observedAt}>{new Date(entry.observedAt).toISOString().slice(0, 16).replace("T", " ")} UTC</time>
+                  <time dateTime={entry.observedAt}>{utcStamp(entry.observedAt)}</time>
                   {entry.elapsedMs != null && <span>{duration(entry.elapsedMs)}</span>}
                 </div>
               </div>

@@ -9,6 +9,7 @@ import {
   COMMENTS_ROUTE, COMMENT_LIMITS, REPORT_REASONS, REPORT_REASON_LABEL, type CommentEntityType, type CommentsView, type PageComment, type ReportReason,
 } from "@/lib/comments-shared";
 import CommentBody from "./CommentBody";
+import { utcDay } from "@/lib/time";
 
 const TRY_AGAIN = "That did not work. Try again.";
 const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
@@ -16,7 +17,7 @@ const QUIET = "btn min-h-11 px-4 text-sm";
 const SMALL = "min-h-11 px-2 text-sm text-fg-2 underline decoration-edge underline-offset-4 hover:text-fg hover:decoration-fg";
 const BOX = "w-full rounded-control border border-edge bg-canvas px-3 py-2 text-base text-fg focus:border-accent";
 
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const day = (iso: string) => utcDay(iso) ?? iso;
 const chars = (s: string) => Array.from(s).length;
 
 type Note = { kind: "ok" | "error"; text: string } | null;

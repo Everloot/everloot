@@ -4,7 +4,6 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { trailFor } from "@/lib/breadcrumbs";
 import JsonLd from "@/components/JsonLd";
 import { Badge, Card, Container, SectionHeading } from "@/components/ui";
-import { longDate } from "@/data/wow-forever";
 import { GAME_LABEL, TYPE_LABEL, foldTitleDay, fullerCopy, loadTimeline, loadWriteups, newestFirst, postDay, postIdOfSegment, postPath, timelineDegraded, writeupFor, type BlueWriteup, type ChangeEntry, type TitleDayRow } from "@/lib/changes";
 import { keepBrieflyIf } from "@/lib/degraded-render";
 import EdgeDegraded from "@/components/EdgeDegraded";
@@ -16,6 +15,7 @@ import { writeupBlocks, writeupText, type Inline } from "@/lib/writeup";
 import { clampExcerpt, clampText } from "@kb/text-safety";
 import ChangeList from "../change-list";
 import WithSpells from "../with-spells";
+import { utcDay, utcStamp } from "@/lib/time";
 
 /**
  * One Blizzard post on Everloot: its title, author and time, the short excerpt the data policy allows (marked
@@ -38,7 +38,7 @@ const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decorat
 const RELATED = 5;
 
 /** UTC to the minute, whatever offset the time was written with. */
-const stamp = (iso: string) => `${new Date(iso).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+const stamp = (iso: string) => utcStamp(iso) ?? iso;
 const sourceLabel = (e: ChangeEntry) => (e.source === "bluesky" ? "Bluesky" : e.region === "eu" ? "EU forum" : "US forum");
 const isPost = (e: ChangeEntry) => e.type !== "build" && postPath(e) !== null;
 
@@ -63,7 +63,7 @@ const copyPlace = (entry: ChangeEntry, copy: ChangeEntry) =>
 function describe({ entry, writeup }: Found): string {
   if (writeup) return clampText(writeupText(writeup.body), 160);
   const by = [entry.author, entry.role].filter(Boolean).join(", ");
-  return clampText(`${TYPE_LABEL[entry.type]} by ${by || "Blizzard"} on the ${sourceLabel(entry)}, ${longDate(entry.at.slice(0, 10))}: ${entry.title}. A short excerpt and a link to the full post.`, 160);
+  return clampText(`${TYPE_LABEL[entry.type]} by ${by || "Blizzard"} on the ${sourceLabel(entry)}, ${utcDay(entry.at.slice(0, 10))}: ${entry.title}. A short excerpt and a link to the full post.`, 160);
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
@@ -106,7 +106,7 @@ function Nearby({ newer, older }: { newer: ChangeEntry | null; older: ChangeEntr
     <Card href={postPath(e)!} className={`flex min-w-0 flex-col gap-1 ${both ? align : "sm:col-span-2"}`}>
       <span className="text-meta text-muted">{label}</span>
       <span className="text-cell font-medium text-blue-post [overflow-wrap:anywhere]">{e.title}</span>
-      <time dateTime={e.at} className="whitespace-nowrap text-meta text-muted">{longDate(postDay(e))}</time>
+      <time dateTime={e.at} className="whitespace-nowrap text-meta text-muted">{utcDay(postDay(e))}</time>
     </Card>
   );
   return (
@@ -169,7 +169,7 @@ export default async function BluePostPage(props: Props) {
             <p className="text-meta text-fg-2">
               {shown.author && <span data-author className="font-semibold text-blue-post">{shown.author}</span>}
               {shown.role && <span>, {shown.role}</span>}
-              {" · "}<time dateTime={shown.at} title={stamp(shown.at)}>{longDate(day)}</time>
+              {" · "}<time dateTime={shown.at} title={stamp(shown.at)}>{utcDay(day)}</time>
               {" · "}<span data-forum>{sourceLabel(shown)}</span>
               {entry.category && entry.category !== "Bluesky" && <>{" · "}{entry.category}</>}
             </p>
@@ -193,7 +193,7 @@ export default async function BluePostPage(props: Props) {
 
         {writeup || entry.summary ? (
           <Card as="section" data-writeup={writeup ? "" : undefined} aria-labelledby="notes" className="mt-4">
-            <SectionHeading id="notes" note={writeup && <>Reviewed <time dateTime={writeup.reviewed.on}>{longDate(writeup.reviewed.on)}</time></>}>Our notes</SectionHeading>
+            <SectionHeading id="notes" note={writeup && <>Reviewed <time dateTime={writeup.reviewed.on}>{utcDay(writeup.reviewed.on)}</time></>}>Our notes</SectionHeading>
             <div className="space-y-3 text-fg">
               {writeup
                 ? writeupBlocks(writeup.body).map((b, i) => b.kind === "p"

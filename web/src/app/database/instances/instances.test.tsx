@@ -73,7 +73,7 @@ test("raid preparation stays reachable before the global unlock even when a raid
   try {
     const html = renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({}) }));
     const group = html.split("data-raids-opening")[1]!.split("</section>")[0]!;
-    expect(text(group)).toContain("Raids opening December 9");
+    expect(text(group)).toContain("Raids opening Dec 9");
     expect(group).toContain('href="/database/instances/249-onyxia-s-lair"');
     expect(group).toContain('href="/database/instances/249-onyxia-s-lair#attunement"');
     for (const name of ["The Barrow Deeps", "Hyjal Summit"]) {
@@ -89,7 +89,7 @@ test("raid preparation stays reachable before the global unlock even when a raid
     vi.setSystemTime(new Date("2026-12-08T16:29:59Z"));
     expect(renderToStaticMarkup(await InstancesPage({}))).not.toContain('href="/news/wow-forever-raid-week-boss-loot-tables"');
     vi.setSystemTime(new Date("2026-12-09T23:00:00Z"));
-    expect(text(renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({}) })))).toContain("Raids that opened December 9");
+    expect(text(renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({}) })))).toContain("Raids that opened Dec 9");
   } finally {
     vi.useRealTimers();
   }

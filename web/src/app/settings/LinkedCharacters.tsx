@@ -5,6 +5,7 @@ import CopyButton from "@/components/ui/CopyButton";
 import { signInPath } from "@/lib/auth/return-to";
 import { realmLabel } from "@/lib/realms";
 import ArmoryConnection from "./ArmoryConnection";
+import { utcDay } from "@/lib/time";
 
 /** One link as GET /api/me/characters/links lists it. */
 export interface ListedLink {
@@ -44,7 +45,7 @@ type State = { status: "loading" } | { status: "signed-out" } | { status: "off" 
 const button = "inline-flex items-center justify-center min-h-11 px-3 rounded-control border border-line text-sm text-fg hover:text-accent disabled:opacity-60";
 const primary = "inline-flex items-center justify-center min-h-11 px-4 rounded-control bg-accent text-bg text-sm font-semibold hover:bg-accent/90 disabled:opacity-60";
 const textLink = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
-const day = (iso: string) => iso.slice(0, 10);
+const day = (iso: string) => utcDay(iso) ?? iso;
 /** CODE_MINUTES in web/src/lib/character-links.ts, which is server code and cannot be imported here. */
 const CODE_MINUTES = 15;
 

@@ -53,7 +53,7 @@ test("the hub lists published posts newest first, with the feed and the changes 
   expect(html).toContain('href="/news/test-post"');
   expect(html).toContain('href="/news/older-post"');
   expect(html).not.toContain("test-draft");
-  expect(html).toContain('<time dateTime="2026-10-24">October 24, 2026</time>');
+  expect(html).toContain('<time dateTime="2026-10-24">Oct 24, 2026</time>');
   expect(html).toContain("Test Author");
   expect(html).toContain('href="/news/feed.xml"');
   expect(html).toContain('href="/changes"');
@@ -77,7 +77,7 @@ test("under the cards, the newest Forever entries from the changes timeline, eac
   expect(section.indexOf("WoW: Forever Hotfixes")).toBeLessThan(section.indexOf("A Blizzard post"));
   expect(section).toContain('href="/changes/us-778-wow-forever-hotfixes"');
   expect(section).toContain('href="/changes/us-777-a-blizzard-post"');
-  expect(section).toContain('<time dateTime="2026-10-23T18:00:00.000Z" class="whitespace-nowrap">October 23, 2026</time>');
+  expect(section).toContain('<time dateTime="2026-10-23T18:00:00.000Z" class="whitespace-nowrap">Oct 23, 2026</time>');
   expect(section).toMatch(/>Hotfix · <\/span>/);
   // A build has no page: its title stays plain. Classic stays on /changes.
   expect(section).toContain('<span class="text-fg [overflow-wrap:anywhere]">WoW: Forever build 1.60.1.70532</span>');
@@ -148,11 +148,11 @@ test("a post page shows the byline, the body with its links and tokens, the sour
   expect(html.match(/id="sources"/g)).toHaveLength(1);
   expect(html).toContain('id="related"');
   expect(html).not.toContain("More news");
-  expect(html).toContain('<time dateTime="2026-10-24">October 24, 2026</time>');
-  expect(html).toContain('<span>Updated <time dateTime="2026-10-25">October 25, 2026</time></span>');
+  expect(html).toContain('<time dateTime="2026-10-24">Oct 24, 2026</time>');
+  expect(html).toContain('<span>Updated <time dateTime="2026-10-25">Oct 25, 2026</time></span>');
   expect(html).toMatch(/Test Author<\/span><\/span><span aria-hidden="true"[^>]*>·<\/span><\/span>/);
-  expect(html).toMatch(/October 24, 2026<\/time><span aria-hidden="true"[^>]*>·<\/span><\/span>/);
-  expect(html).toMatch(/October 25, 2026<\/time><\/span><span aria-hidden="true"[^>]*>·<\/span><\/span>/);
+  expect(html).toMatch(/Oct 24, 2026<\/time><span aria-hidden="true"[^>]*>·<\/span><\/span>/);
+  expect(html).toMatch(/Oct 25, 2026<\/time><\/span><span aria-hidden="true"[^>]*>·<\/span><\/span>/);
   expect(html).toContain("data-news-article");
   expect(html).toContain('href="/database/items"');
   expect(html).toContain('<a href="/database/items/2589">Rough Copper Vest</a>');
