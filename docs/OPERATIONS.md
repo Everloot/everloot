@@ -114,7 +114,8 @@ answers 503 in that case and does not write.
 `?rebuild=1` on `/api/cron/snapshot` rebuilds the snapshot and the market rollup from empty, and the
 same flag is passed to the census, coverage, settled-list, item-view and aggregate writes. The
 completion rebuild is folded into a separate object over several runs and replaces the served rollup
-only when it has caught up (`web/src/app/api/cron/snapshot/route.ts`). The same query on `/api/cron/profiles`
+only when it has caught up (`web/src/app/api/cron/snapshot/route.ts`). While the snapshot is folded on
+the job, the route only sends the rebuild there ("Full rebuilds on the job" below). The same query on `/api/cron/profiles`
 makes that run a full pass. `/api/cron/blue` and `/api/cron/indexnow` do not read it.
 
 `?rescanSince=<ISO time>` on `/api/cron/blue` is its backfill: that run moves every forum list's
@@ -280,7 +281,9 @@ nothing. It takes the switches from `web/wrangler.cron.jsonc`'s vars, so it buil
 Worker would. The auction reports wait while the heartbeat's `completionPending` is true. A step
 that fails is tried once more after five seconds; if it fails again it is logged and the run ends
 red with the names in `failed`, and the next run retries it.
-A manual run with **rebuild** ticked rewrites every file.
+A manual run with **rebuild** ticked rewrites every view from the snapshot that is there. It folds
+nothing from empty, so it does not take a deleted upload out: that is `?rebuild=1` on the snapshot
+route ("Full rebuilds on the job" below).
 
 `snapshots/aggregates.json` holds no raw NPC sightings. The step before it writes
 `snapshots/npc-facts.json` from the same set (`web/src/lib/npc-facts-store.ts`): what the agreement
@@ -384,7 +387,7 @@ Then:
 - **Nothing to fold:** the Worker writes the heartbeat itself, as before, so `/api/health` stays
   fresh between job runs.
 - **GitHub refuses the start, or there is no token:** the Worker folds the uploads itself, as
-  before the hand-over. A `?rebuild=1` run always folds on the Worker.
+  before the hand-over. A `?rebuild=1` run is the exception: see the next section.
 - **The heartbeat is over 20 minutes old, or missing:** the Worker folds itself and logs that the
   job has not folded. This covers the cases where GitHub accepts the start but no fold follows: a
   queued run, a workflow switched off, or `main` failing to build. Normally the job keeps the
@@ -396,21 +399,99 @@ Then:
   `stored-views.yml` cleared it.
 
 Neither writer can lose the other's work. The corpus part list and the rollups are written with
-ETag conditions, so if both fold in the same minutes, the slower one fails with a 412 and the next
-run retries. The heartbeat is written unconditionally. An idle Worker run that probed just before a
-job's fold could write the older `dataAsOf`. The next probe then sees a heartbeat that doesn't
-match the snapshot and folds again (`retryRollups`).
+ETag conditions, so if both fold in the same minutes, the slower one fails with a 412 and the next run retries. The heartbeat is written with the same condition, and only while the files the run folded
+into are still the ones the site reads. An idle Worker run that probed just before a job's fold could
+still write the older `dataAsOf`. The next probe then sees a heartbeat that doesn't match the snapshot
+and folds again (`retryRollups`).
 
 Each job run also sweeps `snapshots/corpus/`. It deletes part folders that the current part list
 names in neither `parts` nor `retired`, but only when their name says they are more than an hour
-old (`sweepSnapshotParts` in `web/src/lib/upload-store.ts`). The job's output shows the count
+old (`sweepSnapshotParts` in `web/src/lib/upload-store.ts`). `sweepGenerations` does the same for the
+files a full rebuild replaced (next section). The job's output shows the count
 under `fold.swept`. A fold that fails or throws is named `snapshot` in the job's `failed`. The run
 shows red, the views are still built for the last snapshot, and `/api/health` reports them as
 `failing`. If the job keeps failing, the heartbeat stops advancing and the Worker folds after 20
 minutes, as above.
 
 **Going back:** remove `EVERLOOT_SNAPSHOT` from both wrangler files. The cron Worker then folds
-every run itself, and the job only builds views.
+every run itself, rebuilds included, and the job only builds views.
+
+### Full rebuilds on the job
+
+A full rebuild folds the snapshot and the market, completion and census rollups from empty. It is how
+an upload that was deleted leaves them. Send it with `?rebuild=1` on `/api/cron/snapshot`, with the
+cron secret. With `EVERLOOT_SNAPSHOT` on the job, the route folds nothing itself: it saves the request in
+`cron/rebuild-request.json` (`web/src/lib/rebuild-request.ts`) and starts the job.
+
+| The route answers | What it means |
+|---|---|
+| 200, `rebuildJob: "sent"` | The job was started and GitHub shows it running. The rebuild is **not done yet**. |
+| 502, `rebuildJob: "waiting"` | The job was not seen running, and `error` says which: GitHub refused the start or there is no token; the job is switched off (`STORED_VIEWS_JOB`); or it was not seen running within 30 seconds, slow answers from GitHub included, for example because it waits for the run before it. The request is saved, and the next job run takes it. |
+| 500, "the rebuild could not be saved" | Nothing was started. Send it again. |
+
+The Worker does not step in when the job cannot be started. A fold from empty needs more memory than
+the Worker has, and a run that is killed there reports nothing.
+
+GitHub accepts a start for a job that is switched off and then skips it, so the route looks at the run it
+started before it answers. The request's `state` is what says whether the rebuild happened:
+
+- `waiting`: no job run has taken it yet. With an `error`, a rebuild was already served but may still hold
+  a deleted upload, and the next job run rebuilds again (see below).
+- `running`: a job run is folding.
+- `folded`: the site serves the rebuilt files, but not every view has been written from them yet, or the
+  views do not carry the new snapshot's date. Each job run writes all the views again until they do, and
+  is red until then.
+- `done`: the snapshot, the rollups and the views were all written again, with the new snapshot's date.
+- `failed`: it stopped, and `error` says why. A run that was killed is marked `failed` by the next run,
+  unless its files were already served and checked: `generation.json` names the request it answered, and
+  then the next run marks it `folded` and writes the views.
+  Each job run is red with `rebuild` in `failed` until `?rebuild=1` is sent again. Ordinary folds and
+  views go on meanwhile. It does not start again by itself.
+
+A rebuild writes a complete second set of files, in a folder of its own under `snapshots/gen/`: the
+snapshot's part list, the market, the completion and the census (the parts themselves stay under
+`snapshots/corpus/`). Readers and ordinary folds find the set to use in `snapshots/generation.json`.
+Without that file, or with no folder in it, the set is the one at the first names (`snapshots/corpus.json`
+and the rest). The
+rebuild writes `generation.json` last, in one write, and only when every step finished. Until then
+readers keep the last complete set, all of it, and a rebuild that fails or is killed changes nothing
+they see. Sending it again is safe. Each reader asks for `generation.json` at most once a minute.
+
+A normal fold and a rebuild cannot overwrite each other. They write to different sets, and each normal
+fold writes `generation.json` again, unchanged, right after its snapshot. A rebuild is served only if
+the old set's snapshot and `generation.json` are still the ones it started from, so a fold that finishes
+at any moment before that last write stops it, and it is marked `failed`. A normal fold that started
+before the rebuild was served writes to the replaced set, which nobody reads any more, so it cannot
+bring a deleted upload back. It reports a failure and the next run folds the same uploads again.
+
+A rebuild reads the list of uploads once and folds that list into the snapshot and every rollup. If one
+of them is seen to be deleted before the rebuild is served, the rebuild is not served and is marked
+`failed`: send it again.
+
+**A deleted upload can still be served for a while.** The upload list and `generation.json` are two
+separate stores, so an upload can be deleted in the moment between the last look at the list and the
+switch to the rebuilt files. The rebuild then goes live with that upload in it. The run reads the list
+again right after the switch. When an upload is gone, or the list cannot be read, the run is red with
+`rebuild` in `failed`, and the request goes back to `waiting`. The deleted upload can stay in the data
+until that next run has rebuilt, and longer if that run fails too. If the job is killed between the
+switch and that second look, nothing was checked: the next run marks the request `failed`, and
+`?rebuild=1` must be sent again. An upload deleted after the second look needs a new rebuild too. So
+after a takedown, check that the request was made after the deletion and that its state is `done`.
+
+The replaced set is deleted by the first job run more than an hour after the new one was served. That
+includes the files at the first names and the old single census file, `snapshots/census.json`. Only
+files a set is known to hold are deleted. Until then, and in the backups, a deleted upload is still in
+the old files.
+
+Before you send one:
+
+- Wait until the site, the cron Worker and the job all run the code that reads `generation.json` (#2235).
+  Older code keeps reading and folding the first names.
+- To go back to older code after a rebuild was served, first copy every file in the served folder to the
+  same name under `snapshots/` (`snapshots/gen/<folder>/market.json` to `snapshots/market.json`). Before
+  any rebuild was served there is nothing to copy.
+- Whether a full rebuild fits the job's 20-minute limit has not been measured. One that runs over is
+  stopped, and shows as `failed` on the next run. One older than 45 minutes is never served.
 
 ## The platform history
 

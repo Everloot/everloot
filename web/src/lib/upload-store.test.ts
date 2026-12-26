@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
-import { cloudConfig, createUploadStore, type CloudConfig } from "./upload-store.js";
+import { createFirstGenerationStore as createUploadStore } from "@/test/first-generation";
+import { cloudConfig, type CloudConfig } from "./upload-store.js";
 
 const cloud: CloudConfig = {
   r2AccountId: "acct",
@@ -105,7 +106,7 @@ test("idle probe is one strict watermark query with limit one and no corpus rewr
     [`${R2}cron/last-run.json`, "GET", () => Response.json({ generatedAt: "2026-09-27T00:10:30Z", dataAsOf: "2026-09-27", completionPending: false, settledWeek: "2026-W39" })],
   ]);
   const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now });
-  expect(await store.snapshotWork()).toEqual({ idle: true, retryRollups: false, dataAsOf: "2026-09-27", settledWeek: "2026-W39", heartbeatAt: "2026-09-27T00:10:30Z" });
+  expect(await store.snapshotWork()).toEqual({ idle: true, retryRollups: false, dataAsOf: "2026-09-27", settledWeek: "2026-W39", heartbeatAt: "2026-09-27T00:10:30Z", generation: { folder: null, publishedAt: null } });
   const index = calls.filter(c => new URL(c.url).origin === "https://sb.example");
   expect(index).toHaveLength(1);
   expect(new URL(index[0].url).searchParams.get("limit")).toBe("1");
@@ -144,7 +145,7 @@ test.each([
     [`${R2}cron/last-run.json`, "GET", heartbeat],
   ]);
   expect(await createUploadStore({ cloud, localDir: "unused", fetch: fn, now }).snapshotWork()).toEqual({
-    idle: false, retryRollups: false, dataAsOf: "2026-09-27", settledWeek: null, heartbeatAt: null,
+    idle: false, retryRollups: false, dataAsOf: "2026-09-27", settledWeek: null, heartbeatAt: null, generation: { folder: null, publishedAt: null },
   });
 });
 
@@ -1103,7 +1104,8 @@ describe("market rollup", () => {
       const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now });
       await store.writeCronRun(false, null, null);
       await store.loadMarket();
-      expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([45_000, 12_000]);
+      // The heartbeat asks which files are served, reads the last heartbeat, and asks again before it writes; the market page asks once.
+      expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([25_000, 25_000, 25_000, 45_000, 12_000, 12_000]);
       timeout.mockClear();
       await store.snapshotWork().catch(() => {});
       expect(timeout.mock.calls.every(([ms]) => ms === 25_000 || ms === 10_000)).toBe(true);

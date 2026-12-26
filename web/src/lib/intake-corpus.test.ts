@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { createUploadStore, type CloudConfig } from "./upload-store.js";
+import type { CloudConfig } from "./upload-store.js";
+import { createFirstGenerationStore as createUploadStore } from "@/test/first-generation";
 import { lootWindowsFromRecords } from "./rollups.js";
 
 /**

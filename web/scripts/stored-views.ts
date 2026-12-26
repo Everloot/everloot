@@ -9,9 +9,10 @@
  * and EVERLOOT_TRUSTED_INSTALLS. The switches (EVERLOOT_GUILDS, EVERLOOT_DATA_GUARD and the rest) come from the cron
  * Worker's own vars in wrangler.cron.jsonc, so the job builds exactly what the Worker would.
  *   npm run stored-views              # each view whose stamp is not the heartbeat's snapshot
- *   npm run stored-views -- --rebuild # every view
+ *   npm run stored-views -- --rebuild # every view, from the snapshot as it is (it folds nothing from empty)
  * With EVERLOOT_SNAPSHOT at "job" in those vars it first folds new uploads into the corpus and the rollups and writes
- * the cron heartbeat, as the cron Worker did, then sweeps corpus parts no snapshot names (lib/snapshot-pass.ts).
+ * the cron heartbeat, as the cron Worker did, then sweeps files no list names (lib/snapshot-pass.ts). A rebuild asked
+ * for with `?rebuild=1` on the snapshot route folds everything from empty instead, then rewrites every view.
  * Exits 1 when the fold or a view failed, so the run shows red.
  */
 import { join } from "node:path";
@@ -36,18 +37,12 @@ async function main(): Promise<void> {
   const missing = REQUIRED.filter((key) => !process.env[key]?.trim());
   if (missing.length) throw new Error(`missing ${missing.join(", ")}`);
   // Imported after the vars are set: the stores read them when they load.
-  const { runStoredViewsJob } = await import("../src/lib/stored-views-run");
+  const { runJob } = await import("../src/lib/snapshot-pass");
   const started = Date.now();
   // With EVERLOOT_SNAPSHOT at "job" (wrangler.cron.jsonc), the cron Worker hands each run with something to fold to
   // this job, which folds it here before the views are built for it (lib/snapshot-pass.ts).
-  let fold: Awaited<ReturnType<typeof import("../src/lib/snapshot-pass").runJobFold>> | null = null;
-  if (process.env.EVERLOOT_SNAPSHOT === "job") {
-    const { runJobFold } = await import("../src/lib/snapshot-pass");
-    fold = await runJobFold();
-  }
-  const failedBefore = fold?.status === "failed" ? ["snapshot"] : [];
-  const result = await runStoredViewsJob({ rebuild: process.argv.includes("--rebuild"), failedBefore });
-  console.log(JSON.stringify({ fold, ...result, seconds: Math.round((Date.now() - started) / 1000) }, null, 2));
+  const result = await runJob({ fold: process.env.EVERLOOT_SNAPSHOT === "job", rewriteViews: process.argv.includes("--rebuild") });
+  console.log(JSON.stringify({ ...result, seconds: Math.round((Date.now() - started) / 1000) }, null, 2));
   if (result.failed.length) {
     console.error(`failed: ${result.failed.join(", ")}`);
     process.exitCode = 1;
