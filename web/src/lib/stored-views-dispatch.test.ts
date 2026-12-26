@@ -136,3 +136,25 @@ test.each<[string, (look: number, signal: AbortSignal | null | undefined) => Pro
 test("a slow look that answers within the 30 seconds still counts, and one that hangs is given up for the next", async () => {
   expect(await timed(async (look) => (look === 1 ? never() : (await sleep(5000), running())))).toEqual({ answer: "started", ms: 21_000 });
 });
+
+test.each<[string, Response | null, () => Promise<void>]>([
+  ["GitHub never answers the start", null, async () => {}],
+  ["the record of the start is never saved", taken(), never],
+  ["the body of GitHub's answer never ends", { status: 200, headers: new Headers(), json: never } as unknown as Response, async () => {}],
+  ["the body of a refusal never ends", { status: 403, headers: new Headers(), text: never } as unknown as Response, async () => {}],
+])("a start that hangs is unconfirmed after 30 seconds: %s", async (_name, start, record) => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const began = Date.now();
+    const fetch = vi.fn(async () => start ?? never());
+    let ended: { answer: string; ms: number } | undefined;
+    void startStoredViews(token, fetch as typeof globalThis.fetch, record).then((answer) => { ended = { answer, ms: Date.now() - began }; });
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(ended).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ended).toEqual({ answer: "unconfirmed", ms: 30_000 });
+    // Only the start was sent: no run is known to look at.
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); vi.restoreAllMocks(); }
+});

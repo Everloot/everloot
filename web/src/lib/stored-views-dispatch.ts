@@ -35,13 +35,15 @@ const START_WAIT_MS = 30_000;
 const START_POLL_MS = 3_000;
 const START_READ_MS = 10_000;
 
-/** `run`'s answer, or an error once `ms` have passed, whatever it is still waiting for; the request is aborted then. */
+class NoAnswer extends Error {}
+
+/** `run`'s answer, or a NoAnswer error once `ms` have passed, whatever it is still waiting for; the request is aborted then. */
 async function within<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const stop = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([run(stop.signal), new Promise<never>((_, reject) => {
-      timer = setTimeout(() => { const late = new Error(`no answer within ${ms} ms`); reject(late); stop.abort(late); }, ms);
+      timer = setTimeout(() => { const late = new NoAnswer(`no answer within ${ms} ms`); reject(late); stop.abort(late); }, ms);
     })]);
   } finally {
     clearTimeout(timer);
@@ -52,8 +54,9 @@ async function within<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): 
  * Starts the stored-views job and watches that very run until its job runs. GitHub accepts a start while the job is
  * switched off (STORED_VIEWS_JOB) and then skips it, so an accepted start alone says nothing. "started": the job is
  * running, or already ran. "skipped": it is switched off. "unconfirmed": GitHub took the start, but named no run, or the
- * job was still waiting (for the run before it, or for a runner) when the watch ended, or could not be read. The watch
- * ends START_WAIT_MS after this was called, also in the middle of a slow read.
+ * job was still waiting (for the run before it, or for a runner) when the watch ended, or could not be read, or the start
+ * itself was not finished by then. The watch ends START_WAIT_MS after this was called, also in the middle of the start or
+ * of a slow read.
  * https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event (return_run_details)
  */
 export async function startStoredViews(
@@ -66,8 +69,18 @@ export async function startStoredViews(
   if (!token) return "off";
   const deadline = Date.now() + START_WAIT_MS;
   const left = () => deadline - Date.now();
-  const res = await sendDispatch(STORED_VIEWS_DISPATCH_URL, token, { ref: "main", return_run_details: true }, doFetch, record);
-  const run = (await res.json().catch(() => null) as { workflow_run_id?: unknown } | null)?.workflow_run_id;
+  let run: unknown;
+  try {
+    run = await within(left(), async () => {
+      const res = await sendDispatch(STORED_VIEWS_DISPATCH_URL, token, { ref: "main", return_run_details: true }, doFetch, record);
+      return (await res.json().catch(() => null) as { workflow_run_id?: unknown } | null)?.workflow_run_id;
+    });
+  } catch (err) {
+    // A refusal still throws. Out of time, GitHub may have taken the start or not.
+    if (!(err instanceof NoAnswer)) throw err;
+    console.error("stored-views start not confirmed in time", err);
+    return "unconfirmed";
+  }
   if (!Number.isSafeInteger(run)) return "unconfirmed";
   for (let look = 0; look < START_WAIT_MS / START_POLL_MS && left() > 0; look++) {
     await wait(Math.min(START_POLL_MS, left()));
