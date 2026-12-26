@@ -10,9 +10,10 @@
                     release_tag; whichever arrives second finds the post and skips it
   discussion        posts the new discussion to #github-feed
   push to main      posts the commits to #github-feed
-  pull_request_target (opened)  posts the pull request to #github-feed
+  pull_request (opened)  posts the pull request to #github-feed; the workflow skips forks and Dependabot,
+                    which get no secrets
 
-Nothing here runs code from a pull request: the workflow checks out the base branch, and every title,
+Nothing here runs code from a pull request: the workflow checks out the default branch, and every title,
 body and name is treated as text. Bot messages never ping anyone except the addon-release role.
 Needs DISCORD_BOT_TOKEN, GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_NAME and GITHUB_EVENT_PATH.
 Run the tests: python scripts/test_discord_bridge.py"""
@@ -459,7 +460,7 @@ def main() -> None:
         post_discussion(event["discussion"])
     elif name == "push":
         post_push(event)
-    elif name == "pull_request_target":
+    elif name == "pull_request":
         post_pull_request(event["pull_request"])
     elif name == "issues":
         if is_bridged(event["issue"]):

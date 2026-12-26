@@ -191,4 +191,19 @@ greets = [body for method, path, body in calls if method == "POST" and path == f
 assert len(greets) == 1 and greets[0]["message_reference"] == {"message_id": fresh["id"]}
 assert greets[0]["allowed_mentions"] == {"parse": [], "users": ["77", discord_bridge.MAINTAINER]}
 
+# A new pull request is one post in #github-feed, and starts no sync.
+calls.clear()
+opened_pr = {"pull_request": {"number": 7, "title": "fix(web): a test", "html_url": "https://github.com/Everloot/everloot/pull/7", "draft": True,
+                              "user": {"login": "someone"}, "head": {"ref": "fix/a-test"}}}
+os.environ["GITHUB_EVENT_NAME"] = "pull_request"
+discord_bridge.json.load = lambda f: opened_pr
+try:
+    discord_bridge.main()
+finally:
+    discord_bridge.json.load = real_load
+assert [(method, path) for method, path, body in calls] == [("POST", f"/channels/{discord_bridge.GITHUB_FEED}/messages")], calls
+embed = calls[0][2]["embeds"][0]
+assert (embed["title"], embed["description"]) == ("#7 fix(web): a test", "Draft pull request by someone"), embed
+assert calls[0][2]["allowed_mentions"]["parse"] == [], calls
+
 print("discord_bridge: all tests passed")
