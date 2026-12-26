@@ -5,6 +5,7 @@ import { codeFreshness, compareGameBuilds, freshnessLines, planFreshness, type C
 import { importPlan } from "./talents/import";
 import { forSet, levelFor, pointsAtLevel, pointsSpent } from "./talents/rules";
 import type { PlanSet, TalentCatalog } from "./talents/types";
+import { utcDay } from "./time";
 
 // How current a published guide still is, for its readers: whether its plan still fits the talent tree, whether the
 // game files changed the plan's talents after the build it was reviewed against, and whether it is due for another
@@ -110,7 +111,7 @@ function dueReasons(review: GuidePlanFields["reviewed"], changes: ClassTalentCha
   if (!review) return ["This version has no review on record."];
   const out: string[] = [];
   const days = Math.floor((dayOf(today) - dayOf(review.on)) / DAY);
-  if (days >= REVIEW_AFTER_DAYS) out.push(`Last reviewed ${days} days ago, on ${review.on}; a guide is due for another review after ${REVIEW_AFTER_DAYS} days.`);
+  if (days >= REVIEW_AFTER_DAYS) out.push(`Last reviewed ${days} days ago, on ${utcDay(review.on)}; a guide is due for another review after ${REVIEW_AFTER_DAYS} days.`);
   // A record that reads and is no spoiler is of a build players can play. The steps run oldest first.
   const live = changes.steps.filter((s) => s.readable && !s.spoiler && compareGameBuilds(s.build, review.build) === 1).at(-1);
   if (live) out.push(`Game build ${live.build} is live and newer than ${review.build}, the build this guide was reviewed against.`);

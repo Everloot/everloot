@@ -3,9 +3,9 @@ import { Card } from "@/components/ui";
 import { BannerArt } from "@/components/game/PageBanner";
 import { BANNER_CAPTION } from "@/components/ui/Banner";
 import { DATES } from "@/data/wow-forever-launch";
-import { longDate } from "@/data/wow-forever";
 import type { LoadingArt } from "@/lib/game-assets";
 import { ONYXIA_RAID_LEVEL, ONYXIA_RAID_SIZE, onyxiaAttunementHref } from "@/lib/onyxia-attunement";
+import { shortDay } from "@/lib/time";
 
 const OPENS_AT = `${DATES.raids}T23:00:00Z`;
 
@@ -19,7 +19,7 @@ export default function RaidBrief({ art }: { art: LoadingArt | null }) {
       </div>}
       <div className="space-y-2 p-4">
         <h2 id="home-raid" className="text-lg font-semibold text-fg">Onyxia’s Lair</h2>
-        {upcoming && <p className="text-sm text-fg-2">Opens <time dateTime={OPENS_AT}>{longDate(DATES.raids).replace(/, \d{4}$/, "")} at 3:00 p.m. PST</time></p>}
+        {upcoming && <p className="text-sm text-fg-2">Opens <time dateTime={OPENS_AT}>{shortDay(DATES.raids)} at 3:00 p.m. PST</time></p>}
         <p className="text-meta text-muted">Level {ONYXIA_RAID_LEVEL} · {ONYXIA_RAID_SIZE} players · Drakefire Amulet required</p>
         <Link href={onyxiaAttunementHref()} className="btn btn-sm">Attunement guide</Link>
       </div>

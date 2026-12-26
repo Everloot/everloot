@@ -2,12 +2,12 @@ import {
   CENSUS_CLASSES, CENSUS_LAUNCH, CENSUS_MIN_CHARACTERS, CENSUS_MIN_INSTALLS, CENSUS_MIN_REPORTERS, CENSUS_RACES, FACTIONS, rollupCensus,
   type CensusCount, type CensusRow, type CensusWindow, type Faction,
 } from "@kb/census";
-import { longDate } from "@/data/wow-forever";
 import { censusHref } from "./census-filter";
 import type { JsonLd } from "./jsonld";
 import { absoluteUrl } from "./seo";
 import { uploadStore, type CensusRead } from "./upload-store";
 import { loadStoredRankingWeeks } from "./ranking-weeks-store";
+import { utcDay } from "@/lib/time";
 
 /**
  * The rankings hub, first version: the census rankings (classes, races, faction balance), one ISO week at a time.
@@ -88,7 +88,7 @@ export function firstWeek(launch: string = CENSUS_LAUNCH): number {
 const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 /** What the rankings say before their first week: no numbers, only when they start. */
-export const START_LINE = `Rankings start with the first full week after ${longDate(CENSUS_LAUNCH.slice(0, 10))}.`;
+export const START_LINE = `Rankings start with the first full week after ${utcDay(CENSUS_LAUNCH.slice(0, 10))}.`;
 
 export interface RankingWeek {
   /** Monday, YYYY-MM-DD: the week's id in URLs. */

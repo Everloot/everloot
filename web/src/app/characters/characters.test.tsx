@@ -427,7 +427,7 @@ describe("Blizzard's API part (armory association)", () => {
       .toEqual({ p_ruleset: "forever", p_realm_slug: "Forever Pioneer", p_name: "Thrallina" });
     expect(armory.character).toHaveBeenCalledWith("eu", "ember-vale");
     expect(html).toContain('data-part="armory"');
-    expect(html).toContain("From Blizzard&#x27;s API, 2026-10-31");
+    expect(html).toContain("From Blizzard&#x27;s API, Oct 31, 2026");
     expect(html).toContain("Data from Blizzard Entertainment");
     expect(html).toContain("Giantstalker");
     expect(html).toContain("321");
@@ -513,7 +513,7 @@ describe("one page for a character: the owner's showcase and what the addon saw"
     expect(out).toContain("Level 22 Undead Shaman · Forever Pioneer");
     expect(out).toMatch(/text-class-shaman">Shaman</);
     expect(out).toContain("Night Watch");
-    expect(out).toContain('Last seen <span class="font-mono">2026-10-20</span>');
+    expect(out).toContain('Last seen Oct 20, 2026');
     expect(out).toContain(PLAYER_SIGHTING_LINE);
     expect(out).not.toContain(FOOTER_LINE);
     expect(out).toContain('href="/players/opt-out?realm=Forever%20Pioneer&amp;name=Thrallina"');
@@ -543,7 +543,7 @@ describe("one page for a character: the owner's showcase and what the addon saw"
     expect(out).toContain("Level 24 Orc Shaman");
     expect(out.slice(0, owner)).toContain("Forever Pioneer");
     expect(out.slice(0, owner)).toContain("Horde");
-    expect(out.slice(0, sighting)).not.toMatch(/Undead|Night Watch|2026-10-20/);
+    expect(out.slice(0, sighting)).not.toMatch(/Undead|Night Watch|Oct 20, 2026/);
     expect(out.slice(sighting)).toContain("Undead");
     expect(out.slice(sighting)).not.toContain(">Orc<");
     expect(out.indexOf(FOOTER_LINE)).toBeGreaterThan(owner);

@@ -33,7 +33,7 @@ test("a version with no build and no note says none is running, and an unknown s
 
 test("since launch /beta is a notice too: none running, and the pages show Live", async () => {
   const page = text(renderToStaticMarkup(await GameVersionPage(params("beta"))));
-  expect(page).toContain("Beta: None running since launch, 2026-11-04.");
+  expect(page).toContain("Beta: None running since launch, Nov 4, 2026.");
   expect((await generateMetadata(params("beta"))).alternates?.canonical).toBe("/beta");
 });
 

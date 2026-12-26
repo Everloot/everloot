@@ -75,7 +75,7 @@ test("a score of 0 before ladders open says when they start, not 0; a score stil
   try {
     loader.mockResolvedValue({ score: 0, links: {}, instances: [] });
     const before = renderToStaticMarkup(await GuildProgression({ members: [], region: "eu" }));
-    expect(before).toContain("Ladders start December 9");
+    expect(before).toContain("Ladders start Dec 9");
     expect(before).not.toContain("Guild progression score");
     vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
     const after = renderToStaticMarkup(await GuildProgression({ members: [], region: "eu" }));

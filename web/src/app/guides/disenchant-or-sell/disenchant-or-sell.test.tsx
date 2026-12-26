@@ -48,7 +48,7 @@ test("the reviewed guide is indexed, sits under Guides and links to the two refe
   expect(generateMetadata().robots).toEqual({ index: true, follow: true });
   expect(trailFor(DISENCHANT_OR_SELL_HREF)?.map((crumb) => crumb.path)).toEqual(["/", "/guides", DISENCHANT_OR_SELL_HREF]);
   const html = await page();
-  expect(html).toContain("Reviewed by Everloot on 2026-12-04.");
+  expect(html).toContain("Reviewed by Everloot on Dec 4, 2026.");
   expect(html).toContain("Choose a realm and house to see a comparison from current listings.");
   expect(html).toContain("1.33 on average");
   expect(html).toContain('href="/tools/disenchanting"');

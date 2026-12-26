@@ -18,6 +18,7 @@ import { auctionNames, itemArt, type ItemTip } from "../auctions/art";
 import { Contribute, ItemLink, RealmName } from "../auctions/parts";
 import { realmDisplayName } from "../auctions/RealmName";
 import { RealmHousePicker, realmHouseHref, realmHouseParams } from "../auctions/RealmHousePicker";
+import { utcDay } from "@/lib/time";
 
 // The choices live in the query string, so the page is rendered for each request (the rollups are cached by the store).
 export const dynamic = "force-dynamic";
@@ -104,7 +105,7 @@ export default async function DisenchantingPage(props: { searchParams: Promise<S
     { key: "buy", header: "Min buyout", numeric: true, cell: (d) => <CoinText text={formatCopper(d.row.value.min)} /> },
     { key: "value", header: "Materials after cut", numeric: true, cell: (d) => <CoinText text={formatCopper(d.band.afterCut)} /> },
     { key: "margin", header: "Margin", numeric: true, cell: (d) => <CoinText text={formatCopper(d.margin)} /> },
-    { key: "day", header: "Price day", numeric: true, nowrap: true, cell: (d) => d.row.value.day },
+    { key: "day", header: "Price day", numeric: true, nowrap: true, cell: (d) => utcDay(d.row.value.day) },
   ];
   const materialColumns: Column<MaterialRow>[] = [
     { key: "material", header: "Material", cell: (m) => material(m.itemId) },

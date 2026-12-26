@@ -4,7 +4,7 @@ import { phoneFacts } from "@/components/ui/phone-facts";
 import type { BlizzardBrowseRead, BlizzardHistoryPrice } from "@/lib/blizzard-auctions";
 import { houseLabel, houseOrder } from "@/lib/blizzard-houses";
 import { formatCopper } from "@kb/market";
-import { blizzardTime } from "./blizzard-auctions";
+import { utcStamp, utcDay } from "@/lib/time";
 
 export function BlizzardHistory({ read, scope }: { read: BlizzardBrowseRead<BlizzardHistoryPrice>; scope?: string }) {
   if (!read.ok) return <section className="mt-6"><h2 className="text-control font-medium text-fg">30-day price history</h2><p role="status">{read.reason === "unavailable" ? "Blizzard auction house history is not available yet." : "Blizzard auction house history could not be read. Try again in a few minutes."}</p></section>;
@@ -14,11 +14,11 @@ export function BlizzardHistory({ read, scope }: { read: BlizzardBrowseRead<Bliz
     houses.set(key, [...(houses.get(key) ?? []), row]);
   }
   const columns: Column<BlizzardHistoryPrice>[] = [
-    { key: "day", header: "UTC day", cell: (r) => <time dateTime={r.day}>{r.day}</time> },
+    { key: "day", header: "UTC day", cell: (r) => <time dateTime={r.day}>{utcDay(r.day)}</time> },
     { key: "kind", header: "Document", cell: (r) => r.kind === "items" ? "Items" : "Commodities" },
     { key: "min", header: "Min unit price", numeric: true, cell: (r) => <CoinText text={formatCopper(r.minUnit)} /> },
     { key: "typical", header: "Typical unit price", numeric: true, cell: (r) => <CoinText text={formatCopper(r.typicalUnit)} /> },
-    { key: "asOf", header: "As of", cell: (r) => <time dateTime={r.snapshotAt}>{blizzardTime(r.snapshotAt)}</time> },
+    { key: "asOf", header: "As of", cell: (r) => <time dateTime={r.snapshotAt}>{utcStamp(r.snapshotAt)}</time> },
   ];
   return <section className="mt-6">
     <h2 className="text-control font-medium text-fg">30-day price history</h2>

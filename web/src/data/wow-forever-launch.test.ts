@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { DATES, POSTS, RULESETS, RULESETS_POST, hasLaunched } from "./wow-forever-launch";
-import { BETA, longDate } from "./wow-forever";
+import { BETA } from "./wow-forever";
+
+/** "December 9, 2026", as Blizzard's posts write it. */
+const longDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 type Stored = { id: string; title: string; url: string; excerpt: string; postedAt: string };
 const posts = (JSON.parse(readFileSync(new URL("../../../kb/changes/blue-posts.json", import.meta.url), "utf8")) as { posts: Stored[] }).posts;

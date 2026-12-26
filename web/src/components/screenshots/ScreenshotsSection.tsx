@@ -9,6 +9,7 @@ import {
   OWN_SCREENSHOTS_ROUTE, SCREENSHOTS_ROUTE, SCREENSHOT_ACCEPT, SCREENSHOT_LIMITS, screenshotFileHref, screenshotReviewHref,
   type GalleryScreenshot, type OwnScreenshot, type OwnScreenshotsView, type ScreenshotEntityType,
 } from "@/lib/screenshots-shared";
+import { utcDay } from "@/lib/time";
 
 const TRY_AGAIN = "That did not work. Try again.";
 const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
@@ -18,7 +19,7 @@ const MB = SCREENSHOT_LIMITS.fileBytes / 1024 / 1024;
 const TYPES = SCREENSHOT_ACCEPT.split(",");
 const STATUS: Record<OwnScreenshot["status"], string> = { pending: "Waiting for review", approved: "Shown on this page", rejected: "Not approved" };
 
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const day = (iso: string) => utcDay(iso) ?? iso;
 
 type Note = { kind: "ok" | "error"; text: string } | null;
 

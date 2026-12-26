@@ -2,6 +2,7 @@ import { Card, SectionHeading } from "@/components/ui";
 import { inventoryOn, loadOwnerInventory } from "@/lib/character-inventory-store";
 import { getUser } from "@/lib/supabase/server";
 import { InventoryConsent } from "./InventoryConsent";
+import { utcDay } from "@/lib/time";
 
 export async function OwnerInventory({ linkId }: { linkId: string }) {
   if (!inventoryOn()) return null;
@@ -27,7 +28,7 @@ export async function OwnerInventory({ linkId }: { linkId: string }) {
             return (
               <details key={location} className="space-y-2 text-sm">
                 <summary className="cursor-pointer">
-                  {label} · {capture.items.length} item types · Captured <time dateTime={capture.capturedAt}>{capture.capturedAt.slice(0, 10)}</time> by the addon
+                  {label} · {capture.items.length} item types · Captured <time dateTime={capture.capturedAt}>{utcDay(capture.capturedAt)}</time> by the addon
                 </summary>
                 {capture.items.length === 0 ? <p>Observed empty.</p> : (
                   <ul className="max-h-64 space-y-1 overflow-auto">

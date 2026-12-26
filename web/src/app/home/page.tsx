@@ -331,7 +331,7 @@ export default async function SignedInHome({ searchParams }: { searchParams?: Pr
             <ol className="divide-y divide-line">
               {latest.map((e) => (
                 <li key={e.id} className="py-2">
-                  <p className="text-meta text-muted">{TYPE_LABEL[e.type]} · <time dateTime={e.at}>{e.at.slice(0, 10)}</time></p>
+                  <p className="text-meta text-muted">{TYPE_LABEL[e.type]} · <time dateTime={e.at}>{utcDay(e.at)}</time></p>
                   {postPath(e)
                     ? <Link href={postPath(e)!} className="text-cell text-blue-post [overflow-wrap:anywhere] hover:underline underline-offset-4">{e.title}</Link>
                     : <Link href="/changes" className="text-cell text-fg [overflow-wrap:anywhere] hover:text-accent">{e.title}</Link>}
