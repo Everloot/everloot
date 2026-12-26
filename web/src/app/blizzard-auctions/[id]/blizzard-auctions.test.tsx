@@ -17,7 +17,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 import BlizzardAuctionPage, { dynamic, generateMetadata } from "./page";
-import { BlizzardAuctions, blizzardTime } from "./blizzard-auctions";
+import { BlizzardAuctions } from "./blizzard-auctions";
+import { utcStamp } from "@/lib/time";
 
 // Invented Blizzard rows. House 110's items and commodities were published at different times.
 const rows: BlizzardPrice[] = [
@@ -39,7 +40,7 @@ afterEach(() => vi.unstubAllEnvs());
 test("the section names its source and the oldest snapshot time, and each row keeps its own time", () => {
   const doc = dom(renderToStaticMarkup(<BlizzardAuctions read={{ ok: true, rows }} />));
   const heading = doc.querySelector("h2")!;
-  expect(heading.textContent).toBe("Blizzard auction house data, as of 13 Nov 2026, 12:20 UTC");
+  expect(heading.textContent).toBe("Blizzard auction house data, as of Nov 13, 2026, 12:20 UTC");
   expect(heading.querySelector("time")!.getAttribute("datetime")).toBe("2026-11-13T12:20:05.000Z");
   const trs = [...doc.querySelectorAll("tbody tr")];
   expect(trs.map((tr) => tr.textContent)).toEqual([
@@ -51,7 +52,7 @@ test("the section names its source and the oldest snapshot time, and each row ke
   expect(lostOnPhone(doc.querySelector("table")!, ["Auction house"])).toEqual([]);
   const linked = dom(renderToStaticMarkup(<BlizzardAuctions read={{ ok: true, rows }} itemId={2589} />));
   expect(linked.querySelector("tbody td .sm\\:hidden a")!.getAttribute("href")).toBe(linked.querySelectorAll("tbody td")[1].querySelector("a")!.getAttribute("href"));
-  expect(blizzardTime("2026-01-02T03:04:59Z")).toBe("2 Jan 2026, 03:04 UTC");
+  expect(utcStamp("2026-01-02T03:04:59Z")).toBe("Jan 2, 2026, 03:04 UTC");
 });
 
 test("rows run US then EU, each by ruleset then faction, and an unknown house keeps Blizzard's name", () => {

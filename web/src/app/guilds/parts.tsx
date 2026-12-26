@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import type { GuildFaction, GuildProgress } from "@kb/guilds";
 import { Card } from "@/components/ui";
 import { factionLabel, guildIndexingOn } from "@/lib/guilds";
+import { utcDay } from "@/lib/time";
 
 export const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 export const number = (n: number) => n.toLocaleString("en-US");
 /** The day of an ISO time, the only part a guild page shows. */
-export const day = (iso: string | null) => (iso ? iso.slice(0, 10) : "");
+export const day = (iso: string | null) => utcDay(iso) ?? "";
 
 /** An address segment decoded, or null when it is not valid percent-encoding (the page is then a 404, not a 500). */
 export function decodeSlug(segment: string): string | null {

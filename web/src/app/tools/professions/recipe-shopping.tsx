@@ -15,6 +15,7 @@ import { realmChoice, realmLabel } from "@/lib/realms";
 import { SELECT_CLASS } from "./controls";
 import ProfessionItemLink from "./item-link";
 import { auctionActivityHref } from "@/lib/auction-activity-link";
+import { utcDay } from "@/lib/time";
 
 /** A catalog recipe the plan may make, as the page sends it: hypothetical, never checked against any character. */
 export interface PlanCatalogEntry {
@@ -204,7 +205,7 @@ export default function RecipeShopping({
   const floorText = floor === null ? null : `AH break-even: ${moneyLabel(floor)} each before deposit risk`;
   const outputQuote = product !== null ? quotes.get(product)?.market : undefined;
   const belowFloor = floor !== null && estimate.value !== null && estimate.value < floor
-    ? `${outputQuote?.day ? (staleQuote(outputQuote, today) ? "Stale quote" : "Latest quote") : "Quote age unknown"}${outputQuote?.day ? ` (${outputQuote.day})` : ""} is ${moneyLabel(floor - estimate.value)} below break-even.` : null;
+    ? `${outputQuote?.day ? (staleQuote(outputQuote, today) ? "Stale quote" : "Latest quote") : "Quote age unknown"}${outputQuote?.day ? ` (${utcDay(outputQuote.day)})` : ""} is ${moneyLabel(floor - estimate.value)} below break-even.` : null;
   // Economic valuation still counts owned materials; inspect its decisions, not only the cash purchases.
   const routeStale = Boolean(plan?.decisions.some(d => d.bought > 0 && !unitQuote(quotes.get(d.itemId))?.vendor && stale(d.itemId))
     || (destination === "ah" && product !== null && stale(product)));
@@ -235,7 +236,7 @@ export default function RecipeShopping({
   // The copied plan: everything the page shows that a player needs at the auction house, and no local data.
   const buyLines = (plan?.purchases ?? []).map((p) => {
     const q = quotes.get(p.itemId);
-    const price = p.unit !== null ? ` — ${moneyLabel(p.unit * p.count)} (${p.vendor ? "verified vendor" : q?.market?.day ?? ""}${!p.vendor && stale(p.itemId) ? ", stale" : ""})`
+    const price = p.unit !== null ? ` — ${moneyLabel(p.unit * p.count)} (${p.vendor ? "verified vendor" : utcDay(q?.market?.day) ?? ""}${!p.vendor && stale(p.itemId) ? ", stale" : ""})`
       : loaded ? ` — no quote${offer.has(p.itemId) ? " (vendor offer seen, not a unit price)" : ""}` : "";
     return `${p.count} × ${names(p.itemId)}${price}`;
   });
@@ -371,7 +372,7 @@ export default function RecipeShopping({
                 <a className="lnk text-sm" aria-label={`Auction activity for ${names(p.itemId)}`} href={auctionActivityHref(p.itemId, names(p.itemId))}>Activity</a>
               </span>
               {loaded && <span className="text-right text-meta text-muted">{p.unit !== null
-                ? <><Coins copper={p.unit * p.count} /> · <Coins copper={p.unit} /> each · {p.vendor ? "verified vendor" : `${q?.day ?? ""}${stale(p.itemId) ? " (stale)" : ""}`}</>
+                ? <><Coins copper={p.unit * p.count} /> · <Coins copper={p.unit} /> each · {p.vendor ? "verified vendor" : `${utcDay(q?.day) ?? ""}${stale(p.itemId) ? " (stale)" : ""}`}</>
                 : overCap.has(p.itemId) ? `Not priced: over the ${PRICE_ITEMS}-item price request`
                 : `No quote${offer.has(p.itemId) ? " · Vendor offer seen, not a unit price (no purchase quantity)" : ""}`}</span>}
             </li>;

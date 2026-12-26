@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import { slugify } from "@kb/lore-slug";
 import ArtThumb from "@/components/game/ArtThumb";
 import { Badge, Card, Container, DataTable, DataTitle, FilterBar, ResultStrip, SectionHeading, type Column, type FilterControl, stripBelow } from "@/components/ui";
-import { longDate } from "@/data/wow-forever";
 import { DATES, POSTS } from "@/data/wow-forever-launch";
 import { postPath } from "@kb/blue-pages";
 import { publishInstant } from "@kb/news/post";
@@ -21,8 +20,10 @@ import { byRank, countBy, facetRows, flag, LEVEL_BRACKETS, nameMatches, Respelle
 import { ANNOUNCED_DUNGEONS, ANNOUNCEMENT } from "./announced-dungeons";
 import { DRAKEFIRE_AMULET_PATH, ONYXIA_RAID_ID, ONYXIA_RAID_LEVEL, ONYXIA_RAID_SIZE, onyxiaAttunementHref } from "@/lib/onyxia-attunement";
 import { ENTRY_UNVERIFIED, FOREVER_RAIDS, NO_ATTUNEMENT, RAID_LAUNCH_SOURCE, RAID_PREP } from "@/lib/forever-raids";
+import { segment, SEGMENTS } from "@/components/ui/Segmented";
 import { INSTANCE_SORT_KEYS } from "@/lib/database-filters";
 import { instanceListHref as href } from "../list-hrefs";
+import { shortDay } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
@@ -96,7 +97,7 @@ function listingZones({ record, announcement }: Listing): Zone[] {
   return id === undefined ? [riverglades] : [{ key: zoneSlug(id, announcement.zone.name), ...zones.get(id), name: announcement.zone.name }];
 }
 
-const RAID_DAY = longDate(DATES.raids).replace(/, \d{4}$/, "");
+const RAID_DAY = shortDay(DATES.raids);
 const RAID_OPENS_AT = "2026-12-09T23:00:00Z";
 const RAID_LOOT_GUIDE = "/news/wow-forever-raid-week-boss-loot-tables";
 const RAID_LOOT_GUIDE_LIVE_AT = publishInstant("2026-12-08");
@@ -283,9 +284,9 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
       <article>
         <DataTitle title="Dungeons and raids" meta={!q.newOnly && extra > 0 && !seen.unreachable ? `${placed} in game files · ${extra} from player reports only` : undefined} aside={strip} trail={trailFor(META.path) ?? undefined} />
         {seen.unreachable && <p className="mb-2 text-meta text-warning">{STORAGE_UNREACHABLE}</p>}
-        <nav aria-label="Instance views" className="mb-2 flex flex-wrap gap-2">
-          <Link prefetch={false} href={here({ newOnly: undefined })} aria-current={!q.newOnly ? "page" : undefined} className={`ctl inline-flex items-center border px-3 ${q.newOnly ? "border-edge text-fg-2" : "border-accent text-fg"}`}>Database records</Link>
-          <Link prefetch={false} href={here({ newOnly: true })} aria-current={q.newOnly ? "page" : undefined} className={`ctl inline-flex items-center border px-3 ${q.newOnly ? "border-accent text-fg" : "border-edge text-fg-2"}`}>New in Forever</Link>
+        <nav aria-label="Instance views" className={`mb-2 inline-flex ${SEGMENTS}`}>
+          <Link prefetch={false} href={here({ newOnly: undefined })} aria-current={!q.newOnly ? "page" : undefined} className={segment(!q.newOnly)}>Database records</Link>
+          <Link prefetch={false} href={here({ newOnly: true })} aria-current={q.newOnly ? "page" : undefined} className={segment(Boolean(q.newOnly))}>New in Forever</Link>
         </nav>
         <section aria-labelledby="raids-opening" data-raids-opening className="mb-4">
           <Card>

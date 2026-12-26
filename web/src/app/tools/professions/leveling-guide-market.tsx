@@ -161,7 +161,7 @@ export function GuideMarketControls({ state, factionIcons }: {
               const icon = factionIcons?.[key];
               return <button key={key} type="button" aria-pressed={active} disabled={Boolean(key && (!markets || unavailable))}
                 onClick={() => setFaction(key)}
-                className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-control border px-1 py-1 text-cell font-medium disabled:cursor-default min-[480px]:flex-row min-[480px]:gap-2 min-[480px]:px-3 ${active ? "border-accent bg-accent/10 text-fg" : "border-edge bg-canvas text-fg-2 enabled:hover:border-accent enabled:hover:text-fg"}`}>
+                className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-control border px-1 py-1 text-cell font-medium disabled:cursor-default min-[480px]:flex-row min-[480px]:gap-2 min-[480px]:px-3 ${active ? "border-accent bg-accent/[0.14] text-fg" : "border-edge bg-canvas text-fg-2 enabled:hover:border-accent enabled:hover:text-fg"}`}>
                 {icon ? <GameIcon src={icon} size={22} /> : FACTION_DOT[key] && <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${FACTION_DOT[key]}`} />}
                 <span className="text-center min-[480px]:text-left">{label}{unavailable && <span className="block text-meta font-normal">No prices</span>}</span>
               </button>;

@@ -6,6 +6,7 @@ import { Input } from "@/components/ui";
 import Icon from "@/components/ui/Icon";
 import type { AccountStatus } from "@/lib/account-shell-types";
 import { CLEAR_AFTER, clearsAtFor, PROFILE_LIMITS, shellChanged, type ClearAfter } from "@/lib/profiles";
+import { utcStamp } from "@/lib/time";
 
 const KEEP = "keep";
 
@@ -85,7 +86,7 @@ export default function StatusForm({ status, publicStatus = false }: { status: A
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-3">
         <button type="submit" className="btn btn-primary min-h-11 px-4 text-sm" disabled={busy} aria-busy={busy}>Set status</button>
         {current && <button type="button" className="min-h-11 rounded-control px-2 text-sm text-fg-2 hover:text-fg" disabled={busy} onClick={() => void send({ emoji: null, text: null, clearsAt: null }, "Status cleared.")}>Clear status</button>}
-        {current?.clearsAt && <p className="text-xs text-muted sm:ml-auto">Current status clears <time dateTime={current.clearsAt}>{current.clearsAt.slice(0, 16).replace("T", " ")} UTC</time></p>}
+        {current?.clearsAt && <p className="text-xs text-muted sm:ml-auto">Current status clears <time dateTime={current.clearsAt}>{utcStamp(current.clearsAt)}</time></p>}
         {saved && <p role="status" className="basis-full text-sm text-fg-2">{saved}</p>}
         {error && <p role="alert" className="basis-full text-sm text-fg">{error}</p>}
       </div>

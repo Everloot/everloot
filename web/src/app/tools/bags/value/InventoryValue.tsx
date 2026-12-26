@@ -14,6 +14,7 @@ import {
   lookupInventoryPrices, MAX_INVENTORY_ITEMS, MAX_QUOTE_AGE_DAYS, parseInventory,
   PRICE_API, type InventoryPrices, type ItemCount, type Market,
 } from "./inventory";
+import { utcDay } from "@/lib/time";
 
 const FIELD = "min-h-11 w-full min-w-0 rounded-control border border-edge bg-canvas px-3 py-2 text-base text-fg focus:border-accent";
 const LINK = "underline decoration-edge underline-offset-4 hover:decoration-fg";
@@ -27,7 +28,7 @@ type InventoryResult = InventoryPrices & { market: Market; items: ItemCount[] };
 const EXAMPLE_ITEMS: ItemCount[] = [{ itemId: 2589, quantity: 20 }, { itemId: 4306, quantity: 12 }];
 const EXAMPLE_NAMES: ReadonlyMap<number, string> = new Map([[2589, "Linen Cloth"], [4306, "Silk Cloth"]]);
 const DAY_MS = 86_400_000;
-const utcDay = () => new Date().toISOString().slice(0, 10);
+const todayUtc = () => new Date().toISOString().slice(0, 10);
 
 /**
  * Whether a quote is young enough on this UTC day. Its own date decides as well as the age it came with:
@@ -101,7 +102,7 @@ function Results({ result, names, today, example = false }: { result: InventoryR
               <p className="break-words"><Link href={`/database/items/${itemId}`} className={LINK}>{names.get(itemId) ?? `Item ${itemId}`}</Link> <span className="text-muted">× {quantity.toLocaleString("en-US")}</span></p>
               {quote ? (
                 <p className="break-words text-fg-2">
-                  <Coins copper={quote[2]} /> each · <time dateTime={quote[5]}>{quote[5]}</time>
+                  <Coins copper={quote[2]} /> each · <time dateTime={quote[5]}>{utcDay(quote[5])}</time>
                   {quote[6] < 3 && " · includes Everloot's own scans"}
                 </p>
               ) : <p className="text-muted">{unavailable.has(itemId) ? "Quote request unavailable" : "No public quote"}</p>}
@@ -152,7 +153,7 @@ export default function InventoryValue() {
   // The example makes way for the reader's own list, and its lookup stops with it.
   const showExample = !text.trim() && !result && !valuing;
   // A new UTC day drops quotes that are now too old, and asks for the example again.
-  const today = useSyncExternalStore(watchUtcDay, utcDay, () => "");
+  const today = useSyncExternalStore(watchUtcDay, todayUtc, () => "");
   const hasExample = example?.day === today && example.market.realm === realm && example.market.house === house;
   useEffect(() => {
     if (!showExample || hasExample || !realm || !house) return;

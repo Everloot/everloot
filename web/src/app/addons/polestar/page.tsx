@@ -8,6 +8,7 @@ import { keepBrieflyIf } from "@/lib/degraded-render";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import { trailFor } from "@/lib/breadcrumbs";
 import { Container, DataTable, PageHeader, SectionHeading } from "@/components/ui";
+import { utcDay } from "@/lib/time";
 
 export const revalidate = 3600;
 
@@ -54,7 +55,7 @@ export default async function PolestarPage() {
               <a className={button} href={POLESTAR.discord}>Discord</a>
             </div>
             {live ? (
-              <p>Latest release <a className={link} href={live.release.url}>{live.release.tag}</a>, published {live.release.date}.</p>
+              <p>Latest release <a className={link} href={live.release.url}>{live.release.tag}</a>, published {utcDay(live.release.date) ?? live.release.date}.</p>
             ) : (
               <p>Live details from GitHub are unavailable right now. The <a className={link} href={POLESTAR.releases}>releases page</a> has the newest version.</p>
             )}

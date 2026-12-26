@@ -46,7 +46,7 @@ export default function EntityMap({ name, zones, heading = "Map" }: { name: stri
     <section data-entity-map aria-labelledby="entity-map" className="mb-6">
       <h2 id="entity-map" className="mb-2 text-h2-sm text-fg sm:text-h2">{heading}</h2>
       {zones.length > 1 && (
-        <div data-zone-switcher className="mb-2 max-w-full overflow-x-auto">
+        <div data-zone-switcher className="mb-2">
           <Segmented label={`Zones where ${name} is placed`} value={zone.mapId} onChange={setShown} options={zones.map((z) => ({ value: z.mapId, label: z.name }))} />
         </div>
       )}

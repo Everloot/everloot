@@ -147,9 +147,9 @@ test("says when the beta ended and when the game launches, and from the launch i
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     vi.setSystemTime(new Date(Date.parse(LAUNCH_AT) - 1));
-    expect(text()).toContain("The beta ran until October 23, 2026, and the game launches November 4, 2026.");
+    expect(text()).toContain("The beta ran until Oct 23, 2026, and the game launches Nov 4, 2026.");
     vi.setSystemTime(new Date(LAUNCH_AT));
-    expect(text()).toContain("The beta ran until October 23, 2026, and the game launched on November 4, 2026.");
+    expect(text()).toContain("The beta ran until Oct 23, 2026, and the game launched on Nov 4, 2026.");
   } finally {
     vi.useRealTimers();
   }

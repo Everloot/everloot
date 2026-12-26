@@ -23,11 +23,12 @@ export default async function AuctionActivityPage({ searchParams }: { searchPara
   return (
     <Container width="data" className="space-y-6 pb-8">
       <PageHeader title="Auction House Activity" actions={<a className="btn" href="/tools/auctions">Auction House prices</a>} />
-      <SaleReport initialName={name || undefined} />
-      <section className="space-y-3 rounded-card border border-line bg-panel p-4" aria-labelledby="timing-title">
-        <h2 id="timing-title" className="text-xl font-semibold">Market timing by item</h2>
-        <MarketTiming initialItem={itemId} initialMarket={market} />
-      </section>
+      <SaleReport initialName={name || undefined}>
+        <section className="space-y-3 rounded-card border border-line bg-panel p-4" aria-labelledby="timing-title">
+          <h2 id="timing-title" className="text-lg font-semibold">Market timing by item</h2>
+          <MarketTiming initialItem={itemId} initialMarket={market} />
+        </section>
+      </SaleReport>
     </Container>
   );
 }
