@@ -18,7 +18,6 @@ vi.mock("next/link", () => ({
 
 import CensusPage, { metadata } from "./page";
 import { Bars, DailyChart, Factions, HeatCell } from "./charts";
-import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import { CLASSES, LAUNCH_AT, RACES } from "@/data/wow-forever";
 import { CENSUS_CLASSES, CENSUS_LAUNCH, CENSUS_RACES } from "@kb/census";
 
@@ -151,10 +150,11 @@ test("before launch the page says the game has not launched: no window, no dates
   expect(page).toContain("/everloot census on");
 });
 
-test("unreadable storage says so, never a collecting page or a zero", async () => {
+test("an unreadable census says so, never a collecting page or a zero", async () => {
   store.loadCensus.mockResolvedValue({ rows: [], dataAsOf: null, unreachable: true });
   const page = await html();
-  expect(page).toContain(STORAGE_UNREACHABLE);
+  expect(page).toContain("Census data is temporarily unavailable. Please try again later.");
+  expect(page).not.toMatch(/storage unreachable/i);
   expect(page).not.toContain("Still collecting");
   expect(page).not.toContain("<table");
 });
