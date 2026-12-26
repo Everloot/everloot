@@ -20,6 +20,7 @@ import EmptyState, { installsNeeded } from "./EmptyState";
 import { Entry } from "./EntryList";
 import Facts from "./Facts";
 import Pager, { pageWindow } from "./Pager";
+import { phoneFacts } from "./phone-facts";
 import PageHeader from "./PageHeader";
 import Prose from "./Prose";
 import ReadingLayout, { RailFacts } from "./ReadingLayout";
@@ -319,6 +320,26 @@ describe("DataTable", () => {
     expect(html).toContain('<div class="dt-meta">Seen 12</div>');
     // The columns that show from 640 px can still be wider than a tablet: the table scrolls inside itself below 1024 px.
     expect(html).toMatch(/role="region" aria-label="Items" tabindex="0" class="[^"]*overflow-x-auto lg:overflow-visible/);
+  });
+
+  test("the card table folds the same way with a phone line, and stays as it was without one", () => {
+    const table = (meta?: (r: Row) => ReactNode) => render(<DataTable caption="Items" columns={columns} rows={rows} rowKey={(r) => String(r.id)} meta={meta} />);
+    const folded = table(phoneFacts(columns));
+    expect(folded.match(/<t[hd] [^>]*hidden sm:table-cell/g)).toHaveLength(1 + rows.length);
+    expect(folded.match(/<dt class="inline">Seen<\/dt> <dd class="[^"]*">12<\/dd>/g)).toHaveLength(1);
+    expect(folded).not.toContain('<dt class="inline">Item</dt>');
+    expect(table()).not.toMatch(/sm:table-cell|dt-meta/);
+    expect(table(phoneFacts(columns, ["count"]))).not.toContain("<dt");
+  });
+
+  test("a folded row's name wraps on a phone, even in a column kept on one line from 640 px, in both tables", () => {
+    const [name, ...rest] = columns;
+    for (const dense of [false, true]) {
+      const html = render(<DataTable dense={dense} caption="Items" columns={[{ ...name, nowrap: true }, ...rest]} rows={rows} rowKey={(r) => String(r.id)} meta={phoneFacts(columns)} />);
+      expect(html).toMatch(/<td class="[^"]*(?:whitespace|dt)-nowrap[^"]*"><span[^>]*>[^<]+<\/span><div class="dt-meta">/);
+    }
+    const css = readFileSync(fileURLToPath(new URL("../../app/globals.css", import.meta.url)), "utf8");
+    expect(css).toMatch(/\ntd:has\(> \.dt-meta\) \{\s*@apply max-sm:whitespace-normal max-sm:\[overflow-wrap:anywhere\];/);
   });
 
   test("dense cells carry one short class each, not the cell's whole style list", () => {

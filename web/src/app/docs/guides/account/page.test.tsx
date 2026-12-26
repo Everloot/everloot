@@ -14,14 +14,13 @@ async function render(): Promise<string> {
   return renderToStaticMarkup(Page());
 }
 
-test("with the showcase on, the guide links the sample character page as what a character page looks like", async () => {
-  vi.stubEnv("EVERLOOT_SHOWCASE", "1");
-  const html = await render();
-  expect(html).toContain('href="/showcase/character"');
-  expect(html).toContain("What your character page looks like once you link a character");
-});
-
-test("with the showcase off, the guide does not point at a page that answers 404", async () => {
-  vi.stubEnv("EVERLOOT_SHOWCASE", "");
-  expect(await render()).not.toContain("/showcase/character");
+test("the guide points at no sample character, with character pages on or off", async () => {
+  for (const on of ["1", ""]) {
+    vi.stubEnv("EVERLOOT_SHOWCASE", on);
+    vi.resetModules();
+    const html = await render();
+    expect(html).toContain("Danger zone");
+    expect(html).not.toContain("/showcase/");
+    expect(html).not.toContain("sample character");
+  }
 });

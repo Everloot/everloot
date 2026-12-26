@@ -6,6 +6,7 @@ import { readTimes } from "@/app/armory/profile";
 import { Card, Container, DataTable, PageHeader } from "@/components/ui";
 import Coins from "@/components/ui/Coins";
 import type { Column } from "@/components/ui/DataTable";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import type { PlayHistoryRankedKey } from "@kb/armory/details";
 import { ARMORY_BOARDS, armoryCharacterPath, armoryOn, metricValue, PLAY_HISTORY_METRICS } from "@/lib/armory";
 import { signInPath } from "@/lib/auth/return-to";
@@ -84,7 +85,7 @@ export default async function LifetimePage() {
     <Container width="data">
       <div className="space-y-4">
         {header}
-        <DataTable caption="Lifetime totals by character" columns={columns} rows={[...s.rows, total]} rowKey={(r) => r.slug || "total"} />
+        <DataTable caption="Lifetime totals by character" columns={columns} meta={phoneFacts(columns)} rows={[...s.rows, total]} rowKey={(r) => r.slug || "total"} />
         <p className="text-sm text-fg-2">A total adds only the characters whose play history has been read; the armory reads each one at least every 20 days.</p>
         {gold && (
           <p className="text-sm text-fg-2">

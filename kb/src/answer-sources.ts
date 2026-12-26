@@ -6,6 +6,7 @@ import { loreUrls, moreLine } from "./page-urls.js";
 import type { ReleaseSource } from "./release-db.js";
 import { allTerms, contentTerms, respell, search, searchSomeWords, SOME_WORDS, type Respelling, type SearchHit } from "./search.js";
 import { fromSpanish } from "./spanish.js";
+import { readFrenchLookup } from "./french.js";
 import { agreedNpcNames, npcPage, WORLD_AGREEMENT, worldFactsFromRecords, type WorldFacts } from "./world-pages.js";
 import type { RecheckScope } from "./coverage.js";
 import { claimAnswers, claimSubject, requestedPredicate, filesEvidence, filesNameWords, flightPathEvidence, professionEvidence, type FilesIndex } from "./files-evidence.js";
@@ -257,7 +258,8 @@ async function knowledgeHits(
 export async function answerSources(
   db: ReleaseSource, args: { question: string; limit: number }, facts: AnswerSourcesFacts | null, dataAsOf: string | null, files: FilesIndex | null = null,
 ): Promise<AnswerSources> {
-  const asked = args.question.trim();
+  const original = args.question.trim();
+  const asked = readFrenchLookup(original)?.query ?? original;
   const direct = foreverAnswer(asked);
   if (direct?.kind === "scope") return {
     evidence: [], unavailable: { predicate: "game version", message: direct.text }, furtherReading: [], dataAsOf,
@@ -278,7 +280,7 @@ export async function answerSources(
     const evidence: Evidence = { kind: "curated", claim: topic.text, source: topic.source, licence: topic.licence, asOf: topic.asOf, url: topic.page };
     return { evidence: [evidence].slice(0, args.limit), furtherReading: [], dataAsOf };
   }
-  const flight = flightPathEvidence(asked, files);
+  const flight = flightPathEvidence(original, files);
   if (flight) return { evidence: [flight].slice(0, args.limit), furtherReading: [], dataAsOf };
   const cooking = ARTISAN_COOKING && artisanCookingAnswer(asked, ARTISAN_COOKING);
   if (cooking && ARTISAN_COOKING) {

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import LevelingGuide from "./leveling-guide";
 import type { ProfessionGuideRecipe } from "@/lib/profession-guide-data";
+import { moneyText } from "@/test/money";
 
 const recipes: ProfessionGuideRecipe[] = [{
   id: 10, name: "Practice Potion", reagents: [{ itemId: 11, count: 2 }],
@@ -65,9 +66,9 @@ test("plans a character route with training and a bag-adjusted shopping list", a
     const route = host.querySelector('[aria-label="Character leveling route"]')!;
     expect(route.closest("details")).toBeNull();
     expect(host.querySelector("#shopping-list")).toBeNull();
-    expect(route.textContent).toContain("Train Journeyman");
-    expect(route.textContent).toContain("1 × Peacebloom");
-    expect(route.textContent).toContain("Estimated purchases 5c");
+    expect(moneyText(route)).toContain("Train Journeyman");
+    expect(moneyText(route)).toContain("1 × Peacebloom");
+    expect(moneyText(route)).toContain("Estimated purchases 5c");
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -103,7 +104,7 @@ test("uses the linked character's rank and cap and shows their own shopping list
     await act(async () => root.render(<LevelingGuide profession="Alchemy" from={2} to={3} recipes={recipes}
       items={{ 11: { name: "Peacebloom" } }} vendor={{ 11: 5 }}
       character={{ name: "Bramble", skill: 2, cap: 75, level: 40, asOf: "2026-11-29", standings: {}, completedQuests: [] }} />));
-    expect(host.textContent).toContain("Bramble");
+    expect(moneyText(host)).toContain("Bramble");
     const personal = host.querySelector('[aria-label="Character leveling route"]');
     expect(personal?.textContent).toContain("Craft 1 × Practice Potion");
     expect(personal?.textContent).toContain("2 × Peacebloom");
@@ -128,11 +129,11 @@ test("updates the route and shareable URL as skill changes while keeping the las
     const material = host.querySelector<HTMLAnchorElement>('#shopping-list a[href="/database/items/11"]')!;
     expect(material.querySelector("img")?.getAttribute("src")).toBe("/peacebloom.webp");
     expect(material.dataset.itemPreview).toBe("Peacebloom");
-    expect(host.textContent).toContain("Practice Potion");
-    expect(host.textContent).toContain("4 × Peacebloom");
-    expect(host.textContent).toContain("Copy shopping list");
-    expect(host.textContent).not.toContain("Copy for Everloot");
-    expect(host.textContent).not.toContain("Plan route");
+    expect(moneyText(host)).toContain("Practice Potion");
+    expect(moneyText(host)).toContain("4 × Peacebloom");
+    expect(moneyText(host)).toContain("Copy shopping list");
+    expect(moneyText(host)).not.toContain("Copy for Everloot");
+    expect(moneyText(host)).not.toContain("Plan route");
     expect(host.querySelector('a[href="/database/npcs/12"]')).toBeNull();
     const details = [...host.querySelectorAll("details")].find(node => node.querySelector("summary")?.textContent?.startsWith("Recipe details"))!;
     expect(details.querySelector("summary")?.textContent).toContain("Trainer");
@@ -151,21 +152,21 @@ test("updates the route and shareable URL as skill changes while keeping the las
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await edit(goal, "");
-    expect(host.textContent).toContain("Skill 1–3");
-    expect(host.textContent).toContain("Enter whole skills");
+    expect(moneyText(host)).toContain("Skill 1–3");
+    expect(moneyText(host)).toContain("Enter whole skills");
     await edit(goal, "5");
     expect(targetSlider.value).toBe("5");
-    expect(host.textContent).toContain("3–5");
-    expect(host.textContent).toContain("Recipe evidence missing");
+    expect(moneyText(host)).toContain("3–5");
+    expect(moneyText(host)).toContain("Recipe evidence missing");
     expect(window.location.search).toBe("?class=mage&from=1&to=5");
     expect(window.location.hash).toBe("#prof-path");
     await edit(currentSlider, "6");
     expect(start.value).toBe("4");
-    expect(host.textContent).toContain("Skill 4–5");
+    expect(moneyText(host)).toContain("Skill 4–5");
     await edit(goal, "");
     await edit(targetSlider, "25");
     expect(goal.value).toBe("25");
-    expect(host.textContent).toContain("Skill 4–25");
+    expect(moneyText(host)).toContain("Skill 4–25");
     await edit(targetSlider, "1");
     expect(targetSlider.value).toBe("5");
     expect(goal.value).toBe("5");
@@ -203,14 +204,14 @@ test("switches faction prices, labels stale quotes, and copies the current mater
   };
   try {
     await act(async () => root.render(<LevelingGuide profession="Alchemy" recipes={recipes} items={{ 11: { name: "Peacebloom" } }} from={1} to={3} />));
-    expect(host.textContent).not.toContain("Load auction prices");
+    expect(moneyText(host)).not.toContain("Load auction prices");
     await change("Realm", "Forever PvP");
     await act(async () => button("Alliance").click());
-    expect(host.textContent).toContain("1s 20c");
-    expect(host.textContent).toContain("2026-11-24, stale");
+    expect(moneyText(host)).toContain("1s 20c");
+    expect(moneyText(host)).toContain("2026-11-24, stale");
     await act(async () => button("Horde").click());
-    expect(host.textContent).toContain("2s 80c");
-    expect(host.textContent).not.toContain("1s 20c");
+    expect(moneyText(host)).toContain("2s 80c");
+    expect(moneyText(host)).not.toContain("1s 20c");
     expect(fetcher.mock.calls.filter(([input]) => input.includes("items=11"))).toHaveLength(2);
     await act(async () => button("Copy shopping list").click());
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("4 × Peacebloom · 2s 80c"));
@@ -238,9 +239,9 @@ test("shows a continuous recipe once while preserving its skill bands, output an
     const craftLinks = host.querySelectorAll('a[href="/database/spells/10"]');
     expect(craftLinks).toHaveLength(1);
     const row = craftLinks[0]!.closest("li")!;
-    expect(row.textContent).toContain("1–5");
-    expect(row.textContent).toContain("6 × Practice Potion");
-    expect(row.textContent).toContain("1s 20c");
+    expect(moneyText(row)).toContain("1–5");
+    expect(moneyText(row)).toContain("6 × Practice Potion");
+    expect(moneyText(row)).toContain("1s 20c");
     expect(row.querySelector('a[href="/database/items/13"] img')?.getAttribute("src")).toBe("/potion.webp");
     expect(host.querySelector("#shopping-list")?.textContent).toContain("12 × Peacebloom");
     const details = row.querySelector("details")!;

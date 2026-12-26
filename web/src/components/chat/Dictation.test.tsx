@@ -3,6 +3,7 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Recognition, RecognitionResults } from "@/lib/chat/dictation";
+import type { ChatLanguage } from "@/lib/chat/language";
 import DictationButton from "./Dictation";
 
 /** A simulated SpeechRecognition: no microphone, the test plays its events. */
@@ -35,13 +36,13 @@ let draft: () => string;
 let setDraft: (v: string) => void;
 let submits: number;
 
-function Harness({ initial = "", sessionKey = "a", disabled = false }: { initial?: string; sessionKey?: string; disabled?: boolean }) {
+function Harness({ initial = "", sessionKey = "a", disabled = false, locale }: { initial?: string; sessionKey?: string; disabled?: boolean; locale?: ChatLanguage }) {
   const [value, setValue] = useState(initial);
   draft = () => value;
   setDraft = setValue;
   return (
     <form onSubmit={(e) => { e.preventDefault(); submits++; }}>
-      <DictationButton value={value} onChange={setValue} disabled={disabled} sessionKey={sessionKey} />
+      <DictationButton value={value} onChange={setValue} disabled={disabled} sessionKey={sessionKey} locale={locale} />
     </form>
   );
 }
@@ -107,6 +108,35 @@ test("the language starts as the browser's and the chosen one is used", () => {
   click(/start listening/i);
   expect(rec().lang).toBe("en-GB");
   expect(language().disabled).toBe(true);
+});
+
+test("French dictation follows the chat language, keeps an explicit choice and preserves the draft on errors", () => {
+  vi.spyOn(navigator, "language", "get").mockReturnValue("en-US");
+  render({ initial: "Où est", locale: "en" });
+  click(/^Dictate$/);
+  expect(language().value).toBe("en-US");
+  render({ initial: "Où est", locale: "fr" });
+  expect(button(/^Dicter$/)).toBeDefined();
+  expect(host.textContent).toContain("Le navigateur peut envoyer ton audio à son service de reconnaissance vocale");
+  expect(language().value).toBe("fr-FR");
+  expect(FakeRecognition.made).toHaveLength(0);
+  click(/^Démarrer la dictée$/);
+  expect(rec().lang).toBe("fr-FR");
+  rec().fail("not-allowed");
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("L\u2019accès au microphone a été bloqué");
+  expect(draft()).toBe("Où est");
+  act(() => { language().value = "en-GB"; language().dispatchEvent(new Event("change", { bubbles: true })); });
+  click(/^Démarrer la dictée$/);
+  expect(rec().lang).toBe("en-GB");
+  expect(submits).toBe(0);
+});
+
+test("French dictation preserves the browser's French regional setting", () => {
+  vi.spyOn(navigator, "language", "get").mockReturnValue("fr-CA");
+  render({ locale: "fr" });
+  click(/^Dicter$/);
+  click(/^Démarrer la dictée$/);
+  expect(rec().lang).toBe("fr-CA");
 });
 
 test("final words are added once after the draft, interim words never, and typed edits stay", () => {

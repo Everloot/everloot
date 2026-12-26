@@ -100,7 +100,7 @@ test("two installs: the pages show the rate and source with a verified label", a
   expect(item).toContain("66.7%");
 });
 
-test("NPC and item-source rows show a 95% range and mark only samples with few windows", async () => {
+test("NPC and item-source rows show a 95% range and mark only samples with small sample", async () => {
   const { NpcLootPanel, ItemSourcesPanel } = await import("./loot-tables");
   const base = { sourceNpcId: 40, itemId: 750, first: null, last: null };
   for (const [withItem, windows, installs, expected, few] of [
@@ -115,16 +115,16 @@ test("NPC and item-source rows show a 95% range and mark only samples with few w
     ]) {
       const markup = text(renderToStaticMarkup(panel));
       expect(markup).toContain(expected);
-      expect(markup.includes("few windows")).toBe(few);
+      expect(markup.includes("small sample")).toBe(few);
     }
   }
 });
 
 
-test("the few-windows label stops at the minimum window count even when other settling criteria fail", async () => {
+test("the small-sample label stops at the minimum window count even when other settling criteria fail", async () => {
   const { rateWithRange } = await import("./loot-tables");
-  expect(rateWithRange(1, 49, 3)).toContain("few windows");
-  expect(rateWithRange(1, 50, 3)).not.toContain("few windows");
+  expect(rateWithRange(1, 49, 3)).toContain("small sample");
+  expect(rateWithRange(1, 50, 3)).not.toContain("small sample");
   expect(rateWithRange(0, 0, 3)).toBe("Not recorded");
 });
 
