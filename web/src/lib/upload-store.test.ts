@@ -1896,6 +1896,16 @@ describe("census by day", () => {
     expect(await createUploadStore({ cloud, localDir: "unused", fetch: broken.fn, now }).loadCensus()).toEqual({ rows: [], dataAsOf: null, unreachable: true });
   });
 
+  test("the census's time comes from the index alone, and is unknown without one", async () => {
+    const stored = { version: 2, generatedAt: "2026-10-04T11:50:00.000Z", days: { "2026-10-04": 1 }, lastReceivedAt: null, lastIds: [] };
+    const read = fakeFetch([[CENSUS_INDEX, "GET", () => Response.json(stored)]]);
+    expect(await createUploadStore({ cloud, localDir: "unused", fetch: read.fn, now }).loadCensusTime()).toBe("2026-10-04T11:50:00.000Z");
+    expect(read.calls.map((c) => c.url)).toEqual([CENSUS_INDEX]);
+    for (const answer of [missing, () => Response.json({ version: 9 }), () => new Response("down", { status: 503 })]) {
+      expect(await createUploadStore({ cloud, localDir: "unused", fetch: fakeFetch([[CENSUS_INDEX, "GET", answer]]).fn, now }).loadCensusTime()).toBeNull();
+    }
+  });
+
   test("before the move a page still reads the single file", async () => {
     const single = { version: 1, generatedAt: "2026-10-04T11:50:00.000Z", rows: [self("install-1", key("a"))], lastReceivedAt: null, lastIds: [] };
     const { fn } = fakeFetch([[CENSUS_INDEX, "GET", missing], [SINGLE, "GET", () => Response.json(single)]]);

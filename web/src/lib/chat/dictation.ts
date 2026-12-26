@@ -1,3 +1,5 @@
+import { chatLabel, type ChatLanguage } from "./language";
+
 /**
  * Speech-to-text for the Chat composer through the browser's own SpeechRecognition
  * (developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition). The browser may send the audio to its speech
@@ -59,15 +61,15 @@ export function dictationLanguages(browser: string | undefined): string[] {
 }
 
 /** What to tell the player when recognition fails; null for an abort Everloot asked for. */
-export function dictationError(code: string): string | null {
+export function dictationError(code: string, locale: ChatLanguage = "en"): string | null {
   switch (code) {
     case "aborted": return null;
     case "not-allowed":
-    case "service-not-allowed": return "Microphone access was blocked, so dictation stopped. Your draft is unchanged; you can keep typing.";
-    case "no-speech": return "No speech was heard. Your draft is unchanged.";
-    case "audio-capture": return "No microphone was found. Your draft is unchanged; you can keep typing.";
-    case "network": return "The browser's speech service couldn't be reached. Your draft is unchanged; you can keep typing.";
-    case "language-not-supported": return "The browser can't recognize that language. Your draft is unchanged.";
-    default: return "Dictation stopped because of an error. Your draft is unchanged; you can keep typing.";
+    case "service-not-allowed": return chatLabel(locale, "Microphone access was blocked, so dictation stopped. Your draft is unchanged; you can keep typing.", "Se bloqueó el micrófono y el dictado se detuvo. Puedes seguir escribiendo.", "L\u2019accès au microphone a été bloqué. Ton brouillon est conservé et tu peux continuer à écrire.");
+    case "no-speech": return chatLabel(locale, "No speech was heard. Your draft is unchanged.", "No se detectó voz. Tu borrador sigue disponible.", "Aucune voix détectée. Ton brouillon est conservé.");
+    case "audio-capture": return chatLabel(locale, "No microphone was found. Your draft is unchanged; you can keep typing.", "No se encontró un micrófono. Puedes seguir escribiendo.", "Aucun microphone détecté. Ton brouillon est conservé et tu peux continuer à écrire.");
+    case "network": return chatLabel(locale, "The browser's speech service couldn't be reached. Your draft is unchanged; you can keep typing.", "No se pudo conectar al servicio de voz del navegador. Puedes seguir escribiendo.", "Le service de reconnaissance vocale du navigateur est indisponible. Tu peux continuer à écrire.");
+    case "language-not-supported": return chatLabel(locale, "The browser can't recognize that language. Your draft is unchanged.", "El navegador no reconoce ese idioma. Tu borrador sigue disponible.", "Le navigateur ne reconnaît pas cette langue. Ton brouillon est conservé.");
+    default: return chatLabel(locale, "Dictation stopped because of an error. Your draft is unchanged; you can keep typing.", "El dictado se detuvo por un error. Puedes seguir escribiendo.", "Une erreur a interrompu la dictée. Ton brouillon est conservé et tu peux continuer à écrire.");
   }
 }

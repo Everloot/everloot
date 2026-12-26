@@ -3,7 +3,7 @@ import { formatAnswerSources, type AnswerSources, type Evidence } from "@kb/answ
 import { MY_BUILDS_LINE, MY_BUILDS_REFUSAL } from "../saved-builds";
 import {
   ACCOUNT_TOOL, answer, answerFree, answerOrigin, evidenceLines, callTool, CHAT_TOOLS, FREE_BUDGET, FREE_FALLBACK, FREE_PROVIDER, FREE_TOOLS, loadTools, marketReply, MODEL_STOPPED, NO_RECORDED_ANSWER, NO_SOURCED_ANSWER, pagesIn, readOpenAiStream, searchOnly, signedIn,
-  SMALL_TALK_REPLY, smallTalk, asksForRanking, RANKING_NOTE, sourceLink, sourcesIn, SYSTEM, testKey, TOOL_POLICY, UNSOURCED, type ToolDef,
+  SMALL_TALK_REPLY, smallTalk, asksForRanking, RANKING_NOTE, sourceLink, sourcesIn, SYSTEM, testKey, TOOL_POLICY, UNSOURCED, type ChatProgress, type ToolDef,
 } from "./agent";
 import { FIXTURE_ANSWER, FIXTURE_STRUCTURED, FIXTURE_URL } from "./market-fixture";
 import { chatProvider } from "./providers";
@@ -110,24 +110,232 @@ test.each([
 
 test("localizes the evidence tag before a model writes a checked Spanish answer", async () => {
   const question = "¿Cómo vuelo a Lakeshire?";
-  const claim = "Lakeshire es un punto de vuelo de la Alianza en Redridge Mountains.";
+  const claim = "Lakeshire: punto de vuelo en Redridge Mountains para la Alianza. Puedes volar allí si ya desbloqueaste el punto de vuelo.";
   const tag = "[game files, found in game files and unconfirmed]";
   const source = "https://everloot.app/database/download (game files, build 1.60.1.71346, as of 2026-12-11)";
   const page = "https://everloot.app/map?zone=1433";
   const site = vi.fn<typeof fetch>(async () => Response.json({
     text: `- ${tag} ${claim}\n  Source: ${source}\n  More: ${page}`,
-    answer: { evidence: [{ kind: "files" }] },
+    answer: { evidence: [{ kind: "files", claim }] },
   }));
   const send = vi.fn<typeof fetch>(async (_url, init) => {
     const content = JSON.parse(String(init?.body)).messages.at(-1).content;
     expect.soft(content).toContain(`**Archivos del juego, sin confirmar:** ${claim}`);
     expect.soft(content).not.toContain(tag);
     expect.soft(content).toContain(source);
+    expect.soft(content).toContain("No añadas un punto de partida");
     return sse([{ choices: [{ delta: { content: claim }, finish_reason: "stop" }] }]);
   });
-  const reply = await answer({ question, evidenceQuestion: question, history: [], provider: chatProvider("openrouter")!,
+  const reply = await answer({ question, evidenceQuestion: question, history: [{ role: "user", text: "Estoy en Stormwind." }], provider: chatProvider("openrouter")!,
     model: "nvidia/nemotron-3.5-lightning:free", key: "test", limits: FREE_BUDGET, tools: [EVIDENCE_TOOL], site, send });
   expect(reply).toMatchObject({ text: `**Archivos del juego, sin confirmar.**\n\n${claim}`, sources: [source], pages: [page] });
+});
+
+const destinationSource = "https://everloot.app/database/download";
+const destinationPage = "https://everloot.app/map?zone=1433";
+const spanishDestination = "Lakeshire: punto de vuelo en Redridge Mountains para la Alianza. Puedes volar allí si ya desbloqueaste el punto de vuelo.";
+const spanishFlightQuestion = "¿Cómo vuelo a Lakeshire?";
+
+function destinationFixture(claim: string, someWords?: true) {
+  const data: AnswerSources = {
+    evidence: [{ kind: "files", claim, source: { title: "Game files", url: destinationSource }, url: destinationPage,
+      licence: "game files, build 12345", asOf: "2026-12-11" }],
+    furtherReading: [], dataAsOf: null, someWords,
+  };
+  return vi.fn<typeof fetch>(async () => Response.json({ answer: data, text: formatAnswerSources(data, false) }));
+}
+
+test.each([
+  ["How do I fly to Lakeshire?", "Lakeshire: destination flight master in Redridge Mountains, listed for Alliance. Use this point if unlocked.", "Game files, unconfirmed"],
+  [spanishFlightQuestion, spanishDestination, "Archivos del juego, sin confirmar"],
+  ["Comment prendre un vol pour Lakeshire ?", "Lakeshire : point de vol à Redridge Mountains pour l\u2019Alliance. Tu peux l\u2019utiliser si tu l\u2019as débloqué.", "Fichiers du jeu, non confirmé"],
+])("answers a complete standalone flight lookup without losing its faction: %s", async (question, claim, label) => {
+  const site = destinationFixture(claim);
+  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: "Lakeshire is in Redridge Mountains." }, finish_reason: "stop" }] }]));
+  const onProgress = vi.fn<(progress: ChatProgress) => void>();
+  const options = { question, history: [], tools: [EVIDENCE_TOOL], site, send, onProgress };
+  const free = await answerFree(options, question);
+  const keyed = await answer({ ...options, evidenceQuestion: question, provider: chatProvider("openrouter")!, model: "test-model", key: "test-key" });
+  const search = await searchOnly(question, site);
+  expect(free).toEqual(search);
+  expect(keyed).toEqual(search);
+  expect(search.text).toContain(`**${label}:** ${claim}`);
+  expect(search).toMatchObject({ model: null, sources: [expect.stringContaining(destinationSource)], pages: [destinationPage] });
+  expect(site).toHaveBeenCalledTimes(3);
+  expect(send).not.toHaveBeenCalled();
+  expect(onProgress.mock.calls.every(([progress]) => !progress.text)).toBe(true);
+});
+
+test.each(["history", "attachment", "partial evidence"])("a named flight question with %s still reaches the model", async (context) => {
+  const question = context === "attachment" ? `${spanishFlightQuestion}\n\nNota: salgo de Stormwind.` : spanishFlightQuestion;
+  const history = context === "history" ? [{ role: "user" as const, text: "Estoy en Stormwind." }] : [];
+  const site = destinationFixture(spanishDestination, context === "partial evidence" ? true : undefined);
+  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: "¿En qué punto de vuelo estás ahora?" }, finish_reason: "stop" }] }]));
+  const reply = await answerFree({ question, history, tools: [EVIDENCE_TOOL], site, send }, spanishFlightQuestion);
+  expect(send).toHaveBeenCalledOnce();
+  expect(reply.model).not.toBeNull();
+  expect(reply.text).toContain("¿En qué punto de vuelo estás ahora?");
+});
+
+const resolvedFlight = {
+  lookup: "How do I fly to Lakeshire?",
+  claim: "Lakeshire: destination flight master in Redridge Mountains, listed for Alliance. Use this point if unlocked.",
+};
+
+async function contextualFlight(
+  question: string, first: string, earlierReply: string, draft: string,
+  checked = destinationFixture(resolvedFlight.claim),
+  lookup = resolvedFlight.lookup,
+  additionalEvidence?: Response,
+) {
+  const site = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ text: "No evidence found", answer: {
+      evidence: [], unavailable: { predicate: "flight destination", message: "No recorded destination" },
+    } }))
+    .mockResolvedValueOnce(await checked("/api/tools/answer_sources"));
+  const calls = [{ index: 0, id: "flight", type: "function",
+    function: { name: "answer_sources", arguments: JSON.stringify({ question: lookup }) } }];
+  if (additionalEvidence) {
+    site.mockResolvedValueOnce(additionalEvidence);
+    calls.push({ index: 1, id: "archive", type: "function",
+      function: { name: "search_knowledge", arguments: JSON.stringify({ query: "Lakeshire" }) } });
+  }
+  const send = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(sse([{ choices: [{ delta: { tool_calls: calls }, finish_reason: "tool_calls" }] }]))
+    .mockResolvedValueOnce(sse([{ choices: [{ delta: { content: draft }, finish_reason: "stop" }] }]));
+  const reply = await answerFree({
+    question, history: [{ role: "user", text: first }, { role: "assistant", text: earlierReply }],
+    tools: [EVIDENCE_TOOL, ...TOOLS], site, send,
+  }, question);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(site).toHaveBeenCalledTimes(additionalEvidence ? 3 : 2);
+  expect(new URL(String(site.mock.calls[0]?.[0]), "https://everloot.app").searchParams.get("question")).toBe(question);
+  expect(new URL(String(site.mock.calls[1]?.[0]), "https://everloot.app").searchParams.get("question")).toBe(lookup);
+  expect(reply.model).toBe("everloot-free");
+  return reply;
+}
+
+test.each([
+  ["How can I fly there?", "Tell me about Lakeshire.", "Which part would you like to know?", "Lakeshire serves Alliance players who unlocked the flight point.", "Game files, unconfirmed"],
+  ["How can I fly to Lakeshire?", "Tell me about Lakeshire.", "Which part would you like to know?", "Lakeshire serves Alliance players who unlocked the flight point.", "Game files, unconfirmed"],
+  ["¿Cómo vuelo allá?", "Háblame de Lakeshire.", "¿Qué quieres saber?", "Lakeshire sirve a la Alianza si desbloqueaste el punto de vuelo.", "Archivos del juego, sin confirmar"],
+  ["Comment prendre un vol pour y aller ?", "Parle-moi de Lakeshire.", "Que veux-tu savoir ?", "Le point de vol de Lakeshire est pour l\u2019Alliance si tu l\u2019as débloqué.", "Fichiers du jeu, non confirmé"],
+])("keeps the provenance on a contextual flight answer: %s", async (question, first, earlierReply, draft, label) => {
+  const reply = await contextualFlight(question, first, earlierReply, draft);
+  expect(reply.text).toBe(`**${label}.**\n\n${draft}`);
+  expect(reply).toMatchObject({ sources: [expect.stringContaining(destinationSource)], pages: [destinationPage] });
+});
+
+test.each([
+  {
+    question: "Which faction is it for, and do I need to unlock it?",
+    first: "Tell me about the flight point at Lakeshire.",
+    earlierReply: "I can check its details.",
+    lookup: resolvedFlight.lookup,
+    claim: `${resolvedFlight.claim} From WoW: Forever build 1.60.1.71346.`,
+    draft: "The Lakeshire flight point is listed for the Alliance. You need to unlock it and have it on your flight map. From WoW: Forever build 1.60.1.71346.",
+    label: "Game files, unconfirmed",
+  },
+  {
+    question: "¿Para qué facción es y hace falta desbloquearlo?",
+    first: "Háblame del punto de vuelo de Lakeshire.",
+    earlierReply: "Puedo consultar sus datos.",
+    lookup: spanishFlightQuestion,
+    claim: `${spanishDestination} Versión de WoW: Forever 1.60.1.71346.`,
+    draft: "El punto de vuelo de Lakeshire es para la Alianza. Hace falta desbloquearlo y que aparezca en tu mapa de vuelos. Versión de WoW: Forever 1.60.1.71346.",
+    label: "Archivos del juego, sin confirmar",
+  },
+  {
+    question: "Pour quelle faction est-il, et faut-il le débloquer ?",
+    first: "Parle-moi du point de vol de Lakeshire.",
+    earlierReply: "Je peux vérifier ses détails.",
+    lookup: "Comment prendre un vol pour Lakeshire ?",
+    claim: "Lakeshire : point de vol à Redridge Mountains pour l\u2019Alliance. Tu peux l\u2019utiliser si tu l\u2019as débloqué. Version de WoW: Forever : 1.60.1.71346.",
+    draft: "Le point de vol de Lakeshire est pour l\u2019Alliance. Il faut le débloquer et qu\u2019il figure sur ta carte des vols. Version de WoW: Forever : 1.60.1.71346.",
+    label: "Fichiers du jeu, non confirmé",
+  },
+])("keeps the provenance for a qualifier-only flight follow-up: $question", async ({ question, first, earlierReply, lookup, claim, draft, label }) => {
+  const reply = await contextualFlight(question, first, earlierReply, draft, destinationFixture(claim), lookup);
+  expect(reply.text).toBe(`**${label}.**\n\n${draft}`);
+  expect(reply).toMatchObject({ sources: [expect.stringContaining(destinationSource)], pages: [destinationPage] });
+});
+
+test.each([
+  ["partial lookup", "Tell me about Lakeshire.", "The flight point at Lakeshire may be usable.", true],
+  ["unmentioned place", "Tell me about Booty Bay.", "The flight point at Lakeshire may be usable.", undefined],
+  ["existing uncertainty", "Tell me about Lakeshire.", "The flight point at Lakeshire is listed in the game files, unconfirmed.", undefined],
+] as const)("does not add a contextual flight label with %s", async (_why, first, draft, partial) => {
+  const reply = await contextualFlight("How can I fly there?", first, "What would you like to know?", draft,
+    destinationFixture(resolvedFlight.claim, partial));
+  expect(reply.text).toBe(draft);
+});
+
+test("does not add a flight label when the earlier subject was not travel", async () => {
+  const draft = "I can check which quests are available around Lakeshire.";
+  const reply = await contextualFlight("Which faction is it for?", "Tell me about the Lakeshire quest.",
+    "I can check its details.", draft);
+  expect(reply.text).toBe(draft);
+});
+
+test.each([
+  ["different destination", "How do I fly to Booty Bay?", "Tell me about Lakeshire.",
+    "The flight point at Lakeshire is listed for the Alliance."],
+  ["there used without referring to a destination", "Are there any flights to Booty Bay?", "Tell me about Lakeshire.",
+    "The flight point at Lakeshire is listed for the Alliance."],
+  ["a different word containing the destination", "How can I fly there?", "Tell me about Synthetic Lakeshirewood.",
+    "The flight point at Lakeshire is listed for the Alliance."],
+  ["an unrelated mention in the reply", "How can I fly there?", "Tell me about Lakeshire.",
+    "Lakeshire has quests. The flight point at Booty Bay serves both factions."],
+  ["flight wording elsewhere in history", "Which faction is it for?", "Tell me about Lakeshire. I also need a flight to Booty Bay.",
+    "The flight point at Lakeshire is listed for the Alliance."],
+])("does not label contextual flight evidence for %s", async (_reason, question, first, draft) => {
+  const reply = await contextualFlight(question, first, "What would you like to know?", draft);
+  expect(reply.text).toBe(draft);
+});
+
+test("keeps provenance on the held-out side and unlock follow-up", async () => {
+  const draft = "Alliance players can use the Lakeshire flight point if they have unlocked it.";
+  const reply = await contextualFlight("Which side can use it, and does it have to be unlocked first?",
+    "Tell me about the flight point at Lakeshire.", "I can check its details.", draft);
+  expect(reply.text).toBe(`**Game files, unconfirmed.**\n\n${draft}`);
+  expect(reply).toMatchObject({ sources: [expect.stringContaining(destinationSource)], pages: [destinationPage] });
+});
+
+test("does not apply a contextual flight label to a reply with another tool source", async () => {
+  const archive = "https://warcraft.wiki.gg/wiki/Lakeshire";
+  const draft = "The flight point at Lakeshire is listed for Alliance players. The Wiki has a historical overview of the town.";
+  const reply = await contextualFlight("How can I fly there?", "Tell me about Lakeshire.", "Which details are you looking for?",
+    draft, destinationFixture(resolvedFlight.claim), resolvedFlight.lookup,
+    Response.json({ text: `Historical overview of Lakeshire.\nSource: ${archive}` }));
+  expect(reply.text).toBe(draft);
+  expect(reply.sources).toEqual([expect.stringContaining(destinationSource), archive]);
+});
+
+test("a Spanish follow-up fallback translates captions even after a tool lookup in English", async () => {
+  const question = "¿Y cómo vuelo allá?";
+  const original = FLIGHT_EVIDENCE;
+  const site = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ text: "No evidence found for that question.", answer: { evidence: [] } }))
+    .mockResolvedValueOnce(Response.json({ text: original, answer: { evidence: [{ kind: "files" }] } }));
+  const send = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(sse([{ choices: [{ delta: { tool_calls: [{ index: 0, id: "a", type: "function", function: {
+      name: "answer_sources", arguments: '{"question":"Which Horde flight point is closest to Blasted Lands?"}',
+    } }] }, finish_reason: "tool_calls" }] }]))
+    .mockResolvedValueOnce(sse([{ choices: [{ delta: {}, finish_reason: "length" }] }]));
+  const reply = await answerFree({ question, history: [{ role: "user", text: "¿Dónde queda Blasted Lands?" }], tools: [EVIDENCE_TOOL], site, send }, question);
+  expect(reply).toMatchObject({ model: null, pages: ["https://everloot.app/map?zone=1435"] });
+  expect(reply.text).toContain("Archivos del juego, sin confirmar");
+  expect(reply.text).toContain("Fuente: https://everloot.app/database/download");
+  expect(reply.text).toContain("Más: https://everloot.app/map?zone=1435");
+  expect(reply.text).not.toContain("Game files, unconfirmed");
+});
+
+test("a Spanish greeting and an empty Spanish search have Spanish replies", async () => {
+  const site = vi.fn<typeof fetch>(async () => Response.json({ text: "No evidence found." }));
+  expect((await searchOnly("Hola", site)).text).toMatch(/^Hola/);
+  expect(site).not.toHaveBeenCalled();
+  expect((await searchOnly("¿Dónde queda Synthetic Tallowfang?", site)).text).toContain("Everloot no encontró");
+  expect(site).toHaveBeenCalledOnce();
 });
 
 test.each([
@@ -213,6 +421,56 @@ test.each(["empty response", "provider unavailable", "output limit"])("Spanish f
   }
   expect(site).toHaveBeenCalledTimes(2);
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+test("French checked evidence keeps its language, links and uncertainty after truncation", async () => {
+  const question = "Comment prendre un vol pour Lakeshire ?";
+  const text = [
+    "- [game files, found in game files and unconfirmed] Lakeshire : point de vol à Redridge Mountains.",
+    "  Source: https://everloot.app/database/download",
+    "  More: https://everloot.app/map?zone=1433",
+  ].join("\n");
+  const site = vi.fn<typeof fetch>(async () => Response.json({ text, answer: { evidence: [{ kind: "files" }] } }));
+  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: "Brouillon incomplet" }, finish_reason: "length" }] }]));
+  const reply = await answerFree({ question, history: [], tools: [EVIDENCE_TOOL], site, send }, question);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(String(send.mock.calls[0]?.[1]?.body)).toContain("Réponds en français");
+  expect(String(site.mock.calls[0]?.[0])).toContain(new URLSearchParams({ question }).toString());
+  expect(reply.text).toContain("Fichiers du jeu, non confirmé");
+  expect(reply.text).toContain("En savoir plus :");
+  expect(reply.text).not.toContain("Brouillon incomplet");
+  expect(reply).toMatchObject({ model: null, sources: ["https://everloot.app/database/download"], pages: ["https://everloot.app/map?zone=1433"] });
+});
+
+test("a French question about an unrecorded drop rate names the item and source without a rate", async () => {
+  const question = "À quelle fréquence Synthetic Ash Keeper lâche Synthetic Marsh Thread ?";
+  const site = vi.fn<typeof fetch>(async () => Response.json({ text: "answer_sources has no permitted evidence for the requested drop source.",
+    answer: { unavailable: { predicate: "drop source", message: "No recorded drop source" }, evidence: [] } }));
+  const send = vi.fn<typeof fetch>();
+  const reply = await answerFree({ question, history: [], tools: [EVIDENCE_TOOL], site, send }, question);
+  expect(send).not.toHaveBeenCalled();
+  expect(reply.text).toContain("aucun taux de butin");
+  expect(reply.text).toContain("Synthetic Ash Keeper");
+  expect(reply.text).toContain("Synthetic Marsh Thread");
+  expect(reply.text).not.toContain("%");
+});
+
+test("a French question about the current level keeps an archive level out of model output", async () => {
+  const question = "Quel est le niveau actuel de Tallowfang ?";
+  const text = [
+    "answer_sources has no permitted evidence for the requested level.",
+    "- [lore (Warcraft Wiki 2023, may differ in WoW: Forever)] Tallowfang was level 28.",
+    "  Source: https://warcraft.wiki.gg/wiki/Synthetic_Tallowfang",
+  ].join("\n");
+  const site = vi.fn<typeof fetch>(async () => Response.json({ text, answer: { unavailable: { predicate: "level", message: "No recorded level" }, evidence: [{ kind: "lore" }] } }));
+  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: "Tallowfang est actuellement de niveau 28." } }] }]));
+  const reply = await answerFree({ question, history: [], tools: [EVIDENCE_TOOL], site, send }, question);
+  expect(send).not.toHaveBeenCalled();
+  expect(reply.model).toBeNull();
+  expect(reply.text).toContain("Pages connexes :");
+  expect(reply.text.split("\n").filter((line) => line.includes("28"))).toEqual([
+    "- **Warcraft Wiki 2023, peut différer dans WoW: Forever:** Tallowfang was level 28.",
+  ]);
 });
 
 test.each([
@@ -504,24 +762,34 @@ test.each([
     text: `- [${tag}] ${claim}\n  Source: https://everloot.app/database/download`, answer: { evidence: [{ kind }] },
   }));
   const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: claim }, finish_reason: "stop" }] }]));
-  const reply = await answerFree({ question, history: [], tools: [EVIDENCE_TOOL], site, send }, question);
+  const reply = await answerFree({ question, history: [{ role: "user", text: "Tell me about the Villaeste blacksmith." }], tools: [EVIDENCE_TOOL], site, send }, question);
   expect(send).toHaveBeenCalledOnce();
   expect(reply.model).not.toBeNull();
   expect(reply.text).toContain(claim);
 });
 
-test("a current-level question with earlier turns keeps the conversational model path", async () => {
-  const question = "What level is the Villaeste blacksmith now?";
+test.each([
+  ["What level is Synthetic Tallowfang now?", "Synthetic Tallowfang is currently level 28.", NO_RECORDED_ANSWER],
+  ["¿De qué nivel es Synthetic Tallowfang?", "Synthetic Tallowfang es de nivel 28 actualmente.", "Los datos de Everloot aún no registran"],
+  ["Quel est le niveau actuel de Synthetic Tallowfang ?", "Synthetic Tallowfang est actuellement de niveau 28.", "Les données d\u2019Everloot ne permettent pas encore de répondre"],
+])("the checked archive level stays historical after earlier turns: %s", async (question, forced, notice) => {
   const message = "answer_sources has no permitted evidence for the requested level. Subject matches are context only.";
+  const source = "https://warcraft.wiki.gg/wiki/Synthetic_Tallowfang";
   const site = vi.fn<typeof fetch>(async () => Response.json({
-    text: `${message}\n- [lore (Warcraft Wiki 2023, may differ in WoW: Forever)] The blacksmith was level 28.\n  Source: https://warcraft.wiki.gg/wiki/Synthetic_Blacksmith`,
+    text: `${message}\n- [lore (Warcraft Wiki 2023, may differ in WoW: Forever)] Synthetic Tallowfang was level 28.\n  Source: ${source}`,
     answer: { evidence: [{ kind: "lore" }], unavailable: { predicate: "level", message } },
   }));
-  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: "The current level is unrecorded." }, finish_reason: "stop" }] }]));
-  const reply = await answerFree({ question, history: [{ role: "user", text: "I mean the village blacksmith." }], tools: [EVIDENCE_TOOL], site, send }, question);
-  expect(send).toHaveBeenCalledOnce();
-  expect(reply.model).not.toBeNull();
-  expect(reply.text).toBe("The current level is unrecorded.");
+  const send = vi.fn<typeof fetch>(async () => sse([{ choices: [{ delta: { content: forced }, finish_reason: "stop" }] }]));
+  const onProgress = vi.fn<(progress: ChatProgress) => void>();
+  const reply = await answerFree({ question, history: [{ role: "user", text: "Tell me about Synthetic Tallowfang." }, { role: "assistant", text: "The archive mentions it." }], tools: [EVIDENCE_TOOL], site, send, onProgress }, question);
+  expect(reply.text).not.toContain(forced);
+  expect(reply.text.startsWith(notice)).toBe(true);
+  expect(reply.text.split("\n").filter((line) => line.includes("28"))).toEqual([expect.stringMatching(/^- \*\*Warcraft Wiki 2023/)]);
+  expect(reply).toMatchObject({ model: null, sources: [source] });
+  expect(onProgress.mock.calls.every(([progress]) => !progress.text)).toBe(true);
+  expect(send).not.toHaveBeenCalled();
+  expect(site).toHaveBeenCalledOnce();
+  expect(new URL(String(site.mock.calls[0]![0]), "https://everloot.app").searchParams.get("question")).toBe(question);
 });
 
 describe.each(["free", "anthropic"] as const)("contextual level evidence (%s)", (provider) => {
@@ -870,7 +1138,10 @@ test("a provider that fails after the tools answered gives what they found, not 
   // The 502 was asked once more before it counted, then the tool output came back as the reply.
   expect(send).toHaveBeenCalledTimes(3);
   expect(r.model).toBeNull();
-  expect(r.text).toContain(`${MODEL_STOPPED} (openrouter.ai: HTTP 502, upstream relay failed)`);
+  expect(r.text).toContain(`${MODEL_STOPPED}. What Everloot found:`);
+  // The provider's own words go to the page's alert, not into the answer that is saved.
+  expect(r.text).not.toMatch(/502|upstream relay failed/);
+  expect(r.stopped).toMatchObject({ status: 502, detail: "upstream relay failed" });
   expect(r.text).toContain("Leeroy Jenkins is a valiant human paladin.");
   expect(r).toMatchObject({ steps: [{ tool: "search_knowledge" }], sources: [expect.stringContaining("Leeroy_Jenkins")] });
   expect(answerOrigin(r)).toEqual({ everloot: true, model: false });

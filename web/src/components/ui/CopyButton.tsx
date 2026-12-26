@@ -9,6 +9,7 @@ export interface CopyButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   /** What goes on the clipboard, or a function that reads it at the click; null copies nothing. */
   text: string | (() => string | null);
   label: string;
+  copiedLabel?: string;
   /** Shown after a failed copy. Without it a failure leaves the label as it is. */
   failedLabel?: string;
   /** Before the label: an icon. */
@@ -22,7 +23,7 @@ export interface CopyButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
  * the button is as wide as its widest label whichever one shows and never moves under the pointer; the labels
  * cross-fade over 150 ms. A second click restarts the wait instead of being cut short by the first one's timer.
  */
-export default function CopyButton({ text, label, failedLabel, icon, onResult, className = "btn", ...button }: CopyButtonProps) {
+export default function CopyButton({ text, label, copiedLabel = "Copied", failedLabel, icon, onResult, className = "btn", ...button }: CopyButtonProps) {
   const [state, setState] = useState<State>("idle");
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -43,7 +44,7 @@ export default function CopyButton({ text, label, failedLabel, icon, onResult, c
     timer.current = window.setTimeout(() => setState("idle"), MOTION.duration.copied);
   };
 
-  const labels: [State, string][] = [["idle", label], ["copied", "Copied"]];
+  const labels: [State, string][] = [["idle", label], ["copied", copiedLabel]];
   if (failedLabel) labels.push(["failed", failedLabel]);
   return (
     <button type="button" {...button} className={className} onClick={() => void copy()}>

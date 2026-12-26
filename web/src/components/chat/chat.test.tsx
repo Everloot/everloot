@@ -42,7 +42,7 @@ let calls: Call[];
 let modelTurns: number;
 
 /** This site and OpenRouter, mocked. The model looks Linen Cloth up once, then answers. */
-function api({ signed = true }: { signed?: boolean } = {}) {
+function api({ signed = true, free = [] }: { signed?: boolean; free?: string[] } = {}) {
   calls = [];
   modelTurns = 0;
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
@@ -50,6 +50,7 @@ function api({ signed = true }: { signed?: boolean } = {}) {
     calls.push({ url, init });
     if (url === "/api/auth/me") return Response.json({ user: signed ? { id: ME, name: "Jaina#1234" } : null });
     if (url === "/api/me/shell") return signed ? Response.json(shell) : Response.json({ error: "Sign in first." }, { status: 401 });
+    if (url === "/api/chat/free/names") return Response.json({ names: free });
     if (url.startsWith("/api/chat/dungeon?")) return new Response(null, { status: 404 });
     if (url.startsWith("/schema/mcp/")) return Response.json({ title: "T", inputSchema: { type: "object", properties: {} } });
     if (url.startsWith("/api/tools/answer_sources")) return Response.json({ text: EVIDENCE });
@@ -98,7 +99,7 @@ const render = async (ui: ReactNode) => { await act(async () => root.render(ui))
 const text = () => container.textContent ?? "";
 const button = (label: string) => Array.from(container.querySelectorAll("button")).find((b) => b.textContent === label || b.getAttribute("aria-label") === label);
 const click = async (el: Element | undefined) => { expect(el).toBeTruthy(); await act(async () => (el as HTMLElement).click()); await settle(); };
-const textarea = () => container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Your question"]')!;
+const textarea = () => container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Your question"], textarea[aria-label="Tu pregunta"], textarea[aria-label="Votre question"]')!;
 const saveKey = () => localStorage.setItem(PROVIDERS, JSON.stringify([{ kind: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY }]));
 
 function setValue(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
@@ -133,6 +134,7 @@ describe("the chat page", () => {
     await click(button("Connect AI"));
     expect(dialog.open).toBe(true);
     expect(dialog.querySelector('a[href="/docs/mcp/clients"]')?.getAttribute("target")).toBe("_blank");
+    await click(button("Add key"));
     const key = dialog.querySelector<HTMLInputElement>('input[name="key"]')!;
     key.value = KEY;
     await act(async () => key.form!.requestSubmit());
@@ -146,8 +148,8 @@ describe("the chat page", () => {
   });
 
   test("the mode picker switches to search and updates the disclosure", async () => {
-    api({ signed: false });
-    await render(<ChatClient freeChat={["Groq"]} />);
+    api({ signed: false, free: ["Groq"] });
+    await render(<ChatClient />);
     const picker = container.querySelector<HTMLSelectElement>('select[aria-label="Model"]')!;
     expect(picker.selectedOptions[0].textContent).toBe("Everloot Free");
     expect(text()).toContain("send your chat and attached context to Groq");
@@ -304,7 +306,10 @@ describe("the chat page", () => {
     expect(text()).not.toContain("Credit observed facts as");
   });
 
-  test("Send groups a current Spanish lookup's sources and saves the grouping", async () => {
+  test.each([
+    ["¿Qué nivel tiene el herrero de Villaeste según los archivos del juego?", "Fuentes", "Fuentes relacionadas", "es"],
+    ["Quel est le niveau actuel de Tallowfang ?", "Sources", "Sources connexes", "fr"],
+  ])("Send groups and saves a current lookup's sources for %s", async (question, primary, related, language) => {
     api({ signed: false });
     const site = fetch;
     const current = "https://everloot.app/database/npcs/800011";
@@ -322,12 +327,12 @@ describe("the chat page", () => {
       });
     }));
     await render(<ChatClient />);
-    await act(async () => setValue(textarea(), "¿Qué nivel tiene el herrero de Villaeste según los archivos del juego?"));
+    await act(async () => setValue(textarea(), question));
     await act(async () => textarea().form!.requestSubmit());
     await settle();
-    expect(container.querySelector('ul[aria-label="Fuentes"] a')?.getAttribute("href")).toBe(current);
-    expect(container.querySelector('ul[aria-label="Fuentes relacionadas"] a')?.getAttribute("href")).toBe(archive);
-    expect(loadConversations(localStorage)[0]?.messages.at(-1)?.sourceGrouping).toEqual({ related: [archive], language: "es" });
+    expect(container.querySelector(`ul[aria-label="${primary}"] a`)?.getAttribute("href")).toBe(current);
+    expect(container.querySelector(`ul[aria-label="${related}"] a`)?.getAttribute("href")).toBe(archive);
+    expect(loadConversations(localStorage)[0]?.messages.at(-1)?.sourceGrouping).toEqual({ related: [archive], language });
   });
 
   test("Space fills the grey follow-up suggestion without sending or interrupting a draft", async () => {
@@ -345,6 +350,9 @@ describe("the chat page", () => {
     await settle();
     const suggestion = "¿Qué dice la Warcraft Wiki de 2023 sobre el herrero de Villaeste?";
     expect(textarea().value).toBe("");
+    expect(textarea().getAttribute("aria-label")).toBe("Tu pregunta");
+    expect(button("Enviar")?.disabled).toBe(true);
+    expect(text()).toContain("Fuentes relacionadas");
     expect(textarea().placeholder).toBe(suggestion);
     expect(textarea().getAttribute("aria-keyshortcuts")).toContain("Space");
     const hint = textarea().getAttribute("aria-describedby");
@@ -365,6 +373,75 @@ describe("the chat page", () => {
     await click(button(`Usar sugerencia: ${suggestion}`));
     expect(textarea().value).toBe(suggestion);
     expect(lookup).toHaveBeenCalledOnce();
+  });
+
+  test("a restored mixed-language chat keeps the sources and controls in each question's language", async () => {
+    api({ signed: false });
+    const site = fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => input.startsWith("/api/tools/answer_sources")
+      ? Response.json({ text: "- [curated] Lakeshire.\n  Source: https://example.test/source" }) : site(input, init)));
+    await render(<ChatClient />);
+    for (const q of ["¿Cómo vuelo a Lakeshire?", "How do I fly to Lakeshire?"]) {
+      await act(async () => setValue(textarea(), q));
+      await act(async () => textarea().form!.requestSubmit());
+      await settle();
+    }
+    expect([...container.querySelectorAll('ul[aria-label="Fuentes"],ul[aria-label="Sources"]')].map((list) => list.getAttribute("aria-label"))).toEqual(["Fuentes", "Sources"]);
+    expect(textarea().getAttribute("aria-label")).toBe("Your question");
+    await render(<ChatClient key="reopen" />);
+    await click(button("Chats"));
+    await click(button("¿Cómo vuelo a Lakeshire?"));
+    expect(text()).toContain("¿Cómo vuelo a Lakeshire?");
+    expect(container.querySelector('ul[aria-label="Fuentes"] a')?.getAttribute("href")).toBe("https://example.test/source");
+    expect(container.querySelector('ul[aria-label="Sources"] a')?.getAttribute("href")).toBe("https://example.test/source");
+  });
+
+  test("a Spanish browser starts with Spanish chat controls and key setup", async () => {
+    api({ signed: false });
+    const language = vi.spyOn(navigator, "language", "get").mockReturnValue("es-PR");
+    try {
+      await render(<ChatClient />);
+      expect(text()).toContain("Pregunta sobre WoW: Forever");
+      expect(container.querySelector('ul[aria-label="Sugerencias"]')).toBeTruthy();
+      expect(textarea().getAttribute("aria-label")).toBe("Tu pregunta");
+      await click(button("Conectar IA"));
+      await click(button("Añadir clave"));
+      expect(container.querySelector('select[aria-label="Proveedor"]')).toBeTruthy();
+      expect(button("Guardar y usar clave")).toBeTruthy();
+    } finally {
+      language.mockRestore();
+    }
+  });
+
+  test("a French browser shows French controls and Space fills a sourced follow-up", async () => {
+    api({ signed: false });
+    const site = fetch;
+    const source = "https://warcraft.wiki.gg/wiki/Synthetic_Blacksmith";
+    const lookup = vi.fn(async () => Response.json({ text: [
+      "answer_sources has no permitted evidence for the requested level.",
+      "- [lore (Warcraft Wiki 2023, may differ in WoW: Forever)] Tallowfang was level 28.",
+      `  Source: ${source}`,
+    ].join("\n") }));
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => input.startsWith("/api/tools/answer_sources") ? lookup() : site(input, init)));
+    const language = vi.spyOn(navigator, "language", "get").mockReturnValue("fr-CA");
+    try {
+      await render(<ChatClient />);
+      expect(text()).toContain("Pose une question sur WoW: Forever");
+      expect(textarea().form?.lang).toBe("fr");
+      expect(button("Vol vers Lakeshire")).toBeTruthy();
+      await act(async () => setValue(textarea(), "Quel est le niveau actuel de Tallowfang ?"));
+      await click(button("Envoyer"));
+      expect(container.querySelector('ul[aria-label="Sources connexes"] a')?.getAttribute("href")).toBe(source);
+      expect(text()).toContain("Warcraft Wiki 2023, peut différer dans WoW: Forever");
+      expect(text()).not.toContain("D\u2019Everloot");
+      const suggestion = "Que dit la Warcraft Wiki de 2023 sur Tallowfang ?";
+      expect(button(`Utiliser la suggestion : ${suggestion}`)).toBeTruthy();
+      await act(async () => textarea().dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })));
+      expect(textarea().value).toBe(suggestion);
+      expect(lookup).toHaveBeenCalledTimes(1);
+    } finally {
+      language.mockRestore();
+    }
   });
 
   test("the question box comes before suggestions and keeps focus and the next draft through send and stop", async () => {
@@ -477,14 +554,20 @@ describe("the chat page", () => {
   test("a follow-up on an earlier talent plan uses that plan's level", async () => {
     api({ signed: false });
     await render(<ChatClient />);
-    for (const question of ["Plan a level 40 Fury warrior", "Plan a level 30 Fury warrior"]) {
-      await act(async () => setValue(textarea(), question));
+    for (const level of [40, 30]) {
+      await act(async () => setValue(textarea(), `Plan a level ${level} Fury warrior`));
       await act(async () => textarea().form!.requestSubmit());
-      await settle();
+      await vi.waitFor(async () => {
+        await settle();
+        expect(text()).toContain(`Level ${level} Fury Warrior · Dual-wield`);
+      });
     }
     const firstPlan = container.querySelector('[aria-label="Talent plan follow-ups"]');
     await click(firstPlan?.querySelector("button") ?? undefined);
-    expect(text()).toContain("Level 40 Fury Warrior · Two-handed");
+    await vi.waitFor(async () => {
+      await settle();
+      expect(text()).toContain("Level 40 Fury Warrior · Two-handed");
+    });
     expect(text()).not.toContain("Level 30 Fury Warrior · Two-handed");
   });
 
@@ -539,7 +622,7 @@ describe("the chat page", () => {
 });
 
 describe("the Chat keys section", () => {
-  const card = (name: string) => Array.from(container.querySelectorAll("section")).find((s) => s.querySelector("h3")?.textContent?.startsWith(name))!;
+  const card = (name: string) => Array.from(container.querySelectorAll("section")).find((s) => s.querySelector("h4")?.textContent?.startsWith(name))!;
   const inCard = (name: string, label: string) =>
     Array.from(card(name).querySelectorAll("button")).find((b) => b.textContent === label || b.getAttribute("aria-label") === label);
   const saved = () => JSON.parse(sessionStorage.getItem(PROVIDERS) ?? "null");
@@ -549,15 +632,14 @@ describe("the Chat keys section", () => {
     await settle();
   };
 
-  test("starts with three paths and only opens the chosen provider when setting up a key", async () => {
+  test("starts with free AI and the own key, and only opens the chosen provider when setting up a key", async () => {
     api();
-    await render(<ChatKeys free />);
-    expect(Array.from(container.querySelectorAll('ul[aria-label="Assistant options"] h3'), (h) => h.textContent)).toEqual(["Use Everloot free", "Connect your AI", "Bring your key"]);
+    await render(<ChatKeys names={["Groq"]} />);
+    expect(Array.from(container.querySelectorAll('ul[aria-label="Choose your AI"] h3'), (h) => h.textContent)).toEqual(["Use Everloot free", "Bring your key"]);
     expect(container.querySelector('a[href="/chat?mode=free"]')?.textContent).toBe("Open chat");
-    expect(container.querySelector('a[href="/docs/mcp/clients"]')?.textContent).toBe("Connection guide");
     expect(container.querySelectorAll("select")).toHaveLength(0);
     expect(calls).toHaveLength(0);
-    await click(button("Set up a key"));
+    await click(button("Add key"));
     expect(card("OpenRouter").querySelector("a")?.getAttribute("href")).toBe("https://openrouter.ai/keys");
     expect(card("OpenRouter").querySelector("a")?.getAttribute("rel")).toBe("noopener noreferrer");
     expect(container.querySelector('input[name="key"]')?.getAttribute("type")).toBe("password");
@@ -568,11 +650,11 @@ describe("the Chat keys section", () => {
 
   test("a key is added in its card, kept in this tab only, shown masked, tested with its provider alone and removable", async () => {
     api();
-    await render(<ChatKeys />);
-    await click(button("Set up a key"));
+    await render(<ChatKeys names={[]} />);
+    await click(button("Add key"));
     const key = card("OpenRouter").querySelector<HTMLInputElement>('input[name="key"]')!;
     expect(key.type).toBe("password");
-    expect(document.activeElement).toBe(key);
+    expect(document.activeElement).toBe(container.querySelector('select[aria-label="Provider"]'));
     expect(document.getElementById(key.getAttribute("aria-describedby")!)?.textContent).toContain("openrouter.ai/keys");
     key.value = KEY;
     await act(async () => key.form!.requestSubmit());
@@ -592,29 +674,32 @@ describe("the Chat keys section", () => {
     expect(text()).toContain("OpenRouter accepted the key.");
     expect(saved()[0].check.ok).toBe(true);
 
-    // The model is chosen inside the card, from what OpenRouter serves now at today's price.
+    // The model is chosen inside the card, from what OpenRouter serves now, without a price.
     const model = card("OpenRouter").querySelector<HTMLSelectElement>('select[aria-label="OpenRouter model"]')!;
     expect(Array.from(model.options).map((o) => o.textContent)).toEqual([
-      "DeepSeek V4.1 Flash · $0.03 / $0.40", "Qwen 3.7 Flash · $0.03 / $0.13", "NewLab: Cheap 1 · $0.10 / $0.20", "Another model id…",
+      "DeepSeek V4.1 Flash", "Qwen 3.7 Flash", "NewLab: Cheap 1", "Another model id…",
     ]);
     await act(async () => setValue(model, "qwen/qwen3.7-flash"));
     expect(saved()[0].model).toBe("qwen/qwen3.7-flash");
 
     await click(inCard("OpenRouter", "Remove OpenRouter"));
     expect(saved()).toBeNull();
-    expect(card("OpenRouter").textContent).toContain("Not set");
+    // The card is back in its first state, and the keyboard is on its button.
+    expect(card("OpenRouter")).toBeUndefined();
+    expect(text()).toContain("OpenRouter removed from this tab.");
+    expect(document.activeElement).toBe(button("Add key"));
   });
 
-  test("a key that fails its test says Invalid last time, until a new key replaces it", async () => {
+  test("a key that fails its test says Refused last time, until a new key replaces it", async () => {
     api();
     saveKey();
     const ok = globalThis.fetch;
     vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) =>
       String(input) === "https://openrouter.ai/api/v1/key" ? Response.json({ error: { message: "No auth credentials found" } }, { status: 401 }) : ok(input, init)));
-    await render(<ChatKeys />);
+    await render(<ChatKeys names={[]} />);
     await click(button("Manage keys"));
     await click(inCard("OpenRouter", "Test OpenRouter"));
-    expect(card("OpenRouter").textContent).toContain("Invalid last time");
+    expect(card("OpenRouter").textContent).toContain("Refused last time");
     expect(saved()[0].check.ok).toBe(false);
     await click(inCard("OpenRouter", "Replace OpenRouter key"));
     const key = card("OpenRouter").querySelector<HTMLInputElement>('input[name="key"]')!;
@@ -622,14 +707,14 @@ describe("the Chat keys section", () => {
     await act(async () => key.form!.requestSubmit());
     await settle();
     expect(card("OpenRouter").textContent).toContain("ending ••••5678");
-    expect(card("OpenRouter").textContent).not.toContain("Invalid last time");
+    expect(card("OpenRouter").textContent).not.toContain("Refused last time");
     expect(saved()[0]).not.toHaveProperty("check");
   });
 
   test("a second provider does not take over Chat; the default is a separate, explicit choice", async () => {
     api();
     saveKey();
-    await render(<ChatKeys />);
+    await render(<ChatKeys names={[]} />);
     await click(button("Manage keys"));
     await chooseProvider("anthropic");
     const key = card("Anthropic").querySelector<HTMLInputElement>('input[name="key"]')!;
@@ -647,20 +732,20 @@ describe("the Chat keys section", () => {
 
   test("a bad paste is refused and nothing is stored", async () => {
     api();
-    await render(<ChatKeys />);
-    await click(button("Set up a key"));
+    await render(<ChatKeys names={[]} />);
+    await click(button("Add key"));
     const key = card("OpenRouter").querySelector<HTMLInputElement>('input[name="key"]')!;
     key.value = "hunter2";
     await act(async () => key.form!.requestSubmit());
-    expect(text()).toContain("That does not look like the right key");
+    expect(text()).toContain("That does not look like a key from OpenRouter");
     expect(localStorage.getItem(PROVIDERS)).toBeNull();
     expect(beyondList()).toHaveLength(0);
   });
 
   test("Ollama needs no key: Set up offers the small recommended model first", async () => {
     api();
-    await render(<ChatKeys />);
-    await click(button("Set up a key"));
+    await render(<ChatKeys names={[]} />);
+    await click(button("Add key"));
     await chooseProvider("ollama");
     expect(card("Ollama").querySelector('input[name="key"]')).toBeNull();
     const picker = card("Ollama").querySelector<HTMLSelectElement>('select[name="model"]')!;
@@ -673,8 +758,8 @@ describe("the Chat keys section", () => {
 
   test("Ollama: Another model id takes any model the player pulled", async () => {
     api();
-    await render(<ChatKeys />);
-    await click(button("Set up a key"));
+    await render(<ChatKeys names={[]} />);
+    await click(button("Add key"));
     await chooseProvider("ollama");
     const picker = card("Ollama").querySelector<HTMLSelectElement>('select[name="model"]')!;
     await act(async () => { picker.value = picker.options[picker.options.length - 1].value; picker.dispatchEvent(new Event("change", { bubbles: true })); });

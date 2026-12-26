@@ -1,4 +1,4 @@
-import { BLIZZARD_CREDIT, armoryCharacterPath, armoryOn, isArmoryRegion, regionLabel, slugFromSegment, validArmorySlug } from "@/lib/armory";
+import { BLIZZARD_CREDIT, GEAR_VALUES_NOTE, armoryCharacterPath, armoryOn, isArmoryRegion, regionLabel, slugFromSegment, validArmorySlug } from "@/lib/armory";
 import { armoryGuildHidden, isDisbandedGuild } from "@/lib/armory-guilds";
 import { armoryStore } from "@/lib/armory-store";
 import { admit } from "@/lib/data-guard";
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     const roster = await store.roster(region, slug);
     return reply({ path, guild: {
       name: guild.name, realm: `${regionLabel(region)} ${guild.ruleset}`, faction: guild.faction,
-      memberCount: guild.memberCount, asOf: guild.fetchedAt, credit: BLIZZARD_CREDIT,
+      memberCount: guild.memberCount, asOf: guild.fetchedAt, credit: BLIZZARD_CREDIT, note: GEAR_VALUES_NOTE,
       members: roster.slice(0, 100).map((m) => ({
         id: m.characterSlug, name: `${m.name} ${m.surname}`, level: m.level, itemLevel: m.itemLevel,
         href: m.stored ? armoryCharacterPath(region, m.characterSlug) : null,

@@ -171,15 +171,15 @@ function armoryPageLoad(req: Request, url: URL): boolean {
 const CORPUS_PATH = "/api/corpus/public";
 
 /**
- * The query parameters the browse page and a realm's page read: `ahQuery` in app/tools/auctions/browse.ts, plus
- * `realm` and `item` for the legacy `/tools/auctions?realm=…&item=…` form the page still redirects from. A changes
+ * The query parameters the browse page and a realm's page read: `ahQuery` in app/tools/auctions/browse.ts, where
+ * `realms=all` asks for every realm in one list, plus `realm` and `item` for the legacy `/tools/auctions?realm=…&item=…` form the page still redirects from. A changes
  * view and a realm's item page read only `house`; the cross-realm item page and a report read none
  * (auctionKeyParams). A parameter no page reads (a scraper's random tag, a campaign's `?ref`) is dropped from every
  * auction key, so one page does not mint an unbounded number of misses. cf-edge-cache.test.ts holds every parameter
  * the pages' own links write to this list.
  */
 export const AUCTION_PARAMS: ReadonlySet<string> = new Set([
-  "q", "house", "ruleset", "region", "class", "sub", "slot", "quality", "lvl", "moved", "sort", "page", "realm", "item",
+  "q", "house", "ruleset", "region", "class", "sub", "slot", "quality", "lvl", "moved", "sort", "page", "realm", "realms", "item",
 ]);
 /** A realm's changes view and a realm's item page read only the house; the cross-realm item page and a report read no query. */
 const AUCTION_CHANGES_PARAMS: ReadonlySet<string> = new Set(["house"]);

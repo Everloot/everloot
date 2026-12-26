@@ -31,7 +31,7 @@ function approach(guide: WikiPage, place: InstancePlace): string | null {
   return sentence && !/[\u0000[\]()]/.test(sentence) ? visible(sentence) : null;
 }
 
-export async function dungeonAnswer({ name, topic }: DungeonQuestion): Promise<ChatReply | null> {
+export async function dungeonAnswer({ name, topic, spanish = false }: DungeonQuestion): Promise<ChatReply | null> {
   const alias = name.toLowerCase();
   const target = Object.hasOwn(NAME_ALIASES, alias) ? NAME_ALIASES[alias]! : name;
   const seen = await loadInstanceSightings();
@@ -48,59 +48,70 @@ export async function dungeonAnswer({ name, topic }: DungeonQuestion): Promise<C
       const primary = places[0];
       const prep = prepPage(row.instanceMapId);
       lines.push(primary
-        ? `**${title}** is entered from **${visible(primary.zoneName)}**.`
-        : `Everloot has no recorded entrance coordinates for **${title}** yet.`);
+        ? spanish ? `La entrada de **${title}** está en **${visible(primary.zoneName)}**.` : `**${title}** is entered from **${visible(primary.zoneName)}**.`
+        : spanish ? `Everloot aún no tiene coordenadas registradas para la entrada de **${title}**.` : `Everloot has no recorded entrance coordinates for **${title}** yet.`);
       if (places.length) {
         lines.push("", ...places.map((place) => {
-          const evidence = "installs" in place ? `${place.installs} installs agree` : "Game files, unconfirmed";
-          return `- **${visible(place.zoneName)} ${coords(place.x)}, ${coords(place.y)}** · ${link("Open map pin", mapHref(place))} · ${evidence}`;
+          const evidence = "installs" in place
+            ? spanish ? `Coinciden ${place.installs} instalaciones` : `${place.installs} installs agree`
+            : spanish ? "Archivos del juego, sin confirmar" : "Game files, unconfirmed";
+          return `- **${visible(place.zoneName)} ${coords(place.x)}, ${coords(place.y)}** · ${link(spanish ? "Ver ubicación en el mapa" : "Open map pin", mapHref(place))} · ${evidence}`;
         }));
       }
-      const directions = prep && primary ? approach(prep, primary) : null;
+      const directions = !spanish && prep && primary ? approach(prep, primary) : null;
       if (directions && prep) lines.push("", directions, link("Getting there guide", `${wikiHref(prep.slug)}#getting-there`));
       const level = levelLabel(row.level);
       const group = groupSizeLabel(row.difficulties);
-      if (level || group) lines.push("", [level && `Level ${level}`, group && `${group} players`].filter(Boolean).join(" · ") + " (game files)");
+      if (level || group) lines.push("", [level && `${spanish ? "Nivel" : "Level"} ${level}`, group && `${group} ${spanish ? "jugadores" : "players"}`].filter(Boolean).join(" · ")
+        + (spanish ? " (archivos del juego, sin confirmar)" : " (game files)"));
       const assets = await loadSiteAssets();
       const floors = assets?.instanceMaps?.get(row.instanceMapId)?.filter((floor) => !floor.heldBack) ?? [];
       const loading = loadingArt(assets, row.instanceMapId);
       lines.push("", [
-        floors.length ? link("View interior dungeon maps", `${href}#maps`) : "Interior dungeon map unavailable.",
-        loading && link("View loading screen", loading.url),
-        prep && !directions && link("Read the dungeon guide", wikiHref(prep.slug)),
+        floors.length ? link(spanish ? "Ver los mapas de la mazmorra" : "View interior dungeon maps", `${href}#maps`) : spanish ? "Mapa interior no disponible." : "Interior dungeon map unavailable.",
+        loading && link(spanish ? "Ver la pantalla de carga" : "View loading screen", loading.url),
+        prep && !directions && link(spanish ? "Leer la guía de la mazmorra" : "Read the dungeon guide", wikiHref(prep.slug)),
       ].filter(Boolean).join(" · "));
       break;
     }
     case "bosses": {
       const bosses = bossRows(row);
-      lines.push(`**Bosses in ${title}**`, "");
-      if (!bosses.length) lines.push("Everloot has no recorded encounters for this instance yet.");
+      lines.push(`**${spanish ? "Jefes de" : "Bosses in"} ${title}**`, "");
+      if (!bosses.length) lines.push(spanish ? "Everloot aún no tiene encuentros registrados para esta instancia." : "Everloot has no recorded encounters for this instance yet.");
       for (const boss of bosses.slice(0, 16)) {
-        lines.push(`- ${link(boss.name ?? `Encounter ${boss.encounterId}`, bossHref(boss.encounterId, boss.name))} · ${boss.boss ? "Player-reported encounter" : "Game files, unconfirmed"}`);
+        const evidence = spanish ? boss.boss ? "Encuentro reportado por jugadores" : "Archivos del juego, sin confirmar"
+          : boss.boss ? "Player-reported encounter" : "Game files, unconfirmed";
+        lines.push(`- ${link(boss.name ?? `${spanish ? "Encuentro" : "Encounter"} ${boss.encounterId}`, bossHref(boss.encounterId, boss.name))} · ${evidence}`);
       }
-      lines.push("", link("Open the full boss list", `${href}#bosses`));
+      lines.push("", link(spanish ? "Ver todos los jefes" : "Open the full boss list", `${href}#bosses`));
       break;
     }
     case "loot": {
       const bosses = bossRows(row).filter((boss) => boss.boss?.npcIds.length);
-      lines.push(`**Boss loot in ${title}**`, "");
-      lines.push(bosses.length ? "Choose a boss to check its drops, rarity and sample size." : "Everloot has no boss loot tables tied to this instance yet.");
+      lines.push(`**${spanish ? "Botín de jefes de" : "Boss loot in"} ${title}**`, "");
+      lines.push(bosses.length
+        ? spanish ? "Elige un jefe para consultar su botín, la rareza y el tamaño de la muestra." : "Choose a boss to check its drops, rarity and sample size."
+        : spanish ? "Everloot aún no tiene tablas de botín de jefes para esta instancia." : "Everloot has no boss loot tables tied to this instance yet.");
       for (const boss of bosses.slice(0, 16)) {
-        lines.push(`- ${link(boss.name ?? `Encounter ${boss.encounterId}`, `${href}?boss=${boss.encounterId}#loot`)}`);
+        lines.push(`- ${link(boss.name ?? `${spanish ? "Encuentro" : "Encounter"} ${boss.encounterId}`, `${href}?boss=${boss.encounterId}#loot`)}`);
       }
-      lines.push("", link("Open the dungeon loot table", `${href}#loot`));
+      lines.push("", link(spanish ? "Ver la tabla de botín" : "Open the dungeon loot table", `${href}#loot`));
       break;
     }
     case "quests": {
       const world = await loadWorldFacts();
       const quests = world.unreachable ? [] : instanceQuests(world, row.name, seen.asOf);
-      lines.push(`**Quests in ${title}**`, "");
-      if (!quests.length) lines.push(world.unreachable ? "Quest reports are temporarily unavailable." : "No quests have enough reports to list under this dungeon's quest-log header yet.");
+      lines.push(`**${spanish ? "Misiones de" : "Quests in"} ${title}**`, "");
+      if (!quests.length) lines.push(world.unreachable
+        ? spanish ? "Los reportes de misiones no están disponibles por el momento." : "Quest reports are temporarily unavailable."
+        : spanish ? "Todavía no hay suficientes reportes para listar misiones de esta mazmorra." : "No quests have enough reports to list under this dungeon's quest-log header yet.");
       for (const quest of quests.slice(0, 12)) {
-        const facts = [quest.level !== null && `Level ${quest.level}`, quest.side && SIDE_LABEL[quest.side]].filter(Boolean).join(" · ");
-        lines.push(`- ${link(quest.title ?? `Quest ${quest.questId}`, `/database/quests/${quest.questId}`)}${facts ? ` · ${facts}` : ""}`);
+        const side = quest.side && SIDE_LABEL[quest.side];
+        const faction = spanish && side ? side === "Alliance" ? "Alianza" : side === "Both" ? "Ambas facciones" : side : side;
+        const facts = [quest.level !== null && `${spanish ? "Nivel" : "Level"} ${quest.level}`, faction].filter(Boolean).join(" · ");
+        lines.push(`- ${link(quest.title ?? `${spanish ? "Misión" : "Quest"} ${quest.questId}`, `/database/quests/${quest.questId}`)}${facts ? ` · ${facts}` : ""}`);
       }
-      lines.push("", link("Open the dungeon quest list", `${href}#quests`));
+      lines.push("", link(spanish ? "Ver las misiones de la mazmorra" : "Open the dungeon quest list", `${href}#quests`));
       break;
     }
   }

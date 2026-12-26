@@ -201,7 +201,8 @@ test("one progression rule: no raid board from agreed kills, and the ladders' st
   // The section keeps the search, the cards and the hide link.
   expect(guilds).toContain('action="/rankings#guilds"');
   expect(guilds).toContain("Publish your guild");
-  expect(guilds).toContain('href="/guilds/olympus"');
+  expect(guilds).not.toContain("/guilds/olympus");
+  expect(guilds).not.toContain("Guild families");
   expect(guilds).toContain('href="/guilds/hide"');
   // Without the armory there is no character section and no Blizzard credit.
   expect(section(await hub(), "characters")).toBe("");

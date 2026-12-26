@@ -324,7 +324,7 @@ test("an instance's page lists each boss's loot: the creature's own loot table, 
     expect(loot).toContain('href="/database/npcs/11517"');
     const row = loot.split("<tr").find((r) => r.includes('href="/database/items/14149"')) ?? "";
     // Six windows, all six holding the item, from 3 installs.
-    expect(text(row)).toContain("|6|6|100.0% (61.0%–100.0%) · few windows|confirmed by 3 players|");
+    expect(text(row)).toContain("|6|6|100.0% (61.0%–100.0%) · small sample|confirmed by 3 players|");
     expect(text(loot)).toContain("Data as of 2026-11-05.");
   } finally {
     state.seen = { unreachable: true };
@@ -387,6 +387,22 @@ test("the loot section names every boss with no creature yet in one line, not on
   const down = await lootOf("389-ragefire-chasm");
   expect(text(down)).toContain("Storage unreachable.");
   expect(down).not.toContain("<table");
+});
+
+test("the entrance column and its line follow the data: one line while none is confirmed, the column once one is", async () => {
+  const none = "No entrance listed here is confirmed yet.";
+  const list = async () => renderToStaticMarkup(await InstancesPage({ searchParams: Promise.resolve({}) }));
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances: [], encounters: [] } };
+  const before = await list();
+  expect(before).not.toContain("Entrance confirmed");
+  expect(before).toContain(none);
+  // The files' mark is explained once, under the table.
+  expect(before).toContain("marks a name or a count from the game files that players have not confirmed yet.");
+  const entrances = ["install-a", "install-b", "install-c"].map((installId) => ({ installId, instanceMapId: 389, name: "Ragefire Chasm", instanceType: "party", mapId: 1454, x: 0.5, y: 0.5 }));
+  state.seen = { unreachable: false, asOf: new Date("2026-11-05T00:00:00Z"), instances: { entrances, encounters: [] } };
+  const after = await list();
+  expect(after).toContain("Entrance confirmed");
+  expect(after).not.toContain(none);
 });
 
 test("the list labels an instance the game files place no entrance for, with the reason in the name cell's title", async () => {
