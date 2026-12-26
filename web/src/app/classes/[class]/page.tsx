@@ -12,10 +12,11 @@ import { Badge, Container, PageHeader, SectionHeading } from "@/components/ui";
 import { CLIENT_CLASS_GEAR } from "@/data/game-data/client-class-gear";
 import { armoryBoardHref } from "@/lib/armory";
 import { censusHref } from "@/lib/census-filter";
-import { classLabel, contextLinks, type ContextDestination, type ContextLink } from "@/lib/class-context";
+import { classLabel, contextLinks, withClassContext, type ContextDestination, type ContextLink } from "@/lib/class-context";
 import { classGear, classGuides, classRaces, classSpellLevels, guideRoles, hubIndexable, type GearType } from "@/lib/class-hub";
 import { loadSiteAssets } from "@/lib/game-assets";
 import { guideHref } from "@/lib/guides";
+import { CLIENT_PROFESSIONS, professionHref } from "@/lib/professions";
 import { RACE_TABLE, RACIAL_NOTES, traitsFor } from "@/lib/race-traits";
 import { pageMetadata } from "@/lib/seo";
 import { TALENT_CLASSES, isTalentClass, loadCatalog } from "@/lib/talents/catalogs";
@@ -77,14 +78,14 @@ function GearList({ label, types }: { label: string; types: GearType[] }) {
 
 const guideCount = (name: string, guides: number) => `${guides} reviewed ${name} ${guides === 1 ? "guide" : "guides"}`;
 
-/** 120 to 160 characters for every class, and honest about the guides (classes.test.tsx). */
+/** 120 to 160 characters for every class, and it names guides only when there are some (classes.test.tsx). */
 const description = (name: string, guides: number) => guides
   ? `${guideCount(name, guides)}, the ${name} talent calculator, the races that can be a ${name} and the database pages to plan one in WoW: Forever.`
-  : `The ${name} talent calculator, the races that can be a ${name} and the database pages to plan one in WoW: Forever. No ${name} guide is reviewed yet.`;
+  : `The ${name} talent calculator, spells by level, weapons and armor, the races that can be a ${name} and the database pages to plan one in WoW: Forever.`;
 
 /** The line under the title. It names guides only when there are some. */
 const lede = (name: string, guides: number) =>
-  `What Everloot has for a ${name}: ${guides ? `${guideCount(name, guides)}, ` : ""}the talent calculator, the races that can be one and the database pages to plan with.`;
+  `What Everloot has for a ${name}: ${guides ? `${guideCount(name, guides)}, ` : ""}the talent calculator, spells by level, professions, weapons and armor, and the races that can be one.`;
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { class: slug } = await params;
@@ -97,7 +98,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 }
 
 /**
- * One class's hub: its reviewed guides, the calculator and the database pages to plan with, and who can play it.
+ * One class's hub: its talents, spells, professions and gear, the pages to plan with, and who can play it. Reviewed
+ * guides come first once it has one, and the offer to write one comes last until then.
  * Only what the site's readers hold: a published guide, a Blizzard table, a link. A hub with no reviewed guide says
  * so and stays out of search; nothing stands in for the guide, and no role is named but a guide's own.
  */
@@ -136,11 +138,9 @@ export default async function ClassHubPage({ params }: Params) {
       <UseClassButton classSlug={slug} />
 
       <div className="mt-8 space-y-10">
-        <section aria-labelledby="guides">
-          <SectionHeading id="guides">Reviewed guides</SectionHeading>
-          {guides.length === 0 ? (
-            <GuidesEmpty classSlug={slug} />
-          ) : (
+        {guides.length > 0 && (
+          <section aria-labelledby="guides">
+            <SectionHeading id="guides">Reviewed guides</SectionHeading>
             <ul className="space-y-4">
               {guides.map((g) => (
                 <li key={g.slug}>
@@ -150,8 +150,8 @@ export default async function ClassHubPage({ params }: Params) {
                 </li>
               ))}
             </ul>
-          )}
-        </section>
+          </section>
+        )}
 
         <section aria-labelledby="talents">
           <SectionHeading id="talents">Talent trees</SectionHeading>
@@ -178,18 +178,6 @@ export default async function ClassHubPage({ params }: Params) {
           </p>
         </section>
 
-        <section aria-labelledby="gear">
-          <SectionHeading id="gear">Weapons and armor</SectionHeading>
-          <dl className="divide-y divide-line text-sm">
-            <GearList label="Armor" types={gear.armor} />
-            <GearList label="Weapons" types={gear.weapons} />
-          </dl>
-          <p className="mt-3 text-sm text-muted">
-            <Badge tone="files" />{" "}
-            {`The ${name}'s proficiencies in the game files of build ${CLIENT_CLASS_GEAR.build.version}, unconfirmed. Each type opens the item list narrowed to what a ${name} can use.`}
-          </p>
-        </section>
-
         <section aria-labelledby="spells">
           <SectionHeading id="spells">Spells by level</SectionHeading>
           {placed > 0 ? (
@@ -202,6 +190,36 @@ export default async function ClassHubPage({ params }: Params) {
           ) : (
             <p className="text-sm text-fg-2">{`The game files give no level for a ${name} spell in this build.`}</p>
           )}
+        </section>
+
+        <section aria-labelledby="professions">
+          <SectionHeading id="professions">Professions</SectionHeading>
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            {CLIENT_PROFESSIONS.map((p) => {
+              const icon = assets?.professions.get(p.name.toLowerCase())?.icon;
+              return (
+                <li key={p.id}>
+                  <Link href={withClassContext(professionHref(p.slug), { classSlug: slug })} className="flex min-h-11 items-center gap-2 rounded border border-line px-2 py-1.5 text-sm font-medium text-fg hover:border-edge">
+                    {icon && <GameIcon src={icon} size={24} />}
+                    <span className="min-w-0">{p.name}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-3 text-sm text-fg-2">Recipes, gathering and leveling help for each profession.</p>
+        </section>
+
+        <section aria-labelledby="gear">
+          <SectionHeading id="gear">Weapons and armor</SectionHeading>
+          <dl className="divide-y divide-line text-sm">
+            <GearList label="Armor" types={gear.armor} />
+            <GearList label="Weapons" types={gear.weapons} />
+          </dl>
+          <p className="mt-3 text-sm text-muted">
+            <Badge tone="files" />{" "}
+            {`The ${name}'s proficiencies in the game files of build ${CLIENT_CLASS_GEAR.build.version}, unconfirmed. Each type opens the item list narrowed to what a ${name} can use.`}
+          </p>
         </section>
 
         <section aria-labelledby="plan">
@@ -275,6 +293,14 @@ export default async function ClassHubPage({ params }: Params) {
             <Link href="/wow-forever#races" className={LINK}>Every race and class</Link>
           </p>
         </section>
+
+        {/* Last while there is none: the page leads with what the class has. */}
+        {guides.length === 0 && (
+          <section aria-labelledby="guides">
+            <SectionHeading id="guides">Guides</SectionHeading>
+            <GuidesEmpty classSlug={slug} />
+          </section>
+        )}
       </div>
     </Container>
   );

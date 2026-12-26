@@ -9,7 +9,6 @@ import { classGuides, classesIndexable } from "@/lib/class-hub";
 import { loadSiteAssets } from "@/lib/game-assets";
 import { pageMetadata } from "@/lib/seo";
 import { TALENT_CLASSES, loadCatalog } from "@/lib/talents/catalogs";
-import GuidesEmpty from "../guides/GuidesEmpty";
 import { ClassLinks } from "./ClassNavigation";
 
 // Built once per deploy, and the build fails before it renders for a request: the guide counts are read from
@@ -18,10 +17,10 @@ export const dynamic = "error";
 
 const TITLE = "WoW Forever Classes";
 
-/** 120 to 160 characters either way, and honest about the guides (classes.test.tsx). */
+/** 120 to 160 characters either way, and it names guides only when there are some (classes.test.tsx). */
 const description = (guides: number) => guides
   ? `The nine WoW: Forever classes: ${guides} reviewed ${guides === 1 ? "guide" : "guides"} so far, each class's talent calculator, the races that can play it and the database pages.`
-  : "The nine WoW: Forever classes, each with its talent calculator, the races that can play it and the database pages. No class guide is reviewed yet.";
+  : "The nine WoW: Forever classes, each with its talent calculator, abilities by level, weapons and armor, patch notes and the races that can play it.";
 
 const guideTotal = () => TALENT_CLASSES.reduce((total, slug) => total + classGuides(slug).length, 0);
 
@@ -65,7 +64,6 @@ export default async function ClassesPage() {
         })}
       </ul>
       <p className="mt-3 text-sm text-muted">Talent tree names come from the game files.</p>
-      {classes.every(({ guides }) => guides === 0) && <div className="mt-3"><GuidesEmpty /></div>}
     </Container>
   );
 }

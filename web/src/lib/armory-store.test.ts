@@ -70,6 +70,15 @@ describe("the Supabase store", () => {
       fetched_at: "2026-11-09T10:00:00+00:00", checked_at: "2026-11-09T10:00:00+00:00",
   };
 
+  test("reads whose level a stored item has: the game files' only where the row says so", async () => {
+    const head = stored.equipment[0]!;
+    const levels = async (over: object) => (await fake([{ ...stored, equipment: [{ ...head, ...over }] }]).store.character("eu", stored.slug))!.equipment[0]!;
+    expect(await levels({ level_source: "files" })).toMatchObject({ level: 66, levelFromFiles: true });
+    for (const over of [{}, { level_source: null }, { level_source: 4 }, { level_source: "other" }, { level: null, level_source: "files" }]) {
+      expect(await levels(over), JSON.stringify(over)).not.toHaveProperty("levelFromFiles");
+    }
+  });
+
   test("omits active quest rows and owned mounts from the ordinary character DTO", async () => {
     const asOf = "2026-12-03T08:53:05.000Z";
     const progress = {

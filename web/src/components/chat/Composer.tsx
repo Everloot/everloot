@@ -1,4 +1,6 @@
-import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { aiText, freeAnswers, type FreeState } from "@/lib/chat/ai-options";
+import { chatLabel, chatLanguage, type ChatLanguage } from "@/lib/chat/language";
 import type { ShellCharacter } from "@/lib/account-shell-types";
 import type { SavedProvider } from "@/lib/chat/store";
 import { crossesDocumentBoundary } from "@/lib/document-boundary";
@@ -11,6 +13,7 @@ const menu = "min-h-8 max-w-[14rem] rounded-full border border-line bg-panel px-
 
 const className = (slug: string) => slug.charAt(0).toUpperCase() + slug.slice(1);
 export type ChatMode = "provider" | "free" | "search";
+export interface AiPanel { open(): void }
 
 /**
  * The question box grows with the text, Enter sends and Shift+Enter
@@ -24,12 +27,18 @@ export default function Composer(p: {
   onStop: () => void;
   empty: boolean;
   busy: boolean;
+  spanish?: boolean;
+  language?: ChatLanguage;
   suggestion?: { text: string; spanish: boolean };
   providers: SavedProvider[];
   onPickModel: (kind: SavedProvider["kind"], model: string) => void;
   onProvidersChange: (providers: SavedProvider[]) => void;
-  /** The free model's providers, in the order they are tried; empty while it is off. */
-  free?: string[];
+  /** The free model's providers, in the order they are tried; empty while it is off, null until the site has said. */
+  free?: string[] | null;
+  /** Whether free AI answers the next question, and why not. */
+  freeState: FreeState;
+  /** Opens the AI options from outside the box: a notice, or a failed answer. */
+  panelRef?: RefObject<AiPanel | null>;
   mode: ChatMode;
   onMode: (mode: ChatMode) => void;
   characters: ShellCharacter[];
@@ -45,14 +54,43 @@ export default function Composer(p: {
   const names = p.free ?? [];
   const free = names.length > 0;
   const mode = free && p.mode === "search" ? "search" : "free";
+  const asksFree = free && mode === "free" && freeAnswers(p.freeState);
   const models = modelOptions(p.providers);
   const dialog = useRef<HTMLDialogElement>(null);
   const [setupOpen, setSetupOpen] = useState(false);
+  // Where the keyboard goes when the dialog closes: back to what opened it, or on to the question box after a choice.
+  const opener = useRef<HTMLElement | null>(null);
+  const connect = useRef<HTMLButtonElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const chosen = useRef(false);
+  const openPanel = () => {
+    if (crossesDocumentBoundary(window.location.pathname)) return;
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    chosen.current = false;
+    dialog.current?.showModal();
+    setSetupOpen(true);
+    title.current?.focus();
+  };
+  useImperativeHandle(p.panelRef, () => ({ open: openPanel }));
+  const closed = () => {
+    setSetupOpen(false);
+    const from = opener.current;
+    if (chosen.current) p.box.current?.focus();
+    else (from?.isConnected && from !== document.body ? from : connect.current)?.focus();
+  };
+  const choose = (mode: ChatMode) => {
+    p.onMode(mode);
+    chosen.current = true;
+    dialog.current?.close();
+  };
   const heading = useId();
   const modeHelp = useId();
   const suggestionHelp = useId();
   const suggestion = !p.value && !p.busy ? p.suggestion : undefined;
   const suggestionText = suggestion?.text;
+  const language = p.language ?? (p.spanish ? "es" : chatLanguage(p.value));
+  const spanish = language === "es";
+  const t = (en: string, es: string, fr: string) => chatLabel(language, en, es, fr);
   function fillSuggestion() {
     if (!suggestion) return;
     p.onValue(suggestion.text);
@@ -68,15 +106,15 @@ export default function Composer(p: {
   }, [p.empty, p.value, p.box, suggestionText]);
 
   return (<>
-    <form className={`mx-auto w-full max-w-reading shrink-0 px-4 ${p.empty ? "" : "pt-2"}`} aria-label="Ask Everloot"
+    <form lang={language} className={`mx-auto w-full max-w-reading shrink-0 px-4 ${p.empty ? "" : "pt-2"}`} aria-label={t("Ask Everloot", "Preguntar a Everloot", "Interroger Everloot")}
       onSubmit={(e) => { e.preventDefault(); p.onSend(); }}>
       <div className="rounded-card border border-edge bg-panel focus-within:border-accent">
         <div className={suggestion ? "grid" : undefined}>
-          {suggestion && <span aria-hidden="true" lang={suggestion.spanish ? "es" : "en"}
+          {suggestion && <span aria-hidden="true" lang={suggestion.spanish ? "es" : chatLanguage(suggestion.text)}
             className="pointer-events-none col-start-1 row-start-1 min-w-0 whitespace-pre-wrap break-words px-4 pt-4 text-base text-muted sm:px-5">{suggestion.text}</span>}
-          <textarea ref={p.box} rows={1} value={p.value} aria-label="Your question" aria-keyshortcuts={suggestion ? "Enter Shift+Enter Space" : "Enter Shift+Enter"}
+          <textarea ref={p.box} rows={1} value={p.value} aria-label={t("Your question", "Tu pregunta", "Votre question")} aria-keyshortcuts={suggestion ? "Enter Shift+Enter Space" : "Enter Shift+Enter"}
             aria-describedby={suggestion ? suggestionHelp : undefined}
-            placeholder={suggestionText ?? (p.empty ? "Ask a question…" : "Ask a follow-up…")} maxLength={2000}
+            placeholder={suggestionText ?? (p.empty ? t("Ask a question…", "Haz una pregunta…", "Pose une question…") : t("Ask a follow-up…", "Haz otra pregunta…", "Pose une autre question…"))} maxLength={2000}
             className={`block max-h-[min(15rem,35dvh)] w-full resize-none border-0 bg-transparent px-4 pt-4 text-base text-fg focus:outline-none sm:px-5 ${p.empty ? "min-h-16" : "min-h-11"} ${suggestion ? "col-start-1 row-start-1 placeholder:text-transparent" : "placeholder:text-muted"}`}
             onChange={(e) => p.onValue(e.target.value)}
             onKeyDown={(e) => {
@@ -89,15 +127,15 @@ export default function Composer(p: {
             }} />
         </div>
         {suggestion && <button id={suggestionHelp} type="button" className="ml-4 inline-flex min-h-9 items-center gap-1.5 rounded-control px-1 text-xs text-muted hover:text-fg sm:ml-5"
-          lang={suggestion.spanish ? "es" : "en"}
-          aria-label={suggestion.spanish ? `Usar sugerencia: ${suggestion.text}` : `Use suggestion: ${suggestion.text}`}
+          lang={suggestion.spanish ? "es" : chatLanguage(suggestion.text)}
+          aria-label={`${t("Use suggestion:", "Usar sugerencia:", "Utiliser la suggestion :")} ${suggestion.text}`}
           onClick={fillSuggestion}>
-          {suggestion.spanish ? "Usar sugerencia" : "Use suggestion"}
-          <kbd className="rounded-control border border-line px-1.5 font-mono">{suggestion.spanish ? "Espacio" : "Space"}</kbd>
+          {t("Use suggestion", "Usar sugerencia", "Utiliser la suggestion")}
+          <kbd className="rounded-control border border-line px-1.5 font-mono">{t("Space", "Espacio", "Espace")}</kbd>
         </button>}
         <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-2">
           {free || models.length > 0 ? (
-            <select aria-label="Model" aria-describedby={modeHelp} className={`${menu} min-h-11 min-w-0 max-w-[min(12rem,50vw)]`} disabled={p.busy}
+            <select aria-label={t("Model", "Modelo", "Modèle")} aria-describedby={modeHelp} className={`${menu} min-h-11 min-w-0 max-w-[min(12rem,50vw)]`} disabled={p.busy}
               value={active ? `${active.kind}|${active.model}` : mode} onChange={(e) => {
                 const value = e.target.value;
                 if (value === "free" || value === "search") p.onMode(value);
@@ -106,69 +144,69 @@ export default function Composer(p: {
                   p.onPickModel(kind as SavedProvider["kind"], model);
                 }
               }}>
-              <option value="free">Everloot Free</option>
-              {free && <option value="search">Search only</option>}
+              <option value="free">{t("Everloot Free", "Everloot gratis", "Everloot gratuit")}</option>
+              {free && <option value="search">{t("Search only", "Solo búsqueda", "Recherche seule")}</option>}
               {models.map((g) => <optgroup key={g.kind} label={g.label}>
                 {g.models.map((m) => <option key={m.id} value={`${g.kind}|${m.id}`}>{m.label}</option>)}
               </optgroup>)}
             </select>
-          ) : <span className={`${chip} border-accent/40 text-fg`}>Everloot Free</span>}
-          <button type="button" aria-haspopup="dialog" disabled={p.busy} className="ctl min-h-11 px-2 text-xs text-fg-2 hover:text-fg"
-            onClick={() => {
-              if (crossesDocumentBoundary(window.location.pathname)) return;
-              dialog.current?.showModal();
-              setSetupOpen(true);
-            }}>{models.length ? "Manage AI" : "Connect AI"}</button>
+          ) : <span className={`${chip} border-accent/40 text-fg`}>{t("Everloot Free", "Everloot gratis", "Everloot gratuit")}</span>}
+          <button ref={connect} type="button" aria-haspopup="dialog" disabled={p.busy} className="ctl !min-h-11 px-2 text-xs text-fg-2 hover:text-fg" onClick={openPanel}>{spanish ? models.length ? "Gestionar IA" : "Conectar IA" : models.length ? "Manage AI" : "Connect AI"}</button>
           {p.note && (
             <span className={chip}>
-              Note: {p.note.title}
-              <button type="button" className="min-h-6 px-1 text-muted hover:text-fg" aria-label={`Remove note ${p.note.title} from the question`} onClick={p.onRemoveNote}>×</button>
+              {spanish ? "Nota" : "Note"}: {p.note.title}
+              <button type="button" className="min-h-6 px-1 text-muted hover:text-fg" aria-label={spanish ? `Quitar la nota ${p.note.title} de la pregunta` : `Remove note ${p.note.title} from the question`} onClick={p.onRemoveNote}>×</button>
             </span>
           )}
           {p.context ? (
             <span className={chip}>
               {p.context.name} · {className(p.context.classSlug)}
-              <button type="button" className="min-h-6 px-1 text-muted hover:text-fg" aria-label={`Remove ${p.context.name} from the question`} onClick={() => p.onContext(null)}>×</button>
+              <button type="button" className="min-h-6 px-1 text-muted hover:text-fg" aria-label={spanish ? `Quitar a ${p.context.name} de la pregunta` : `Remove ${p.context.name} from the question`} onClick={() => p.onContext(null)}>×</button>
             </span>
           ) : p.characters.length > 0 && (
-            <select aria-label="Add a character to the question" className={menu} value="" disabled={p.busy}
+            <select aria-label={spanish ? "Añadir un personaje a la pregunta" : "Add a character to the question"} className={menu} value="" disabled={p.busy}
               onChange={(e) => p.onContext(p.characters.find((c) => c.id === e.target.value) ?? null)}>
-              <option value="">Add a character</option>
+              <option value="">{spanish ? "Añadir un personaje" : "Add a character"}</option>
               {p.characters.map((c) => <option key={c.id} value={c.id}>{c.name} · {className(c.classSlug)}</option>)}
             </select>
           )}
-          {p.sessionKey !== undefined && <DictationButton value={p.value} onChange={p.onValue} disabled={p.busy} sessionKey={p.sessionKey} />}
+          {p.sessionKey !== undefined && <DictationButton value={p.value} onChange={p.onValue} disabled={p.busy} sessionKey={p.sessionKey} locale={language} />}
           {p.busy ? (
-            <button type="button" aria-label="Stop" title="Stop" className="btn ml-auto size-11 shrink-0 px-0" aria-keyshortcuts="Escape" onClick={p.onStop}>
+            <button type="button" aria-label={t("Stop", "Detener", "Arrêter")} title={t("Stop", "Detener", "Arrêter")} className="btn ml-auto size-11 shrink-0 px-0" aria-keyshortcuts="Escape" onClick={p.onStop}>
               <svg aria-hidden="true" className="size-4" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="3" width="10" height="10" rx="1.5" /></svg>
             </button>
           ) : (
-            <button type="submit" aria-label="Send" title="Send" className="btn btn-primary ml-auto size-11 shrink-0 px-0" disabled={!p.value.trim()}>
+            <button type="submit" aria-label={t("Send", "Enviar", "Envoyer")} title={t("Send", "Enviar", "Envoyer")} className="btn btn-primary ml-auto size-11 shrink-0 px-0" disabled={!p.value.trim()}>
               <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
             </button>
           )}
         </div>
       </div>
       <p id={modeHelp} className="mt-1.5 px-1 text-xs text-muted">
-        {active ? "Your provider receives the question, chat history and attached context. Its pricing applies."
-          : free && mode === "free" ? `Free AI can send your chat and attached context to ${names.join(" or ")}. Everloot search takes over when AI is unavailable.`
-            : "Sourced game data · No AI provider"}
+        {language === "fr"
+          ? active ? "Ton fournisseur reçoit la question, l\u2019historique et le contexte joint. Ses tarifs s\u2019appliquent."
+            : p.free === null ? "Si l\u2019IA gratuite est active, elle peut transmettre la conversation et le contexte joint à son fournisseur."
+            : asksFree ? `L\u2019IA gratuite peut transmettre la conversation et le contexte joint à ${names.join(" ou ")}. Si elle est indisponible, Everloot affiche les résultats de la recherche.`
+              : "Données du jeu avec sources · Sans fournisseur d\u2019IA"
+          : active ? aiText(spanish, "help.key")
+          // A question asked before the site has said can still go to free AI, so the line must not promise otherwise.
+          : p.free === null && p.mode !== "search" ? spanish ? "Si la IA gratuita está activa, puede enviar tu chat y el contexto adjunto a su proveedor." : "When free AI is on, it can send your chat and attached context to its provider."
+          : asksFree ? aiText(spanish, "help.free", { names: names.join(spanish ? " o " : " or ") })
+          : aiText(spanish, "help.search")}
       </p>
     </form>
-    <dialog ref={dialog} aria-labelledby={heading} onClose={() => setSetupOpen(false)}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-card border border-edge bg-panel p-4 text-fg backdrop:bg-canvas/80 sm:p-6">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 id={heading} className="text-lg font-semibold">Bring your key</h2>
-        <button type="button" className="ctl min-h-11 px-3 text-sm text-fg-2" onClick={() => dialog.current?.close()}>Close</button>
+    <dialog ref={dialog} lang={spanish ? "es" : "en"} aria-labelledby={heading} onClose={closed}
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto rounded-card border border-edge bg-panel p-4 text-fg backdrop:bg-canvas/80 sm:p-6">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 ref={title} id={heading} tabIndex={-1} className="text-lg font-semibold focus:outline-none">{aiText(spanish, "panel.title")}</h2>
+        <button type="button" className="ctl !min-h-11 px-3 text-sm text-fg-2" onClick={() => dialog.current?.close()}>{aiText(spanish, "panel.close")}</button>
       </div>
-      {setupOpen && <ChatKeys onProvidersChange={p.onProvidersChange} onUse={(providers) => {
-        p.onProvidersChange(providers);
-        p.onMode("provider");
-        dialog.current?.close();
-        p.box.current?.focus();
-      }} />}
+      <p className="mb-4 text-sm text-fg-2">{aiText(spanish, "panel.intro")}</p>
+      {setupOpen && <ChatKeys names={p.free ?? null} state={p.freeState} mode={active ? "provider" : p.mode === "search" ? "search" : "free"} spanish={spanish}
+        onProvidersChange={p.onProvidersChange} onFree={() => choose("free")} onSearch={() => choose("search")}
+        onUse={(providers) => { p.onProvidersChange(providers); choose("provider"); }} />}
       <a href="/docs/mcp/clients" target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center text-sm text-fg-2 underline decoration-edge underline-offset-4 hover:text-fg">
-        Use Everloot in another AI app<span className="sr-only"> (opens in a new tab)</span>
+        {aiText(spanish, "panel.otherapp")}<span className="sr-only"> {aiText(spanish, "panel.newtab")}</span>
       </a>
     </dialog>
   </>);

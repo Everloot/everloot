@@ -1,18 +1,18 @@
 -- Recipe cooldowns from the game files; found in game files, unconfirmed. Generated: do not edit.
--- Regenerate with: python scripts/build-recipe-cooldowns.py <wowf-71346-c92e9262.sqlite>
+-- Regenerate with: python scripts/build-recipe-cooldowns.py <wowf-71619-2544a6cb.sqlite>
 -- covered: recipe spells the client files list for a trade skill. limited: covered spells with a cooldown
 -- (milliseconds) and their shared cooldown category. A covered spell without a limited entry has no cooldown
 -- recorded in these files; encrypted blocks and server changes are not in them. Valid for `build` only.
 local E = Everloot
 E.RECIPE_COOLDOWNS = {
-  build = "1.60.1.71346",
-  buildConfig = "c92e92629e8cc3b3e5c28db0b6429cc4",
-  snapshot = "wowf-71346-c92e9262.sqlite",
-  sha256 = "052e3dafa83277ebf8e4ce2d5ac4c64b44cc298deea9dfb863797e4adc606c85",
+  build = "1.60.1.71619",
+  buildConfig = "2544a6cbf19971cf97258bcc87b3285c",
+  snapshot = "wowf-71619-2544a6cb.sqlite",
+  sha256 = "a4f38930bfa2bfd60f58d8f03d663b9123c47ec484578402ebe3d71d7168b592",
   extractor = "@rhyster/wow-casc-dbc@2.16.21",
-  definitions = "dcc52f39eb07",
+  definitions = "38c829a272f2",
   generator = "scripts/build-recipe-cooldowns.py",
-  encrypted = { SkillLine = 0, SkillLineAbility = 8, SpellEffect = 14, SpellMisc = 14, SpellCooldowns = 9, SpellCategories = 12 },
+  encrypted = { SkillLine = 0, SkillLineAbility = 9, SpellEffect = 15, SpellMisc = 15, SpellCooldowns = 10, SpellCategories = 13 },
   limited = {
     [11479] = { ms = 3600000 },
     [11480] = { ms = 3600000 },

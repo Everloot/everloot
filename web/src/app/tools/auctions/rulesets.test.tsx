@@ -52,7 +52,7 @@ beforeEach(() => {
 });
 
 test("with the map empty: four launch tabs at 0, Hardcore after launch, and every realm's prices under All", async () => {
-  const html = await hub({});
+  const html = await hub({ realms: "all" });
   expect(tabs(html).map((t) => t.label)).toEqual(["All rulesets", "PvE (0)", "PvP (0)", "RP (0)", "RP-PvP (0)"]);
   expect(tabs(html)[0]!.current).toBe(true);
   expect(text(html)).toContain("Hardcore: after launch");
@@ -76,8 +76,8 @@ test("with the map empty, a realm whose name ends in its ruleset is filed under 
   expect(tabs(all).map((t) => t.label)).toEqual(["All rulesets", "PvE (0)", "PvP (1)", "RP (0)", "RP-PvP (0)"]);
   const pvp = text(await hub({ ruleset: "pvp" }));
   expect(pvp).toContain("Realm 4 PvP");
-  // The name and its ruleset are split, the ruleset in its own colour, as in the addon's tooltip.
-  expect(await hub({ ruleset: "pvp" })).toContain('Realm 4 <span data-ruleset="pvp" class="font-medium text-realm-pvp">PvP</span>');
+  // The name and its ruleset are split. PvP is in the neutral text colour: red read as an error.
+  expect(await hub({ ruleset: "pvp" })).toContain('Realm 4 <span data-ruleset="pvp" class="font-medium text-fg-2">PvP</span>');
   expect(pvp).not.toContain("Realms not mapped yet");
   expect(text(await hub({ ruleset: "normal" }))).not.toContain("CAMWOW");
 });
@@ -96,7 +96,7 @@ test("with realms mapped, a tab shows its realms only, keeps the house, and its 
 
   const pvp = await hub({ ruleset: "pvp", house: "horde" });
   expect(tabs(pvp).find((t) => t.current)!.label).toBe("PvP (1)");
-  expect(tabs(pvp)[0]!.href).toBe("/tools/auctions?house=horde");
+  expect(tabs(pvp)[0]!.href).toBe("/tools/auctions?house=horde&realms=all");
   const blend = await hub({ ruleset: "pvp" });
   expect(text(blend)).toContain("PvP Auction House");
   expect(text(blend)).toContain("Mal'Ganis");
