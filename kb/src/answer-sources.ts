@@ -13,6 +13,7 @@ import { claimAnswers, claimSubject, requestedPredicate, filesEvidence, filesNam
 import { artisanCookingAnswer, COOKING_INGREDIENTS, DIRGE } from "./cooking-training.js";
 import { ARTISAN_COOKING, COOKING_EVIDENCE_LICENSE } from "./cooking-training-file.js";
 import { foreverAnswer } from "./forever-answer.js";
+import { topicAnswer } from "./topic-answers.js";
 import { instanceAlias } from "./name-aliases.js";
 import { ONYXIA_ATTUNEMENT_SOURCE, ONYXIA_CHARACTER_CHECK, ONYXIA_ENTRY_CHECKLIST,
   onyxiaAttunementHref, onyxiaAttunementQuestion } from "../../web/src/lib/onyxia-attunement.js";
@@ -273,6 +274,11 @@ export async function answerSources(
     const evidence = observedDropRate(facts.items, pair.item, pair.source, dataAsOf).slice(0, args.limit);
     const unavailable = evidence.length ? undefined : { predicate: "drop source", message: unavailableMessage("drop source") };
     return { evidence, ...(unavailable ? { unavailable } : {}), furtherReading: [], dataAsOf };
+  }
+  const topic = topicAnswer(asked);
+  if (topic) {
+    const evidence: Evidence = { kind: "curated", claim: topic.text, source: topic.source, licence: topic.licence, asOf: topic.asOf, url: topic.page };
+    return { evidence: [evidence].slice(0, args.limit), furtherReading: [], dataAsOf };
   }
   const flight = flightPathEvidence(original, files);
   if (flight) return { evidence: [flight].slice(0, args.limit), furtherReading: [], dataAsOf };
