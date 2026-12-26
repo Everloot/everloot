@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { trailFor } from "@/lib/breadcrumbs";
-import { Container, DataTable, FilterBar, LinkTabs, PageHeader, Pager, ResultStrip, stripBelow, type Column, type FilterControl } from "@/components/ui";
+import { Container, DataTable, FilterBar, LinkMenu, LinkTabs, PageHeader, Pager, ResultStrip, stripBelow, type Column, type FilterControl } from "@/components/ui";
 import { PER_PAGE, parsePer, perParam } from "@/lib/page-size";
 import {
   ARMORY_CLASSES, ARMORY_FACTIONS, ARMORY_BOARDS, ARMORY_METRICS, PLAY_HISTORY_METRICS, ARMORY_REGIONS, ARMORY_RULESETS, armoryBoardHref, armoryBoardPath, armoryBoardQuery,
@@ -129,7 +129,11 @@ export default async function ArmoryBoardPage(props: { params: Promise<{ metric:
         {PLAY_HISTORY_METRICS.includes(metric) && <p className="text-sm text-fg-2">
           Characters are ranked once their play history has been read; the armory reads each character at least every 20 days.
         </p>}
-        <LinkTabs label="Armory rankings" tabs={ARMORY_METRICS.map((m) => ({ href: armoryBoardHref(m, q), label: ARMORY_BOARDS[m].title, current: m === metric }))} />
+        <LinkMenu label="Armory rankings" name="Ranking" current={armoryBoardHref(metric, q)} className="lg:hidden"
+          groups={[{ links: ARMORY_METRICS.map((m) => ({ href: armoryBoardHref(m, q), label: ARMORY_BOARDS[m].title })) }]} />
+        <div className="hidden lg:block">
+          <LinkTabs label="Armory rankings" tabs={ARMORY_METRICS.map((m) => ({ href: armoryBoardHref(m, q), label: ARMORY_BOARDS[m].title, current: m === metric }))} />
+        </div>
         {split ? (
           <>
             <FilterBar label="Ranking filters" controls={controls(metric, q)} active={active} clearHref={path} />

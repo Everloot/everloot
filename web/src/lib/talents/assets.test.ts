@@ -127,6 +127,8 @@ const SHOWS_ART = new Set([
   "web/src/lib/talents/assets.ts", "web/src/lib/game-assets.ts", "web/src/lib/game-assets.fixture.ts",
   // Model pictures for the item and NPC pages (docs/ASSETS.md, "Model pictures").
   "web/src/lib/game-renders.ts",
+  // The character refresh reads item levels only, no art, and keeps the address out of its log.
+  "web/scripts/armory-crawl.ts",
   "web/src/app/tools/raid/RaidBuilder.tsx",
   "web/src/app/page.tsx", "web/src/app/sign-in/page.tsx", "web/src/app/sign-up/page.tsx", "web/src/components/AuthShell.tsx", "web/src/app/map/map-screen.tsx", "web/src/app/tools/raid/RaidView.tsx", "web/src/app/tools/auctions/page.tsx", "web/src/app/tools/auctions/art.ts",
   "web/src/app/tools/professions/page.tsx", "web/src/app/tools/professions/[profession]/page.tsx", "web/src/app/tools/professions/[profession]/gathering/guide.tsx", "web/src/app/database/drops/page.tsx", "web/src/app/database/items/[id]/page.tsx", "web/src/app/database/items/category-page.tsx",
@@ -166,6 +168,8 @@ const SHOWS_ART = new Set([
   "web/src/app/database/mounts/[id]/page.tsx", "web/src/app/database/pets/[id]/page.tsx", "web/src/app/database/currencies/[id]/page.tsx",
   // Their lists: the same icon beside each row's name, by the same id.
   "web/src/app/database/mounts/page.tsx", "web/src/app/database/pets/page.tsx", "web/src/app/database/currencies/page.tsx",
+  // The toy list: the icon and quality of the toy's item, where its item page shows them. No tooltip.
+  "web/src/app/database/toys/page.tsx",
   // The achievement list and pages: each achievement's icon by id, and on a page the reward item's tooltip.
   "web/src/app/database/achievements/page.tsx", "web/src/app/database/achievements/[id]/page.tsx",
   // The hunter pet family list and pages: the family icons and the icons and names of the spells on its skill line.
