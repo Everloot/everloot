@@ -101,6 +101,12 @@ describe("the player's own provider failed", () => {
   });
 });
 
+test("Spanish has one name for free AI, and an accepted key is said as in English", () => {
+  for (const id of ["free.data", "help.free"] as const) expect(aiText(true, id, { names: "Groq" })).toMatch(/^La IA gratis puede enviar tu chat y el contexto adjunto a Groq\./);
+  expect(aiText(false, "msg.works", { provider: "Groq" })).toBe("Groq accepted the key.");
+  expect(aiText(true, "msg.works", { provider: "Groq" })).toBe("Groq aceptó la clave.");
+});
+
 test("no line on free AI holds a number, a price or a countdown, in either language", () => {
   const ids: AiTextId[] = ["free.on", "free.low", "free.out", "free.outall", "free.off", "free.unknown", "free.data", "note.out", "note.outall", "note.minute", "note.busy", "help.free", "help.search"];
   for (const id of ids) for (const spanish of [false, true]) expect(aiText(spanish, id)).not.toMatch(/\d|[$€%]|UTC|midnight|medianoche/i);

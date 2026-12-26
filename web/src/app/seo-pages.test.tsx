@@ -233,7 +233,9 @@ test("/wow-forever shows Blizzard's race and class tables with the new combinati
   // Per faction: who can be what, then the racial traits.
   expect(races.match(/<table/g)).toHaveLength(4);
   const tables = races.match(/<table[\s\S]*?<\/table>/g)!.join("");
-  expect(tables.match(/>New</g)).toHaveLength(NEW_COMBOS.length);
+  // Once in the wide table's cell and once in the phone line that stands in for it.
+  expect(tables.match(/<span class="block text-center"><span[^>]*>New</g)).toHaveLength(NEW_COMBOS.length);
+  expect(tables.match(/<li[^>]*>[^<]+<span[^>]*>New</g)).toHaveLength(NEW_COMBOS.length);
 });
 
 test("/methodology states the three-installs rule, unrecorded is not zero, and links the data policy", async () => {

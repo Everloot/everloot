@@ -338,6 +338,21 @@ it("a swapped item takes the game files' level for its id, else none; a level Bl
   const sent = { ...noLevel, equipped_items: noLevel.equipped_items.map((i) => (i.slot.type === "SHOULDER" ? { ...i, level: { value: 70 } } : i)) };
   expect(parseCharacter(liveProfile, sent, pvp, "date", "ember-vale", { stored }).equipment.find((e) => e.slot === "SHOULDER")?.level).toBe(70);
 });
+it("a level from the game files is stored as theirs, stays so on later refreshes, and goes when Blizzard sends one", () => {
+  const swapped = { ...noLevel, equipped_items: noLevel.equipped_items.map((i) => (i.slot.type === "HEAD" ? { ...i, item: { id: 999001 } } : i)) };
+  const head = (row: { equipment: { slot: string; level: number | null; level_source?: string }[] }) => row.equipment.find((e) => e.slot === "HEAD")!;
+  const first = parseCharacter(liveProfile, swapped, pvp, "date", "ember-vale", { stored, fileLevel: (id: number) => (id === 999001 ? 58 : null) });
+  expect(head(first)).toMatchObject({ level: 58, level_source: "files" });
+  // Only that item: a level Blizzard once sent has no mark, nor has an item with no level.
+  expect(first.equipment.filter((e) => "level_source" in e)).toHaveLength(1);
+  // The next refresh keeps the stored level with its mark, though the files are not asked again.
+  const second = parseCharacter(liveProfile, swapped, pvp, "date", "ember-vale", { stored: JSON.parse(JSON.stringify(first)) });
+  expect(head(second)).toMatchObject({ level: 58, level_source: "files" });
+  const sent = { ...swapped, equipped_items: swapped.equipped_items.map((i) => (i.slot.type === "HEAD" ? { ...i, level: { value: 61 } } : i)) };
+  const third = head(parseCharacter(liveProfile, sent, pvp, "date", "ember-vale", { stored: JSON.parse(JSON.stringify(second)) }));
+  expect(third.level).toBe(61);
+  expect(third).not.toHaveProperty("level_source");
+});
 it("when no level can be found for any item, the stored item level and Gear Score are kept, never written as nothing", () => {
   const all = { ...noLevel, equipped_items: noLevel.equipped_items.map((i) => ({ ...i, item: { id: i.item.id + 5_000_000 } })) };
   const row = parseCharacter(liveProfile, all, pvp, "date", "ember-vale", { stored });

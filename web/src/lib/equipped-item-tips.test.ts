@@ -123,6 +123,21 @@ test("without the asset files Blizzard's lines still give an armory gear card, w
   expect((await loadEquippedTips(null, [{ itemId: 30, name: "Beastmaster's Mantle", quality: "RARE", tip: mantle }], store())).size).toBe(0);
 });
 
+test("a card labelled as Blizzard's never carries a level a refresh took from the game files", async () => {
+  const assets = parseSiteManifest(siteManifest, BASE)!;
+  const marked = { itemId: 30, name: "Beastmaster's Mantle", quality: "RARE", level: 65, levelFromFiles: true as const, tip: mantle };
+  for (const files of [assets, null]) {
+    const card = (await loadEquippedTips(files, [marked], store(), true)).get(30)!;
+    expect(card.label).toMatch(/^From Blizzard's API/);
+    expect(card.lines[0]).toBe("Binds when picked up");
+    expect(card.level).toBe(0);
+  }
+  // The card built from the armory's fields and the files' icon names Blizzard's armory too.
+  const staff = (await loadEquippedTips(assets, [{ itemId: 35, name: "Bent Staff", quality: "COMMON", level: 12, levelFromFiles: true }], store())).get(35)!;
+  expect(staff.lines).toEqual(["Staves", "Two-Hand"]);
+  expect(staff.level).toBe(0);
+});
+
 test("a set bonus that arrives with its piece count in front shows the count once", async () => {
   const assets = parseSiteManifest(siteManifest, BASE)!;
   const tip = { ...mantle, set: { ...mantle.set, bonuses: [{ text: "(4) Set: +8 All Resistances.", count: 4, active: false }, { text: "(6) Set: +40 Attack Power.", count: 6, active: true }, { text: "Set: +1 Spirit.", count: 8, active: false }] } };

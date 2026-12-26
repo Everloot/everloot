@@ -250,3 +250,12 @@ test("a stored number the worn gear could not confirm stays, marked, with its no
   expect(out).toContain("(Velkara: item levels known for 15 of 17 slots)");
   expect(out).toContain("EU Normal · Item level #1 of 1");
 });
+
+test("a stored number that counts game-file levels kept by a refresh is marked, with its note once under the table", async () => {
+  mem.putCharacter(armoryCharacter({ itemLevel: 7, gearScore: 8, equipment: armoryCharacter().equipment.map((i, k) => (k ? i : { ...i, levelFromFiles: true as const })) }));
+  const out = await page({ a: VELKARA, b: TORVIN });
+  expect(out).toMatch(/Item level(?:<[^>]*>)*\s*7‡(?:<[^>]*>)*\s*12</);
+  expect(out).toMatch(/Gear Score(?:<[^>]*>)*\s*8‡/);
+  expect(out.match(/Counts the game files&#x27; item level/g)).toHaveLength(1);
+  expect(out).toContain("(Velkara: 1 worn item)");
+});
