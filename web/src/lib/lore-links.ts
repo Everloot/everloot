@@ -157,7 +157,7 @@ export interface LoreStanding { link: DatabaseLink | null; index: boolean }
 type StandingPage = Pick<LorePage, "extId" | "sourceId" | "type" | "name" | "body">;
 
 /**
- * The one rule for a lore page, behind its "In the Forever database" link, its robots and /lore-sitemap.xml: it links
+ * The one rule for a lore page, behind its "In WoW: Forever" link, its robots and /lore-sitemap.xml: it links
  * the database page it stands for (`databaseLink`) when it is also the archive's one usable page of its name and type
  * (`only`: the extId `loreForEntity` answers, the lookup the database pages make), and a wiki copy asks to be indexed
  * exactly when it links. `body` may be the first `LORE_HEAD` characters only (what the sitemap reads). `sets` is null

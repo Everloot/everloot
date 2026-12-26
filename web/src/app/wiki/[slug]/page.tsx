@@ -20,6 +20,7 @@ import { PREP_SECTION } from "@kb/wiki/page";
 import { ADVICE_NOTE, DungeonBosses, DungeonGlance, DungeonLoadingArt, DungeonRecordedFacts } from "../dungeon-facts";
 import { loadingArt, loadSiteAssets, siteAssetsFailed } from "@/lib/game-assets";
 import { loadDungeonRecords } from "@/lib/wiki-dungeon-records";
+import { loadItemLooksWithin } from "@/lib/item-look";
 import { WikiBlock, type TextContext } from "../wiki-text";
 
 // Pages change only with a deploy, but their data blocks will draw on player uploads, so each page is
@@ -105,9 +106,12 @@ export default async function WikiArticle(props: { params: Promise<{ slug: strin
   // A build-time or transient storage failure must not persist as an hour-long page response.
   if (facts?.unreachable || records?.unavailable) noStore();
   const assets = facts ? await loadSiteAssets() : null;
+  const recordedItems = records && !records.unavailable && !facts?.unreachable ? [...records.loot.map((drop) => drop.itemId), ...records.quests.flatMap((quest) => quest.rewards)] : [];
+  // Names and icons only dress the recorded items: a slow or failed read leaves the guide and its counts as they are.
+  const looks = recordedItems.length ? await loadItemLooksWithin(assets, recordedItems) : { look: undefined, degraded: false };
   const art = facts ? loadingArt(assets, facts.row.instanceMapId) : null;
-  // A token name or the loading art that could not be read: kept seconds, not the hour.
-  const degraded = await keepBrieflyIf(read.degraded || Boolean(facts && siteAssetsFailed(assets))) || facts?.unreachable === true || records?.unavailable === true;
+  // A token name, an item name or the loading art that could not be read: kept seconds, not the hour.
+  const degraded = await keepBrieflyIf(read.degraded || looks.degraded || Boolean(facts && siteAssetsFailed(assets))) || facts?.unreachable === true || records?.unavailable === true;
   const blocks = bound ? DATA_BLOCKS[page.type] : [];
   const path = wikiHref(page.slug);
   const trail = [...trailFor("/guides")!, { name: page.title, path }];
@@ -162,7 +166,7 @@ export default async function WikiArticle(props: { params: Promise<{ slug: strin
           </Prose>
 
           {facts && <DungeonBosses facts={facts} />}
-          {records && <DungeonRecordedFacts records={facts?.unreachable ? { ...records, loot: [], quests: [], unavailable: true } : records} />}
+          {records && <DungeonRecordedFacts records={facts?.unreachable ? { ...records, loot: [], quests: [], unavailable: true } : records} look={looks.look} />}
         </div>
 
         {blocks.length > 0 && (

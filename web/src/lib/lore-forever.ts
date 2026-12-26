@@ -3,7 +3,7 @@ import { LINKED_TYPES, loadLinkNames, loreStanding, namesOfType, WIKI_SOURCE } f
 
 /**
  * The lore archive pages about something in WoW: Forever. A Warcraft Wiki copy stands for a Forever database page
- * under the rule in lib/lore-links.ts (`loreStanding`): it then links that page under "In the Forever database", asks
+ * under the rule in lib/lore-links.ts (`loreStanding`): it then links that page under "In WoW: Forever", asks
  * to be indexed and is listed in /lore-sitemap.xml; every other wiki copy stays noindex and unlisted (owner decision,
  * 2026-11-10). Everloot's own entries keep the length rule alone and are not listed: the one there is today moved to
  * /wow-forever.

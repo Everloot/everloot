@@ -3,7 +3,7 @@ import { pageMetadata } from "@/lib/seo";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import BrowseFilters from "./BrowseFilters";
-import { Card, Container, PageHeader, Pager } from "@/components/ui";
+import { Card, Container, Field, PageHeader, Pager } from "@/components/ui";
 import LoreSource from "@/components/LoreSource";
 import { trailFor } from "@/lib/breadcrumbs";
 import {
@@ -38,6 +38,9 @@ function filtersOf(query: Query): Partial<Record<FacetKey, string>> {
   for (const key of FACET_KEYS) if (query[key]) out[key] = query[key];
   return out;
 }
+
+/** A heading inside a sentence: "zones and locations", but still "NPCs and characters". */
+const inSentence = (heading: string) => heading.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase());
 
 function pageNumber(raw: string | undefined): number {
   return raw && /^[1-9]\d*$/.test(raw) ? Number(raw) : 1;
@@ -87,7 +90,7 @@ export default async function BrowsePage(props: Props) {
 
   if (typed === UNAVAILABLE) {
     return (
-      <Container width="reading">
+      <Container width="data">
         <article>
           <PageHeader trail={trail} title="Lore archive unavailable" />
           <Card><p className="text-fg-2">{UNAVAILABLE_COPY}</p></Card>
@@ -97,7 +100,7 @@ export default async function BrowsePage(props: Props) {
   }
   if (!typed) {
     return (
-      <Container width="reading">
+      <Container width="data">
         <article>
           <PageHeader trail={trail} title={heading} />
           <Card>
@@ -119,7 +122,7 @@ export default async function BrowsePage(props: Props) {
   const values = await facetValues(storedType);
   if (result === UNAVAILABLE || values === UNAVAILABLE) {
     return (
-      <Container width="reading">
+      <Container width="data">
         <article>
           <PageHeader trail={trail} title="Lore archive unavailable" />
           <Card><p className="text-fg-2">{UNAVAILABLE_COPY}</p></Card>
@@ -133,15 +136,23 @@ export default async function BrowsePage(props: Props) {
   const backUrl = letter ? letterUrl(slug, letter) : `/lore/${slug}`;
 
   return (
-    <Container width="reading">
+    <Container width="data">
       <article>
         <PageHeader
           trail={trail}
           title={heading}
-          lede={<>Pages the wiki&apos;s own categories and infoboxes mark as {heading.toLowerCase()}, by name. This archive predates WoW: Forever.</>}
+          lede={<>Pages the wiki&apos;s own categories and infoboxes mark as {inSentence(heading)}, by name. This archive predates WoW: Forever.</>}
         />
 
         <div className="space-y-6">
+          {/* The search page's own lore list, already narrowed to this type. */}
+          <form action="/search" method="get" role="search" className="flex max-w-reading items-end gap-3">
+            <div className="min-w-0 flex-1"><Field label={`Search ${inSentence(heading)}`} type="search" name="q" required autoComplete="off" /></div>
+            <input type="hidden" name="in" value="lore" />
+            <input type="hidden" name="type" value={BROWSE_TYPES[slug]} />
+            <button type="submit" className="btn btn-primary min-h-11">Search</button>
+          </form>
+
           <nav aria-label="First letter">
             <ul className="flex flex-wrap gap-1 text-sm">
               {LETTERS.map((l) => (
@@ -168,7 +179,7 @@ export default async function BrowsePage(props: Props) {
           ) : (
             <section aria-label={`${heading}, by name`}>
               <Card>
-                <ul className="grid gap-x-6 sm:grid-cols-2">
+                <ul className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
                   {result.rows.map((row) => (
                     <li key={row.extId} className="min-w-0">
                       <Link href={`/lore/${loreSlug(row)}`} className={`inline-flex min-h-9 items-center [overflow-wrap:anywhere] ${link}`}>{row.name}</Link>

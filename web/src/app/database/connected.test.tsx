@@ -115,13 +115,13 @@ test("a lore page links back to the database page when players agree on its name
   const { default: LorePage } = await import("../lore/[slug]/page");
   const thrall = renderToStaticMarkup(await LorePage({ params: Promise.resolve({ slug: "1-thrall" }) }));
   expect(thrall).toContain('href="/database/npcs/77"');
-  expect(thrall).toContain("In the Forever database");
+  expect(thrall).toContain("In WoW: Forever");
   // A lore page of another type with that name matches its own database type.
   const quest = renderToStaticMarkup(await LorePage({ params: Promise.resolve({ slug: "5-return-to-sender" }) }));
   expect(quest).toContain('href="/database/quests/5"');
   // No agreed name, no link.
   const eagle = renderToStaticMarkup(await LorePage({ params: Promise.resolve({ slug: "7-zul-gurub-eagle" }) }));
-  expect(eagle).not.toContain("In the Forever database");
+  expect(eagle).not.toContain("In WoW: Forever");
 });
 
 test("the lore sitemap lists exactly the wiki copies that link a Forever database page, and each says index", async () => {
