@@ -124,11 +124,14 @@ function FactsTable({ a, b, computed = [undefined, undefined] }: { a: ArmoryChar
   const few = ([[a, computed[0]], [b, computed[1]]] as const).filter(([c, x]) => c && x?.withheld);
   const cell = (c: ArmoryCharacter | null, value: (c: ArmoryCharacter) => ReactNode, side: Computed, key: "itemLevel" | "gearScore" | null) => {
     const v = c ? value(c) : null;
-    const mark = key === null ? "" : side?.[key] ? "*" : side?.unchecked ? "†" : "";
+    const mark = key === null ? "" : side?.[key] ? "*" : side?.unchecked ? "†" : side?.stored ? "‡" : "";
     return <td className="px-3 py-2 text-right font-mono tabular-nums">{v === null ? <span className="font-sans text-fg-2">{c ? missing(side, key) : "—"}</span> : <>{v}{mark}</>}</td>;
   };
   const made = ([[a, computed[0]], [b, computed[1]]] as const).filter(([c, x]) => c && (x?.itemLevel || x?.gearScore));
   const unchecked = ([[a, computed[0]], [b, computed[1]]] as const).filter(([c, x]) => c && x?.unchecked);
+  // A stored number that counts levels a refresh took from the game files; one marked † says so in its own note.
+  const counted = ([[a, computed[0]], [b, computed[1]]] as const).filter(([c, x]) => c && x?.stored && !x.unchecked && ((c.itemLevel !== null && !x.itemLevel) || (c.gearScore !== null && !x.gearScore)));
+  const items = (n: number) => `${n} worn ${n > 1 ? "items" : "item"}`;
   return <section aria-labelledby="compare-facts" className="space-y-3">
     <SectionHeading id="compare-facts">At a glance</SectionHeading>
     <div className="overflow-x-auto rounded-card border border-line bg-panel">
@@ -147,7 +150,8 @@ function FactsTable({ a, b, computed = [undefined, undefined] }: { a: ArmoryChar
     </div>
     {few.length > 0 && <p className="text-meta text-muted">— Not enough item levels known yet to give this number ({few.map(([c, x]) => `${c!.name}: ${x!.slots} of 17 slots`).join("; ")}).</p>}
     {made.length > 0 && <p className="text-meta text-muted">* Computed on this page from the game files&apos; item levels, as Blizzard&apos;s armory no longer sends them, leaving out items with no known level ({made.map(([c, x]) => `${c!.name}: computed from ${x!.slots} of 17 slots`).join("; ")}); not ranked until a read stores them.</p>}
-    {unchecked.length > 0 && <p className="text-meta text-muted">† From an earlier armory read, and could not be checked against the gear worn now ({unchecked.map(([c, x]) => `${c!.name}: item levels known for ${x!.slots} of 17 slots`).join("; ")}).</p>}
+    {unchecked.length > 0 && <p className="text-meta text-muted">† From an earlier armory read, and could not be checked against the gear worn now ({unchecked.map(([c, x]) => `${c!.name}: item levels known for ${x!.slots} of 17 slots${x!.stored ? `, ${items(x!.stored)} from the game files` : ""}`).join("; ")}).</p>}
+    {counted.length > 0 && <p className="text-meta text-muted">‡ Counts the game files&apos; item level where Blizzard&apos;s armory no longer sends one ({counted.map(([c, x]) => `${c!.name}: ${items(x!.stored!)}`).join("; ")}).</p>}
   </section>;
 }
 

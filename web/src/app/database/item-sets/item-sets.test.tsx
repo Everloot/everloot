@@ -18,21 +18,24 @@ vi.mock("@/lib/game-assets", async (importOriginal) => ({
   }),
   // Piece 11729 has a whole record; 11728 only an icon (no ItemSparse row), as tier pieces often do.
   readItemTips: async (_: unknown, ids: readonly number[]) => ({
-    tips: new Map(ids.filter((id) => id === 11729).map((id) => [id, { icon: "https://assets.test/icon.webp" }])),
+    tips: new Map(ids.filter((id) => id === 11729).map((id) => [id, { icon: "https://assets.test/icon.webp", quality: "Rare" }])),
     icons: new Map(ids.filter((id) => id === 11729 || id === 11728).map((id) => [id, id === 11729 ? "https://assets.test/icon.webp" : "https://assets.test/legs.webp"])),
     unreachable: false, degraded: false, indexed: true,
   }),
 }));
+// The cron's stored item view, which the list's icons read; null is a view not written yet.
+const view = vi.hoisted(() => ({ stored: null as unknown, corpus: 0 }));
+vi.mock("@/lib/item-view-store", () => ({ loadItemView: async () => view.stored }));
 vi.mock("@/lib/shown-item-names", () => ({
-  loadShownNames: async () => ({
+  loadShownNames: async () => (view.corpus++, {
     facts: { unreachable: false }, agreed: new Map([[11729, "Savage Gladiator Chain"], [11728, "Savage Gladiator Leggings"]]), matched: null,
     named: { has: (id: number) => id === 11729 || id === 11728 }, showsTip: (id: number) => id === 11729 || id === 11728, degraded: false,
   }),
 }));
 // Where players got each piece, under the 3-install rule the item lists' Source column uses.
-const seen = vi.hoisted(() => ({ unreachable: false }));
+const seen = vi.hoisted(() => ({ unreachable: false, none: false }));
 vi.mock("@/lib/item-seen", () => ({
-  loadItemSeen: async () => ({ seen: new Set([11729]), from: seen.unreachable ? new Map() : new Map([[11729, ["drop", "vendor"]]]), unreachable: seen.unreachable }),
+  loadItemSeen: async () => ({ seen: new Set([11729]), from: seen.unreachable || seen.none ? new Map() : new Map([[11729, ["drop", "vendor"]]]), unreachable: seen.unreachable }),
 }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); } }));
@@ -44,7 +47,7 @@ import ItemSetListPage from "./page";
 const html = async (id: string) => renderToStaticMarkup(await ItemSetPage({ params: Promise.resolve({ id }) }));
 const list = async (search: Record<string, string> = {}) => renderToStaticMarkup(await ItemSetListPage({ searchParams: Promise.resolve(search) }));
 
-beforeEach(() => { files.sets = true; seen.unreachable = false; });
+beforeEach(() => { files.sets = true; seen.unreachable = false; seen.none = false; view.stored = null; view.corpus = 0; });
 
 test("a piece the files give only an icon for still shows that icon", async () => {
   const out = await html("1");
@@ -61,6 +64,19 @@ test("each piece says where players got it, linking the item page's tab; a piece
   // Storage out of reach: unrecorded, not "no source".
   seen.unreachable = true;
   expect(await html("1")).toContain("Unrecorded");
+});
+
+test("with no source confirmed for any piece, one line says so in place of a column of dashes", async () => {
+  expect(await html("1")).not.toContain("data-no-sources");
+  seen.none = true;
+  const out = await html("1");
+  expect(out).not.toMatch(/<th[^>]*>(?:<[^>]*>)*Source</);
+  expect(out).toContain("No source is confirmed yet for any of these pieces.");
+  // Storage out of reach is not "no report": the column stays and reads Unrecorded.
+  seen.unreachable = true;
+  const down = await html("1");
+  expect(down).toContain("Unrecorded");
+  expect(down).not.toContain("data-no-sources");
 });
 
 test("a set page: the name with the unconfirmed marker, its pieces with icons and links, its bonuses with pieces needed and spell links", async () => {
@@ -118,4 +134,16 @@ test("the list: every set by name, with pieces, bonuses and classes, filtered by
   const plain = await list();
   expect(plain).toContain(">Item set 1</a>");
   expect(plain).toContain("could not be read just now");
+});
+
+test("the list's icons come from the stored item view, and with none it lists the same sets without reading the uploads", async () => {
+  view.stored = { agreed: new Map([[11729, "Savage Gladiator Chain"]]), dropped: new Set() };
+  const row = (out: string) => out.split('href="/database/item-sets/1"')[0]!.split("<tr").at(-1)!;
+  const withIcons = await list({ q: "1" });
+  expect(row(withIcons)).toContain('src="https://assets.test/icon.webp"');
+  view.stored = null;
+  const without = await list({ q: "1" });
+  expect(without).toContain('<a href="/database/item-sets/1">The Gladiator</a>');
+  expect(row(without)).not.toContain("<img");
+  expect(view.corpus).toBe(0);
 });

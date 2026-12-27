@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 /**
  * The entity pages fill the template's map slot with the positions they list: an NPC's, a vendor's, a quest's giver,
- * a zone's NPCs and places. The map comes before the tabs, the pin tables stay, and nothing shows without map art or
+ * a zone's NPCs and places. The map comes before the tabs (beside them on a vendor page, prices first), the pin tables stay, and nothing shows without map art or
  * without 3 installs agreeing on a position.
  */
 
@@ -59,7 +59,7 @@ const PAGES: [string, () => Promise<ReactNode>, string][] = [
 ];
 const mapSlot = (html: string) => html.split('data-slot="map"')[1]?.split('data-slot="main"')[0] ?? "";
 
-test.each(PAGES.filter(([name]) => name !== "NPC"))("the %s page shows its agreed position on the zone's map, before the tabs", async (_, page, kind) => {
+test.each(PAGES.filter(([name]) => name !== "NPC" && name !== "vendor"))("the %s page shows its agreed position on the zone's map, before the tabs", async (_, page, kind) => {
   const html = renderToStaticMarkup(await page());
   expect(html).toContain('data-slot="map"');
   expect(html.indexOf('data-slot="map"')).toBeLessThan(html.indexOf('data-slot="main"'));
@@ -67,6 +67,18 @@ test.each(PAGES.filter(([name]) => name !== "NPC"))("the %s page shows its agree
   expect(map).toContain('src="https://a.test/maps/1429.webp"');
   expect(map).toContain("left:40%;top:60%");
   expect(map).toContain(`data-mark="${kind}" data-agreed="true"`);
+  expect(map).toContain("Open on the world map");
+});
+
+test("the vendor page puts what it sells first and its map beside the tabs", async () => {
+  const html = renderToStaticMarkup(await VendorPage(id("1")));
+  const main = html.split('data-slot="main"')[1] ?? "";
+  expect(html.split('data-slot="main"')[0]).not.toContain('data-slot="map"');
+  expect(main.indexOf('data-tab-panel="goods"')).toBeGreaterThan(-1);
+  expect(main.indexOf('data-tab-panel="goods"')).toBeLessThan(main.indexOf('data-slot="map"'));
+  const map = main.split('data-slot="map"')[1] ?? "";
+  expect(map).toContain('src="https://a.test/maps/1429.webp"');
+  expect(map).toContain('data-mark="vendor" data-agreed="true"');
   expect(map).toContain("Open on the world map");
 });
 

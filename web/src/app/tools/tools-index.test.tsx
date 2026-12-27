@@ -41,7 +41,7 @@ test("/tools lists every tool the header offers, under the header's group names,
       expect(section(group.title), link.href).toContain(TOOL_LINES[link.href].replaceAll("'", "&#x27;"));
     }
   }
-  expect(TOOL_GROUPS.find((g) => g.title === "Tools")!.links.map((l) => l.label)).toEqual(["Raid builder", "Talent calculator", "Compare items", "Profession guides", "Farming", "Legacy perks"]);
+  expect(TOOL_GROUPS.find((g) => g.title === "Tools")!.links.map((l) => l.label)).toEqual(["Raid builder", "Talent calculator", "Compare items", "Profession guides", "Delivery cost", "Farming", "Legacy perks"]);
   // The catalogue's Guides group is empty today (the guides are pages, not catalogue tools), so /tools shows no Guides heading.
   expect(TOOL_GROUPS.find((g) => g.title === "Guides")!.links).toEqual([]);
 });
