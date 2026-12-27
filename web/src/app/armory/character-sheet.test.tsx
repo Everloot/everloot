@@ -125,8 +125,12 @@ test("a public history with no kills shows zero dungeons and holds back an incom
   const afterOpening = new Date("2026-12-10T12:00:00Z");
   const out = renderToStaticMarkup(<ProgressionSummary data={emptyHistory} instances={[]} now={afterOpening} />);
   expect(out).toMatch(/Dungeons cleared <span[^>]*>0 \/ 5/);
-  expect(out).toMatch(/Current-tier raids cleared <span[^>]*>— \/ 3/);
+  expect(out).toMatch(/Current-tier raids <span[^>]*>Not tracked yet</);
   expect(out).toContain("Boss list unverified");
+  // No checklist to count against: the label says so, where it used to show a bare dash that read like a score.
+  const untracked = renderToStaticMarkup(<ProgressionSummary data={{ ...emptyHistory, summary: null }} instances={[]} now={afterOpening} />);
+  expect(untracked).toMatch(/Dungeons cleared <span[^>]*>Not tracked yet</);
+  expect(untracked).not.toContain("— /");
 });
 
 test("Completionist shows distinct collection counts and a recorded final attunement quest", () => {
@@ -177,6 +181,8 @@ test("progression cards use the small released map art and keep held-back artwor
   }} />);
   expect(html).toMatch(/role="tablist"[^>]*aria-label="Progression type"/);
   expect(html).toContain("33-small.webp");
+  expect(html).toContain("Art © Blizzard Entertainment");
+  expect(html).not.toContain("Loading art");
   expect(html).not.toContain("249-small.webp");
   expect(html).toContain("Shadowfang Keep");
   expect(html).toContain("Boss checklist");
