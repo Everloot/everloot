@@ -414,6 +414,39 @@ answered({ 100, 3, 2 }, { 1000, 200, 5 })
 text = post(goods, herb, 100, 20)
 assert(has(text, WARN) and has(text, 'from the other listings') and has(text, '3 of the 203 other units'), 'a few cheap units: ' .. text)
 
+-- An item auction is a fixed stack with its own auction ID: one seller, also when the game gives no number.
+local sword = { id = 100, level = 10 }
+local key = C_AuctionHouse.GetItemKeyFromItem(sword)
+AuctionHouseFrameDisplayMode.ItemBuy = 'items'
+AuctionHouseFrame.GetDisplayMode = function() return 'items' end
+AuctionHouseFrame.ItemBuyFrame = { itemKey = key }
+C_AuctionHouse.HasFullItemSearchResults = function() return true end
+C_AuctionHouse.GetNumItemSearchResults = function() return #result end
+C_AuctionHouse.GetItemSearchResultInfo = function(_, i) return result[i] end
+-- Rows are { unit, quantity, sellers }.
+local function auctioned(...)
+  result = {}
+  for i, r in ipairs({ ... }) do
+    result[i] = { itemKey = key, auctionID = i, buyoutAmount = r[1] * r[2], quantity = r[2], totalNumberOfOwners = r[3],
+      containsAccountItem = false, containsOwnerItem = false }
+  end
+  E.AuctionMarket.RecordDepth(AuctionHouseFrame, false, key)
+  local live = E.AuctionMarket.PostingDepth(sword)
+  assert(live and #live.rows == #result, 'the live book is read')
+end
+shared('100,1000,900,1000,200,2026-11-16,3')
+for name, sellers in pairs({ missing = false, one = 1 }) do
+  auctioned({ 100, 20, sellers or nil })
+  text = post(gear, sword, 100, 1)
+  assert(has(text, WARN) and has(text, 'from the shared price of Nov 16') and has(text, '20 of the 20 other units'),
+    'one auction, number of sellers ' .. name .. ': ' .. text)
+end
+auctioned({ 100, 20, 4 })
+assert(not has(post(gear, sword, 100, 1), WARN), 'a number the game gives is used')
+auctioned({ 100, 10 }, { 100, 10 })
+text = post(gear, sword, 100, 1)
+assert(not has(text, WARN) and not has(text, NONE), 'two auctions near the price are the going price: ' .. text)
+
 -- The Sell check's own switch covers it, and nothing is recorded.
 EverlootDB.sellCheck = false
 assert(post(goods, herb, 100, 20) == '')

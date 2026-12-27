@@ -76,8 +76,8 @@ function S.ListedNormal(rows, unit)
     return units, first
   end
   local left, first = near(1, unit)
-  -- One seller alone cannot show that the price fell; an earlier price can still be compared. One row can group
-  -- several sellers at the same price, so it counts as one seller only when the client says so.
+  -- One seller alone cannot show that the price fell; an earlier price can still be compared. A commodity row
+  -- can group several sellers at the same price, so it counts as one only when the client says so (M.RecordDepth).
   local alone = #sorted == 1 and sorted[1].owners == 1
   if bulk(left) and not alone then return nil, true end
   while sorted[first] do
