@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { fieldLabel, type CoverageNeed, type FieldCell } from "@kb/coverage";
-import { Container, DataTable, DataTitle, agreementLabel, type SparseColumn } from "@/components/ui";
+import { fieldLabel, type FieldCell } from "@kb/coverage";
+import { Container, DataTable, DataTitle, type SparseColumn } from "@/components/ui";
 import { loadCoverageForPages } from "@/lib/coverage-summary";
 import { loadSightings } from "@/lib/instances";
 import { loadWorldFacts } from "@/lib/rollup-compute";
-import { cellDetail, measuredLine, shareText, TYPE_LABEL, zoneCoverageHref } from "@/lib/coverage-view";
+import { cellDetail, measuredLine, needRows, span, TYPE_LABEL, zoneCoverageHref, type NeedRow } from "@/lib/coverage-view";
 import { pageMetadata } from "@/lib/seo";
 import { hasConfirmed, parseZoneSegment, zoneByMapId, zoneContents, zoneHref } from "@/lib/zones";
 import { LINK } from "../../entity";
 import { Unreadable } from "../../list-parts";
+import Confirmed from "../Confirmed";
 
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ zone: string }> };
@@ -45,6 +46,17 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   };
 }
 
+/**
+ * A field's confirmed facts: of the expected ones where their number is known, else of the ones players reported. Players
+ * can report more than the files expect; the total is then theirs, and says so. Entrances have a total without an
+ * expected count (the game files list them): those are known, not expected.
+ */
+function FieldConfirmed({ field: f }: { field: FieldCell }) {
+  const noun = f.expected !== null && f.expected >= f.observed ? "expected" : f.expected === null && f.denominator !== null ? "known" : "reported";
+  if (f.denominator === 0) return <span className="text-muted">None expected</span>;
+  return <span title={cellDetail(f)}><Confirmed confirmed={f.confirmed} total={f.denominator ?? f.observed} noun={noun} /></span>;
+}
+
 export default async function ZoneCoveragePage(props: Props) {
   const { zone, segment } = await zoneOf(props);
   const canonical = zoneCoverageHref(zone);
@@ -53,21 +65,20 @@ export default async function ZoneCoveragePage(props: Props) {
   const report = (await loadCoverageForPages())?.report ?? null;
   const here = report?.zones.find((z) => z.mapId === zone.mapId) ?? null;
 
+  const needs = needRows(here?.needs ?? []);
   const fieldColumns: SparseColumn<FieldCell>[] = [
     { key: "type", header: "Type", cell: (f) => TYPE_LABEL[f.type] },
     { key: "field", header: "Field", cell: (f) => fieldLabel(f.type, f.field) },
-    { key: "share", header: "Settled / confirmed", numeric: true, cell: (f) => <span title={cellDetail(f)} className="tabular-nums">{shareText(f)}</span> },
+    { key: "confirmed", header: "Confirmed so far", cell: (f) => <FieldConfirmed field={f} /> },
     { key: "settled", header: "Settled", numeric: true, cell: (f) => f.settled },
-    { key: "confirmed", header: "Confirmed", numeric: true, cell: (f) => f.confirmed },
-    { key: "reported", header: "Reported", numeric: true, cell: (f) => f.reported },
-    { key: "of", header: "Of", numeric: true, cell: (f) => f.denominator ?? f.observed },
+    { key: "reported", header: "Not confirmed yet", numeric: true, cell: (f) => f.reported },
   ];
-  const needColumns: SparseColumn<CoverageNeed & { i: number }>[] = [
+  const needColumns: SparseColumn<NeedRow>[] = [
     { key: "fact", header: "Fact", cell: (n) => (n.href ? <Link prefetch={false} href={n.href} className={LINK}>{n.label}</Link> : n.label) },
     { key: "type", header: "Type", cell: (n) => TYPE_LABEL[n.type] },
-    { key: "field", header: "Field", cell: (n) => n.field },
-    { key: "installs", header: "Installs", numeric: true, cell: (n) => `${n.voters} of 3` },
-    { key: "need", header: "Needs", numeric: true, cell: (n) => `${n.need} more` },
+    { key: "field", header: "Fields", cell: (n) => n.fields.join(", ") },
+    { key: "installs", header: "Installs", numeric: true, cell: (n) => `${span(n.voters)} of 3` },
+    { key: "need", header: "Needs", numeric: true, cell: (n) => `${span(n.need)} more` },
   ];
 
   return (
@@ -80,7 +91,7 @@ export default async function ZoneCoveragePage(props: Props) {
             <section aria-labelledby="fields" className="mb-6">
               <h2 id="fields" className="mb-2 text-h2-sm text-fg sm:text-h2">By field</h2>
               {here.fields.length === 0 ? <p className="py-4 text-cell text-fg-2">Nobody has reported anything in {zone.name} yet.</p> : (
-                <DataTable dense caption={`Coverage of ${zone.name} by field`} columns={fieldColumns} rows={here.fields} rowKey={(f) => `${f.type}|${f.field}`} meta={(f) => `${TYPE_LABEL[f.type]} · ${cellDetail(f)}`} />
+                <DataTable dense caption={`Coverage of ${zone.name} by field`} columns={fieldColumns} rows={here.fields} rowKey={(f) => `${f.type}|${f.field}`} meta={(f) => <>{fieldLabel(f.type, f.field)}{f.reported > 0 && ` · ${f.reported.toLocaleString("en-US")} not confirmed yet`}<FieldConfirmed field={f} /></>} />
               )}
             </section>
             <section aria-labelledby="needs">
@@ -89,7 +100,7 @@ export default async function ZoneCoveragePage(props: Props) {
               </h2>
               {here.needs.length === 0 ? <p className="py-4 text-cell text-fg-2">No reported fact here is one or two installs short.</p> : (
                 <>
-                  <DataTable dense caption={`Facts in ${zone.name} that need more installs`} columns={needColumns} rows={here.needs.map((n, i) => ({ ...n, i }))} rowKey={(n) => String(n.i)} meta={(n) => `${TYPE_LABEL[n.type]} ${n.field} · ${agreementLabel(n.voters)}`} />
+                  <DataTable dense caption={`Facts in ${zone.name} that need more installs`} columns={needColumns} rows={needs} rowKey={(n) => `${n.type}|${n.label}|${n.href ?? ""}`} meta={(n) => `${TYPE_LABEL[n.type]}: ${n.fields.join(", ")} · ${span(n.voters)} of 3 installs`} />
                   {here.needsTotal > here.needs.length && <p className="mt-2 text-meta text-muted">The {here.needs.length} closest of {here.needsTotal.toLocaleString("en-US")}.</p>}
                 </>
               )}
