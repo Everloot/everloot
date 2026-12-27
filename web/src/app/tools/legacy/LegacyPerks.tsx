@@ -1,5 +1,6 @@
 import Link from "@/components/Link";
 import { DataTable, Disclosure, SectionHeading, type Column } from "@/components/ui";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import type { LegacyPerkCatalog, Node, Tree } from "@kb/legacy-perks/catalog";
 import LegacyPlanner from "./LegacyPlanner";
 import type { PerkArt } from "./perk-art";
@@ -31,6 +32,7 @@ export default function LegacyPerks({ catalog, art }: { catalog: LegacyPerkCatal
               const c = cap(tree.currencyId);
               const name = treeName(tree);
               const files = [`tree ${tree.id}`];
+              const columns = perkColumns(tree, column);
               if (tree.cost.value !== null) files.push(`cost per rank from ${tree.cost.from}`);
               if (c && c.value !== null) files.push(`most points from ${c.from}`);
               return (
@@ -47,7 +49,7 @@ export default function LegacyPerks({ catalog, art }: { catalog: LegacyPerkCatal
                   >
                     {name ? `${name} tree` : `Legacy tree ${tree.id}`}
                   </SectionHeading>
-                  <DataTable caption={`Perks of the ${name ? `${name} tree` : `Legacy tree ${tree.id}`}`} columns={perkColumns(tree, column)} rows={orderedPerks(tree.nodes)} rowKey={(n) => String(n.id)} />
+                  <DataTable caption={`Perks of the ${name ? `${name} tree` : `Legacy tree ${tree.id}`}`} columns={columns} rows={orderedPerks(tree.nodes)} rowKey={(n) => String(n.id)} meta={phoneFacts(columns)} />
                   <p className="mt-2 text-xs text-muted">{`From the game files: ${files.join("; ")}.`}</p>
                 </section>
               );

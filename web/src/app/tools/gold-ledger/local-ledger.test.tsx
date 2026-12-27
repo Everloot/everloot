@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeEach, expect, test, vi } from "vitest";
+import { lostOnPhone } from "@/test/phone-facts";
 import LocalLedger, { STORAGE_KEY } from "./LocalLedger";
 
 // A fixed clock: "today" here and in the component must be the same day, even when the run crosses midnight UTC.
@@ -103,6 +104,7 @@ test("the window's local ledger shows repairs, vendor purchases and transfers be
   expect(categories).toMatch(/2 gold(?! \d).* moved between your own characters/);
   const receipts = container.querySelector('[aria-labelledby="ledger-receipts"]')!.textContent!;
   expect(receipts).toContain("Mail out, your character");
+  for (const id of ["ledger-roster", "ledger-categories", "ledger-receipts"]) expect(lostOnPhone(container.querySelector(`[aria-labelledby="${id}"] table`)!), id).toEqual([]);
   // The roster's gold is newer than the file's snapshot, and Jaina has no snapshot at all.
   expect(container.querySelector('[aria-labelledby="ledger-roster"]')!.textContent).toMatch(/130 gold(?! \d)/);
   expect(container.querySelector('[aria-labelledby="ledger-roster"]')!.textContent).toContain("Jaina");
@@ -116,7 +118,7 @@ test("the spending insights follow the period and the auction sales show the hou
   ["ledger"] = {
     ["events"] = {
       { ["at"] = ${now - 20 * 86400}, ["key"] = "k1", ["category"] = "repair", ["copper"] = 90000 },
-      { ["at"] = ${now - 60}, ["key"] = "k1", ["category"] = "auction_spend", ["copper"] = 30000 },
+      { ["at"] = ${now - 60}, ["key"] = "k1", ["category"] = "auction_spend", ["copper"] = 30000, ["itemName"] = "Linen Cloth", ["count"] = 20 },
     },
     ["sales"] = {
       { ["at"] = ${now - 120}, ["key"] = "k1", ["itemName"] = "Linen Cloth", ["count"] = 20, ["total"] = 19000, ["cut"] = 1000, ["status"] = "paid" },
@@ -147,6 +149,9 @@ test("the spending insights follow the period and the auction sales show the hou
   expect(sales).toContain("Linen Cloth");
   expect(sales).toMatch(/House cut.*(?<!\d)10 silver(?! \d).*\(5%\)/);
   expect(sales).toContain("1 sale is waiting in the mailbox");
+  const tables = [...container.querySelectorAll('[aria-labelledby="ledger-largest"] table, [aria-labelledby="ledger-sales"] table')];
+  expect(tables.map((t) => t.querySelector("caption")!.textContent)).toEqual(["Largest payments, largest first", "Best sellers by gold received", "Resale by item, largest profit first"]);
+  for (const table of tables) expect(lostOnPhone(table), table.querySelector("caption")!.textContent!).toEqual([]);
   expect(fetchSpy).not.toHaveBeenCalled();
 });
 
