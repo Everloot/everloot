@@ -1,20 +1,20 @@
 {
   "schema": 1,
-  "refreshedAt": "2026-12-27T05:59:45.387Z",
+  "refreshedAt": "2026-12-27T13:37:48.185Z",
   "projects": {
     "everloot": {
       "status": "ok",
-      "fetchedAt": "2026-12-27T05:59:45.387Z",
+      "fetchedAt": "2026-12-27T13:37:48.185Z",
       "stars": 5,
       "archived": false,
       "license": "AGPL-3.0",
-      "lastCommit": "2026-12-26T22:11:50Z",
+      "lastCommit": "2026-12-27T07:55:16Z",
       "release": {
         "tag": "addon-v0.3.46",
         "date": "2026-12-16T05:00:34Z",
         "url": "https://github.com/Everloot/everloot/releases/tag/addon-v0.3.46"
       },
-      "commits4w": 355,
+      "commits4w": 352,
       "contributors": 2,
       "openIssues": 181,
       "closedIssues": 231,
@@ -26,7 +26,7 @@
     },
     "polestar": {
       "status": "ok",
-      "fetchedAt": "2026-12-27T05:59:54.458Z",
+      "fetchedAt": "2026-12-27T13:37:57.310Z",
       "stars": 448,
       "archived": false,
       "license": null,
@@ -36,7 +36,7 @@
         "date": "2026-12-21T19:58:00Z",
         "url": "https://github.com/Polestar-Guides/polestar/releases/tag/v0.5.1"
       },
-      "commits4w": 5517,
+      "commits4w": 5445,
       "contributors": 129,
       "openIssues": null,
       "closedIssues": null,
@@ -48,7 +48,7 @@
     },
     "olympus": {
       "status": "ok",
-      "fetchedAt": "2026-12-27T06:00:03.917Z",
+      "fetchedAt": "2026-12-27T13:38:07.006Z",
       "stars": 25,
       "archived": false,
       "license": "MIT",
@@ -62,7 +62,7 @@
       "contributors": 8,
       "openIssues": 21,
       "closedIssues": 22,
-      "medianFirstResponseHours": 753.2,
+      "medianFirstResponseHours": 760.8,
       "responseSample": 15,
       "interfaces": [
         11509,
@@ -80,7 +80,7 @@
     },
     "forever-ref": {
       "status": "ok",
-      "fetchedAt": "2026-12-27T06:00:14.371Z",
+      "fetchedAt": "2026-12-27T13:38:16.437Z",
       "stars": 0,
       "archived": false,
       "license": null,
@@ -238,7 +238,7 @@
         "stars": 5
       },
       {
-        "at": "2026-12-27T05:59:45.387Z",
+        "at": "2026-12-27T13:37:48.185Z",
         "stars": 5
       }
     ],
@@ -384,7 +384,7 @@
         "stars": 448
       },
       {
-        "at": "2026-12-27T05:59:45.387Z",
+        "at": "2026-12-27T13:37:48.185Z",
         "stars": 448
       }
     ],
@@ -530,7 +530,7 @@
         "stars": 25
       },
       {
-        "at": "2026-12-27T05:59:45.387Z",
+        "at": "2026-12-27T13:37:48.185Z",
         "stars": 25
       }
     ],
@@ -676,7 +676,7 @@
         "stars": 0
       },
       {
-        "at": "2026-12-27T05:59:45.387Z",
+        "at": "2026-12-27T13:37:48.185Z",
         "stars": 0
       }
     ]
