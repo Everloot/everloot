@@ -51,7 +51,7 @@ export const bossListHref = (q: ListBits) =>
   listHref(BOSSES_PATH, [["q", q.q], ["sort", sortParam(q.sort)], ["page", q.page && q.page > 1 ? String(q.page) : undefined]]);
 
 export const dropListHref = (q: ListBits) =>
-  listHref("/database/drops", [["sort", sortParam(q.sort)], ["page", q.page && q.page > 1 ? String(q.page) : undefined]]);
+  listHref("/database/drops", [["q", q.q], ["sort", sortParam(q.sort)], ["page", q.page && q.page > 1 ? String(q.page) : undefined]]);
 
 export const vendorListHref = (q: ListBits) => listHref("/database/vendors", [["q", q.q], ...pageParams(q)]);
 export const itemSetListHref = (q: ListBits) => listHref(ITEM_SETS_PATH, [["q", q.q], ...pageParams(q)]);

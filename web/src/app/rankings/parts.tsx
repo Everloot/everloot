@@ -1,6 +1,6 @@
 import Link from "@/components/Link";
 import type { ReactNode } from "react";
-import { Card, DataTable, EmptyState, Explainer, type Column } from "@/components/ui";
+import { Card, DataTable, EmptyState, Explainer, LinkMenu, type Column } from "@/components/ui";
 import { CLASS_BG, classColour } from "@/components/ui/class-colour";
 import CensusRoundingNote from "@/components/CensusRoundingNote";
 import { guildsOn } from "@/lib/guild-switch";
@@ -23,13 +23,12 @@ export type RankNoun = "Class" | "Race" | "Faction";
 export const RANK_NOUN: Record<RankingSlug, RankNoun> = { classes: "Class", races: "Race", factions: "Faction" };
 
 /**
- * The list of rankings: a rail on wide screens, a bar of links that scrolls sideways on a phone. Plain links,
+ * The list of rankings: a rail on wide screens, one closed menu on a phone (LinkMenu). Plain links,
  * so it works without JavaScript. `row` makes it the hub's grouped list under the title, every ranking once, each
  * group named on its line. With EVERLOOT_GUILDS on, Population ends with the guild ladder; with the armory on, its
  * character boards lead.
  */
 export function RankingRail({ current, row = false }: { current?: string; row?: boolean }) {
-  const col = row ? "" : "lg:block";
   const withGuilds = guildsOn()
     ? RAIL_GROUPS.map((g, i) => (i === 0 ? { ...g, links: [...g.links, { label: "Guilds by progression", href: "/rankings#guilds" }] } : g))
     : RAIL_GROUPS;
@@ -58,17 +57,18 @@ export function RankingRail({ current, row = false }: { current?: string; row?: 
     );
   }
   return (
-    <nav aria-label="Rankings" data-rankings-rail className="min-w-0">
-      <div className={`-mx-4 overflow-x-auto px-4 ${row ? "" : "lg:mx-0 lg:overflow-visible lg:px-0"}`}>
-        <ul className={`flex gap-x-1 whitespace-nowrap ${row ? "" : "lg:flex-col lg:gap-y-4 lg:whitespace-normal"}`}>
+    <div data-rankings-rail className="min-w-0">
+      <LinkMenu label="Rankings" name="Ranking" groups={groups} current={current} className="lg:hidden" />
+      <nav aria-label="Rankings" className="hidden lg:block">
+        <ul className="space-y-4">
           {groups.map((group) => (
-            <li key={group.title} className={`contents ${col}`}>
-              <h2 className={`mb-1 hidden px-2 text-th text-muted ${col}`}>{group.title}</h2>
-              <ul className={`contents ${col}`}>
+            <li key={group.title}>
+              <h2 className="mb-1 px-2 text-th text-muted">{group.title}</h2>
+              <ul>
                 {group.links.map((l) => {
                   const on = l.href === current;
                   return (
-                    <li key={l.href} className="shrink-0">
+                    <li key={l.href}>
                       <Link
                         href={l.href}
                         aria-current={on ? "page" : undefined}
@@ -83,8 +83,8 @@ export function RankingRail({ current, row = false }: { current?: string; row?: 
             </li>
           ))}
         </ul>
-      </div>
-    </nav>
+      </nav>
+    </div>
   );
 }
 

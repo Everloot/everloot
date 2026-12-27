@@ -4,6 +4,7 @@ import EdgeDegraded from "@/components/EdgeDegraded";
 import EntityLink from "@/components/EntityLink";
 import GameIcon from "@/components/game/GameIcon";
 import { Badge, Card, Container, Contribute, DataTable, EmptyState, Field, PageHeader, SectionHeading, type Column } from "@/components/ui";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import { trailFor } from "@/lib/breadcrumbs";
 import { dataAgeLabel } from "@/lib/data-age";
 import { HERB_IDS, killZones, nodeGatheringZones, professionTrainers } from "@/lib/farming";
@@ -193,6 +194,12 @@ export default async function GatheringGuide({ profession: p, searchParams = {},
     { key: "rank", header: "Lowest observed skill", numeric: true, cell: (row) => <Lowest skill={row.skill} /> },
     { key: "materials", header: "Skinned for", cell: (row) => row.itemIds.length ? <Materials itemIds={row.itemIds} /> : <span className="text-muted">Unrecorded</span> },
   ];
+  // A trainer nobody has placed says so once on a phone, with no empty position or map beside it.
+  const placedFacts = phoneFacts(trainerColumns), unplacedFacts = phoneFacts(trainerColumns, ["at", "map"]), unmappedFacts = phoneFacts(trainerColumns, ["map"]);
+  const trainerFacts = (t: (typeof trainers)[number]) => {
+    const pin = t.npc?.pins[0];
+    return (!pin ? unplacedFacts : pinLink(pin.mapId, pin.x, pin.y) ? placedFacts : unmappedFacts)(t);
+  };
   const gathered = index.filter((h) => h.zones.length > 0).length;
   const unavailableMessage = gatheringBackfill ? "Gathering reports will appear after the next profession data refresh." : STORAGE_UNREACHABLE;
 
@@ -280,7 +287,7 @@ export default async function GatheringGuide({ profession: p, searchParams = {},
 
       {skinned.length > 0 && <section id="creatures" aria-labelledby="gather-creatures" className="scroll-mt-24 space-y-3" data-section="creatures">
         <SectionHeading id="gather-creatures" as="h2">Creatures players skinned</SectionHeading>
-        <DataTable dense caption="Confirmed skinning targets" columns={creatureColumns} rows={skinned} rowKey={(row) => String(row.npcId)} />
+        <DataTable dense caption="Confirmed skinning targets" columns={creatureColumns} rows={skinned} rowKey={(row) => String(row.npcId)} meta={phoneFacts(creatureColumns)} />
       </section>}
 
       <section id="trainers" aria-labelledby="gather-trainers" className="scroll-mt-24 space-y-3" data-section="trainers">
@@ -297,7 +304,7 @@ export default async function GatheringGuide({ profession: p, searchParams = {},
         <p className="flex flex-wrap items-center gap-2 text-meta text-fg-2">{RULE} Trainers whose {p.name} window 3 installs opened. The position is where 3 installs placed them; faction is not recorded.</p>
         {trainersDown ? <p className="text-cell text-fg-2" role="status">{STORAGE_UNREACHABLE}</p> : !trainers.length
           ? <EmptyState message={`No ${p.name} trainers yet: a trainer shows once 3 installs open their ${p.name} window.`} />
-          : <DataTable dense caption={`${p.name} trainers: ${trainers.length}`} columns={trainerColumns} rows={trainers} rowKey={(t) => String(t.npcId)} />}
+          : <DataTable dense caption={`${p.name} trainers: ${trainers.length}`} columns={trainerColumns} rows={trainers} rowKey={(t) => String(t.npcId)} meta={trainerFacts} />}
       </section>
 
       <Contribute id="gather-contribute" title="Share your gathering reports"

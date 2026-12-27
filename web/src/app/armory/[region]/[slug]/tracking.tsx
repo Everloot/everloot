@@ -92,7 +92,8 @@ export function ProgressionSummary({ data, instances, now, thumbnailFor, links =
   const dungeonRows = dungeons.map((dungeon) => ({
     ...dungeon, row: instances.find((r) => r.id === dungeon.id), thumbnail: thumbnailFor?.(dungeon.id),
   }));
-  const count = (cleared: number | null, total: number) => <span className="ml-1 font-mono tabular-nums">{cleared ?? "—"} / {total || "—"}</span>;
+  const count = (cleared: number | null, total: number) => cleared === null ? <span className="ml-1 text-muted">Not tracked yet</span>
+    : <span className="ml-1 font-mono tabular-nums">{cleared} / {total || "—"}</span>;
   const history = (id: number) => data.instances.find((entry) => entry.id === id);
   const dungeonNote = data.summary ? "Tracked dungeons · Lifetime clears" : "Dungeon checklist unavailable";
   const raidNote = upcoming ? "Opening tier · Opens Dec 9" : !completeCatalog ? "Some boss lists are unverified" : "Opening tier · Lifetime clears";
@@ -109,7 +110,7 @@ export function ProgressionSummary({ data, instances, now, thumbnailFor, links =
             thumbnail={thumbnail} bosses={bosses} row={row} history={history(id)} href={links[id]} />)}
         </ul>
       </div> },
-      { id: "progress-raids", label: <>Current-tier raids cleared {count(raidClears, OPENING_RAIDS.length)}</>, panel: <div className="space-y-2">
+      { id: "progress-raids", label: <>{raidClears === null ? "Current-tier raids" : "Current-tier raids cleared"} {count(raidClears, OPENING_RAIDS.length)}</>, panel: <div className="space-y-2">
         <p className="text-meta text-fg-2">{raidNote}</p>
         <ul aria-label="Current raid tier" className="grid grid-cols-2 items-start gap-2 sm:grid-cols-3">
           {raidRows.map(({ name, players, bosses, counted, row, thumbnail }) => <InstanceCard key={name} name={name}
@@ -120,7 +121,7 @@ export function ProgressionSummary({ data, instances, now, thumbnailFor, links =
         </ul>
       </div> },
     ]} />
-    {[...dungeonRows, ...raidRows].some((r) => r.thumbnail) && <p className="text-meta text-muted">Loading art © Blizzard Entertainment</p>}
+    {[...dungeonRows, ...raidRows].some((r) => r.thumbnail) && <p className="text-meta text-muted">Art © Blizzard Entertainment</p>}
   </Card>;
 }
 
