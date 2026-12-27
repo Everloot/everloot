@@ -311,6 +311,12 @@ export default function LevelingGuide({
       : stop.source?.kind === "book" ? [stop.source.itemId] : []),
   ])].sort((a, b) => a - b), [recipes, disenchants, rankStops, personalInputs]);
   const market = useGuideMarket(ids, { realm: initialRealm, house: initialHouse });
+  // The realm choice opens above the guide when nothing names a market yet, and then stays there for this visit, so
+  // the controls never move while they are in use. With a market already chosen it waits in "Prices & options".
+  const [choiceOnTop, setChoiceOnTop] = useState(initialRealm ? undefined : true);
+  if (choiceOnTop === undefined && market.markets) setChoiceOnTop(!market.house && Object.keys(market.markets).length > 0);
+  const noMarkets = market.markets === null || (market.markets && !Object.keys(market.markets).length);
+  const marketControls = <GuideMarketControls state={market} factionIcons={factionIcons} />;
   const marketValues = useMemo(() => market.market
     ? new Map([...market.market.quotes].map(([id, row]) => [id, row[2]]))
     : EMPTY_MAP, [market.market]);
@@ -381,6 +387,7 @@ export default function LevelingGuide({
       else url.searchParams.delete("realm");
       if (market.faction) url.searchParams.set("house", market.faction.toLowerCase());
       else url.searchParams.delete("house");
+      url.searchParams.delete("faction");
     }
     if (modeled) url.searchParams.delete("estimate");
     else url.searchParams.set("estimate", "0");
@@ -456,6 +463,10 @@ export default function LevelingGuide({
     && !learned.includes(recipe.id));
   return <section aria-labelledby="prof-path" className="space-y-4">
     <h2 id="prof-path" className="sr-only">{profession} leveling guide</h2>
+    {choiceOnTop && <Card aria-labelledby="guide-market" className="space-y-2">
+      <h3 id="guide-market" className="font-semibold text-fg">{market.house || noMarkets ? "Auction prices" : "Choose your realm and auction house to see prices"}</h3>
+      {marketControls}
+    </Card>}
     <Card padding="custom" className="px-3 pt-2 sm:px-4">
       <form method="get" onSubmit={event => event.preventDefault()} className="grid grid-cols-[3.75rem_minmax(0,1fr)_3.75rem] items-end gap-x-2 gap-y-1 pb-2 sm:grid-cols-[6rem_minmax(0,1fr)_6rem] sm:gap-x-4">
         {contextFields?.map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
@@ -492,7 +503,7 @@ export default function LevelingGuide({
         </summary>
         <div className="space-y-3 pb-3">
           <div className="flex flex-wrap items-start gap-3">
-            <GuideMarketControls state={market} factionIcons={factionIcons} />
+            {!choiceOnTop && marketControls}
           {!personal && <label className="grid min-w-0 gap-1 text-cell text-fg-2">Pricing mode
               <select className={STACKED_SELECT_CLASS} value={mode} onChange={event => setMode(event.target.value as GuideMode)}>
                 {Object.entries(MODES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
