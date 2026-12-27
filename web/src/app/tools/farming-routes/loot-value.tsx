@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "@/components/Link";
 import Coins from "@/components/ui/Coins";
 import { DataTable, SectionHeading, type Column } from "@/components/ui";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import type { FarmMarket } from "@/lib/farm-market";
 import { MAX_FARM_PRICE_AGE_DAYS, type farmValue } from "@/lib/farm-value";
 
@@ -52,7 +53,7 @@ export function NpcLootValue({ value, windows, reporters, markets, market, item,
         <div><dt className="text-muted">Potential value per 100 windows</dt><dd><Coins copper={value.potential} /></dd></div>
       </dl>
       <p className="text-meta text-fg-2">{value.quoted} of {value.items.length} drops have usable quotes. {value.unvalued > 0 && `${value.unvalued} drops have no usable value.`}</p>
-      <DataTable dense columns={columns} rows={value.items.slice(0, 5)} rowKey={(row) => String(row.itemId)} caption="Highest value drops per 100 recorded loot windows" />
+      <DataTable dense columns={columns} rows={value.items.slice(0, 5)} rowKey={(row) => String(row.itemId)} meta={phoneFacts(columns)} caption="Highest value drops per 100 recorded loot windows" />
       <LootValueMethod />
     </>}
     {!market && <p className="text-meta text-fg-2">Choose an auction house with public prices to see its potential value.</p>}

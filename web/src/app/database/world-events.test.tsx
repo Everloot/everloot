@@ -13,7 +13,7 @@ vi.mock("@/lib/game-assets", async (importOriginal) => ({
   loadSiteAssets: async () => art.assets,
   loadSpellNames: async () => art.spells,
 }));
-vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
+vi.mock("next/link", () => ({ default: ({ href, children, "aria-label": label }: { href: string; children: ReactNode; "aria-label"?: string }) => <a href={href} aria-label={label}>{children}</a> }));
 vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("NEXT_NOT_FOUND"); },
   permanentRedirect: (to: string) => { throw new Error(`REDIRECT ${to}`); },
@@ -70,15 +70,40 @@ test("a holiday or family id the files do not list is a 404, and a wrong slug re
   await expect(page(PetFamilyPage(params("16-voidwalker")))).rejects.toThrow("NEXT_NOT_FOUND");
 });
 
-test("a pet family page: its icon, hunters, and the spells on its skill line, ranks of one name together", async () => {
+test("a pet family page: its icon, hunters and abilities, with each rank a link and the scaling spell left out", async () => {
   const out = await page(PetFamilyPage(params("1-wolf")));
   expect(out).toMatch(/<h1[^>]*>Wolf<\/h1>/);
   expect(out).toContain('src="https://a.test/icons/132203.webp"');
   expect(factOf(out, "Tamed by")).toContain('href="/classes/hunter"');
   expect(out).toContain('<a href="/database/spells/17253">Bite</a>');
-  expect(out).toContain("17253, 17255");
-  // A spell the names file does not name keeps its own row by id.
-  expect(out).toContain('<a href="/database/spells/24597">Spell 24597</a>');
+  // Bite's ranks link their own pages, first rank first; no raw id list.
+  expect(out).toContain('<a href="/database/spells/17253" aria-label="Bite rank 1"');
+  expect(out).toContain('<a href="/database/spells/17255" aria-label="Bite rank 2"');
+  expect(out).not.toContain("17253, 17255");
+  // The passive every family carries is the game's own pet scaling, not an ability.
+  expect(out).not.toContain("/database/spells/415429");
+  expect(out).not.toContain("Skill line");
+  // An ability the names file names no rank of goes by its first rank's id, its ranks still together.
+  expect(out).toContain('<a href="/database/spells/24604">Spell 24604</a>');
+  expect(out).toContain('<a href="/database/spells/24597" aria-label="Spell 24604 rank 4"');
+});
+
+test("a pet ability's ranks follow the files' rank chain, not their ids", async () => {
+  art.spells = { version: "1.60.1.71091", names: new Map([24604, 24605, 24603, 24597].map((spell) => [spell, "Furious Howl"])) };
+  const out = await page(PetFamilyPage(params("1-wolf")));
+  const howl = [...out.matchAll(/href="\/database\/spells\/(\d+)" aria-label="Furious Howl rank (\d)"/g)].map((m) => [Number(m[2]), Number(m[1])]);
+  // Rank 4 has the lowest id.
+  expect(howl.slice(0, 4)).toEqual([[1, 24604], [2, 24605], [3, 24603], [4, 24597]]);
+});
+
+test("a pet ability with names for only some ranks keeps one row and the ranks' real numbers", async () => {
+  art.spells = { version: "1.60.1.71091", names: new Map([[17255, "Bite"], [17256, "Bite"]]) };
+  const out = await page(PetFamilyPage(params("1-wolf")));
+  expect(out).toContain('<a href="/database/spells/17253">Bite</a>');
+  expect(out).toContain('<a href="/database/spells/17253" aria-label="Bite rank 1"');
+  expect(out).toContain('<a href="/database/spells/17255" aria-label="Bite rank 2"');
+  expect(out).toContain('<a href="/database/spells/17256" aria-label="Bite rank 3"');
+  expect(out).not.toContain(">Spell 17253<");
 });
 
 test("the lists: holidays with their repeat rule, families with their icon, demons left out", async () => {
@@ -154,6 +179,9 @@ test("the holiday list on 23 December: Winter Veil is running, and no past date 
   expect(out).toContain("Running now, until 2 January 2027 at 06:00");
   expect(out).toContain(NO_DATES);
   expect(out).toContain("Darkmoon Faire (Elwynn Forest)");
+  // The phone's line under the name carries the same dates, and the name still opens the page with all of them.
+  expect(out).toMatch(/class="dt-meta">[^<]*Running now, until 2 January 2027 at 06:00[^<]*ID 141</);
+  expect(out).toContain('href="/database/holidays/141-feast-of-winter-veil"');
   // Failed before: "16 April 2006", "27 January 2006", "1 May 2023", "9 September 2019".
   expect(out).not.toMatch(/\b20(?:0\d|1\d|2[0-5])\b/);
 });

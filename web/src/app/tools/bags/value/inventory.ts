@@ -3,7 +3,7 @@ import type { FullPriceRow } from "@kb/market";
 
 export const MAX_INVENTORY_ITEMS = 400;
 export const MAX_QUOTE_AGE_DAYS = 2;
-const MAX_QUANTITY = 2_147_483_647; // Maximum aggregated count in the addon's export.
+export const MAX_QUANTITY = 2_147_483_647; // Maximum aggregated count in the addon's export.
 const MAX_PASTE_LENGTH = 32_768;
 const BATCH_SIZE = 100; // /api/market/prices accepts up to 100 explicit IDs per request.
 const HEADER = "EVERLOOT-INVENTORY-1";

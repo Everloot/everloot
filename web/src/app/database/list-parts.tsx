@@ -3,7 +3,7 @@ import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
 import GameIcon from "@/components/game/GameIcon";
-import { AgreementMeter, type SortDirection } from "@/components/ui";
+import { AgreementMeter, type Column, type SortDirection } from "@/components/ui";
 import Badge from "@/components/ui/Badge";
 import type { Quality } from "@/components/ui/quality";
 import { pageMetadata } from "@/lib/seo";
@@ -53,20 +53,58 @@ export function paged<T>(rows: readonly T[], q: { page: number; per?: number }):
 }
 
 /**
+ * A column of a smaller list. `value` is what its cell says, for the rule that leaves a column out (listColumns);
+ * `phone` is the words it adds to the row's one line on a phone, null where the row has nothing to say.
+ */
+export type ListColumn<R> = Column<R> & {
+  value?: (row: R) => string | number | null;
+  phone?: (row: R) => string | null;
+  /** The line above the list says this column's value when every row shares it, so even a list of one row leaves it out. */
+  saidAbove?: boolean;
+};
+
+/**
+ * The columns that tell the list's rows apart: one with the same value in every row ("Friendly" for every vendor, a
+ * dash all the way down) is left out. `all` is the whole list, never a page or a filtered result, so a column does not
+ * come and go as the reader moves through it. A list of one row keeps what that row says.
+ */
+export function listColumns<R>(columns: readonly ListColumn<R>[], all: readonly R[]): ListColumn<R>[] {
+  if (all.length === 0) return [...columns];
+  return columns.filter(({ value, saidAbove }) => {
+    if (!value) return true;
+    const first = value(all[0]!);
+    return all.length === 1 ? first !== null && !saidAbove : all.some((row) => value(row) !== first);
+  });
+}
+
+/** The phone's one line under a row's name: what its columns say, in their order, a left-out column's words too left out. */
+export const phoneLine = <R,>(columns: readonly ListColumn<R>[]) => (row: R): string =>
+  columns.flatMap((c) => c.phone?.(row) ?? []).join(" · ");
+
+/** The id, last on every list and last in its phone line. */
+export const idColumn = <R,>(id: (row: R) => number, sortable = true): ListColumn<R> =>
+  ({ key: "id", header: "ID", numeric: true, sortable, cell: (row) => id(row), phone: (row) => `ID ${id(row)}` });
+
+/** A cell with nothing recorded. */
+export const DASH = <span className="text-muted">—</span>;
+
+/**
  * A list's first cell: the entity's icon when the art exists, its name as a link in its colour (an item's quality,
  * a class's class colour, a faction's side), and the hollow diamond when only the game files give it.
  * `icon` is a URL (a 24 px game icon, its border in `quality`) or a node of its own (a map or loading-screen thumb).
  */
-export function NameCell({ href, children, icon, quality, tone = "text-fg", style, files, after }: {
+export function NameCell({ href, children, icon, quality, tone = "text-fg", style, files, after, linked }: {
   href: string; children: ReactNode; icon?: string | ReactNode | null; quality?: Quality; tone?: string; style?: CSSProperties;
   files?: boolean;
   /** After the name, before the mark: words for a screen reader, or a muted note on why the row is listed by id. */
   after?: ReactNode;
+  /** Underlined at rest, as the smaller lists show every name; without it the underline comes on hover. */
+  linked?: boolean;
 }) {
   return (
     <span className="flex min-w-0 items-center gap-2">
       {icon && (typeof icon === "string" ? <GameIcon src={icon} size={24} quality={quality} /> : icon)}
-      <Link prefetch={false} href={href} className={`min-w-0 ${tone} hover:underline underline-offset-4`} style={style}>{children}</Link>
+      <Link prefetch={false} href={href} className={`min-w-0 ${tone} ${linked ? "underline decoration-edge hover:decoration-fg" : "hover:underline"} underline-offset-4`} style={style}>{children}</Link>
       {after}
       {files && <Badge tone="files" />}
     </span>
@@ -190,6 +228,10 @@ export function nextSort<K extends string>(key: string, dir: SortDirection, fall
   return next.key === fallback.key && next.desc === fallback.desc ? undefined : next;
 }
 
+/** What a name sorts by: its words, so a mark before them ("[PH] Brown Prideclaw") does not lead the list. Null without a name. */
+export const nameOrder = (name: string | null | undefined): string | null =>
+  name ? name.toLowerCase().replace(/^[^\p{L}\p{N}]+/u, "") || name.toLowerCase() : null;
+
 /** Sorted copy: text keys A to Z with empty ones last either way, numbers ascending; ties by id. */
 export function sortRows<T>(rows: T[], key: (row: T) => string | number | null, desc: boolean, id: (row: T) => number): T[] {
   const dir = desc ? -1 : 1;
@@ -273,7 +315,35 @@ export const noneListed = (noun: string): string =>
 
 /** Shown when the player rollup could not be read: the entries below come from the game files alone. */
 export function ConfirmationsUnread() {
-  return <p data-confirmations-unread className="py-2 text-cell text-fg-2">Player confirmations could not be read just now, so the Confirmed column is unrecorded.</p>;
+  return <p data-confirmations-unread className="py-2 text-cell text-fg-2">Player confirmations could not be read just now, so this list cannot say which entries are confirmed.</p>;
+}
+
+/** The Confirmed column of a smaller list: shown only while some rows are confirmed and others are not. */
+export const confirmedColumn = <R extends { confirmed: boolean }>(confirmations: boolean): ListColumn<R> => ({
+  key: "confirmed", header: "Confirmed", saidAbove: true,
+  value: (x) => confirmedCell(x, confirmations),
+  phone: (x) => confirmedCell(x, confirmations),
+  cell: (x) => <ConfirmedCell entry={x} confirmations={confirmations} />,
+});
+
+/** What a whole list's confirmations come to: unread, no row confirmed, every row, or some of them. */
+export function confirmedState(all: readonly { confirmed: boolean }[], confirmations: boolean): "unread" | "none" | "every" | "some" {
+  if (!confirmations) return "unread";
+  const n = all.filter((x) => x.confirmed).length;
+  return n === 0 ? "none" : n === all.length ? "every" : "some";
+}
+
+/**
+ * The one line above a list whose rows all stand the same, in place of the same mark on every row: none confirmed yet,
+ * or all of them. A mixed list has none: its rows say it.
+ */
+export function ListStatus({ noun, all, confirmations }: { noun: string; all: readonly { confirmed: boolean }[]; confirmations: boolean }) {
+  const state = confirmedState(all, confirmations);
+  if (state === "unread") return <ConfirmationsUnread />;
+  if (all.length === 0 || state === "some") return null;
+  return state === "none"
+    ? <ListNote files>Every {noun} here comes from the game files and is unconfirmed: three installs have yet to report one the same way.</ListNote>
+    : <ListNote>Every {noun} here is confirmed: three installs have reported it the same way.</ListNote>;
 }
 
 /**

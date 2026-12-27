@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -20,6 +21,9 @@ import { Bars, DailyChart, Factions, HeatCell } from "./charts";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import { CLASSES, LAUNCH_AT, RACES } from "@/data/wow-forever";
 import { CENSUS_CLASSES, CENSUS_LAUNCH, CENSUS_RACES } from "@kb/census";
+
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: Document } } };
+const tablesOf = (page: string) => [...new JSDOM(page).window.document.querySelectorAll("table")];
 
 let n = 0;
 /** `count` characters of one race and class, reported by three installs in turn. */
@@ -95,7 +99,13 @@ test("the race and class grid is Blizzard's table per faction, with counts in th
   const grids = page.match(/<table[^>]*>\s*<caption[^>]*>[^<]*(Horde|Alliance) races and classes[\s\S]*?<\/table>/g)!;
   expect(grids).toHaveLength(2);
   const alliance = grids.find((g) => g.includes("Alliance races"))!;
-  expect(text(alliance)).toMatch(/Human Not playable 40 /);
+  expect(text(alliance)).toMatch(/Human .*Not playable 40 /);
+  // On a phone the same cells sit under the race, the playable ones only.
+  const [human] = [...tablesOf(alliance)[0].querySelectorAll("tbody tr")].filter((tr) => tr.querySelector("td")!.textContent!.includes("Human"));
+  const heads = [...tablesOf(alliance)[0].querySelectorAll("thead th")].map((th) => th.textContent);
+  const cells = [...human.children].slice(1).flatMap((td, i) => (td.textContent === "Not playable" ? [] : [`${heads[i + 1]} ${td.textContent}`]));
+  expect(cells).toContain("Hunter 40");
+  expect([...human.querySelectorAll("[data-phone-classes] > div")].map((el) => `${el.children[0].textContent} ${el.children[1].textContent}`)).toEqual(cells);
   expect(alliance).toMatch(/bg-class-hunter[^>]*><\/span>[\s\S]*?Hunter<\/span>/);
   expect(alliance).toMatch(/title="Human, Hunter: 40"[^>]+background-color:rgb\(var\(--class-hunter\)/);
   expect(alliance).toMatch(/title="Human, Warrior: not enough reports">/);

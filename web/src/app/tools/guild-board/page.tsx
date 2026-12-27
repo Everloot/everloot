@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import JsonLd from "@/components/JsonLd";
 import { webApplicationJsonLd } from "@/lib/jsonld";
@@ -11,6 +12,7 @@ import { guildsOn, officerBoardState } from "@/lib/guilds";
 import { dataAgeLabel } from "@/lib/data-age";
 import { trailFor } from "@/lib/breadcrumbs";
 import { Card, Container, Disclosure, EmptyState, Field, PageHeader } from "@/components/ui";
+import { BoardGuide, GuildMatches, GuildPageLink, GuildPicks } from "./Picks";
 
 export const dynamic = "force-dynamic";
 
@@ -35,23 +37,25 @@ export default async function GuildBoardPage(
   const searchParams = await props.searchParams;
   const guild = one(searchParams.guild);
   const realm = one(searchParams.realm);
-  let answer: string;
+  // Without the guild pages there is no guild list to search or pick from: the form then needs both names.
+  const listed = guildsOn();
+  let answer: string | null = null;
   let meta: string;
-  let pending: boolean;
+  let pending = false;
+  let hidden = false;
   if (guild.trim() && realm.trim()) {
     const corpus = await uploadStore.loadCorpus();
     const facts = corpus.unreachable ? null : guildFactsFromRecords(corpus.records);
     // A guild hidden through the guild hide form keeps its board off this page too (the hide is authoritative).
     const state = await officerBoardState(guild, realm);
-    answer = state === "hidden" ? HIDDEN_BOARD : state === "unreachable" || !facts ? STORAGE_UNREACHABLE : handleGuildBoard({ guildName: guild, realm }, facts);
+    hidden = state === "hidden";
+    answer = hidden ? HIDDEN_BOARD : state === "unreachable" || !facts ? STORAGE_UNREACHABLE : handleGuildBoard({ guildName: guild, realm }, facts);
     // No officer upload of any kind yet: every board would read "no agreed" line by line.
     pending = facts !== null && Object.values(facts).every((rows) => rows.length === 0);
     meta = corpus.unreachable ? STORAGE_UNREACHABLE_SHORT : dataAgeLabel(corpus.dataAsOf);
   } else {
-    // Without both names the board only needs the snapshot's time: no corpus, no guild facts are read.
+    // Without both names the header only needs the snapshot's time: no corpus, no guild facts are read.
     const mark = await uploadStore.loadCorpusMark();
-    answer = handleGuildBoard({ guildName: guild, realm });
-    pending = false;
     meta = mark.unreachable ? STORAGE_UNREACHABLE_SHORT : dataAgeLabel(mark.dataAsOf);
   }
 
@@ -70,16 +74,25 @@ export default async function GuildBoardPage(
         <Card>
           <form method="get" className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Guild" name="guild" defaultValue={guild} />
-              <Field label="Realm" name="realm" defaultValue={realm} />
+              <Field label="Guild" name="guild" defaultValue={guild} required={!listed} />
+              <Field label={listed ? "Realm (optional)" : "Realm"} name="realm" defaultValue={realm} required={!listed} />
             </div>
+            {listed && <p className="text-sm text-muted">Not sure of the realm? Search the name alone and pick the guild.</p>}
             <button type="submit" className="btn btn-primary text-sm">Show the board</button>
           </form>
         </Card>
 
-        {pending
+        {answer !== null && (pending && !hidden
           ? <EmptyState message="No guild board yet: a board fills in once two officers upload the same guild with the Everloot addon." />
-          : <Card><pre className="whitespace-pre-wrap text-sm text-fg">{answer}</pre></Card>}
+          : <Card><pre className="whitespace-pre-wrap text-sm text-fg">{answer}</pre></Card>)}
+        {/* Each of these streams in after the form and the board, which never wait for it. */}
+        {answer !== null && listed && !hidden && <Suspense fallback={null}><GuildPageLink guild={guild} realm={realm} /></Suspense>}
+        {answer === null && !listed && <BoardGuide />}
+        {answer === null && listed && (
+          <Suspense fallback={<p role="status" className="text-sm text-muted">{guild.trim() ? "Looking for the guild…" : "Looking for guilds to show…"}</p>}>
+            {guild.trim() ? <GuildMatches name={guild} /> : <GuildPicks realm={realm.trim()} />}
+          </Suspense>
+        )}
 
         <Disclosure summary="Why is there no single guild score?">
           <p>A combined guild score is not available; each component is shown separately.</p>
