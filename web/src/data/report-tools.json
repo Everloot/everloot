@@ -209,6 +209,10 @@
           "label": "Disenchant Review"
         },
         {
+          "slug": "waylaid-crates",
+          "label": "Waylaid Crates"
+        },
+        {
           "slug": "target-range",
           "label": "Target Range"
         },
