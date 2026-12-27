@@ -16,12 +16,12 @@ export default function BrowseFilters({
   const keys = (Object.keys(LABELS) as FacetKey[]).filter((k) => values[k].length > 0);
   if (keys.length === 0) return null;
   return (
-    <form action={action} method="get" className="flex flex-wrap items-end gap-3 text-sm">
+    <form action={action} method="get" className="grid grid-cols-2 items-end gap-3 text-sm sm:grid-cols-3 lg:grid-cols-4">
       {letter && <input type="hidden" name="letter" value={letter} />}
       {keys.map((key) => (
-        <label key={key} className="flex flex-col gap-1 text-fg-2">
+        <label key={key} className="flex min-w-0 flex-col gap-1 text-fg-2">
           {LABELS[key]}
-          <select name={key} defaultValue={selected[key] ?? ""} className="min-h-11 rounded-control border border-edge bg-canvas px-2 text-fg">
+          <select name={key} defaultValue={selected[key] ?? ""} className="min-h-11 w-full min-w-0 rounded-control border border-edge bg-canvas px-2 text-fg">
             <option value="">Any</option>
             {values[key].map((v) => (
               <option key={v} value={v}>{v}</option>
