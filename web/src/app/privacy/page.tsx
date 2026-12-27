@@ -46,7 +46,8 @@ export default function PrivacyPage() {
   // Linked characters, public character pages, the guild item's character page and private sync: 6 November.
   // The census paragraph gained nameplates on 9 November, which dates the page.
   // Private sync narrowed to raids and titles, and Blizzard's data on character pages: 17 November.
-  const updated = combatHistory ? "2026-12-08" : "2026-11-18";
+  // Combat history: 8 December. The line that Blizzard's API data is provided "as is": 17 December, which dates the page.
+  const updated = "2026-12-17";
   return (
     <article>
       <Container width="reading">
@@ -367,6 +368,10 @@ export default function PrivacyPage() {
                 cookies are off unless you accept them. There are no advertising cookies.
               </li>
             </ul>
+            <p id="blizzard-data">
+              Auction data on our realm auction pages comes from the Blizzard Developer APIs and is provided
+              &ldquo;as is&rdquo;.
+            </p>
           </Section>
 
           <Section id="analytics">

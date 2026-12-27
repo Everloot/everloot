@@ -55,7 +55,7 @@ test("nameplates are named for the census only: the player pages item never read
   const item = playerPages.slice(0, playerPages.indexOf("</li>"));
   expect(item).toContain("target, mouse over or group with");
   expect(item).not.toMatch(/nameplate/i);
-  expect(text).toContain("Last updated: November 18, 2026");
+  expect(text).toContain("Last updated: December 17, 2026");
 });
 
 test("contribution identity requires explicit receipt opt-in and explains scope, audience and withdrawal", () => {
@@ -227,4 +227,9 @@ test("the policy says the site shows no ads and names no ad network", () => {
   expect(text).toContain("Everloot shows no ads and loads no advertising script");
   expect(text).toContain("There are no advertising cookies.");
   expect(text).not.toMatch(/AdSense|Google Ads Settings/);
+});
+
+test("says Blizzard's API data on the auction pages is provided \"as is\" (Blizzard Developer API Terms 2(p))", () => {
+  expect(text).toContain("Auction data on our realm auction pages comes from the Blizzard Developer APIs and is provided \u201Cas is\u201D.");
+  expect(text).toContain("Last updated: December 17, 2026");
 });
