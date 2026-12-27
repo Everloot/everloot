@@ -41,14 +41,17 @@ export function buildLevelingCatalog() {
       const rankStops = [...guide.rankStops].sort((a, b) => a.cap - b.cap);
       if (rankStops.length === 0) return [];
       const maxSkill = Math.max(...rankStops.map(stop => stop.nextCap ?? stop.cap));
-      const recipes = [...guide.recipes].sort((a, b) => a.id - b.id).map(({ name: _name, prices: _prices, ...recipe }) => ({
+      const recipes = [...guide.recipes].sort((a, b) => a.id - b.id).map(({ name: _name, prices: _prices, tradableItems: _tradable, ...recipe }) => ({
         ...recipe,
         acquisitionSkill: Math.min(...recipe.windows.map(window => window.fromSkill)),
       }));
+      // Recipes that need a live auction listing stay on the site, and so do the materials only they use.
+      const materials = new Set(guide.recipes.flatMap(recipe => [...recipe.reagents, ...(recipe.unlockReagents ?? [])].map(row => row.itemId)));
+      const used = <T>(rows: Record<number, T>) => Object.fromEntries(Object.entries(rows).filter(([itemId]) => materials.has(Number(itemId)))) as Record<number, T>;
       return [{
         id: profession.id, slug: profession.slug, maxSkill, recipes, rankStops,
-        vendorBuyCopper: guide.vendorBuyCopper,
-        vendorNpcIds: guide.vendorNpcIds,
+        vendorBuyCopper: used(guide.vendorBuyCopper),
+        vendorNpcIds: used(guide.vendorNpcIds),
         coverage: {
           ...guide.coverage,
           missingSkillBands: missingBands(guide.recipes, maxSkill),

@@ -38,7 +38,7 @@ import ProfessionPicker from "../picker";
 import { buildRecipeCatalog, teachingItemIds } from "@/lib/recipe-catalog";
 import LevelingGuide, { type GuideCharacter } from "../leveling-guide";
 import CookingTraining from "../cooking-training";
-import { buildProfessionGuideData, PROFESSION_TRAINER_LICENSE_URL, PROFESSION_TRAINER_SOURCE_URL } from "@/lib/profession-guide-data";
+import { buildProfessionGuideData, PROFESSION_TRAINER_LICENSE_URL, PROFESSION_TRAINER_SOURCE_URL, type ProfessionGuideRecipe } from "@/lib/profession-guide-data";
 import { loadDisenchant } from "@/lib/disenchant";
 import { GATHERING_GUIDE_SLUGS } from "@/lib/gathering-guide";
 import type { GuideDisenchants } from "@/lib/profession-guide-prices";
@@ -219,14 +219,16 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
   const goal = one(search.to);
   const to = Math.max(2, character?.skill ?? 0, goal === "next" ? nextProfessionTarget(current, cap, guide.rankStops) : skill(goal, 300));
   const from = Math.min(current, character ? to : to - 1);
-  const guideItemIds = new Set(guide.recipes.flatMap(recipe => [
+  const everyRecipe = [...guide.recipes, ...guide.auctionRecipes];
+  const guideItemIds = new Set(everyRecipe.flatMap(recipe => [
+    ...(recipe.tradableItems?.map(item => item.itemId) ?? []),
     ...recipe.reagents.map(reagent => reagent.itemId),
     ...(recipe.toolIds ?? []),
     ...(recipe.unlockReagents?.map(reagent => reagent.itemId) ?? []),
     ...("teachingItemIds" in recipe.source ? recipe.source.teachingItemIds : []),
     ...(recipe.source.kind === "teaching-item" ? recipe.source.offers?.flatMap(offer => offer.items?.map(row => row.itemId) ?? []) ?? [] : []),
   ]));
-  const outputIds = new Set(guide.recipes.flatMap(recipe => recipe.output ? [recipe.output.itemId] : []));
+  const outputIds = new Set(everyRecipe.flatMap(recipe => recipe.output ? [recipe.output.itemId] : []));
   for (const { source } of guide.rankStops) {
     if (source?.kind === "book") guideItemIds.add(source.itemId);
     if (source?.kind === "quest") for (const { itemId } of source.requirements) guideItemIds.add(itemId);
@@ -243,12 +245,12 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
     const icon = itemIcons.get(id);
     return name || icon ? [[id, { name: name ?? `Item ${id}`, ...(icon ? { icon } : {}) }]] : [];
   }));
-  const recipes = guide.recipes.map(recipe => {
+  const [recipes, auctionRecipes] = [guide.recipes, guide.auctionRecipes].map(rows => rows.map(recipe => {
     const output = recipe.output;
     const vendorSellCopper = output ? tips.get(output.itemId)?.vendorSellCopper : undefined;
     return output && vendorSellCopper !== undefined ? { ...recipe, output: { ...output, vendorSellCopper } } : recipe;
-  });
-  const recipeIcons = Object.fromEntries(recipes.flatMap(recipe => {
+  })) as [ProfessionGuideRecipe[], ProfessionGuideRecipe[]];
+  const recipeIcons = Object.fromEntries([...recipes, ...auctionRecipes].flatMap(recipe => {
     const icon = assets?.spellIcons?.get(recipe.id);
     return icon && (!recipe.output || !itemIcons.has(recipe.output.itemId)) ? [[recipe.id, icon]] : [];
   }));
@@ -279,7 +281,7 @@ async function CraftingPlanner({ profession: p, search }: { profession: Professi
         {linked && !character && <p role="status" className="text-sm text-fg-2">No {p.name} skill snapshot is available for {linked.link.name}. You can enter the skill below.</p>}
         <LevelingGuide
           key={JSON.stringify([p.slug, from, to, mode, realm, house, modeled, characterId, character?.asOf])}
-          profession={p.name} recipes={recipes} items={items} recipeIcons={recipeIcons} from={from} to={to} initialMode={mode}
+          profession={p.name} recipes={recipes} auctionRecipes={auctionRecipes} items={items} recipeIcons={recipeIcons} from={from} to={to} initialMode={mode}
           character={character}
           contextFields={context ? classContextParams(context) : undefined}
           initialRealm={realm} initialHouse={house} initialModeled={modeled}

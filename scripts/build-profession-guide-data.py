@@ -313,6 +313,10 @@ def main():
             row["ID"]: [row["MinFactionID"], row["MinReputation"] + 1]
             for row in pattern_rows if row["MinFactionID"] > 0 and 0 <= row["MinReputation"] <= 7
         }
+        # A bound recipe item cannot be traded, so it can never be an auction purchase.
+        bound_items = {row["ID"]: True for row in pattern_rows if row["Bonding"] in (1, 4)}
+        # A specialization spell the player must know before the recipe item can be used.
+        teaching_abilities = {row["ID"]: row["RequiredAbility"] for row in pattern_rows if row["RequiredAbility"] > 0}
         rank_stops = profession_ranks(db, args.eg_folder, {p["id"]: p["name"] for p in catalog["professions"]}, quests)
     restricted_vendors = {}
     observed_copper = {}
@@ -330,6 +334,8 @@ def main():
         "restrictedVendorItems": {item: True for item in restricted_vendors if item in teaching_items},
         "patternObservedCopper": {item: copper for item, copper in observed_copper.items() if item in teaching_items},
         "patternStandings": pattern_standings,
+        "boundTeachingItems": bound_items,
+        "teachingAbilities": teaching_abilities,
         "quests": quests,
         "rankStops": rank_stops,
     }
