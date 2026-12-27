@@ -319,8 +319,8 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
           label="Instance filters"
           search={{ action: META.path, value: q.q, placeholder: "Name or id", label: "Filter by name or id", keep }}
           controls={controls}
-          active={activeFilters(q) - Number(Boolean(q.newOnly))}
-          clearHref={here({ q: undefined, level: undefined, zone: undefined, type: undefined })}
+          active={activeFilters(q)}
+          clearHref={clearHref}
         />
         {respelled && rows.length > 0 && <Respelled q={respelled} />}
         <div className="mt-2">

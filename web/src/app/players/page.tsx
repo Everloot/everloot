@@ -5,7 +5,7 @@ import JsonLd from "@/components/JsonLd";
 import { CENSUS_CLASSES } from "@kb/census";
 import {
   ARMORY_HIDE_PATH, ARMORY_RACES, ARMORY_SUBMIT_PATH, ARMORY_REGIONS, ARMORY_RULESETS, armoryBoardHref, armoryBoardPath, armoryCharacterPath, armoryGuildPath, armoryNameQuery, armoryOn,
-  classTokenOfName, GEAR_SCORE_HINT, metricValue, raceLabel, regionLabel,
+  classTokenOfName, FILE_LEVELS_NOTE, GEAR_SCORE_HINT, metricValue, raceLabel, regionLabel,
 } from "@/lib/armory";
 import { armoryStore, type ArmoryBoardRow, type ArmoryDirectoryRow, type ArmoryHit } from "@/lib/armory-store";
 import { isDisbandedGuild } from "@/lib/armory-guilds";
@@ -217,7 +217,7 @@ function Recent({ rows, icons }: { rows: ArmoryDirectoryRow[]; icons: ClassIcons
 function BestOfClass({ rows, icons }: { rows: ArmoryBoardRow[]; icons: ClassIcons }) {
   return (
     <section aria-labelledby="players-best" className="space-y-3">
-      <SectionHeading id="players-best" note={<>The highest item level read for each class. <Link href={armoryBoardPath("item-level")} className={link}>All item level rankings</Link></>}>
+      <SectionHeading id="players-best" note={<>The highest item level read for each class. {FILE_LEVELS_NOTE} <Link href={armoryBoardPath("item-level")} className={link}>All item level rankings</Link></>}>
         Best item level by class
       </SectionHeading>
       <DataTable

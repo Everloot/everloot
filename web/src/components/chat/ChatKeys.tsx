@@ -316,7 +316,8 @@ export default function ChatKeys({ names, state: known, mode, spanish = false, o
       const said = await testKey(preset, p.model, p.key);
       record(true);
       // Ollama's answer also says whether the model is there.
-      setStatus(p.kind === "ollama" && (!spanish || said.includes("not pulled")) ? said : t("msg.works", { provider }));
+      // It has no key to accept, so in Spanish only the connection is said to work.
+      setStatus(p.kind !== "ollama" ? t("msg.works", { provider }) : !spanish || said.includes("not pulled") ? said : `La conexión con ${provider} funciona.`);
     } catch (e) {
       const fault = faultOf(p.kind, provider, e, p.key);
       // A limit or an outage says nothing of the key.

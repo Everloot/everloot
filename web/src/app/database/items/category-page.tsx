@@ -6,7 +6,7 @@ import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { describe, filterItems, QUALITIES, resolveClass, resolveLegacyClass, resolveSubclass, slotOf, type ItemClass, type ItemRow, type ItemSubclass } from "@kb/item-taxonomy";
 import { matchItemNames,
-  activeFilters, BINDINGS, CLIENT_TAXONOMY as T, categoryNamedEnough, categoryQuery, developmentLeftovers, itemFacetCounts, itemFacets, ITEM_LEVEL_BRACKETS, itemsHref,
+  activeFilters, BINDINGS, CLIENT_TAXONOMY as T, categoryNamedEnough, categoryQuery, DEFAULT_GROUPS, defaultGroup, developmentLeftovers, itemFacetCounts, itemFacets, ITEM_LEVEL_BRACKETS, itemsHref,
   listItems, matchingItems, NAME_FROM, slotOrder, SOURCES, shownItemName, subclassLabel, toggled, UNRECORDED, type CategoryQuery, type ItemSort, type NameSource,
 } from "@/lib/items";
 import { itemListIndex, loadListNames, loadListSeen } from "@/lib/item-view";
@@ -252,6 +252,9 @@ export async function CategoryPage({ classSlug, subclassKey, search }: { classSl
   // The rows a class context keeps without the files deciding, for the line under the chip.
   const undecided = usable ? rows.reduce((n, row) => n + Number(usable(row) === "unknown"), 0) : 0;
   const { shown, pages, per } = paged(rows, q);
+  // The default order is A to Z inside each group (seen by players first), so the list says where it starts over: over
+  // the whole result, so a later page still names the group it is in. Not when what players saw is out of reach.
+  const groups = order || q.q || seen.unreachable ? 0 : new Set(rows.map((row) => defaultGroup(row[0], ctx))).size;
   const shownIds = shown.map((row) => row[0]).filter(showsTip);
   // With a wide read, the manifest as that read had it (so the icon column is drawn as before); else this page's own.
   const assets = wide ? wideAssets : shownIds.length ? await loadSiteAssets() : null;
@@ -518,6 +521,7 @@ export async function CategoryPage({ classSlug, subclassKey, search }: { classSl
             sortHref={(key, dir) => here({ sort: { key: key as NonNullable<CategoryQuery["sort"]>["key"], desc: dir === "desc" } })}
             meta={(row) => [sub ? null : describe(T, row).subclass?.name, slotOf(row[3])?.name, tips.get(row[0])?.level ? `Item level ${tips.get(row[0])!.level}` : null, sourceOf(row)].filter(Boolean).join(" · ")}
             empty={empty}
+            group={groups > 1 ? (row) => DEFAULT_GROUPS[defaultGroup(row[0], ctx)] : undefined}
           />
         </div>
         {pages > 1 && <div className="mt-2">{stripBelow(strip)}</div>}

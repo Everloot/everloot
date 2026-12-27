@@ -199,6 +199,23 @@ test("the item lists' levels: the numbers each listed item's tooltip has, for it
   expect(idle.reads).toEqual([]);
 });
 
+test("a held record that cannot be read makes the levels incomplete; an unknown item or an icon-only one does not", async () => {
+  const a = parseSiteManifest(siteManifest, BASE)!;
+  const read = async (record: unknown) => {
+    forgetItemLevels();
+    const store = memoryStore({ ...privateFiles, [`${FOLDER}/items/0.json`]: { ...shard0, "9": record } });
+    // Asked twice: the kept answer is as incomplete as the first.
+    return [await readItemLevels(a, [9, 25], store), await readItemLevels(a, [9, 25], store)];
+  };
+  for (const record of [{ ...shard0["9"], l: "5" }, { n: 1 }, null]) for (const { levels, complete } of await read(record)) {
+    expect([[...levels.keys()], complete], JSON.stringify(record)).toEqual([[25], false]);
+  }
+  for (const record of [{ i: 1 }, undefined]) for (const { levels, complete } of await read(record)) {
+    expect([[...levels.keys()], complete], JSON.stringify(record)).toEqual([[25], true]);
+  }
+  forgetItemLevels();
+});
+
 test("a shard as read is checked once: later pages on the same read look nothing up again, a new read is checked anew", async () => {
   const a = parseSiteManifest(siteManifest, BASE)!;
   const first = countingShard(shard0);

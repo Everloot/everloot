@@ -554,16 +554,22 @@ export async function loadItemLevels(assets: SiteAssets | null, ids: readonly nu
 }
 
 /**
- * `loadItemLevels`, and whether a file or a record it needed could not be read (`failed`), so a search can tell "no such item" from
- * "not every name was read". False where there is nothing to read: no asset URL, no private store, no item files for
- * this build, or an item the files give no tooltip for.
+ * `loadItemLevels`, and two answers about the read behind it.
+ *
+ * `failed`: a file or a record it needed could not be read, so a search can tell "no such item" from "not every name was
+ * read". False where there is nothing to read: no asset URL, no private store, no item files for this build, or an item
+ * the files give no tooltip for.
+ *
+ * `complete`: every file those items need was read. With it false, an item left out may still be one the files know, so
+ * it is false where there is nothing to read too. Never throws.
  */
-export async function readItemLevels(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<{ levels: Map<number, ItemTipLevels>; failed: boolean }> {
+export async function readItemLevels(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<{ levels: Map<number, ItemTipLevels>; failed: boolean; complete: boolean }> {
   const out = new Map<number, ItemTipLevels>();
   let failed = false;
   const folder = assets ? buildFolder(assets.base) : null;
   const wanted = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
-  if (!assets || !store || !folder) return { levels: out, failed: wanted.length > 0 && siteAssetsFailed(assets) };
+  if (!assets || !store || !folder) return { levels: out, failed: wanted.length > 0 && siteAssetsFailed(assets), complete: false };
+  let complete = true;
   // Each item's numbers, kept per build for this instance (#1923): a level filter on an item list asks for every item a
   // class may list, so without this each uncached list render read the index and every shard again.
   const key = `${folder}@${assets.version}`;
@@ -583,6 +589,7 @@ export async function readItemLevels(assets: SiteAssets | null, ids: readonly nu
         if (levels === undefined) {
           const raw = body[String(id)];
           const r = raw === undefined ? null : ItemRecordSchema.safeParse(raw);
+          // A record of neither shape is one the files hold and this read could not use, not an item they do not know.
           levels = r?.success ? { level: r.data.l, required: r.data.r, binding: r.data.b, name: r.data.n }
             : r === null || IconOnlySchema.safeParse(raw).success ? null : "broken";
           known.set(id, levels);
@@ -593,6 +600,7 @@ export async function readItemLevels(assets: SiteAssets | null, ids: readonly nu
       if (brokenHere) await store.distrust?.(path);
     }
     failed = Boolean(read && (read.flags.unreachable || read.flags.degraded || read.brokenIndex || broken.size > 0));
+    if (broken.size > 0) complete = false;
     // Only a whole read of this build's index is kept: a failed or broken read is asked again next time, as before,
     // and so is a broken record, on its own.
     const whole = read !== null && read.flags.indexed && !read.flags.unreachable && !read.flags.degraded;
@@ -600,11 +608,12 @@ export async function readItemLevels(assets: SiteAssets | null, ids: readonly nu
       if (!memo) itemLevelMemo.set(key, memo = { at: Date.now(), levels: new Map() });
       for (const id of missing) if (!broken.has(id)) memo.levels.set(id, found.get(id) ?? null);
     } else {
+      complete = false;
       for (const [id, levels] of found) if (levels) out.set(id, levels);
     }
   }
   if (memo) for (const id of wanted) { const levels = memo.levels.get(id); if (levels) out.set(id, levels); }
-  return { levels: out, failed };
+  return { levels: out, failed, complete };
 }
 
 // loadItemLevels' numbers per build ("folder@version"), each item's (null: no tooltip), kept REVALIDATE_SECONDS.
