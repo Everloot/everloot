@@ -3,6 +3,7 @@
 import Coins, { CoinText } from "@/components/ui/Coins";
 import { useEffect, useId, useState } from "react";
 import { Card, DataTable, SectionHeading, Segmented, type Column } from "@/components/ui";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import { parseEverlootLua, parseEverlootTable } from "@/lib/sv-parse";
 import {
   PERIODS, categoryLabel, characterKey, installHint, isMoneyLedger, narrowLedger, periodStats, rosterLabel, summarizeMoney,
@@ -175,7 +176,7 @@ function Roster({ rows }: { rows: RosterRow[] }) {
   return (
     <section aria-labelledby="ledger-roster">
       <SectionHeading id="ledger-roster" note={rows.length ? <><Coins copper={total} /> across {rows.length} {rows.length === 1 ? "character" : "characters"}.</> : undefined}>Characters</SectionHeading>
-      <DataTable caption="Gold per character" columns={columns} rows={rows} rowKey={(r) => characterKey(r)}
+      <DataTable caption="Gold per character" columns={columns} meta={phoneFacts(columns)} rows={rows} rowKey={(r) => characterKey(r)}
         empty={<p className="px-4 py-6 text-sm text-fg-2">This file has no gold snapshots yet. The addon writes one when a character logs in.</p>} />
     </section>
   );
@@ -223,7 +224,7 @@ function Categories({ rows, who, moved }: { rows: CategoryTotal[]; who: string; 
   return (
     <section aria-labelledby="ledger-categories">
       <SectionHeading id="ledger-categories" note={`Every money event in the file, ${who}.`}>Categories</SectionHeading>
-      <DataTable caption="Money per category" columns={columns} rows={rows} rowKey={(r) => r.category}
+      <DataTable caption="Money per category" columns={columns} meta={phoneFacts(columns)} rows={rows} rowKey={(r) => r.category}
         empty={<p className="px-4 py-6 text-sm text-fg-2">This file has no money events yet.</p>} />
       {moved > 0 && (
         <p className="mt-2 text-sm text-muted">
@@ -244,7 +245,7 @@ function Receipts({ rows, total }: { rows: Receipt[]; total: number }) {
   return (
     <section aria-labelledby="ledger-receipts">
       <SectionHeading id="ledger-receipts" note={total > rows.length ? `The newest ${rows.length} of ${total.toLocaleString("en-US")}.` : undefined}>Receipts</SectionHeading>
-      <DataTable caption="Money events, newest first" columns={columns} rows={rows} rowKey={(r) => `${r.at}-${characterKey(r)}-${r.category}-${r.copper}`}
+      <DataTable caption="Money events, newest first" columns={columns} meta={phoneFacts(columns)} rows={rows} rowKey={(r) => `${r.at}-${characterKey(r)}-${r.category}-${r.copper}`}
         empty={<p className="px-4 py-6 text-sm text-fg-2">This file has no money events yet.</p>} />
     </section>
   );

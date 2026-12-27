@@ -87,12 +87,10 @@ test("a confirmed faction page has the header meta, the facts, In short, Open da
   // Open data: the copy button, and no Raw JSON link since no tooltip route serves a faction.
   expect(out).toContain("Copy for AI");
   expect(out).not.toContain("Raw JSON");
-  // Its one relation has no rows: one line in place of a lone "(0)" tab, naming the 3-install rule without sending
-  // anyone to the addon for a fact it cannot change.
+  // Its one relation has no rows: In short says so once, with no empty tab repeating it.
   expect(out).not.toContain('role="tablist"');
-  expect(out).toContain("data-tabs-empty");
-  expect(out).toContain("data-empty-state");
-  expect(out).toContain("No quest is linked to this faction yet. A quest shows once 3 installs report it");
+  expect(out).not.toContain("data-empty-state");
+  expect(out.split('data-open-data')[0]!.match(/No quest is linked/g)).toHaveLength(1);
   expect(out).not.toContain("Get the addon");
 });
 
@@ -194,7 +192,7 @@ test("a faction with a standing shows the eight standings in order, and says the
   const legend = /data-standings[^>]*>([\s\S]*?)<\/section>/.exec(out)?.[1] ?? "";
   const names = [...legend.matchAll(/data-standing="([^"]+)"/g)].map((m) => m[1]);
   expect(names).toEqual(["Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted"]);
-  expect(legend).toContain("The points each standing needs are in none of the game files read so far.");
+  expect(legend).toContain("The points each standing needs are not known yet.");
 });
 
 test("a header the files list with no standing of its own shows no standing legend, and lists its sub-factions", async () => {

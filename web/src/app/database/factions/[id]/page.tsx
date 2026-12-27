@@ -12,7 +12,7 @@ import { entitySummary } from "@/lib/evidence";
 import { loreFor } from "@/lib/lore-links";
 import { pageMetadata } from "@/lib/seo";
 import { CLIENT_LABEL } from "@kb/edges";
-import { EMPTY, EmptyTab, EntityPage, LINK, Unreachable, known } from "../../entity";
+import { EntityPage, LINK, Unreachable, known } from "../../entity";
 import { neighbours, REPORTS_UNREAD } from "../../short-page";
 import { EntityIcon } from "@/components/game/EntityIcon";
 import { loadSiteAssets } from "@/lib/game-assets";
@@ -46,7 +46,7 @@ function StandingLegend({ name }: { name: string }) {
           </li>
         ))}
       </ol>
-      <p className="mt-2 text-meta text-muted">The points each standing needs are in none of the game files read so far.</p>
+      <p className="mt-2 text-meta text-muted">The points each standing needs are not known yet.</p>
     </section>
   );
 }
@@ -148,22 +148,18 @@ export default async function FactionPage(props: Props) {
       summary={entry ? summary : undefined}
       main={entry && <>
         {standings && <StandingLegend name={entry.name} />}
-        {!short && <Tabs
+        {/* No quest is tied to a faction yet, which In short says once: an empty tab would say it again. */}
+        {children.length > 0 && <Tabs
           label={`${entry.name}: relations`}
           tabs={[
             {
-              id: "reputation-from", label: "Reputation from", count: 0,
-              // A quest is public once 3 installs report it; which faction it pays is in no file read so far and in no report.
-              panel: <EmptyTab action={null} message={EMPTY.factionQuests} />,
-            },
-            ...(children.length ? [{
               id: "sub-factions", label: "Sub-factions", count: children.length,
               panel: (
                 <ul className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
                   {children.map((c) => <li key={c.id} className="text-cell"><Link href={factionHref(c.id, c.name)} className={LINK}>{c.name}</Link></li>)}
                 </ul>
               ),
-            }] : []),
+            },
           ]}
         />}
       </>}

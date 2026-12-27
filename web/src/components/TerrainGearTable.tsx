@@ -2,6 +2,7 @@ import Link from "@/components/Link";
 import EntityLink from "@/components/EntityLink";
 import { GAME_NAME_TITLE } from "@/components/EntityRelations";
 import { Badge, DataTable, type Column } from "@/components/ui";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import { instanceHref } from "@/lib/instances";
 import { lookHasCard, type ItemLook } from "@/lib/item-look";
 import { NO_AREA, speedLabel, TERRAIN_PATH, triggerLabel, type TerrainGear } from "@/lib/terrain";
@@ -73,5 +74,5 @@ export default function TerrainGearTable({ gear, names, caption, zone, empty }: 
     { key: "how", header: "How", cell: (g) => triggerLabel(g) },
     { key: "where", header: "Works in", cell: (g) => <Where gear={g} names={names} zone={zone} /> },
   ];
-  return <DataTable dense caption={caption} columns={columns} rows={[...gear]} rowKey={(g) => (g.set ? `set-${g.set.setId}-${g.spellId}` : `${g.itemId}-${g.spellId}`)} empty={empty} />;
+  return <DataTable dense caption={caption} columns={columns} rows={[...gear]} rowKey={(g) => (g.set ? `set-${g.set.setId}-${g.spellId}` : `${g.itemId}-${g.spellId}`)} meta={phoneFacts(columns)} empty={empty} />;
 }

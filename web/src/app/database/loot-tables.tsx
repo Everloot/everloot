@@ -1,7 +1,7 @@
 import { dropTierLabel } from "@kb/drop-rollup";
 import type { ReactNode } from "react";
 import Link from "@/components/Link";
-import { DataTable, ResultStrip, type Column, type SortDirection } from "@/components/ui";
+import { DataTable, nextDirection, ResultStrip, type Column, type SortDirection } from "@/components/ui";
 import { datedPhrase, METHOD_LINE, missingLine, shortLine, spanPhrase, type ItemDropSources, type LootTableRow, type NpcLootTable } from "@kb/loot-tables";
 import { DROP_SETTLE_MIN_WINDOWS, measureDropRate } from "@kb/drop-rate-settling";
 import { EMPTY, EmptyTab, FREQUENCY, LINK, percent } from "./entity";
@@ -18,14 +18,18 @@ const NOTE = "py-2 text-meta text-fg-2";
 export function rateWithRange(withItem: number, windows: number, installs: number): string {
   const { rate, interval } = measureDropRate({ drops: withItem, kills: windows, reporters: installs }, "");
   if (rate === null || interval === null) return "Not recorded";
-  return `${percent(rate)} (${percent(interval.lower)}–${percent(interval.upper)})${windows < DROP_SETTLE_MIN_WINDOWS ? " · few windows" : ""}`;
+  return `${percent(rate)} (${percent(interval.lower)}–${percent(interval.upper)})${windows < DROP_SETTLE_MIN_WINDOWS ? " · small sample" : ""}`;
 }
 
+/** A row's chance, count and agreement in words: the line under the name on a phone, where the columns fold away. */
+function chanceLine(r: LootTableRow): string {
+  return `${rateWithRange(r.withItem, r.windows, r.installs)} · ${r.withItem} of ${r.windows} ${r.windows === 1 ? "loot" : "loots"} · ${dropTierLabel(r.installs)}`;
+}
 
 /** The method and the corpus time, under a table. */
 function Method({ dataAsOf, lead, ranges = true }: { dataAsOf: string | null; lead?: string; ranges?: boolean }) {
   const asOf = dataAsOf ? ` Data as of ${dataAsOf.slice(0, 10)}.` : "";
-  return <p className={NOTE}>{lead ? `${lead}. ` : ""}{METHOD_LINE}{ranges ? " Ranges describe the recorded sample (95% Wilson); windows may not be independent." : ""}{asOf}</p>;
+  return <p className={NOTE}>{lead ? `${lead}. ` : ""}{METHOD_LINE}{ranges ? " The range in brackets is the statistical margin for the loots recorded so far, which may not all be independent." : ""}{asOf}</p>;
 }
 
 /** Rows on one page of a loot table; a longer table pages (`?drops=2`) or shows whole (`?drops=all`). */
@@ -66,7 +70,23 @@ function lootRows<T>(rows: T[], noun: [one: string, many: string], label: string
   };
 }
 
-/** The sortable columns of the NPC loot table, for a page that sorts its rows (`sort`, `sortHref`). */
+/** On a phone only the first column's header shows: the folded columns a reader can sort by, as links above the table. */
+function PhoneSort<Row>({ columns, sort, sortHref }: { columns: Column<Row>[]; sort?: { key: string; direction: SortDirection }; sortHref: (key: string, direction: SortDirection) => string }) {
+  return (
+    <p data-phone-sort className="flex flex-wrap items-center gap-x-4 text-meta sm:hidden">
+      <span className="text-muted">Sort by</span>
+      {columns.slice(1).filter((col) => col.sortable).map((col) => {
+        const sorted = sort?.key === col.key ? sort.direction : undefined;
+        return (
+          <Link key={col.key} href={sortHref(col.key, nextDirection(sorted, col.numeric))} rel="nofollow" aria-current={sorted ? "true" : undefined} className={`inline-flex min-h-11 items-center gap-1 ${sorted ? "text-fg" : LINK}`}>
+            {col.header}
+            {sorted && <><span aria-hidden="true" className="text-[10px] text-accent">{sorted === "asc" ? "▲" : "▼"}</span><span className="sr-only">, {sorted === "asc" ? "lowest" : "highest"} first</span></>}
+          </Link>
+        );
+      })}
+    </p>
+  );
+}
 
 /** The Drops tab of an NPC page; with `sortHref` the item, count and rate headers sort the rows the caller sorted. */
 export function NpcLootPanel({ table, title, item, dataAsOf, sort, sortHref, pages }: {
@@ -85,14 +105,15 @@ export function NpcLootPanel({ table, title, item, dataAsOf, sort, sortHref, pag
   }
   const columns: Column<LootTableRow>[] = [
     { key: "item", header: "Item", sortable: true, cell: (r) => item(r.itemId) },
-    { key: "with", header: "Windows with it", numeric: true, sortable: true, cell: (r) => r.withItem },
-    { key: "windows", header: "Out of", numeric: true, cell: (r) => r.windows },
+    { key: "with", header: "Times seen", numeric: true, sortable: true, cell: (r) => r.withItem },
+    { key: "windows", header: "Times looted", numeric: true, cell: (r) => r.windows },
     { key: "rate", header: FREQUENCY, numeric: true, sortable: true, cell: (r) => rateWithRange(r.withItem, r.windows, r.installs) },
     { key: "installs", header: "Reports", cell: (r) => dropTierLabel(r.installs) },
   ];
   const { shown, strip } = lootRows(table.rows, ["item", "items"], "Drop pages", pages);
   return <>
-    <DataTable dense caption={`What ${title} drops`} columns={columns} rows={shown} rowKey={(r) => String(r.itemId)} sort={sort} sortHref={sortHref} nofollow />
+    {sortHref && <PhoneSort columns={columns} sort={sort} sortHref={sortHref} />}
+    <DataTable dense caption={`What ${title} drops`} columns={columns} rows={shown} rowKey={(r) => String(r.itemId)} sort={sort} sortHref={sortHref} nofollow meta={chanceLine} />
     {strip}
     <Method dataAsOf={dataAsOf} lead={`Out of ${spanPhrase(table.span)}`} />
   </>;
@@ -117,8 +138,8 @@ export function InstanceLootPanel({ rows, title, item, boss, bossName, dataAsOf,
   const columns: Column<InstanceLootRow>[] = [
     { key: "item", header: "Item", cell: (r) => item(r.itemId) },
     ...(!bossName ? [{ key: "boss", header: "Boss", cell: (r: InstanceLootRow) => boss(r.encounterId) }] : []),
-    { key: "with", header: "Windows with it", numeric: true, cell: (r) => r.withItem },
-    { key: "windows", header: "Out of", numeric: true, cell: (r) => r.windows },
+    { key: "with", header: "Times seen", numeric: true, cell: (r) => r.withItem },
+    { key: "windows", header: "Times looted", numeric: true, cell: (r) => r.windows },
     { key: "rate", header: FREQUENCY, numeric: true, cell: (r) => rateWithRange(r.withItem, r.windows, r.installs) },
     { key: "installs", header: "Reports", cell: (r) => dropTierLabel(r.installs) },
   ];
@@ -128,7 +149,7 @@ export function InstanceLootPanel({ rows, title, item, boss, bossName, dataAsOf,
       columns={columns} rows={shown} rowKey={(r) => `${r.encounterId}-${r.sourceNpcId}-${r.itemId}`} nofollow
       meta={r => <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 pt-1">
         {!bossName && boss(r.encounterId)}
-        <span>{rateWithRange(r.withItem, r.windows, r.installs)} · {r.withItem}/{r.windows} windows · {dropTierLabel(r.installs)}</span>
+        <span>{chanceLine(r)}</span>
       </span>} />
     {strip}
     <Method dataAsOf={dataAsOf} />
@@ -153,15 +174,16 @@ export function ItemSourcesPanel({ sources, title, source, zone, dataAsOf, pages
   const columns: Column<LootTableRow>[] = [
     { key: "source", header: "Source", cell: source },
     ...(zoned ? [{ key: "zone", header: "Zone", cell: (r: LootTableRow) => zones.get(r) ?? <span className="text-muted">—</span> }] : []),
-    { key: "with", header: "Windows with it", numeric: true, cell: (r) => r.withItem },
-    { key: "windows", header: "Loot windows", numeric: true, cell: (r) => r.windows },
+    { key: "with", header: "Times seen", numeric: true, cell: (r) => r.withItem },
+    { key: "windows", header: "Times looted", numeric: true, cell: (r) => r.windows },
     { key: "rate", header: FREQUENCY, numeric: true, cell: (r) => rateWithRange(r.withItem, r.windows, r.installs) },
     { key: "installs", header: "Reports", cell: (r) => dropTierLabel(r.installs) },
-    { key: "dated", header: "Windows dated", nowrap: true, cell: (r) => datedPhrase(r).replace(/^dated /, "") || "[?]" },
+    { key: "dated", header: "Looted on", nowrap: true, cell: (r) => datedPhrase(r).replace(/^dated /, "") || "[?]" },
   ];
   const { shown, strip } = lootRows(rows, ["source", "sources"], "Source pages", pages);
   return <>
-    <DataTable dense caption={`Where ${title} drops`} columns={columns} rows={shown} rowKey={(r) => `${r.sourceNpcId ?? "o"}-${r.sourceObjectId ?? "n"}`} />
+    <DataTable dense caption={`Where ${title} drops`} columns={columns} rows={shown} rowKey={(r) => `${r.sourceNpcId ?? "o"}-${r.sourceObjectId ?? "n"}`}
+      meta={(r) => <>{chanceLine(r)}{zones.get(r) ? <> · {zones.get(r)}</> : null}{datedPhrase(r) ? ` · ${datedPhrase(r)}` : ""}</>} />
     {strip}
     <Method dataAsOf={dataAsOf} />
     {short}
