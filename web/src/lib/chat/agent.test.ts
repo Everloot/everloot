@@ -136,9 +136,9 @@ const destinationPage = "https://everloot.app/map?zone=1433";
 const spanishDestination = "Lakeshire: punto de vuelo en Redridge Mountains para la Alianza. Puedes volar allí si ya desbloqueaste el punto de vuelo.";
 const spanishFlightQuestion = "¿Cómo vuelo a Lakeshire?";
 
-function destinationFixture(claim: string, someWords?: true) {
+function destinationFixture(claim: string, someWords?: true, sourceTitle = "Game files") {
   const data: AnswerSources = {
-    evidence: [{ kind: "files", claim, source: { title: "Game files", url: destinationSource }, url: destinationPage,
+    evidence: [{ kind: "files", claim, source: { title: sourceTitle, url: destinationSource }, url: destinationPage,
       licence: "game files, build 12345", asOf: "2026-12-11" }],
     furtherReading: [], dataAsOf: null, someWords,
   };
@@ -187,6 +187,7 @@ async function contextualFlight(
   checked = destinationFixture(resolvedFlight.claim),
   lookup = resolvedFlight.lookup,
   additionalEvidence?: Response,
+  expectedModel: string | null = "everloot-free",
 ) {
   const site = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({ text: "No evidence found", answer: {
@@ -211,7 +212,7 @@ async function contextualFlight(
   expect(site).toHaveBeenCalledTimes(additionalEvidence ? 3 : 2);
   expect(new URL(String(site.mock.calls[0]?.[0]), "https://everloot.app").searchParams.get("question")).toBe(question);
   expect(new URL(String(site.mock.calls[1]?.[0]), "https://everloot.app").searchParams.get("question")).toBe(lookup);
-  expect(reply.model).toBe("everloot-free");
+  expect(reply.model).toBe(expectedModel);
   return reply;
 }
 
@@ -307,6 +308,65 @@ const flightFollowUps = [
   { language: "French", question: "Pour quelle faction est-il ?", first: "Parle-moi du point de vol de Lakeshire.", lookup: "Comment prendre un vol pour Lakeshire ?",
     claim: "Lakeshire : point de vol à Redridge Mountains pour l\u2019Alliance. Tu peux l\u2019utiliser si tu l\u2019as débloqué.", label: "Point de vol de Lakeshire : fichiers du jeu, non confirmé" },
 ];
+
+const flightBuild = "1.60.1.71346";
+const otherFlightBuild = "1.60.1.70685";
+const flightSourceTitle = (build: string) => `WoW: Forever game files, build ${build} (Found in game files, unconfirmed)`;
+const flightBuildCases = [
+  { ...flightFollowUps[0], draft: "The Alliance uses it.", stamp: `WoW: Forever build ${flightBuild}` },
+  { ...flightFollowUps[1], draft: "La usa la Alianza.", stamp: `Versión ${flightBuild} de WoW: Forever` },
+  { ...flightFollowUps[2], draft: "L\u2019Alliance l\u2019utilise.", stamp: `Version ${flightBuild} de WoW: Forever` },
+];
+
+test.each(flightBuildCases)("adds the checked build to a contextual flight reply in $language", async ({ question, first, lookup, claim, label, draft, stamp }) => {
+  const reply = await contextualFlight(question, first, "I can check the point.", draft,
+    destinationFixture(claim, undefined, flightSourceTitle(flightBuild)), lookup);
+  expect(reply.text).toBe(`**${label} · ${stamp}.**\n\n${draft}`);
+  expect(reply).toMatchObject({ sources: [expect.stringContaining(destinationSource)], pages: [destinationPage] });
+});
+
+test.each(["unrecorded", `${flightBuild}x`])("does not infer a flight build from a %s source title", async (build) => {
+  const { question, first, lookup, claim, label, draft } = flightBuildCases[0]!;
+  const reply = await contextualFlight(question, first, "I can check the point.", draft,
+    destinationFixture(`${claim} ${flightBuild}.`, undefined, flightSourceTitle(build)), lookup);
+  expect(reply.text).toBe(`**${label}.**\n\n${draft}`);
+});
+
+test("does not duplicate an already written flight build", async () => {
+  const { question, first, lookup, claim, label, draft, stamp } = flightBuildCases[0]!;
+  const complete = `${draft} ${stamp}.`;
+  const reply = await contextualFlight(question, first, "I can check the point.", complete,
+    destinationFixture(claim, undefined, flightSourceTitle(flightBuild)), lookup);
+  expect(reply.text).toBe(`**${label}.**\n\n${complete}`);
+});
+
+test("adds just the build when a French flight reply already acknowledges uncertainty", async () => {
+  const { question, first, lookup, claim, stamp } = flightBuildCases[2]!;
+  const draft = "Le point de vol de Lakeshire vient des fichiers du jeu, non confirmé.";
+  const reply = await contextualFlight(question, first, "Je peux vérifier.", draft,
+    destinationFixture(claim, undefined, flightSourceTitle(flightBuild)), lookup);
+  expect(reply.text).toBe(`**${stamp}.**\n\n${draft}`);
+});
+
+test.each([
+  { ...flightBuildCases[0], draft: `In build ${otherFlightBuild}, the Lakeshire flight point was listed for the Alliance.`, uncertainty: "Game files, unconfirmed" },
+  { ...flightBuildCases[1], draft: `En la versión ${otherFlightBuild}, el punto de vuelo de Lakeshire era para la Alianza.`, uncertainty: "Archivos del juego, sin confirmar" },
+])("uses checked flight evidence instead of a conflicting $language build draft", async ({ question, first, lookup, claim, draft, stamp, uncertainty }) => {
+  const checked = `${claim} ${stamp}.`;
+  const reply = await contextualFlight(question, first, "I can check the point.", draft,
+    destinationFixture(checked, undefined, flightSourceTitle(flightBuild)), lookup, undefined, null);
+  expect(reply.text).toContain(`**${uncertainty}:** ${checked}`);
+  expect(reply.text).not.toContain(otherFlightBuild);
+  expect(reply).toMatchObject({ sources: [expect.stringContaining(destinationSource)], pages: [destinationPage] });
+});
+
+test("keeps a flight follow-up about an explicitly requested older build on the model path", async () => {
+  const { question, first, lookup, claim, label } = flightBuildCases[0]!;
+  const draft = `I do not have a checked flight point for build ${otherFlightBuild}.`;
+  const reply = await contextualFlight(`${question} I mean build ${otherFlightBuild}.`, first, "I can check the point.", draft,
+    destinationFixture(claim, undefined, flightSourceTitle(flightBuild)), lookup);
+  expect(reply.text).toBe(`**${label}.**\n\n${draft}`);
+});
 // The label is about the record that was looked up, so it is true whatever else the answer says.
 const flightDrafts: Record<string, Record<string, string>> = {
   English: {
@@ -373,7 +433,7 @@ test("does not apply a contextual flight label to a reply with another tool sour
   const archive = "https://warcraft.wiki.gg/wiki/Lakeshire";
   const draft = "The flight point at Lakeshire is listed for Alliance players. The Wiki has a historical overview of the town.";
   const reply = await contextualFlight("How can I fly there?", "Tell me about Lakeshire.", "Which details are you looking for?",
-    draft, destinationFixture(resolvedFlight.claim), resolvedFlight.lookup,
+    draft, destinationFixture(resolvedFlight.claim, undefined, flightSourceTitle(flightBuild)), resolvedFlight.lookup,
     Response.json({ text: `Historical overview of Lakeshire.\nSource: ${archive}` }));
   expect(reply.text).toBe(draft);
   expect(reply.sources).toEqual([expect.stringContaining(destinationSource), archive]);

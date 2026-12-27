@@ -400,8 +400,8 @@ type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & {
   writingCheckedAnswer: boolean;
   language: ChatLanguage;
   contextualLevelQuestion?: string;
-  /** The place whose flight record a follow-up's lookup found. */
-  contextualFlightDestination?: string;
+  /** The flight record a follow-up's lookup found. */
+  contextualFlight?: { place: string; build?: string; checked: ToolResult };
 };
 
 const newFound = (language: ChatLanguage): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false, writingCheckedAnswer: false, language });
@@ -410,6 +410,7 @@ const FALLBACK_CHARS = 1500;
 const FLIGHT_WORD = /\b(?:fly|flights?|volar|vuelos?|vols?)\b/i;
 const FLIGHT_REFERENCE = /(?<!\p{L})(?:(?:fly|flights?|get|go|travel) there|all[aá]|all[ií]|ah[ií]|y aller)(?!\p{L})/iu;
 const FLIGHT_QUALIFIER = /(?<!\p{L})(?:factions?|facci[oó]n|side|bando|unlock(?:ed)?|desbloquea(?:r(?:lo|la)?)?|d[ée]bloqu(?:er|[ée]))(?!\p{L})/iu;
+const CLIENT_BUILD = /(?<![\d.])\d+\.\d+\.\d+\.\d+(?!\d|\.\d)/g;
 
 function namesFlight(text: string, destination: RegExp): boolean {
   return text.split(/\n|[.!?;]\s+/).some((sentence) => FLIGHT_WORD.test(sentence) && destination.test(sentence));
@@ -436,7 +437,12 @@ async function runTool(o: AnswerOptions, name: string, input: Record<string, unk
           : FLIGHT_QUALIFIER.test(asked);
         if (followUp && earlier(o).some((turn) => turn.role === "user" && (asksAboutFlight
           ? named.test(turn.content) : namesFlight(turn.content, named)))) {
-          found.contextualFlightDestination = destination;
+          // The checked source title carries the client build. The claim and draft can contain other versions.
+          const { title } = flight.source;
+          const build = typeof title === "string"
+            ? /^WoW: Forever game files, build (\d+\.\d+\.\d+\.\d+) \([^\r\n]+\)$/.exec(title)?.[1]
+            : undefined;
+          found.contextualFlight = { place: destination, build, checked: result };
         }
       }
     }
@@ -661,13 +667,26 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
       if (found.outputs.length > 0) return foundSoFar(found, "no answer was returned");
       return { ...result, text: noSourcedAnswer(language) };
     }
-    const flightPlace = found.steps.length === 1 ? found.contextualFlightDestination : undefined;
-    const label = flightPlace ? flightLabel(language, flightPlace) : found.gameFilesOnly ? gameFilesLabel(language) : null;
+    const flight = found.steps.length === 1 ? found.contextualFlight : undefined;
+    const label = flight ? flightLabel(language, flight.place) : found.gameFilesOnly ? gameFilesLabel(language) : null;
     if (label && !result.text.includes(UNSOURCED)) {
       const uncertainty = spanish ? /\bsin (?:confirmar|verificar)\b|\bno (?:est[aá]|se ha|ha sido) (?:confirmad|verificad)[oa]s?\b/i
         : language === "fr" ? /\b(?:non|pas(?: encore)?) (?:confirm[ée]|v[ée]rifi[ée])e?s?(?!\p{L})/iu
         : /\bunconfirmed\b|\bnot (?:yet )?(?:independently )?(?:confirmed|verified)\b/i;
-      if (!uncertainty.test(result.text)) return { ...result, text: `**${label}.**\n\n${result.text}` };
+      const build = flight?.build;
+      let buildLabel = "";
+      if (flight && build && typed === o.question.trim() && !typed.match(CLIENT_BUILD)?.some((version) => version !== build)) {
+        const versions: string[] = result.text.match(CLIENT_BUILD) ?? [];
+        if (versions.some((version) => version !== build)) {
+          // A different version in the draft cannot describe this checked record. Keep the original evidence and links.
+          return { ...searchReply(typed, flight.checked), steps: result.steps };
+        }
+        if (!versions.includes(build)) {
+          buildLabel = chatLabel(language, `WoW: Forever build ${build}`, `Versión ${build} de WoW: Forever`, `Version ${build} de WoW: Forever`);
+        }
+      }
+      const attribution = [uncertainty.test(result.text) ? "" : label, buildLabel].filter(Boolean).join(" · ");
+      if (attribution) return { ...result, text: `**${attribution}.**\n\n${result.text}` };
     }
     return result;
   } catch (err) {
