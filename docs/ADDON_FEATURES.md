@@ -70,6 +70,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | /everloot vendor | `/everloot vendor on`, `off`; switch "Sell greys and repair at merchants" | `conveniences.lua` | unconfirmed | no | Planners & everyday helpers |
 | Collect all | `/everloot mail on`, `off`; switch "Collect all at the mailbox" | `conveniences.lua` | unconfirmed | no | Planners & everyday helpers |
 | Disenchant Review | `/everloot disenchant`, or Settings, Actions: **Open review** | `disenchant_review.lua`, `disenchant.lua` | 0.3.36 | for community data | Planners & everyday helpers |
+| Shuffles | `/everloot shuffles`, or Settings, Actions: **Open shuffles** | `shuffles_window.lua`, `shuffles.lua` | Unreleased | for community data | Planners & everyday helpers |
 | Target Range | `/everloot range on`, `off`, `move`, `reset`, `check [attack]`, `spell <name, link, ID or clear>`, `side left|right|top`; switch "Target Range", choices "Range dot on the nameplate" and "Range badge placement" | `target_range.lua` | 0.3.36 | no | Planners & everyday helpers |
 | Dungeon recording | Switch "Dungeon recording"; the run prompt and minimap indicator open recording controls | `dungeon_recording.lua`, `window.lua`, `minimap.lua` | Unreleased | no | Planners & everyday helpers |
 | World PvP history | Switch "World PvP history"; Characters, PvP | `world_pvp.lua`, `view_characters.lua` | Unreleased | no | See what you've collected |

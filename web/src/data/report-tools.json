@@ -209,6 +209,10 @@
           "label": "Disenchant Review"
         },
         {
+          "slug": "shuffles",
+          "label": "Shuffles"
+        },
+        {
           "slug": "target-range",
           "label": "Target Range"
         },

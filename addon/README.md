@@ -229,6 +229,15 @@ price is unpriced, never zero, and so is any total or profit that needs it. An u
   same throttle and scan rules as the lists, and **Open in Buy** on a row does the same for that reagent.
   **Previous character** and **Next character** show another character's plan, in full and never searched.
   **Back to lists** returns to the manual lists, which stay separate and keep their own counts.
+- **Shuffles.** `/everloot shuffles` (**Settings > Actions > Open shuffles**) works the other way round: pick a
+  material in this character's bags and it lists what the learned recipes could turn it into, up to four crafts in a
+  row. Each step shows how many crafts, units left over, extra materials at their price (even when held), the sale
+  after this house's cut and the difference from selling now, and the **best stop** is the highest known gain. A step
+  with a missing or old price, an unknown result or a cooldown that is not confirmed shows its reason and is never the
+  best stop, nor is anything after it. Prices here are Everloot's own scans and community prices, plus merchant prices
+  this character saw; other addons' prices carry no date, so they are not used. Conversions that are not a recipe are
+  not included. With Enchanting, a crafted item can also show an average disenchant value, kept apart. Nothing is
+  saved.
 - **Trainers.** A trainer recipe's hover, and **Ranks and trainers**, show its estimated profit and how many crafts
   repay the training cost, only with the recipe's exact spell ID, a complete schematic and a positive profit.
 - **Prices from other addons.** Auctionator or TSM can be chosen as the auction price source, with an explicit
@@ -283,7 +292,7 @@ Every command the addon answers. This table is the source for the in-game help l
 guide at everloot.app/docs/guides/addon; `addon/tests/commands_contract.py` fails when the three drift.
 `/everloot` on its own opens the planner workspace.
 Every command has a button too: the Settings' Actions page holds the buttons for the commands that had none
-(setup, status, version, where, bag check, Disenchant Review, link, ask and the talent checks), and its Commands
+(setup, status, version, where, bag check, Disenchant Review, Shuffles, link, ask and the talent checks), and its Commands
 page lists each command beside the control that does the same. `scripts/check_controls.py` fails when a command has none.
 
 | Command | What it does |
