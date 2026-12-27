@@ -143,8 +143,30 @@ export function spellRank(id: number, table: ClientSpells = CLIENT_SPELLS): numb
  * has one, else the same-name spells on one class's skill lines in the order of the level the files give (the lower id
  * first at a shared level). A name whose spells all share one level (a talent and its effect) gets no rank.
  */
-export function classSpellRanks(nameOf: (id: number) => string | undefined, classSpells = CLIENT_CLASS_SPELLS, table: ClientSpells = CLIENT_SPELLS): Map<number, number> {
+export function classSpellRanks(nameOf: NameOf, classSpells = CLIENT_CLASS_SPELLS, table: ClientSpells = CLIENT_SPELLS): Map<number, number> {
   const out = new Map<number, number>();
+  for (const ids of sameNameRanks(nameOf, classSpells, table)) ids.forEach((id, i) => out.set(id, i + 1));
+  for (const id of out.keys()) {
+    const chained = spellRank(id, table);
+    if (chained !== undefined) out.set(id, chained);
+  }
+  return out;
+}
+
+/**
+ * The spell's ranks, lowest first, where the files give no rank chain: the same-name spells classSpellRanks counts, so
+ * the page's list and the rank beside the name agree. Empty when it has none, or when a chain ranks one of them.
+ */
+export function classRankList(id: number, nameOf: NameOf, classSpells = CLIENT_CLASS_SPELLS, table: ClientSpells = CLIENT_SPELLS): number[] {
+  const ids = sameNameRanks(nameOf, classSpells, table).findLast((list) => list.includes(id)) ?? [];
+  return ids.some((spell) => spellRank(spell, table) !== undefined) ? [] : ids;
+}
+
+type NameOf = (id: number) => string | undefined;
+
+/** Each class's spells of one name with two or more levels between them, in level order. */
+function sameNameRanks(nameOf: NameOf, classSpells: typeof CLIENT_CLASS_SPELLS, table: ClientSpells): number[][] {
+  const out: number[][] = [];
   for (const c of Object.values(classSpells.classes)) {
     const byName = new Map<string, number[]>();
     for (const id of c.spells) {
@@ -154,12 +176,9 @@ export function classSpellRanks(nameOf: (id: number) => string | undefined, clas
     for (const ids of byName.values()) {
       const level = (id: number) => table.spells[String(id)]!.level!;
       if (new Set(ids.map(level)).size < 2) continue;
-      ids.sort((a, b) => level(a) - level(b) || a - b).forEach((id, i) => out.set(id, i + 1));
+      ids.sort((a, b) => level(a) - level(b) || a - b);
+      out.push(ids);
     }
-  }
-  for (const id of out.keys()) {
-    const chained = spellRank(id, table);
-    if (chained !== undefined) out.set(id, chained);
   }
   return out;
 }

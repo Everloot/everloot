@@ -1,4 +1,4 @@
-import { npcPage, questPage, type WorldFacts } from "@kb/world-pages";
+import { npcPage, npcZonesOf, questPage, type WorldFacts } from "@kb/world-pages";
 import { zoneByMapId } from "./zones";
 
 /**
@@ -28,6 +28,23 @@ export function chainFacts(questIds: readonly number[], facts: (WorldFacts & { u
     startNpcId,
     zone: zone ? { mapId: zone.mapId, name: zone.name } : null,
   };
+}
+
+/** The agreed levels and start of many chains at once, for the chain list: each quest's reports are found once, not per chain. */
+export function chainListFacts(chains: readonly { questLineId: number; questIds: readonly number[] }[], facts: (WorldFacts & { unreachable?: boolean }) | null): Map<number, Pick<ChainFacts, "levels" | "startNpcId">> {
+  if (!facts || facts.unreachable) return new Map();
+  const byQuest = new Map<number, WorldFacts["quests"]>();
+  for (const row of facts.quests) {
+    const rows = byQuest.get(row.questId);
+    if (rows) rows.push(row); else byQuest.set(row.questId, [row]);
+  }
+  const zones = npcZonesOf(facts);
+  const page = (id: number) => (byQuest.has(id) ? questPage(id, { ...facts, quests: byQuest.get(id)! }, zones) : null);
+  return new Map(chains.map(({ questLineId, questIds }) => {
+    const pages = questIds.map(page);
+    const levels = pages.flatMap((p) => p?.level ?? []);
+    return [questLineId, { levels: levels.length ? { min: Math.min(...levels), max: Math.max(...levels) } : null, startNpcId: pages[0]?.giverNpcId ?? null }];
+  }));
 }
 
 /** "10–14", or "12" when the chain's agreed quests share one level. */
