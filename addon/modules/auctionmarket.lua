@@ -328,7 +328,8 @@ function M.RecordDepth(house, commodity, resultKey)
       local owned = E.Readable(row.containsAccountItem)
       local owner = E.Readable(row.containsOwnerItem)
       if owned == false and owner == false then
-        rows[#rows + 1] = { unit = unit, quantity = quantity }
+        -- How many sellers the client grouped into this row, never who they are; nil when it does not say.
+        rows[#rows + 1] = { unit = unit, quantity = quantity, owners = number(row.totalNumberOfOwners) }
         minimum = math.min(minimum or unit, unit)
       elseif not (owned == true and number(row.totalNumberOfOwners) == 1) then
         -- The client can group a player's stock with other sellers at the same price.

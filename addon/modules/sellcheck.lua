@@ -54,7 +54,7 @@ local function percent(cut) return string.format("%d%%", math.floor(cut * 100 + 
 
 local function farBelow(unit, normal) return unit <= normal * (1 - S.FAR_BELOW) end
 
---- What the other listings ({ { unit, quantity } }, the player's own left out) say about a price of `unit` each:
+--- What the other listings ({ { unit, quantity, owners } }, the player's own left out) say about a price of `unit` each:
 --- the normal price per unit, and whether the going price is already near `unit`. Listings near or below `unit` are
 --- never part of the normal price, so a cheap listing cannot pull it down. When they are much of the stock the price
 --- here really is that low: `going` is true and there is nothing to warn about. Lone cheap listings above them are left
@@ -76,8 +76,10 @@ function S.ListedNormal(rows, unit)
     return units, first
   end
   local left, first = near(1, unit)
-  -- One listing alone cannot show that the price fell; an earlier price can still be compared.
-  if bulk(left) and #sorted > 1 then return nil, true end
+  -- One seller alone cannot show that the price fell; an earlier price can still be compared. One row can group
+  -- several sellers at the same price, so it counts as one seller only when the client says so.
+  local alone = #sorted == 1 and sorted[1].owners == 1
+  if bulk(left) and not alone then return nil, true end
   while sorted[first] do
     local units, after = near(first, sorted[first].unit)
     if bulk(left + units) then break end

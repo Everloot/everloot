@@ -172,10 +172,10 @@ local E, S = Everloot, Everloot.SellCheck
 assert(S.FAR_BELOW == 0.40 and S.BULK_SHARE == 0.25, 'the numbers the cases below stand on')
 local WARN, NONE = "far below this house's normal price", 'No normal price to compare.'
 
--- The other listings alone. Rows are { unit, quantity }, in the order the house answers.
+-- The other listings alone. Rows are { unit, quantity, sellers }, in the order the house answers.
 local function normal(unit, ...)
   local rows = {}
-  for _, r in ipairs({ ... }) do rows[#rows + 1] = { unit = r[1], quantity = r[2] } end
+  for _, r in ipairs({ ... }) do rows[#rows + 1] = { unit = r[1], quantity = r[2], owners = r[3] } end
   return S.ListedNormal(rows, unit)
 end
 local function expect(name, value, going, wantValue, wantGoing)
@@ -189,7 +189,9 @@ v, g = normal(100, { 100, 24 }, { 1000, 76 }); expect('just under a quarter is n
 v, g = normal(100, { 100, 5 }, { 1000, 6 }); expect('five units never set the going price', v, g, 1000, false)
 v, g = normal(100, { 100, 6 }, { 1000, 6 }); expect('six of twelve do', v, g, nil, true)
 v, g = normal(100, { 100, 3 }, { 1000, 5 }); expect('five units left are too few', v, g, nil, false)
-v, g = normal(100, { 100, 40 }); expect('one listing alone shows no drop and no normal price', v, g, nil, false)
+v, g = normal(100, { 100, 40, 1 }); expect('one seller alone shows no drop and no normal price', v, g, nil, false)
+v, g = normal(100, { 100, 40, 4 }); expect('four sellers in one row are the going price', v, g, nil, true)
+v, g = normal(100, { 100, 40 }); expect('one row with an unknown number of sellers is not taken for one', v, g, nil, true)
 v, g = normal(600, { 1000, 100 }); expect('exactly 40% under', v, g, 1000, false)
 v, g = normal(601, { 1000, 100 }, { 1001, 100 }); expect('a copper nearer', v, g, nil, true)
 
@@ -206,11 +208,12 @@ assert(S.Attach())
 local house = 'Alliance'
 E.MarketHouse = function() return house end
 local book
+local postingDepth = E.AuctionMarket.PostingDepth
 E.AuctionMarket.PostingDepth = function() return book end
 local function list(...)
   local rows, minimum = {}, nil
   for _, r in ipairs({ ... }) do
-    rows[#rows + 1] = { unit = r[1], quantity = r[2] }
+    rows[#rows + 1] = { unit = r[1], quantity = r[2], owners = r[3] }
     minimum = math.min(minimum or r[1], r[1])
   end
   book = { at = now, rows = rows, minimum = minimum }
@@ -279,7 +282,7 @@ text = post(goods, herb, 931, 20)
 assert(not has(text, WARN) and not has(text, NONE), text)
 
 -- The cheap listing is the only one: yesterday's shared price, dated, or a plain statement that there is none.
-list({ 100, 20 })
+list({ 100, 20, 1 })
 text = post(goods, herb, 100, 20)
 assert(has(text, WARN) and has(text, each(1000) .. ', from the shared price of Nov 16 (yesterday).'), text)
 assert(has(text, '20 of the 20 other units listed here are priced this far below it.'), text)
@@ -374,6 +377,42 @@ S.ListedNormal = function() error('broken') end
 text = post(goods, { id = 300 }, 100, 20)
 assert(has(text, 'a vendor pays more') and has(text, 'lowest competing ask') and not has(text, WARN))
 S.ListedNormal = listedNormal
+
+-- The same through the real live book: the game's complete commodity result, read by RecordDepth and PostingDepth.
+-- One row can hold several sellers at one price.
+E.AuctionMarket.PostingDepth = postingDepth
+AuctionHouseFrameDisplayMode = { CommoditiesBuy = 'commodities' }
+AuctionHouseFrame.GetDisplayMode = function() return 'commodities' end
+AuctionHouseFrame.CommoditiesBuyFrame = { GetItemID = function() return 500 end }
+E.auctionHouseOpen = true
+E.Scanning = function() return false end
+local result
+C_AuctionHouse.HasFullCommoditySearchResults = function() return true end
+C_AuctionHouse.GetNumCommoditySearchResults = function() return #result end
+C_AuctionHouse.GetCommoditySearchResultInfo = function(_, i) return result[i] end
+-- Rows are { unit, quantity, sellers }.
+local function answered(...)
+  result = {}
+  for i, r in ipairs({ ... }) do
+    result[i] = { itemID = 500, unitPrice = r[1], quantity = r[2], totalNumberOfOwners = r[3],
+      containsAccountItem = false, containsOwnerItem = false }
+  end
+  E.AuctionMarket.RecordDepth(AuctionHouseFrame, true, 500)
+  local live = E.AuctionMarket.PostingDepth(herb)
+  assert(live and #live.rows == #result, 'the live book is read')
+end
+shared('500,1000,900,1000,200,2026-11-16,3')
+answered({ 100, 40, 4 })
+text = post(goods, herb, 100, 20)
+assert(has(text, 'matches the lowest competing ask') and not has(text, WARN) and not has(text, NONE), 'four sellers: ' .. text)
+answered({ 100, 40, 1 })
+text = post(goods, herb, 100, 20)
+assert(has(text, WARN) and has(text, 'from the shared price of Nov 16') and has(text, '40 of the 40 other units'), 'one seller: ' .. text)
+answered({ 100, 40 })
+assert(not has(post(goods, herb, 100, 20), WARN), 'an unknown number of sellers')
+answered({ 100, 3, 2 }, { 1000, 200, 5 })
+text = post(goods, herb, 100, 20)
+assert(has(text, WARN) and has(text, 'from the other listings') and has(text, '3 of the 203 other units'), 'a few cheap units: ' .. text)
 
 -- The Sell check's own switch covers it, and nothing is recorded.
 EverlootDB.sellCheck = false
