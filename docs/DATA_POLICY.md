@@ -334,7 +334,8 @@ The optional Auction House Activity tool lets a player open their SavedVariables
 document. It reads the sale and reset facts in browser memory, without sending the file, identifiers or sales to a
 server or storing them in browser storage. When the file contains the original sale notice timestamp and the
 client-reported weekly reset bounds, the report uses those for peak hours and the weekly cycle. The separate item
-timing panel reads public AH Ledger scan statistics using only the item ID and selected market.
+timing panel sends an item name the player types to the site's own item search to find its ID, then reads public AH
+Ledger scan statistics using only the item ID and selected market.
 
 Completion tracking (addon 0.3.3) is on in a new install as of the 2026-11-19 owner decision; an older install keeps its choice. `/everloot completion off` stops it and deletes its local rows. It follows the same split.
 Four catalog kinds (`achievement_catalog`, `reputation_catalog`, `title_catalog`,
@@ -1432,6 +1433,11 @@ These pages are separate from the addon sightings and the linked-character gear 
   character's row, in Blizzard's words, under every rule in this section. Armory pages draw them as the gear's hover
   card, labelled "From Blizzard's API"; database pages never read them, and no download, export or API answer
   carries them. A read that brings no tooltip lines keeps the game files' card.
+- **Item levels from the game files.** Where Blizzard's equipment answer has no level for a worn item, a refresh may
+  store the game files' level for that item id, marked as theirs (`level_source`). A level Blizzard sends always
+  replaces it, and an item the files do not know stays without one. Pages label such a level as the game files', never
+  as Blizzard's; a card labelled as Blizzard's and API answers leave it out. The ranked item level and Gear Score are Everloot's own calculations;
+  wherever they may count such a level, the page or the answer says so.
 - **Search.** Amended 23 November 2026 (#1271): the site search and its type-ahead list armory characters and
   guilds by name, with what their own pages already show (level, class, faction, region, ruleset, roster size), and
   link to those credited pages. No new field is read or published; hidden characters and guilds are left out. The

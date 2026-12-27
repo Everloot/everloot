@@ -14,7 +14,7 @@ import { instanceRows, levelLabel } from "./instances";
 import { itemSet, itemSetOf, setBonusText } from "./item-sets";
 import { bossEntry } from "./bosses";
 import { zonePlaces } from "./places";
-import { holidayEntries, lastsLabel, petFamilyEntries, startLabel } from "./world-events";
+import { NO_DATES, holidayEntries, holidayTitle, lastsLabel, petFamilyEntries, repeatRule, startLabel } from "./world-events";
 import { creatureLevels, placedEntrances, zoneByMapId, zoneContents, type ZoneFaction } from "./zones";
 import { WORLD_MAP } from "./world-map";
 import { withReported } from "./item-names";
@@ -432,7 +432,9 @@ async function entryCard(type: EntryCardType, id: number): Promise<SiteCardResul
       const holiday = holidayEntries()?.find((h) => h.id === id);
       if (!holiday) return NO_CARD;
       const lasts = lastsLabel(holiday.hours);
-      return card(holiday.name, kept([holiday.starts[0] && startLabel(holiday.starts[0]), lasts && `Lasts ${lasts}`]), CLIENT_LABEL);
+      // The card can be kept for a while, so it gives the repeat rule and never a "running now".
+      const rule = repeatRule(holiday);
+      return card(holidayTitle(holiday), kept([rule ? startLabel(rule) : NO_DATES, lasts && `Lasts ${lasts}`]), CLIENT_LABEL);
     }
     case "family": {
       const family = petFamilyEntries()?.find((f) => f.id === id);

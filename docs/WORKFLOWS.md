@@ -71,14 +71,16 @@ Cron times are UTC.
 
 - **Trigger.** Every pull request, every push to `main`, and by hand. A newer push to the same branch
   cancels the run in progress.
-- **What it does.** Two jobs. `guards` scans the commits behind `HEAD` for secrets (gitleaks 8.30.1,
+- **What it does.** `guards` scans the commits behind `HEAD` for secrets (gitleaks 8.30.1,
   checksum-verified), rejects private workspace paths, checks that relative Markdown links resolve,
   and runs the unit tests for the repository scripts (the data-file allowlist, the Discord bridge,
   the CurseForge upload, the launch smoke list). On a pull request it also requires the asset folder
-  for a new game build and a DCO sign-off on every commit. `verify` installs and tests the protocol,
-  `kb`, `web`, `companion` and `desktop` packages, runs the wiki, news and guide checks, runs the
-  addon's Lua tests, and rebuilds the addon zip to prove it matches the source (or, for a released
-  version, that the source still packages).
+  for a new game build and a DCO sign-off on every commit. Four parts run side by side: `kb` tests the
+  protocol and `kb` packages and runs the wiki, news and guide checks; `web-tests` runs the site's
+  tests; `web-build` type checks, lints and builds the site; `apps-addon` tests `companion` and
+  `desktop`, runs the addon's Lua tests, and rebuilds the addon zip to prove it matches the source
+  (or, for a released version, that the source still packages). `verify` passes only when all four
+  passed, so it is the name to require in branch protection. A new part must be added to its `needs`.
 - **What it needs.** Nothing beyond the read-only built-in token.
 - **A failure means.** The pull request is not ready to merge. On `main`, the site is not deployed
   for that commit: `deploy-worker.yml` only runs after this workflow succeeds.

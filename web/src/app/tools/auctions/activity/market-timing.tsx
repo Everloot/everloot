@@ -1,6 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import GameIcon from "@/components/game/GameIcon";
+import { suggestUrl, type Suggestion } from "@/components/ui/SearchBar";
+import { QUALITY_TEXT, qualityOf } from "@/components/ui/quality";
 import { itemsParam, type AhledgerTiming } from "@/lib/ahledger";
 import { AhledgerMarketPicker, AhledgerPanel, useAhledger, useAhledgerMarket } from "../AhledgerPanel";
 import { hourLabel } from "./sale-report";
@@ -13,19 +16,68 @@ export default function MarketTiming({ initialItem, initialMarket }: { initialIt
   const [market, setMarket] = useAhledgerMarket(initialMarket);
   const read = useAhledger<AhledgerTiming>(market && itemId ? `/api/ahledger/${market}/timing?item=${itemId}` : null, "timing");
   const data = read.state === "ready" ? read.data : null;
+  const [text, setText] = useState(initialItem === null ? "" : String(initialItem));
+  const [found, setFound] = useState<{ q: string; rows: Suggestion[] } | "loading" | "failed" | null>(null);
+  const asking = useRef<AbortController | null>(null);
+  useEffect(() => () => asking.current?.abort(), []);
+
+  const show = (id: number, name?: string) => {
+    if (name) setText(name);
+    setFound(null);
+    setItemId(id);
+  };
+  // A search still running belongs to the words it was sent with: once they change, neither its answer nor its picks apply.
+  const edit = (value: string) => {
+    asking.current?.abort();
+    setFound(null);
+    setText(value);
+  };
+  async function find(q: string) {
+    asking.current?.abort();
+    const ids = itemsParam(q);
+    if (ids?.length === 1) return show(ids[0]);
+    const ctrl = asking.current = new AbortController();
+    setFound("loading");
+    try {
+      const res = await fetch(suggestUrl(q, "item"), { signal: ctrl.signal });
+      if (!res.ok) throw new Error(String(res.status));
+      const body = await res.json() as { results?: Suggestion[] };
+      if (ctrl.signal.aborted) return;
+      const rows = (body.results ?? []).filter(row => row.type === "item" && row.id !== undefined);
+      // Two items can share a name, so only a single exact match is taken without asking.
+      const exact = rows.filter(row => row.label.toLowerCase() === q.toLowerCase());
+      if (exact.length === 1) show(exact[0].id!, exact[0].label);
+      else setFound({ q, rows });
+    } catch {
+      if (!ctrl.signal.aborted) setFound("failed");
+    }
+  }
   return <>
     <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
       event.preventDefault();
-      const item = new FormData(event.currentTarget).get("item");
-      const ids = typeof item === "string" ? itemsParam(item.trim()) : null;
-      if (ids?.length === 1) setItemId(ids[0]);
+      if (text.trim()) void find(text.trim());
     }}>
-      <label className="grid gap-1 text-sm">Item ID
-        <input className="min-h-10 rounded-control border border-line bg-canvas px-2" name="item" inputMode="numeric"
-          pattern="[1-9][0-9]{0,9}" defaultValue={initialItem ?? ""} required />
+      <label className="grid min-w-0 flex-1 gap-1 text-sm sm:max-w-sm">Item name
+        <input className="min-h-10 w-full min-w-0 rounded-control border border-line bg-canvas px-2" name="item" type="search" autoComplete="off"
+          maxLength={100} placeholder="Linen Cloth" value={text} onChange={event => edit(event.target.value)} required aria-describedby="timing-privacy" />
       </label>
       <button className="btn" type="submit">Show timing</button>
     </form>
+    <p id="timing-privacy" className="text-sm text-muted">A name you type is sent to Everloot’s item search. Your sales file still stays in this tab.</p>
+    <div role="status" className="text-sm text-fg-2">
+      {found === "loading" && "Finding the item…"}
+      {found === "failed" && "Item names could not be searched right now. An item ID still works here."}
+      {found && typeof found === "object" && (found.rows.length ? "Pick the item:" : `No item found for “${found.q}”.`)}
+    </div>
+    {found && typeof found === "object" && found.rows.length > 0 && <ul className="flex flex-wrap gap-2">
+      {found.rows.map(row => <li key={row.id}>
+        <button type="button" className="inline-flex min-h-10 items-center gap-2 rounded-control border border-line bg-canvas px-3 text-left text-sm hover:border-edge" onClick={() => show(row.id!, row.label)}>
+          {row.icon && <GameIcon src={row.icon} />}
+          <span className={typeof row.quality === "number" && row.quality <= 5 ? QUALITY_TEXT[qualityOf(row.quality)] : "text-fg"}>{row.label}</span>
+          {found.rows.some(other => other !== row && other.label === row.label) && <span className="text-muted">Item {row.id}</span>}
+        </button>
+      </li>)}
+    </ul>}
     {itemId && <AhledgerPanel title={data?.itemName ?? `Timing for item ${itemId}`} state={read.state} nofollowCredit
     credit={read.state === "ready" ? read.credit : undefined}
     controls={market && <AhledgerMarketPicker market={market} onChange={setMarket} />}>

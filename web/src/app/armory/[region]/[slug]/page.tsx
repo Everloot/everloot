@@ -176,7 +176,8 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
             {refresh && refreshMessages[refresh] && <p role="status" className="text-sm text-fg-2">{refreshMessages[refresh]}</p>}
             <Card padding="custom" className="space-y-2 px-3 pt-3 pb-2 sm:px-4">
               <CharacterFacts character={shown.character} lastRead={lastRead} now={Date.now()} computed={shown.computed} />
-              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 border-t border-line pt-2">
+              {/* The ranks take the card's full width and a long one breaks onto a second line inside its own pill. */}
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 border-t border-line pt-2 [&_[data-badge]]:h-auto [&_[data-badge]]:min-h-6 [&_[data-badge]]:whitespace-normal [&_[data-badge]]:rounded-xl [&_[data-badge]]:py-0.5 [&_[data-rank-badges]]:basis-full">
                 <RankBadges ranks={rankBadges} />
                 <ArmoryCredit at={lastRead} />
               </div>
@@ -192,14 +193,14 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
           </nav>
         </div>
 
+        <Equipment character={shown.character} tips={tips} unknownIcon={unknownIcon} unknown={unknown} fromFiles={shown.fromFiles}
+          setNames={(id) => setNames?.names.get(id)} center={<SheetSummary character={c} />} gearHref={armoryGearPath(c.region, c.slug)} />
+
         <ProgressionSummary data={progression.dungeons} instances={progression.instances} now={new Date()} links={progression.links}
           thumbnailFor={(id) => {
             const art = loadingArt(assets, id);
             return art?.small?.url ?? art?.url;
           }} />
-
-        <Equipment character={shown.character} tips={tips} unknownIcon={unknownIcon} unknown={unknown} fromFiles={shown.fromFiles}
-          setNames={(id) => setNames?.names.get(id)} center={<SheetSummary character={c} />} gearHref={armoryGearPath(c.region, c.slug)} />
 
         <CharacterCompletion character={c} />
 

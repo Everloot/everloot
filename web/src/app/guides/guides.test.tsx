@@ -536,7 +536,7 @@ describe("the guide index", () => {
     const community = html.indexOf('href="/guides/darkmoon-faire"');
     expect(community).toBeGreaterThan(-1);
     expect(dom(html).querySelector('a[href*="guide-submission.yml"]')?.closest("details")?.open).toBe(false);
-    expect(html).not.toContain("No guide is reviewed yet.");
+    expect(html).not.toContain("data-guides-empty");
     const section = dom(html).querySelector('a[href="/guides/darkmoon-faire"]')!.closest("section")!;
     expect(section.querySelector("h2")?.textContent).toBe("Community reference");
   });

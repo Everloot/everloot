@@ -93,10 +93,18 @@ test("the community leaderboard compares reportable installs and links to the tr
   expect(page).toContain('href="/addons/ecosystem#add"');
   expect(await html(EcosystemPage)).toContain('id="project-polestar"');
 
-  popular([{ name: "Polestar", installs: 2 }]);
-  expect(await addons()).toContain("Waiting for at least three installs to report a project.");
   popular([], true);
   expect(await addons()).toContain("Install counts are unavailable right now.");
+});
+
+test("a board with nobody on it is left out, and so is an install column with no count in it", async () => {
+  popular([{ name: "Polestar", installs: 2 }]);
+  const page = await addons();
+  expect(page).not.toContain('id="leaderboard-installed"');
+  expect(page).toContain('id="leaderboard-active"');
+  expect(page).not.toContain('href="/addons?sort=-installs"');
+  popular([{ name: "Polestar", installs: 8 }]);
+  expect(await addons()).toContain('href="/addons?sort=-installs"');
 });
 
 test("the narrow leaderboard shows the metric that determines each project's rank", async () => {

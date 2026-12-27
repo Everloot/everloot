@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import DocsIcon from "@/components/docs/DocsIcon";
 import Coins from "@/components/ui/Coins";
 import { readSaleLedger, SALE_CYCLES, saleCycles, type SaleCycle, type SaleLedger } from "@/lib/sale-cycles";
 
@@ -15,6 +16,7 @@ export default function SaleReport({ initialName }: { initialName?: string }) {
   const [item, setItem] = useState(initialName ?? "");
   const [now, setNow] = useState(seconds);
   const [loading, setLoading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const sequence = useRef(0);
   useEffect(() => {
     if (!ledger) return;
@@ -54,22 +56,34 @@ export default function SaleReport({ initialName }: { initialName?: string }) {
   return (
     <section className="space-y-4 rounded-card border border-line bg-panel p-4" aria-labelledby="sales-title">
       <h2 id="sales-title" className="text-xl font-semibold">Your auction sales</h2>
-      <p className="text-sm text-fg-2">After reloading or logging out of WoW, open <code>WTF/Account/&lt;account&gt;/SavedVariables/Everloot.lua</code>. The file is read in this tab and stays on your device.</p>
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="grid gap-1 text-sm">Everloot SavedVariables
-          <input className="max-w-full text-sm text-fg-2 file:mr-2 file:rounded-control file:border file:border-line file:bg-canvas file:p-2 file:text-fg"
-            type="file" accept=".lua" onChange={event => {
+      <div data-drop-zone aria-busy={loading}
+        onDragOver={event => { event.preventDefault(); if (event.dataTransfer.types.includes("Files")) setDragging(true); }}
+        onDragLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
+        onDrop={event => { event.preventDefault(); setDragging(false); const file = event.dataTransfer.files[0]; if (file) void read(file); }}
+        className={`rounded-card border bg-canvas px-4 text-center ${dragging ? "border-accent" : "border-dashed border-edge"} ${ledger ? "py-3" : "py-6 sm:py-8"}`}>
+        {!ledger && <>
+          <span className="mx-auto inline-flex size-12 items-center justify-center rounded-control border border-line bg-panel text-accent">
+            <DocsIcon name="upload" className="size-6" />
+          </span>
+          <p className="mt-3 text-lg font-semibold text-fg">Drop your Everloot.lua here to see your sales</p>
+          <p id="sales-file" className="mx-auto mt-1 max-w-prose text-meta text-fg-2">Log out or type <code>/reload</code> in game first, so the addon saves its newest sales. The file is in your WoW folder, under <code className="[overflow-wrap:anywhere]">WTF/Account/&lt;account&gt;/SavedVariables</code>.</p>
+        </>}
+        <div className={`flex flex-wrap justify-center gap-2 ${ledger ? "" : "mt-4"}`}>
+          <label className={`btn ${ledger ? "" : "btn-primary"} cursor-pointer focus-within:ring-2 focus-within:ring-accent`}>{ledger ? "Choose another file" : "Choose Everloot.lua"}
+            <input aria-label="Choose Everloot.lua" aria-describedby={ledger ? undefined : "sales-file"} className="sr-only" type="file" accept=".lua" onChange={event => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
               if (file) void read(file);
             }} />
-        </label>
-        {(ledger || loading) && <button type="button" className="btn" onClick={() => {
-          sequence.current += 1;
-          setLoading(false);
-          setLedger(null);
-        }}>Clear report</button>}
+          </label>
+          {(ledger || loading) && <button type="button" className="btn" onClick={() => {
+            sequence.current += 1;
+            setLoading(false);
+            setLedger(null);
+          }}>Clear report</button>}
+        </div>
       </div>
+      <p className="flex items-start gap-2 text-meta text-fg-2"><DocsIcon name="shield" className="mt-0.5" />The file is read in this tab and stays on your device.</p>
       {loading && <p role="status">Reading auction sales…</p>}
       {error && <p role="alert" className="text-warning">{error}</p>}
       {report && <>

@@ -1,21 +1,17 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, test, vi } from "vitest";
-import ShowcaseSections, { ShowcaseHeader } from "@/components/showcase/ShowcaseSections";
-import { sampleShowcase } from "@/data/showcase";
+import { describe, expect, test, vi } from "vitest";
+import ShowcaseSections, { ShowcaseHeader } from "./ShowcaseSections";
 import {
   buildShowcase, EMPTY_LINE, freshnessLabel, GEAR_SLOTS, NOT_RECORDED_LINE, PRIVATE_LINE, STALE_LINE, UNSUPPORTED_LINE, type CollectionsData, type ShowcaseInput,
 } from "@/lib/character-showcase";
+import { sampleShowcase } from "@/lib/character-showcase.fixture";
 import { renderCharacterCard } from "@/lib/og-card";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a>,
 }));
-vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); } }));
 
-afterEach(() => { vi.unstubAllEnvs(); });
-
-const on = () => vi.stubEnv("EVERLOOT_SHOWCASE", "1");
 const NOW = new Date("2026-11-01T12:00:00Z");
 
 /** A PNG's width and height, from its IHDR chunk. */
@@ -32,43 +28,6 @@ function section(html: string, key: string): string {
   expect(at).toBeGreaterThan(-1);
   return html.slice(at, html.indexOf("</section>", at));
 }
-
-test("with the switch off the page, its metadata and both cards are 404s", async () => {
-  vi.stubEnv("EVERLOOT_SHOWCASE", "");
-  const { default: Page, generateMetadata } = await import("./page");
-  await expect(Page()).rejects.toThrow("NEXT_NOT_FOUND");
-  expect(generateMetadata()).toMatchObject({ robots: { index: false } });
-  const { GET: wide } = await import("./card.png/route");
-  const { GET: square } = await import("./card-square.png/route");
-  expect((await wide()).status).toBe(404);
-  expect((await square()).status).toBe(404);
-});
-
-test("the sample page carries the banner, the header band, every section and noindex, and never says verified", async () => {
-  on();
-  const { default: Page, generateMetadata } = await import("./page");
-  const html = renderToStaticMarkup(await Page());
-  expect(html).toContain("Sample data. Everything on this page is made up");
-  expect(html).toContain("Examplechar");
-  expect(html).toContain("Level 60 Orc Shaman");
-  expect(html).toContain("&lt;Sampleguild&gt;");
-  for (const key of ["identity", "gear", "stats", "talents", "pvp", "raids", "collections", "reputations", "professions", "gold"]) expect(html).toContain(`data-section="${key}"`);
-  expect(html).toMatch(/From the player&#x27;s own addon upload, \d{4}-\d{2}-\d{2} \(1 day ago\)/);
-  expect(html).toContain('href="/database/items/1282"');
-  expect(html).toContain("Item 1282");
-  expect(html).toContain('href="/tools/talents/shaman"');
-  // The rail lists every section and the sample's upload date.
-  expect(html).toContain('href="#showcase-stats"');
-  expect(html).toContain("Sample upload");
-  expect(html).toContain(NOT_RECORDED_LINE);
-  expect(html).toContain(STALE_LINE);
-  expect(html).toContain("Not checked against Blizzard");
-  expect(html).not.toMatch(/verified|owner|proven|✓/i);
-  const meta = generateMetadata();
-  expect(meta.robots).toEqual({ index: false, follow: false });
-  expect(JSON.stringify(meta.openGraph)).toContain("/showcase/character/card.png");
-  expect(JSON.stringify(meta.twitter)).toContain("/showcase/character/card.png");
-});
 
 const base = sampleShowcase(NOW);
 const view = (input: ShowcaseInput = base) => buildShowcase(input, NOW);
@@ -109,6 +68,18 @@ describe("header band", () => {
 });
 
 describe("sections", () => {
+  test("a character with everything synced shows every section, its items and calculator linked, and never says verified", () => {
+    const html = header() + render(base, true);
+    for (const key of ["identity", "gear", "stats", "talents", "pvp", "raids", "collections", "reputations", "professions", "gold"]) expect(html, key).toContain(`data-section="${key}"`);
+    expect(html).toMatch(/From the player&#x27;s own addon upload, \d{4}-\d{2}-\d{2} \(1 day ago\)/);
+    expect(html).toContain('href="/database/items/1282"');
+    expect(html).toContain("Item 1282");
+    expect(html).toContain('href="/tools/talents/shaman"');
+    expect(html).toContain(NOT_RECORDED_LINE);
+    expect(html).toContain(STALE_LINE);
+    expect(html).not.toMatch(/verified|owner|proven|✓/i);
+  });
+
   test("each state draws its own line, and unsupported never prints a zero", () => {
     const html = render({ ...base, gear: { state: "private" }, professions: { state: "unsupported" }, raids: { state: "empty" }, stats: { state: "unsupported" } }, true);
     expect(html).toContain('data-section="gear" data-state="private"');
@@ -326,16 +297,9 @@ test("the freshness line names the upload and its age, never verification", () =
 });
 
 describe("share card", () => {
-  test("the routes draw the sample at 1200x630 and 1080x1080, noindex", async () => {
-    on();
-    const { GET: wide } = await import("./card.png/route");
-    const { GET: square } = await import("./card-square.png/route");
-    const w = await wide();
-    expect(w.headers.get("cdn-cache-control")).toBe("public, max-age=3600");
-    expect(w.headers.get("content-type")).toBe("image/png");
-    expect(w.headers.get("x-robots-tag")).toBe("noindex");
-    expect(await pngSize(w)).toEqual({ width: 1200, height: 630 });
-    expect(await pngSize(await square())).toEqual({ width: 1080, height: 1080 });
+  test("a full character draws at 1200x630 and 1080x1080", async () => {
+    expect(await pngSize(await renderCharacterCard(view(), "wide"))).toEqual({ width: 1200, height: 630 });
+    expect(await pngSize(await renderCharacterCard(view(), "square"))).toEqual({ width: 1080, height: 1080 });
   });
 
   test("the card blocks come only from shown sections, and a card with none still draws", async () => {

@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
@@ -8,7 +9,10 @@ vi.mock("next/link", () => ({
 
 import { CLIENT_DISENCHANT } from "@/data/game-data/client-disenchant";
 import { bandYield, disenchantTablesFromRecords, placer } from "@kb/disenchant";
+import { lostOnPhone } from "@/test/phone-facts";
 import { DisenchantPanel, showsDisenchant } from "./disenchant";
+
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: Document } } };
 
 let n = 0;
 const de = (installId: string, sourceItemId: number, itemId: number, count: number) => ({
@@ -32,6 +36,7 @@ test("a rated band: its materials with the denominator, the item's own count and
   expect(html).toContain("Out of 3 disenchants in the band from 3 installs, dated 2026-11-16");
   expect(html).toContain("1 disenchant of this item itself recorded, from 1 install.");
   expect(html).toContain('href="/tools/disenchanting"');
+  expect(lostOnPhone(new JSDOM(html).window.document.querySelector("table")!)).toEqual([]);
 });
 
 test("a band short of 3 installs says what is missing and shows no materials", () => {

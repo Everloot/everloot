@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { gearNumbers } from "@kb/armory/gear";
 import { armoryCharacter, PROVEN } from "./armory.fixture";
-import { numberNotes, trustedNumbers, withFileLevels } from "./armory-file-levels";
+import { gearNumbersNote, numberNotes, trustedNumbers, withFileLevels } from "./armory-file-levels";
 import { ALL_SHOWN, shownCharacter, shownWithFileLevels } from "./character-armory";
 
 // A row the crawler stored after Blizzard stopped sending item levels (2026-11-24/25): every item without one, and so
@@ -103,7 +103,7 @@ test("a stored total under the least the worn gear can give goes, each number on
     expect(few.computed).toEqual({ itemLevel: false, gearScore: false, slots: 2, withheld: true, unchecked: true });
     expect(numberNotes(few.character, few.computed)).toEqual({ made: null,
       withheld: expect.stringContaining("known for 2 of 17 slots: Ranked item level needs at least 12"),
-      unchecked: expect.stringMatching(/^Gear Score is from an earlier armory read and could not be checked/) });
+      unchecked: expect.stringMatching(/^Gear Score is from an earlier armory read and could not be checked/), files: null });
   }
 });
 
@@ -246,4 +246,30 @@ test("a linked character's page shows the armory page's own numbers and levels, 
   expect(shownCharacter(proven, ALL_SHOWN)).toMatchObject({ itemLevel: null, gearScore: null });
   const light = { ...kept, itemLevel: 2, gearScore: 2, averageItemLevel: 22, equipment: kept.equipment.slice(0, 6) };
   expect(shownWithFileLevels(light, ALL_SHOWN, () => 6)).toMatchObject({ character: { itemLevel: 2, gearScore: 2 }, computed: { itemLevel: false } });
+});
+
+test("a level a refresh took from the game files is still shown as theirs, and no API value repeats it", () => {
+  const equipment = fullKit().equipment.map((i, k) => (k < 2 ? { ...i, level: 60, levelFromFiles: true as const } : { ...i, level: 60 }));
+  const stored = { ...fullKit(), itemLevel: 60, gearScore: 60, equipment };
+  const view = withFileLevels(stored, () => 1);
+  expect(view.character).toBe(stored);
+  expect([...view.fromFiles]).toEqual(["HEAD", "NECK"]);
+  expect(view.computed).toMatchObject({ itemLevel: false, gearScore: false, unchecked: false, stored: 2 });
+  expect(numberNotes(view.character, view.computed)).toEqual({ made: null, withheld: null, unchecked: null,
+    files: "Ranked item level and Gear Score count the game files' item level for 2 worn items, as Blizzard's armory no longer sends it." });
+  // The numbers are Everloot's own and stay; the two levels go, with the mark, and the answer says what the numbers count.
+  const api = trustedNumbers(stored);
+  expect([api.itemLevel, api.gearScore]).toEqual([60, 60]);
+  expect(api.equipment.map((i) => i.level)).toEqual(SLOTS.map((_, k) => (k < 2 ? null : 60)));
+  expect(JSON.stringify(api)).not.toContain("levelFromFiles");
+  expect(gearNumbersNote(stored, ["gearScore"])).toBe("gearScore is worked out by Everloot, not sent by Blizzard. It counts item levels from the game files, which are left out here.");
+  expect(gearNumbersNote(stored, ["itemLevel", "gearScore"])).toContain("itemLevel and gearScore are worked out");
+  expect(gearNumbersNote({ ...stored, gearScore: null }, ["gearScore"])).toBeNull();
+  expect(gearNumbersNote({ ...stored, equipment: equipment.map((i) => ({ ...i, levelFromFiles: undefined })) }, ["gearScore"])).toBeNull();
+  // A stored number that could not be checked only may count them; a shirt counts for neither.
+  const unsure = { ...stored, equipment: equipment.map((i, k) => (k === 5 ? { ...i, level: null } : i)) };
+  expect(numberNotes(unsure, withFileLevels(unsure, () => null).computed).files).toContain("may count");
+  const shirt = { ...stored, equipment: [...fullKit().equipment.map((i) => ({ ...i, level: 60 })), { slot: "SHIRT", itemId: 1, name: "Shirt", level: 1, levelFromFiles: true as const, quality: "COMMON", inventoryType: "BODY" }] };
+  expect(gearNumbersNote(shirt, ["gearScore"])).toBeNull();
+  expect(trustedNumbers(shirt).equipment.at(-1)!.level).toBeNull();
 });

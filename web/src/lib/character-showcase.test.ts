@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { sampleShowcase } from "@/data/showcase";
+import { sampleShowcase } from "./character-showcase.fixture";
 import { averageItemLevel, buildShowcase, GEAR_SLOTS, isPublic, PAPER_DOLL, paperDoll, reputationGroups, SECTION_TITLES, type GearRow } from "./character-showcase";
 
 const NOW = new Date("2026-11-01T12:00:00Z");

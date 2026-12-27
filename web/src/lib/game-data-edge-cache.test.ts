@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { EdgeCacheStore } from "./cf-edge-cache";
 import { EDGE_KEY_ORIGIN, EDGE_TTL_SECONDS, edgeFileKey, edgeGeneration, readEdgeFile, writeEdgeFile } from "./game-data-edge-cache";
-import { forgetPrivateReads, parseSiteManifest, PRIVATE_MALFORMED, privateStoreFromEnv, readItemTips } from "./game-assets";
+import { forgetPrivateReads, parseSiteManifest, PRIVATE_MALFORMED, privateStoreFromEnv, readItemLevels, readItemTips } from "./game-assets";
 import { itemIndex, shard0, siteManifest } from "./game-assets.fixture";
 
 /** A Cache API fake: keeps responses by URL, as caches.default does at one location. */
@@ -252,4 +252,48 @@ describe("a shared item shard with a broken record", () => {
     expect((await readItemTips(assets, [25], open(null))).degraded).toBe(false);
     expect(files.shardReads).toBe(2);
   }));
+
+  for (const [where, newInstance, edge] of [["on the same instance", false, true], ["on a new instance", true, true], ["with no shared cache", false, false]] as const) {
+    test(`gives a repaired item's name after a minute ${where}`, () => atFivePast(async (pass) => {
+      const { files, assets, open } = itemFiles(BROKEN_SHARD);
+      const read = () => readItemLevels(assets, [9, 25], edge ? open() : open(null));
+      const before = await read();
+      expect(before.failed).toBe(true);
+      expect(before.levels.get(9)?.name).toBe("Linen Cloth");
+      expect(before.levels.has(25)).toBe(false);
+      files.shard = shard0;
+      // Within the minute the bucket is not asked on every search.
+      pass(59_000);
+      expect((await read()).failed).toBe(true);
+      expect(files.shardReads).toBe(1);
+      pass(2_000);
+      if (newInstance) forgetPrivateReads();
+      const after = await read();
+      expect(after.failed).toBe(false);
+      expect(after.levels.get(25)?.name).toBe("Worn Shortsword");
+      expect(files.shardReads).toBe(2);
+    }));
+  }
+
+  test("costs new instances one download a minute while it stays broken", () => atFivePast(async (pass) => {
+    const { files, assets, open } = itemFiles(BROKEN_SHARD);
+    const cold = () => { forgetPrivateReads(); return readItemLevels(assets, [25], open()); };
+    for (let i = 0; i < 4; i++) { expect((await cold()).failed).toBe(true); pass(250); }
+    expect(files.shardReads).toBe(1);
+    pass(60_000);
+    for (let i = 0; i < 4; i++) expect((await cold()).failed).toBe(true);
+    expect(files.shardReads).toBe(2);
+  }));
+
+  test("a shard or an index that is no such file is asked for again after a minute too", async () => {
+    for (const broken of ["shard", "index"] as const) await atFivePast(async (pass) => {
+      const { files, assets, open } = itemFiles(shard0);
+      const good = files[broken];
+      files[broken] = ["not one"];
+      expect((await readItemLevels(assets, [25], open())).failed).toBe(true);
+      files[broken] = good;
+      pass(61_000);
+      expect((await readItemLevels(assets, [25], open())).levels.get(25)?.name).toBe("Worn Shortsword");
+    });
+  });
 });

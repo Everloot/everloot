@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { pageMetadata } from "@/lib/seo";
 import { reportHeadline, reportHref } from "@/lib/auction-report";
 import { storedAuctionReport } from "@/lib/auction-report-store";
+import { reportArt } from "../report-art";
 import { ReportView } from "../view";
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ date: string }> };
@@ -11,5 +12,5 @@ export async function generateMetadata({ params }: Props) {
 }
 export default async function Page({ params }: Props) {
  const r = await storedAuctionReport((await params).date); if (!r) notFound();
- return <ReportView report={r} />;
+ return <ReportView report={r} art={reportArt(r)} />;
 }

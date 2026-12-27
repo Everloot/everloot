@@ -1,8 +1,8 @@
 import { NO_REPORTED_FACTS, type ItemFactState } from "@kb/item-facts";
-import { loadItemNames, PRIVATE_UNREACHABLE } from "./game-assets";
+import { FETCH_TIMEOUT_MS, loadItemNames, PRIVATE_UNREACHABLE, type ItemNames } from "./game-assets";
 import type { ItemSeen } from "./item-seen";
 import { loadItemSeen } from "./item-seen";
-import { loadItemView } from "./item-view-store";
+import { loadItemView, type ReadView } from "./item-view-store";
 import { CLIENT_TAXONOMY, developmentLeftovers, sortItems } from "./items";
 import gameBuild from "@/data/game-data/build-version.json";
 import { loadReportedItemFacts } from "./rollup-compute";
@@ -28,6 +28,22 @@ export async function loadListNames(): Promise<ListNames> {
     const { facts, ...rest } = await loadShownNames();
     return { ...rest, unreachable: facts.unreachable };
   }
+  return namesOf(stored, read);
+}
+
+/**
+ * Which items may show an icon, for a list whose icons are an extra: the stored view and the names file, and never the
+ * corpus. The view gets FETCH_TIMEOUT_MS, as every game-file read does, so slow storage never holds the list up. With
+ * no view, only the items the names file names have one; the list itself reads the same.
+ */
+export async function loadIconItems(): Promise<Pick<ShownNames, "showsTip">> {
+  const [stored, read] = await Promise.all([loadItemView({ waitMs: FETCH_TIMEOUT_MS }), loadItemNames(gameBuild.version)]);
+  if (stored) return namesOf(stored, read);
+  const matched = read === PRIVATE_UNREACHABLE ? null : read;
+  return { showsTip: (id) => Boolean(matched?.names.has(id)) };
+}
+
+function namesOf(stored: ReadView, read: ItemNames | null | typeof PRIVATE_UNREACHABLE): ListNames {
   // The same object while neither file was read again, so what a list works out from it is kept (itemListIndex).
   if (lastNames?.stored === stored && lastNames.read === read) return lastNames.names;
   const matched = read === PRIVATE_UNREACHABLE ? null : read;
@@ -41,6 +57,24 @@ export async function loadListNames(): Promise<ListNames> {
   return names;
 }
 let lastNames: { stored: object; read: unknown; names: ListNames } | null = null;
+
+/** How long a page waits for the item view, headers and body, before it goes on without the players' names. */
+const VIEW_TIMEOUT_MS = 5_000;
+
+/**
+ * The same names for a page that must open whatever state the stored files are in (a mount page, #2194): it never falls
+ * back to the aggregates or the uploads. With no view it gives the names file's names alone and `unreachable`.
+ */
+export async function loadStoredListNames(): Promise<ListNames> {
+  const [stored, read] = await Promise.all([
+    loadItemView({ fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(VIEW_TIMEOUT_MS) }) }).catch(() => null),
+    loadItemNames(gameBuild.version).catch((): typeof PRIVATE_UNREACHABLE => PRIVATE_UNREACHABLE),
+  ]);
+  if (stored) return namesOf(stored, read);
+  const matched = read === PRIVATE_UNREACHABLE ? null : read;
+  const named = (id: number) => Boolean(matched?.names.has(id));
+  return { agreed: new Map(), matched, degraded: true, unreachable: true, named: { has: named }, showsTip: named };
+}
 
 /** What every item list works out from the names and the seen items alone, whatever its category, filters or page. */
 export interface ItemListIndex {

@@ -119,7 +119,7 @@ test("every sort, filter and page link is nofollow, so a crawler does not walk t
 test("each money value is drawn once: no phone line repeats the columns", () => {
   const html = draw();
   // Three rows; the non-null amounts are cost 2, net 3, margin 2, profit 2 = 9 coin amounts.
-  expect(html.match(/class="whitespace-nowrap tabular-nums"/g)).toHaveLength(9);
+  expect(html.match(/class="money"/g)).toHaveLength(9);
   expect(html).not.toContain("Sales/day:");
 });
 

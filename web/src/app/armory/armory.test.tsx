@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { BLIZZARD_CREDIT } from "@/lib/armory";
+import { ARMORY_METRICS, BLIZZARD_CREDIT } from "@/lib/armory";
 import { armoryCharacter, armoryGuild, PROVEN } from "@/lib/armory.fixture";
 import { createCloudArmoryStore, createMemoryArmoryStore, type ArmoryStore, type MemoryArmoryStore } from "@/lib/armory-store";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
@@ -11,7 +11,8 @@ vi.mock("@/components/guild-profile", () => ({ default: () => <section aria-labe
 vi.mock("@/components/progression/GuildProgression", () => ({ default: () => <section data-guild-progression-hook /> }));
 
 vi.mock("next/link", () => ({
-  default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a>,
+  default: ({ href, children, className, "aria-current": current }: { href: string; children: ReactNode; className?: string; "aria-current"?: "page" }) =>
+    <a href={href} className={className} aria-current={current}>{children}</a>,
 }));
 vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("NEXT_NOT_FOUND"); },
@@ -24,6 +25,12 @@ vi.mock("@/lib/armory-store", async (importOriginal) => ({ ...(await importOrigi
 
 const sightings = vi.hoisted(() => ({ store: null as PlayerStore | null }));
 vi.mock("@/lib/player-store", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/player-store")>()), playerStore: () => sightings.store }));
+
+// Kill storage answers with no public history; a failed read is character-progress-read.test.tsx's subject.
+vi.mock("@/lib/progression-store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/progression-store")>()),
+  progressionStore: () => ({ characters: async () => [], region: async () => [], instance: async () => [] }),
+}));
 
 /** The order the guild page's later reads start in. */
 const started = vi.hoisted(() => [] as string[]);
@@ -132,8 +139,17 @@ describe("the character page", () => {
     } }));
     const out = await html(pages.character("eu", "velkara-duskmantle"));
     expect(out).toContain(`srcSet="${render}"`);
-    expect(out.indexOf('data-armory-progression-summary')).toBeLessThan(out.indexOf('data-paper-doll'));
-    expect(out).toContain('No public kill history');
+    // The gear comes straight after the head, its slots before the buttons that work on them, then the progression.
+    const order = ['data-character-head', 'id="armory-gear"', 'data-paper-doll', 'Compare equipped item', 'data-armory-progression-summary'].map((s) => out.indexOf(s));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // No shared kills: one line and the link to the full list, not a card per dungeon.
+    const progression = out.slice(order[4]);
+    expect(progression.slice(0, progression.indexOf('</section>'))).toContain('No public kill history');
+    expect(out).not.toContain('Tracked dungeons');
+    expect(out).toMatch(/href="#progress"[^>]*>Every dungeon &amp; raid/);
+    // A long rank breaks inside its pill instead of running over the next one.
+    expect(out).toContain('[&amp;_[data-badge]]:whitespace-normal');
     expect(out).toContain('data-armory-completion');
     expect(out).toContain('data-armory-rank-bar');
   });
@@ -647,6 +663,18 @@ describe("the boards", () => {
     expect(await html(pages.board("item-level"))).not.toContain("play history");
     holder.store = broken();
     expect(await html(pages.board("item-level"))).toContain(STORAGE_UNREACHABLE);
+  });
+
+  test("a phone picks the board from one closed menu that names the open one and keeps the filters", async () => {
+    const out = await html(pages.board("honorable-kills", { region: "eu", class: "mage" }));
+    const menu = out.match(/<nav aria-label="Armory rankings" data-link-menu[^>]*>[\s\S]*?<\/nav>/)![0];
+    expect(menu).toMatch(/^<nav[^>]*class="[^"]*lg:hidden/);
+    expect(menu).not.toMatch(/<details[^>]* open/);
+    expect(menu.match(/<summary[\s\S]*?<\/summary>/)![0]).toMatch(/Ranking: <span[^>]*>Honorable kills<\/span>/);
+    const links = [...menu.matchAll(/<a[^>]*>/g)].map((m) => m[0]);
+    expect(links).toHaveLength(ARMORY_METRICS.length);
+    for (const a of links) expect(a).toContain("?region=eu&amp;class=mage");
+    expect(links.filter((a) => a.includes('aria-current="page"'))).toEqual([expect.stringContaining('href="/armory/rankings/honorable-kills?')]);
   });
 
   test("with no region chosen US and EU stand side by side, each ranked on its own, so the bigger region never hides the other", async () => {

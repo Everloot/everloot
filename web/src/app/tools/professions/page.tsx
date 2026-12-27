@@ -3,7 +3,6 @@ import Link from "@/components/Link";
 import { redirect } from "next/navigation";
 import AdSlot from "@/components/AdSlot";
 import JsonLd from "@/components/JsonLd";
-import EmailCapture from "@/components/EmailCapture";
 import GameIcon from "@/components/game/GameIcon";
 import ClassContextChip from "@/components/classes/ClassContextChip";
 import { Badge, Card, Container, Contribute, Disclosure, Input, PageHeader, SectionHeading } from "@/components/ui";
@@ -66,9 +65,12 @@ export default async function ProfessionsPage(props: { searchParams: Promise<Sea
       <ClassContextChip read={read} here={withoutClassContext("/tools/professions", searchParams)} className="-mt-2 mb-6" />
 
       <div className="space-y-8">
-        <Card href={realmHouseHref("/tools/professions/delivery-cost", {}, realm, house)} className="space-y-1">
-          <h2 className="text-lg font-semibold text-fg">Crate and writ costs</h2>
-          <p className="text-sm text-fg-2">Compare material bundles and see what a delivery costs after its reward.</p>
+        <Card href={realmHouseHref("/tools/professions/delivery-cost", {}, realm, house)} className="flex items-center justify-between gap-4">
+          <div className="min-w-0 space-y-1">
+            <h2 className="text-lg font-semibold text-accent">Delivery cost</h2>
+            <p className="text-sm text-fg-2">Compare the material bundles for a Waylaid Crate or a Craftsman&apos;s Writ, and see what the delivery costs after its reward.</p>
+          </div>
+          <span aria-hidden="true" className="text-lg text-accent">→</span>
         </Card>
         <Card className="space-y-3">
           <h2 className="text-lg font-semibold text-fg">Plan a skill range</h2>
@@ -148,9 +150,6 @@ export default async function ProfessionsPage(props: { searchParams: Promise<Sea
           </Disclosure>
         </section>
 
-        <Card className="max-w-xl">
-          <EmailCapture toolSlug="professions" />
-        </Card>
         <AdSlot slot="belowTool" />
       </div>
     </Container>

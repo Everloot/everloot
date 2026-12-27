@@ -22,6 +22,9 @@ import { GAME_NAME_TITLE } from "@/components/EntityRelations";
 
 export const dynamic = "force-dynamic";
 
+/** The name line of a chain players confirm under other words than the game files' name it is shown with. */
+const CONFIRMED_NAME = `The name is shown from the English game files (build ${CLIENT_LAYER.build.version}), unconfirmed; players confirm the chain and its quests under another name.`;
+
 type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
@@ -31,7 +34,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   // A listed entry is a page, from the game files or three players' reports; nothing listed says noindex rather than cache a thin page.
   if (!entry) return { robots: { index: false, follow: true } };
   return {
-    ...pageMetadata({ title: `${entry.name} (quest chain)`, description: `The ${entry.name} quest chain in WoW: Forever and the quests in it${entry.confirmed ? ", as three installs reported it." : `. ${CLIENT_LABEL}.`}`, path: chainHref(entry.questLineId, entry.name), image: `${chainHref(entry.questLineId, entry.name)}/opengraph-image` }),
+    ...pageMetadata({ title: `${entry.name} (quest chain)`, description: `The ${entry.name} quest chain in WoW: Forever and the quests in it${entry.filesName ? ". Three installs confirm it; the name is from the game files, unconfirmed." : entry.confirmed ? ", as three installs reported it." : `. ${CLIENT_LABEL}.`}`, path: chainHref(entry.questLineId, entry.name), image: `${chainHref(entry.questLineId, entry.name)}/opengraph-image` }),
     robots: { index: true, follow: true },
   };
 }
@@ -77,14 +80,14 @@ export default async function QuestChainPage(props: Props) {
   // Not confirmed is not "not reported": some installs may have reported it (the line above counts them), and when the
   // reports could not be read the page cannot say either.
   const filesName = `The name and the quests are shown from the game files; ${catalog?.confirmations ? "not confirmed by three installs yet" : "player reports could not be read just now"}.`;
-  const summary = entry ? [what, observed, entry.confirmed ? name : filesName] : [];
+  const summary = entry ? [what, observed, !entry.confirmed ? filesName : entry.filesName ? CONFIRMED_NAME : name] : [];
 
   return (
     <EntityPage
       name={title}
       jsonLd={entry && { name: title, path: chainHref(entry.questLineId, entry.name), identifier: `quest_chain:${id}` }}
       header={{ trail, title, meta: ["Quest chain", questCount, known.levels ? `Level ${levelRange(known.levels)}` : null, <span key="id" className="tabular-nums">ID {id}</span>] }}
-      box={entry && <TooltipFrame name={entry.name} label={entry.confirmed ? `${entry.name}, as players reported it` : `${entry.name}, ${CLIENT_LABEL.toLowerCase()}`}><p>{questCount}</p></TooltipFrame>}
+      box={entry && <TooltipFrame name={entry.name} label={entry.filesName ? `${entry.name}, confirmed by players, name from the game files` : entry.confirmed ? `${entry.name}, as players reported it` : `${entry.name}, ${CLIENT_LABEL.toLowerCase()}`}><p>{questCount}</p></TooltipFrame>}
       facts={entry && [
         { label: "Quests", value: count, numeric: true },
         ...(known.levels ? [{ label: "Levels", value: levelRange(known.levels), numeric: true }] : []),

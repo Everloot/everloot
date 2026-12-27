@@ -44,7 +44,7 @@ test("chat reads no stored keys in a document that came with a public page's pol
 
 test("the key settings read no stored keys in a document that came with a public page's policy", async () => {
   navigated("/database/items", "/account");
-  await mount(<ChatKeys />);
+  await mount(<ChatKeys names={[]} />);
   expect(reads).not.toHaveBeenCalled();
 });
 
@@ -55,6 +55,6 @@ test("in a document loaded at a protected page, both read the stored keys as bef
   act(() => root?.unmount());
   reads.mockClear();
   navigated("/account", "/account");
-  await mount(<ChatKeys />);
+  await mount(<ChatKeys names={[]} />);
   expect(reads).toHaveBeenCalled();
 });

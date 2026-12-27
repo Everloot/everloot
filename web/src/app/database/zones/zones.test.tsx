@@ -308,9 +308,14 @@ test("an item two sources drop is one row and one in the count, with each source
   const detail = page.slice(page.indexOf("data-item-sources"));
   expect(detail).toContain('href="/database/npcs/100"');
   expect(detail).toContain('href="/database/objects/77"');
-  expect(detail).toContain("100.0% (43.9%–100.0%) · few windows · 3 of 3 windows · 3 installs");
-  // The single-source item keeps its own columns.
+  expect(detail).toContain("100.0% (43.9%–100.0%) · small sample · 3 of 3 loots · 3 installs");
+  // The single-source item keeps its own columns, and on a phone its source and numbers sit under its name.
   expect(page).toContain('href="/database/items/2589"');
+  const under = page.slice(page.indexOf('href="/database/items/2589"')).match(/<div class="dt-meta">(.*?)<\/div>/)![1];
+  expect(under).toContain('href="/database/npcs/100"');
+  expect(under).toContain("100.0% (43.9%–100.0%) · small sample · 3 of 3 loots · 3 installs");
+  // The item with two sources opens them there too.
+  expect(page.slice(page.indexOf('href="/database/items/750"'))).toMatch(/<div class="dt-meta"><details data-item-sources/);
 });
 
 test("the Items tab pages 50 to a page like the database lists; a bad or past-the-end page is a 404", async () => {

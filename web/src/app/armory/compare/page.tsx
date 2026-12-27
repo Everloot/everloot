@@ -21,7 +21,7 @@ import { RankBadges, type RankBadge } from "../[region]/[slug]/sheet";
 import { LEFT, readTimes, RIGHT, WEAPONS } from "../profile";
 import { ArmoryCredit, armoryMetadata, first, newest, NOT_FOUND_METADATA, RegionRuleset, Unreachable } from "../parts";
 import ComparePicks from "./picker";
-import { compareSide, type Side } from "./sides";
+import { compareHref, compareSide, type Side } from "./sides";
 
 /** Read on every request, so a hidden character is gone at once. */
 export const dynamic = "force-dynamic";
@@ -73,12 +73,12 @@ function rankBadges(c: ArmoryCharacter, ranks: ArmoryRank[]): RankBadge[] {
 }
 
 /** Who the side is, its ranks and its talent points per tree in the trees' own order; or why it is not shown. */
-function SideHead({ which, side, ranks }: { which: "a" | "b"; side: Loaded; ranks: RankBadge[] }) {
+function SideHead({ which, side, ranks, other }: { which: "a" | "b"; side: Loaded; ranks: RankBadge[]; other: ArmoryCharacter | null }) {
   const c = side.character;
   if (!isCharacter(c)) {
     if (c === null) return <div />;
     return <Card>
-      <p data-compare-missing={which} role="status" className="text-sm text-fg-2">
+      <p data-compare-missing={which} role="status" className="text-sm text-fg-2 [overflow-wrap:anywhere]">
         {c === "unreachable" ? "Storage did not answer for this character. Try again in a moment."
           : `No stored character at ${side.raw}. It may be hidden, or not added yet.`}
       </p>
@@ -87,7 +87,7 @@ function SideHead({ which, side, ranks }: { which: "a" | "b"; side: Loaded; rank
   const trees = c.details?.talents?.trees ?? [];
   return <section aria-label={fullName(c)} data-compare-side={which} className="min-w-0 space-y-3 rounded-card border border-line bg-panel p-4">
     <div className="space-y-1">
-      <h2 className="text-h2"><Link href={armoryCharacterPath(c.region, c.slug)} className={`underline decoration-edge underline-offset-4 hover:decoration-fg ${classText(classTokenOfName(c.class))}`}>{fullName(c)}</Link></h2>
+      <h2 className="text-h2 [overflow-wrap:anywhere]"><Link href={armoryCharacterPath(c.region, c.slug)} className={`underline decoration-edge underline-offset-4 hover:decoration-fg ${classText(classTokenOfName(c.class))}`}>{fullName(c)}</Link></h2>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-2">
         <span>Level {c.level} {c.race} {c.class}</span>
         <RegionRuleset region={c.region} ruleset={c.ruleset} />
@@ -97,7 +97,8 @@ function SideHead({ which, side, ranks }: { which: "a" | "b"; side: Loaded; rank
       <span className="font-mono tabular-nums text-fg">{trees.map((t) => t.points).join(" / ")}</span>{" "}
       <span className="text-fg-2">{trees.map((t) => t.name).join(" / ")}</span>
     </p>}
-    <RankBadges ranks={ranks} />
+    <RankBadges ranks={ranks} wrap />
+    {other && <p className="text-sm"><Link href={compareHref(other)} className="inline-flex min-h-11 items-center text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Compare {other.name} with someone else</Link></p>}
   </section>;
 }
 
@@ -123,11 +124,14 @@ function FactsTable({ a, b, computed = [undefined, undefined] }: { a: ArmoryChar
   const few = ([[a, computed[0]], [b, computed[1]]] as const).filter(([c, x]) => c && x?.withheld);
   const cell = (c: ArmoryCharacter | null, value: (c: ArmoryCharacter) => ReactNode, side: Computed, key: "itemLevel" | "gearScore" | null) => {
     const v = c ? value(c) : null;
-    const mark = key === null ? "" : side?.[key] ? "*" : side?.unchecked ? "†" : "";
+    const mark = key === null ? "" : side?.[key] ? "*" : side?.unchecked ? "†" : side?.stored ? "‡" : "";
     return <td className="px-3 py-2 text-right font-mono tabular-nums">{v === null ? <span className="font-sans text-fg-2">{c ? missing(side, key) : "—"}</span> : <>{v}{mark}</>}</td>;
   };
   const made = ([[a, computed[0]], [b, computed[1]]] as const).filter(([c, x]) => c && (x?.itemLevel || x?.gearScore));
   const unchecked = ([[a, computed[0]], [b, computed[1]]] as const).filter(([c, x]) => c && x?.unchecked);
+  // A stored number that counts levels a refresh took from the game files; one marked † says so in its own note.
+  const counted = ([[a, computed[0]], [b, computed[1]]] as const).filter(([c, x]) => c && x?.stored && !x.unchecked && ((c.itemLevel !== null && !x.itemLevel) || (c.gearScore !== null && !x.gearScore)));
+  const items = (n: number) => `${n} worn ${n > 1 ? "items" : "item"}`;
   return <section aria-labelledby="compare-facts" className="space-y-3">
     <SectionHeading id="compare-facts">At a glance</SectionHeading>
     <div className="overflow-x-auto rounded-card border border-line bg-panel">
@@ -146,12 +150,16 @@ function FactsTable({ a, b, computed = [undefined, undefined] }: { a: ArmoryChar
     </div>
     {few.length > 0 && <p className="text-meta text-muted">— Not enough item levels known yet to give this number ({few.map(([c, x]) => `${c!.name}: ${x!.slots} of 17 slots`).join("; ")}).</p>}
     {made.length > 0 && <p className="text-meta text-muted">* Computed on this page from the game files&apos; item levels, as Blizzard&apos;s armory no longer sends them, leaving out items with no known level ({made.map(([c, x]) => `${c!.name}: computed from ${x!.slots} of 17 slots`).join("; ")}); not ranked until a read stores them.</p>}
-    {unchecked.length > 0 && <p className="text-meta text-muted">† From an earlier armory read, and could not be checked against the gear worn now ({unchecked.map(([c, x]) => `${c!.name}: item levels known for ${x!.slots} of 17 slots`).join("; ")}).</p>}
+    {unchecked.length > 0 && <p className="text-meta text-muted">† From an earlier armory read, and could not be checked against the gear worn now ({unchecked.map(([c, x]) => `${c!.name}: item levels known for ${x!.slots} of 17 slots${x!.stored ? `, ${items(x!.stored)} from the game files` : ""}`).join("; ")}).</p>}
+    {counted.length > 0 && <p className="text-meta text-muted">‡ Counts the game files&apos; item level where Blizzard&apos;s armory no longer sends one ({counted.map(([c, x]) => `${c!.name}: ${items(x!.stored!)}`).join("; ")}).</p>}
   </section>;
 }
 
 const qualityName = (q: string | null | undefined): Quality | undefined => QUALITIES.find((x) => x === q?.toLowerCase());
 type Item = ArmoryCharacter["equipment"][number];
+
+/** The slots compared, in the sheet's order. A shirt and a tabard are looks: no item level or Gear Score counts them. */
+const COMPARED = [...LEFT, ...RIGHT, ...WEAPONS].filter((slot) => slot !== "SHIRT" && slot !== "TABARD");
 
 /** One side's item in a slot: its icon in its quality's border, its name in its quality's colour, its item level. */
 function ItemCell({ owner, item, tip, unknownIcon, fromFiles = false }: { owner: ArmoryCharacter | null; item: Item | undefined; tip: Tip | undefined; unknownIcon: string | null; fromFiles?: boolean }) {
@@ -197,7 +205,7 @@ function GearPairs({ a, b, tips, unknownIcon, fromFiles = [new Set(), new Set()]
     {(fromFiles[0].size > 0 || fromFiles[1].size > 0) && <p className="text-meta text-muted">
       Blizzard&apos;s armory no longer sends item levels, so the levels underlined with dots are the game files&apos; levels for the same items.
     </p>}
-    <ol className="grid gap-2">{[...LEFT, ...RIGHT, ...WEAPONS].map((slot) => {
+    <ol className="grid gap-2">{COMPARED.map((slot) => {
       const ia = ga.get(slot), ib = gb.get(slot);
       return <li key={slot} data-compare-slot={slot} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 rounded-control border border-line bg-panel px-3 py-2 sm:grid-cols-[minmax(0,1fr)_3rem_minmax(0,1fr)]">
         <p className="col-span-full text-cell-2 text-muted">{slotLabel(slot)}</p>
@@ -259,8 +267,8 @@ export default async function ArmoryComparePage(props: { searchParams: Promise<S
       <article className="space-y-8">
         <PageHeader trail={trail} title="Compare characters" lede="Two armory characters side by side: gear slot by slot, the numbers and the ranks." />
         <div className="grid gap-4 sm:grid-cols-2">
-          <SideHead which="a" side={la} ranks={ra} />
-          <SideHead which="b" side={lb} ranks={rb} />
+          <SideHead which="a" side={la} ranks={ra} other={b} />
+          <SideHead which="b" side={lb} ranks={rb} other={a} />
         </div>
         {(!a || !b) && keep && <ComparePicker keep={keep} q={q} />}
         <FactsTable a={va?.character ?? null} b={vb?.character ?? null} computed={[va?.computed, vb?.computed]} />

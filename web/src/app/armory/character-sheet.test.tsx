@@ -125,8 +125,12 @@ test("a public history with no kills shows zero dungeons and holds back an incom
   const afterOpening = new Date("2026-12-10T12:00:00Z");
   const out = renderToStaticMarkup(<ProgressionSummary data={emptyHistory} instances={[]} now={afterOpening} />);
   expect(out).toMatch(/Dungeons cleared <span[^>]*>0 \/ 5/);
-  expect(out).toMatch(/Current-tier raids cleared <span[^>]*>— \/ 3/);
+  expect(out).toMatch(/Current-tier raids <span[^>]*>Not tracked yet</);
   expect(out).toContain("Boss list unverified");
+  // No checklist to count against: the label says so, where it used to show a bare dash that read like a score.
+  const untracked = renderToStaticMarkup(<ProgressionSummary data={{ ...emptyHistory, summary: null }} instances={[]} now={afterOpening} />);
+  expect(untracked).toMatch(/Dungeons cleared <span[^>]*>Not tracked yet</);
+  expect(untracked).not.toContain("— /");
 });
 
 test("Completionist shows distinct collection counts and a recorded final attunement quest", () => {
@@ -171,15 +175,24 @@ test("progression cards use the small released map art and keep held-back artwor
   });
   const assets: Pick<SiteAssets, "loadingScreens"> = { loadingScreens: new Map([[33, thumbnail(33, false)], [249, thumbnail(249, true)]]) };
   const instances = characterProgression(progressionCatalogue(null), null);
-  const html = renderToStaticMarkup(<ProgressionSummary data={noKills} instances={instances} now={new Date("2026-12-03")} thumbnailFor={(id) => {
+  const html = renderToStaticMarkup(<ProgressionSummary data={{ synced: true, summary: { cleared: 0, total: 5 }, instances: [] }} instances={instances} now={new Date("2026-12-03")} thumbnailFor={(id) => {
     const art = loadingArt(assets, id);
     return art?.small?.url ?? art?.url;
   }} />);
   expect(html).toMatch(/role="tablist"[^>]*aria-label="Progression type"/);
   expect(html).toContain("33-small.webp");
+  expect(html).toContain("Art © Blizzard Entertainment");
+  expect(html).not.toContain("Loading art");
   expect(html).not.toContain("249-small.webp");
   expect(html).toContain("Shadowfang Keep");
   expect(html).toContain("Boss checklist");
+});
+
+test("with no public kill history Progression is one line that claims no zero, with a link to the full list", () => {
+  const html = renderToStaticMarkup(<ProgressionSummary data={noKills} instances={[]} now={new Date("2026-12-20")} />);
+  expect(html).toContain("No public kill history.");
+  expect(html).toContain('href="#progress"');
+  expect(html).not.toMatch(/<li|<img|role="tab"|0 \/ /);
 });
 
 test("a synced dungeon card shows partial boss progress and its recorded dates", () => {
@@ -254,4 +267,11 @@ test("no rank by a stored number the worn gear proves wrong; the other ranks sta
   const facts = renderToStaticMarkup(<CharacterFacts character={kept.character} lastRead={null} now={0} computed={kept.computed} />);
   expect(facts).toMatch(/Ranked item level<\/dt><dd[^>]*>4</);
   expect(facts.slice(0, facts.indexOf("<details"))).toContain("Ranked item level and Gear Score are from an earlier armory read and could not be checked against the gear worn now: item levels are known for 8 of 17 slots.");
+});
+
+test("a stored number that counts game-file levels kept by a refresh says so in the open", () => {
+  const equipment = armoryCharacter().equipment.map((i, k) => (k ? i : { ...i, levelFromFiles: true as const }));
+  const view = withFileLevels(armoryCharacter({ itemLevel: 7, gearScore: 8, equipment }), () => null);
+  const facts = renderToStaticMarkup(<CharacterFacts character={view.character} lastRead={null} now={0} computed={view.computed} />);
+  expect(facts.slice(0, facts.indexOf("<details"))).toContain("Ranked item level and Gear Score count the game files&#x27; item level for 1 worn item, as Blizzard&#x27;s armory no longer sends it.");
 });

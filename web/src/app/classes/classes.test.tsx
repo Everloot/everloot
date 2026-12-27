@@ -27,6 +27,7 @@ import { navItems, phoneGroups } from "@/components/Header";
 import { classesIndexable, classRaces, classSpellLevels, hubIndexable } from "@/lib/class-hub";
 import { CLASS_CONTEXT_SLOT, classLabel, contextLinks } from "@/lib/class-context";
 import { RACE_TABLE, RACIAL_NOTES } from "@/lib/race-traits";
+import { CLIENT_PROFESSIONS } from "@/lib/professions";
 import { TALENT_CLASSES, loadCatalog } from "@/lib/talents/catalogs";
 import { fixture } from "@/lib/talents/fixture";
 import { encodeBuild, encodeOrder } from "@/lib/talents/share";
@@ -136,7 +137,7 @@ describe("class hubs", () => {
     const html = await hub("mage");
     const page = visible(html.replace(section(html, "talents"), ""));
     // The shared empty state (guides-empty.test.tsx holds its words), named for the class.
-    expect(visible(section(html, "guides"))).toContain("No Mage guide is reviewed yet.");
+    expect(visible(section(html, "guides"))).toContain("We don't have a Mage guide yet.");
     expect(section(html, "guides")).toContain("data-guides-empty");
     // The line under the title does not promise guides that are not there.
     expect(ledeOf(html)).toContain("talent calculator");
@@ -150,6 +151,17 @@ describe("class hubs", () => {
     // The game files' racial traits for the races that can play it are content a search can land on.
     expect(m.robots).toEqual({ index: true, follow: true });
     complete("/classes/mage", m);
+  });
+
+  test("a hub leads with talents, spells, professions and gear; guides come first only once there is one", async () => {
+    const order = (html: string) => [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("section[aria-labelledby]")].map((s) => s.getAttribute("aria-labelledby"));
+    const html = await hub("mage");
+    expect(order(html)).toEqual(["talents", "spells", "professions", "gear", "plan", "forever", "races", "guides"]);
+    expect(String((await hubMetadata("mage")).description)).not.toMatch(/guide/i);
+    const professions = section(html, "professions");
+    for (const p of CLIENT_PROFESSIONS) expect(professions, p.name).toContain(`href="/tools/professions/${p.slug}?class=mage"`);
+    stubGuides(SOME);
+    expect(order(await hub("mage"))).toEqual(["guides", "talents", "spells", "professions", "gear", "plan", "forever", "races"]);
   });
 
   test("a hub with neither a reviewed guide nor any racial trait stays out of search, and so does the index", () => {
@@ -174,7 +186,7 @@ describe("class hubs", () => {
     expect(mage).not.toContain("data-guides-empty");
     expect(ledeOf(mage)).toContain("1 reviewed Mage guide, the talent calculator");
     expect(visible(section(await hub("warrior"), "guides"))).toContain("Dungeons · Levels 20–60 · Tank, Damage");
-    expect(visible(section(await hub("priest"), "guides"))).toContain("No Priest guide is reviewed yet.");
+    expect(visible(section(await hub("priest"), "guides"))).toContain("We don't have a Priest guide yet.");
     expect((await hubMetadata("mage")).robots).toEqual({ index: true, follow: true });
     expect((await hubMetadata("warrior")).robots).toEqual({ index: true, follow: true });
     expect((await hubMetadata("priest")).robots).toEqual({ index: true, follow: true });
@@ -355,9 +367,10 @@ describe("the class index", () => {
       expect(entry?.querySelector(`a[href="/changes?q=${classLabel(slug)}"]`)).toBeTruthy();
       for (const tree of (await loadCatalog(slug)).trees) expect(entry?.textContent).toContain(tree.name);
     }
-    const note = doc.querySelector("[data-guides-empty]");
-    expect(note?.textContent).toContain("No guide is reviewed yet.");
-    expect(note?.querySelector('a[href="/classes"]')).toBeNull();
+    // With no guide the index says nothing about guides: not on the page, not in its description.
+    expect(doc.querySelector("[data-guides-empty]")).toBeNull();
+    expect(doc.body.textContent).not.toMatch(/reviewed|contract/i);
+    expect((await indexRoute.generateMetadata()).description).not.toMatch(/guide/i);
     expect(ledeOf(empty)).not.toMatch(/guide/i);
     expect(empty).not.toMatch(/\d+ reviewed guides?/);
     // No guide yet, but every hub carries its races' traits, so the index is indexed too.

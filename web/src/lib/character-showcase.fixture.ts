@@ -1,8 +1,5 @@
-import { CLIENT_TAXONOMY } from "@/lib/items";
-import type { GearRow, GearSlot, ShowcaseInput } from "@/lib/character-showcase";
-
-/** Said at the top of every sample page (character profile design, 2026-10-24). */
-export const SAMPLE_NOTE = "Sample data. Everything on this page is made up to show the shape; real character pages fill from players' own addon uploads after launch.";
+import type { GearRow, GearSlot, ShowcaseInput } from "./character-showcase";
+import { CLIENT_TAXONOMY } from "./items";
 
 /** The sample's dates: a fixed number of days before the visit, so the sample never goes stale. */
 const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
@@ -27,8 +24,8 @@ const GEAR: [GearSlot, number, number][] = [
 const MOLTEN_CORE = ["Lucifron", "Magmadar", "Gehennas", "Garr", "Shazzrah", "Baron Geddon", "Sulfuron Harbinger", "Golemagg the Incinerator", "Majordomo Executus", "Ragnaros"];
 
 /**
- * The sample character for /showcase/character (character profile design, 2026-10-24): Examplechar of Sampleguild
- * on the realm Showcase. Everything here is made up to show the page's shape, and the names say so: factions,
+ * Test data: a made-up character with every section filled, Examplechar of Sampleguild on the realm Showcase. No page
+ * shows it. The names say it is made up: factions,
  * achievements and titles are "Sample ...". Item ids and boss names are real game data so links and strips read
  * true; item levels, stats, ranks and counts are made-up round numbers. The shirt, tabard and ranged slots are
  * empty, the talents are older than two weeks, and mounts and pets are unsupported, so the sample shows those
@@ -39,7 +36,7 @@ export function sampleShowcase(now: Date): ShowcaseInput {
   const gear: GearRow[] = GEAR.map(([slot, itemId, itemLevel]) => ({ slot, itemId, name: null, quality: fileQuality(itemId), itemLevel }));
   return {
     sample: true,
-    path: "/showcase/character",
+    path: "/characters/forever/showcase/examplechar",
     name: "Examplechar",
     title: "Sample Title",
     level: 60,

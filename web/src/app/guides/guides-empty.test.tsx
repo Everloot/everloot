@@ -20,14 +20,14 @@ const hrefs = (html: string) => [...new DOMParser().parseFromString(html, "text/
 const slug = TALENT_CLASSES[0]!;
 const name = classLabel(slug);
 
-const WHAT = "A guide is Everloot's own advice on one talent plan for one class: who it is for, why it fits an activity, how to play it and what we do not know yet. It is reviewed before it is published.";
-const HOW = "To offer one, read the guide contract, plan the build in the Talent calculator and send the Guide submission form with your sources and a link to your draft.";
+const WHAT = "A guide is Everloot's own advice on one talent plan for one class: who it is for, why it fits an activity, how to play it and what we do not know yet. We review each one before it goes up.";
+const HOW = "Want to write one? Read what a guide needs, plan the build in the Talent calculator and send the Guide submission form with your sources and a link to your draft.";
 
 describe("the shared guides empty state", () => {
-  test("says what a reviewed guide is and how one is offered, linking the contract, the calculator and the submission form", () => {
+  test("says what a reviewed guide is and how one is offered, linking what a guide needs, the calculator and the submission form", () => {
     const html = renderToStaticMarkup(<GuidesEmpty />);
     expect(html).toContain("data-guides-empty");
-    expect(text(html)).toContain(`No guide is reviewed yet. ${WHAT} ${HOW}`);
+    expect(text(html)).toContain(`We don't have a class guide yet. ${WHAT} ${HOW}`);
     expect(hrefs(html)).toEqual([GUIDE_CONTRACT_URL, "/tools/talents", GUIDE_SUBMISSION_URL]);
     expect(GUIDE_CONTRACT_URL).toBe("https://github.com/Everloot/everloot/blob/main/docs/GUIDES.md");
     expect(GUIDE_SUBMISSION_URL).toBe("https://github.com/Everloot/everloot/issues/new?template=guide-submission.yml");
@@ -36,13 +36,13 @@ describe("the shared guides empty state", () => {
 
   test("on the guides index it also links the class pages", () => {
     const html = renderToStaticMarkup(<GuidesEmpty classes />);
-    expect(text(html)).toContain(`${HOW} Each class page lists its guides once one is reviewed.`);
+    expect(text(html)).toContain(`${HOW} Each class page lists its guides once it has one.`);
     expect(hrefs(html)).toEqual([GUIDE_CONTRACT_URL, "/tools/talents", GUIDE_SUBMISSION_URL, "/classes"]);
   });
 
   test("on a class hub it names the class and opens the calculator on that class", () => {
     const html = renderToStaticMarkup(<GuidesEmpty classSlug={slug} />);
-    expect(text(html)).toContain(`No ${name} guide is reviewed yet. ${WHAT} To offer one, read the guide contract, plan the build in the ${name} talent calculator and send the Guide submission form`);
+    expect(text(html)).toContain(`We don't have a ${name} guide yet. ${WHAT} Want to write one? Read what a guide needs, plan the build in the ${name} talent calculator and send the Guide submission form`);
     expect(hrefs(html)).toEqual([GUIDE_CONTRACT_URL, `/tools/talents/${slug}`, GUIDE_SUBMISSION_URL]);
   });
 

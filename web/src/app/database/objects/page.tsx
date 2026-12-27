@@ -3,12 +3,12 @@ import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import { trailFor } from "@/lib/breadcrumbs";
 import { objectList } from "@kb/object-page";
-import { Container, DataTable, DataTitle, FilterBar, ResultStrip, type Column, stripBelow } from "@/components/ui";
+import { Container, DataTable, DataTitle, FilterBar, ResultStrip, stripBelow } from "@/components/ui";
 import { loadObjectFacts, OBJECT_KIND_LABELS, objectTraits, type ObjectTraits } from "@/lib/objects";
 import { objectNames } from "@/lib/names";
 import { MAX_QUERY } from "@/lib/lore";
 import { LINK } from "../entity";
-import { byRank, nameMatches, Respelled, listMetadata, listQuery, NameCell, nextSort, NoMatches, NoObservations, paged, plural, sortRows, twinDetails, TwinDetail, Unreadable, type ListQuery, type Search } from "../list-parts";
+import { byRank, DASH, listColumns, nameMatches, Respelled, listMetadata, listQuery, NameCell, nameOrder, nextSort, NoMatches, NoObservations, paged, phoneLine, plural, sortRows, twinDetails, TwinDetail, Unreadable, type ListQuery, type Search } from "../list-parts";
 import { OBJECT_SORT_KEYS } from "@/lib/database-filters";
 import { objectListHref as href } from "../list-hrefs";
 
@@ -58,7 +58,7 @@ export default async function ObjectsPage(props: { searchParams?: Promise<Search
   const { ranked, respelled } = nameMatches(all, text, id, (o) => names.get(o.objectId));
   const matched = text ? all.filter((o) => o.objectId === id || ranked!.has(o)) : all;
   const sort = q.sort ?? DEFAULT_SORT;
-  const key = (o: Row): string | number | null => sort.key === "name" ? names.get(o.objectId)?.toLowerCase() ?? null
+  const key = (o: Row): string | number | null => sort.key === "name" ? nameOrder(names.get(o.objectId))
     : sort.key === "type" ? kindOf(o) : sort.key === "zone" ? zoneOf(o) : sort.key === "skill" ? skillOf(o)
     : sort.key === "windows" ? o.windows : sort.key === "items" ? o.items : sort.key === "installs" ? o.reporters : o.objectId;
   const rows = byRank(sortRows(matched, key, sort.desc, (o) => o.objectId), ranked, Boolean(q.sort));
@@ -67,25 +67,24 @@ export default async function ObjectsPage(props: { searchParams?: Promise<Search
   // Names that repeat on this page (two Battered Chests) say their zone beside the name, or their ID when that is the same.
   const twins = twinDetails(shown, (o) => names.get(o.objectId), (o) => o.objectId, [zoneOf]);
 
-  const dash = <span className="text-muted">—</span>;
-  const columns: Column<Row>[] = [
+  const columns = listColumns<Row>([
     { key: "name", header: "Object", sortable: true, cell: (o) => {
       const name = names.get(o.objectId);
       // An object with no agreed name is listed by its id, with a line saying why.
       return (
         <span title={name ? undefined : NO_NAME}>
-          <NameCell href={`/database/objects/${o.objectId}`} after={!name ? <span className="text-meta text-muted">no agreed name yet</span> : twins.has(o.objectId) && <TwinDetail>{twins.get(o.objectId)}</TwinDetail>}>{name ?? `Object ${o.objectId}`}</NameCell>
+          <NameCell linked href={`/database/objects/${o.objectId}`} after={!name ? <span className="text-meta text-muted">no agreed name yet</span> : twins.has(o.objectId) && <TwinDetail>{twins.get(o.objectId)}</TwinDetail>}>{name ?? `Object ${o.objectId}`}</NameCell>
         </span>
       );
     } },
-    { key: "type", header: "Type", sortable: true, cell: (o) => kindOf(o) ?? dash },
+    { key: "type", header: "Type", sortable: true, cell: (o) => kindOf(o) ?? DASH, value: kindOf, phone: kindOf },
     // The lowest rank among 3 or more installs that gathered it: what players had, not a requirement.
-    { key: "skill", header: "Lowest skill", numeric: true, sortable: true, cell: (o) => skillOf(o) ?? dash },
-    { key: "windows", header: "Loot windows", numeric: true, sortable: true, cell: (o) => o.windows },
-    { key: "items", header: "Items seen", numeric: true, sortable: true, cell: (o) => o.items },
-    { key: "zone", header: "Zone", sortable: true, cell: (o) => zoneOf(o) ?? dash },
-    { key: "installs", header: "Installs", numeric: true, sortable: true, cell: (o) => o.reporters },
-  ];
+    { key: "skill", header: "Lowest skill", numeric: true, sortable: true, cell: (o) => skillOf(o) ?? DASH, value: skillOf, phone: (o) => (skillOf(o) === null ? null : `Lowest skill ${skillOf(o)}`) },
+    { key: "windows", header: "Loot windows", numeric: true, sortable: true, cell: (o) => o.windows, value: (o) => o.windows, phone: (o) => plural(o.windows, "loot window") },
+    { key: "items", header: "Items seen", numeric: true, sortable: true, cell: (o) => o.items, value: (o) => o.items, phone: (o) => plural(o.items, "item") },
+    { key: "zone", header: "Zone", sortable: true, cell: (o) => zoneOf(o) ?? DASH, value: zoneOf, phone: zoneOf },
+    { key: "installs", header: "Installs", numeric: true, sortable: true, cell: (o) => o.reporters, value: (o) => o.reporters, phone: (o) => plural(o.reporters, "install ID") },
+  ], all);
   const keep = Object.fromEntries(new URLSearchParams(href({ ...q, q: undefined, page: 1 }).split("?")[1] ?? ""));
   const strip = <ResultStrip total={rows.length} noun={rows.length === 1 ? "object" : "objects"} page={q.page} perPage={per} href={(page) => href({ ...q, page })} sizeHref={(n) => href({ ...q, per: n, page: 1 })} label="Object pages" />;
   const empty = facts.unreachable ? <Unreadable />
@@ -98,7 +97,7 @@ export default async function ObjectsPage(props: { searchParams?: Promise<Search
   return (
     <Container width="data">
       <article>
-        <DataTitle title="Objects" trail={trailFor("/database/objects")!} aside={strip} />
+        <DataTitle inDatabase title="Objects" trail={trailFor("/database/objects")!} aside={strip} />
         <FilterBar
           label="Object filters"
           search={{ action: "/database/objects", value: q.q, placeholder: "Name or id", label: "Find an object by name or id", keep }}
@@ -116,7 +115,7 @@ export default async function ObjectsPage(props: { searchParams?: Promise<Search
             rowKey={(o) => String(o.objectId)}
             sort={{ key: sort.key, direction: sort.desc ? "desc" : "asc" }}
             sortHref={(k, dir) => here({ sort: nextSort(k, dir, DEFAULT_SORT) })}
-            meta={(o) => [kindOf(o), zoneOf(o), `${plural(o.windows, "loot window")} · ${plural(o.items, "item")} · ${plural(o.reporters, "install ID")}`].filter(Boolean).join(" · ")}
+            meta={phoneLine(columns)}
             empty={empty}
           />
         </div>

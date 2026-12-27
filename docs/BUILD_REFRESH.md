@@ -57,7 +57,7 @@ not touch tests, the starter builds, the asset URL or any bucket.
    counts from the files need a matching edit; the 70790 bump (`git show 62e3c4ac --stat`) touched
    `web/src/lib/raid.test.ts`, `web/src/lib/race-traits.test.ts`, `web/src/lib/world-map.test.ts`,
    `web/src/app/classes/classes.test.tsx`, `web/src/app/classes/group/group.test.tsx`, the two profession page
-   tests and `kb/test/class-races-tool.test.ts`. The pull request's `verify` check names the ones a build needs
+   tests and `kb/test/class-races-tool.test.ts`. The pull request's `web-tests` and `kb` checks name the ones a build needs
    (#871 opened red on `kb/test/curated-builds.test.ts`, which is step 5). Verify: `npm test` in `web/` and
    `kb/` pass on the branch, and CI on the pull request is green.
 

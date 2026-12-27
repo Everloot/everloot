@@ -85,6 +85,15 @@ export function realmLabel(name: string): string {
 }
 
 /**
+ * "WoW Forever" in front of a realm's label, for a page title: a realm whose own name starts with the word ("Forever US
+ * PvP") reads "WoW Forever US PvP", not "WoW Forever Forever US PvP".
+ */
+export const foreverRealm = (label: string): string => (/^forever\b/i.test(label) ? `WoW ${label}` : `WoW Forever ${label}`);
+
+/** A realm's label in a title that already says "WoW Forever": "Forever US PvP" is "US PvP". */
+export const realmInTitle = (label: string): string => label.replace(/^forever\s+/i, "");
+
+/**
  * The words that tell `name` from the other realms of one list, or null when its short label already does. "CAMWOW US1
  * Realm 4 PvP" beside "CAMWOW EU1 Realm 4 PvP" is "US1"; where the server does not tell them apart, the full name does, and a
  * realm recorded by nothing but its short name stays as it is.

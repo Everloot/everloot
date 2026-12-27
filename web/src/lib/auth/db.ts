@@ -4,7 +4,8 @@ import { supabaseCa } from "./supabase-ca";
 
 // Better Auth 1.7 asks a custom store for one atomic check-and-count per request.
 export type RateLimitStore = {
-  consume(key: string, rule: { window: number; max: number }): Promise<{ allowed: boolean; retryAfter: number | null }>;
+  /** `remaining`: how many more this key may make in its window; a store that does not say leaves it out. */
+  consume(key: string, rule: { window: number; max: number }): Promise<{ allowed: boolean; retryAfter: number | null; remaining?: number }>;
 };
 
 /** Adds to counts whose keys name their own period, all in one statement, and returns each new count in the order asked. */
@@ -94,7 +95,7 @@ export function pgRateLimitStore(pool: Pool, random: () => number = Math.random)
         );
       }
       const { count, last_request } = rows[0];
-      if (count <= max) return { allowed: true, retryAfter: null };
+      if (count <= max) return { allowed: true, retryAfter: null, remaining: max - count };
       return { allowed: false, retryAfter: Math.ceil((Number(last_request) + windowMs - now) / 1000) };
     },
   };
