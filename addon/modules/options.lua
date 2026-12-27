@@ -34,7 +34,7 @@ O.ROWS = {
   { key = "deals", group = "auction", command = "deals", field = true, label = "Deals",
     text = "A Deals page in the Everloot tab: items in your latest scan at least 40% under this house's Everloot market value, saving 10s or more each after the cut. Reads your scan and the price file. Records nothing; /reload to apply." },
   { key = "sellCheck", group = "auction", field = true, live = true, label = "Vendor check when you sell",
-    text = "In the Sell tab, a line under Post when a vendor pays more than your price brings in after the house's cut, when the gain is smaller than the deposit you lose if it does not sell, or when disenchanting looks better. Never changes a price or posts. Records nothing; applies at once." },
+    text = "In the Sell tab, a line under Post when a vendor pays more than your price brings in after the house's cut, when the gain is smaller than the deposit you lose if it does not sell, or when disenchanting looks better. It also warns when your price is at least 40% below this house's normal price, or says when there is no normal price to compare. Never changes a price or posts. Records nothing; applies at once." },
   { key = "sellPrice", group = "auction", field = true, live = true, label = "Suggested price when nothing is listed",
     text = "When the house lists none of the item you put in the Sell tab, Everloot fills in this house's market value instead of Blizzard's multiple of the vendor price, only when that beats a vendor by more than the deposit. Never changes a matched listing or a price you typed, and never posts. Applies at once." },
   { key = "merchantSell", group = "helpers", field = true, live = true, label = "Sell low-value items at merchants",

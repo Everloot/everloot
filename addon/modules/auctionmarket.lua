@@ -41,7 +41,9 @@ function M.History(realm, house, itemId)
       if group.at ~= row.capturedAt or row.parts ~= group.expected or group.seen[row.part] then group.invalid = true end
       group.count, group.seen[row.part] = group.count + 1, true
       for _, item in ipairs(row.items) do
-        if type(item) == "table" and item[1] == itemId and number(item[4]) and item[4] > 0 then group.min = item[4] end
+        if type(item) == "table" and item[1] == itemId and number(item[4]) and item[4] > 0 then
+          group.min, group.quantity, group.value = item[4], number(item[3]), number(item[5])
+        end
       end
     end
   end
