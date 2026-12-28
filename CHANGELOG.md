@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Site: connecting ChatGPT or Claude from an account with no linked character now lists the in-game steps to link one and explains that the request ends after 15 minutes, so the player connects again from the assistant once the character is linked.
 - Site: the Connect AI window and Settings show the ways to get AI answers side by side: Everloot's free AI or your own API key, in English and Spanish. When free AI reaches a limit, a line above the question box says why, and Everloot search keeps answering. An API key typed into the question box is not sent.
 - Desktop App: the local stdio MCP connector can now read the character sheet, gold and craft-or-sell answers with `--allow-character`, and the full bags and bank plus ranked sell advice with `--allow-inventory`. Craft-or-sell compares the product with its materials after the house cut and adds the character's own sales. Material counts on hand appear only when bags and bank are also approved.
 - Site: the ChatGPT and Claude character tools now declare the shape of each answer, so MCP clients receive it as structured data as well as text.
@@ -392,9 +393,12 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: NPC drops and Farming show loot values for your auction house. Compare open-world mobs and their best drops by observed yield, check available demand estimates, and enter your pace to project an hourly return.
 
 ### Changed
+- Site: a crafting guide with a chosen realm and house can now use recipes other players sell at the auction house. A recipe joins the route when materials plus the recipe cost less than the route without it. The step shows the recipe's price, how many are listed and how old the price is, with a button to plan without it. Recipes with no recent listing that could still help are named under "Could be cheaper if you find this recipe".
+- Site: a profession guide opened without a realm asks for one at the top, and shares the realm and auction house you pick with the Auction House and Disenchanting pages. A link with `faction=` picks the auction house the way `house=` does. Opening a link to a realm no longer replaces the one you picked.
 - Site: Compare builds, Guild board and Inventory value open on a labelled example instead of an empty box. You can use a build you saved, pick a guild from a list, and add items by name.
 - Site: three unfinished pages are offline. The class chooser stays closed until its questions and facts are reviewed, the made-up sample character is gone, and the page about the Olympus guilds now opens the guild search with the name filled in. The guild board links that search too.
 - Site: database pages put the answer first. Vendor prices come before the map, long achievement lists use up to three columns, pet abilities and class spells link their ranks, and set pieces show their quality color. Loot tables show the drop chance on phones, and a chest or object shows percentages only after players have looted it 50 times.
+- Site: New public facts, Coverage and Loot observations are easier to read. New facts are grouped by day with an icon and what each one is. Coverage opens on the zones closest to being confirmed and shows how many facts are confirmed. Loot has one row per creature or object with its most seen items, and a search box.
 - Site: while a player has paused combat history for a character, ChatGPT and Claude connections see that it is paused instead of the saved entries, and the character sheet leaves out the last combat date until it is resumed.
 - Site: database pages we know little about are now short. They show what the game files hold, a "What we still need" box with a way to help, and links to more of the same kind. IDs, the game version and "Copy for AI" sit under "Data details". Merchant's Favor now links to the delivery cost page.
 - Site: pages say plainly what is missing, and leave out what is empty. The raid planner opens on a labelled sample raid and shows its coverage as short scores. The home page, the addon boards and the instance list drop cards and columns with nothing in them. The delivery page says what each Unknown needs. A dungeon's lore says so when its text was written for another level. The email sign-up is gone from the profession pages.
@@ -467,6 +471,9 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: Glint shows the checked game build on flight follow-ups and returns the sourced flight facts if the AI answer names a conflicting build.
+- Site: Glint's label on a flight follow-up names the place it looked up, for example "Lakeshire flight point: game files, unconfirmed."
+- Site: when Blizzard leaves out the level of a worn item, the armory refresh now takes it from the game files, so item level and Gear Score can still be shown. An item the files do not know stays without a level.
 - Site: Glint preserves the game-file uncertainty label when a follow-up resolves a flight destination from an earlier turn.
 - Site: Glint keeps the faction and unlock details when a standalone flight question has a sourced answer.
 - Site: when the knowledge archive does not open on the first try, Everloot's AI tools and the lore pages try again at once instead of saying it is unavailable for up to a minute.

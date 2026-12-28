@@ -7,7 +7,7 @@ vi.mock("next/link", () => ({
   default: ({ children, onNavigate: _onNavigate, ...props }: { children: React.ReactNode; onNavigate?: () => void; href: string }) => <a {...props}>{children}</a>,
 }));
 
-import SearchBar, { couldBeName, PAUSE_MS, suggestUrl } from "./SearchBar";
+import SearchBar, { couldBeName, NAMES_UNREAD, PAUSE_MS, SuggestField, suggestUrl } from "./SearchBar";
 
 // Each test types its own text: the suggestion cache outlives a render.
 // The suggestions are asked for 200 ms after the last key, and a match belongs to the text that requested it.
@@ -418,4 +418,54 @@ test("a long suggestion name wraps whole instead of being cut short", async () =
   expect(name.nextElementSibling!.className.split(" ")).toContain("shrink-0");
   // A row that wraps grows, so it has no fixed height.
   expect(name.closest("a")!.className.split(" ")).not.toContain("h-11");
+});
+
+/** Draws a field that picks an item inside a form, in place of the search box. */
+async function drawPick() {
+  await act(async () => root.render(<form><SuggestField id="bar" name="a" label="Item A" scope="item" pick className="" /></form>));
+}
+
+test("a picking field fills in the item's name and ID, by keyboard or by click, and opens no page", async () => {
+  await drawPick();
+  await type("pick iron");
+  await answer("pick iron", [suggestion(11, "Pick Iron Bar"), suggestion(12, "Pick Iron Ore")]);
+  expect(container.querySelectorAll('[role="option"]')).toHaveLength(2);
+  expect(container.querySelector("a")).toBeNull();
+  await press("ArrowDown");
+  await press("ArrowDown");
+  expect((await press("Enter")).defaultPrevented).toBe(true);
+  expect(field().value).toBe("Pick Iron Ore (12)");
+  expect(field().getAttribute("aria-expanded")).toBe("false");
+  // What was picked is not searched again.
+  await wait(PAUSE_MS);
+  expect(answers.has("pick iron ore (12)")).toBe(false);
+  await type("pick iron");
+  await act(async () => container.querySelector<HTMLButtonElement>('[role="option"] button')!.click());
+  expect(field().value).toBe("Pick Iron Bar (11)");
+});
+
+test("Enter with no row picked sends a picking field's form as typed, even on an exact name", async () => {
+  await drawPick();
+  await type("pick exact");
+  await answer("pick exact", [suggestion(13, "Pick Exact")]);
+  expect((await press("Enter")).defaultPrevented).toBe(false);
+  expect(field().value).toBe("pick exact");
+});
+
+test("a picking field tells names it could not read from no item by that name, and asks again after a failure", async () => {
+  await drawPick();
+  await type("pick none");
+  await answer("pick none", []);
+  expect(container.querySelector('[role="status"]')!.textContent).toBe("No item found by that name. An item ID works too.");
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ results: [], unread: true }) })));
+  await type("pick unread");
+  expect(container.querySelector('[role="status"]')!.textContent).toBe(NAMES_UNREAD);
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false })));
+  await type("pick down");
+  expect(container.querySelector('[role="status"]')!.textContent).toBe(NAMES_UNREAD);
+  const again = vi.fn(async () => ({ ok: true, json: async () => ({ results: [suggestion(14, "Pick Unread")] }) }));
+  vi.stubGlobal("fetch", again);
+  await type("pick unread");
+  expect(again).toHaveBeenCalledOnce();
+  expect(container.querySelectorAll('[role="option"]')).toHaveLength(1);
 });

@@ -1433,6 +1433,11 @@ These pages are separate from the addon sightings and the linked-character gear 
   character's row, in Blizzard's words, under every rule in this section. Armory pages draw them as the gear's hover
   card, labelled "From Blizzard's API"; database pages never read them, and no download, export or API answer
   carries them. A read that brings no tooltip lines keeps the game files' card.
+- **Item levels from the game files.** Where Blizzard's equipment answer has no level for a worn item, a refresh may
+  store the game files' level for that item id, marked as theirs (`level_source`). A level Blizzard sends always
+  replaces it, and an item the files do not know stays without one. Pages label such a level as the game files', never
+  as Blizzard's; a card labelled as Blizzard's and API answers leave it out. The ranked item level and Gear Score are Everloot's own calculations;
+  wherever they may count such a level, the page or the answer says so.
 - **Search.** Amended 23 November 2026 (#1271): the site search and its type-ahead list armory characters and
   guilds by name, with what their own pages already show (level, class, faction, region, ruleset, roster size), and
   link to those credited pages. No new field is read or published; hidden characters and guilds are left out. The
