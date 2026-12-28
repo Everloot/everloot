@@ -14,7 +14,8 @@ from window_world import fresh, root
 # and nothing that moves, targets, casts, buys, sells, posts, uses or gathers belongs on it.
 GAME = {"C_Item", "C_Item.GetItemNameByID", "C_Item.GetItemIconByID", "C_Item.RequestLoadItemDataByID", "C_Map", "C_Map.GetMapInfo", "Everloot"}
 ADDON = {
-    "E.FarmSuggest", "E.STALE_DAYS", "E.THIN_UNITS", "E.DayNumber", "E.GATHER_ZONES", "E.CurrentAuctionMarket", "E.LiveRealm", "E.ForeverAuctionMarket", "E.AuctionSeen",
+    "E.FarmSuggest", "E.STALE_DAYS", "E.THIN_UNITS", "E.DayNumber", "E.GATHER_ZONES", "E.CurrentAuctionMarket",
+    "E.LiveRealm", "E.ForeverAuctionMarket", "E.AuctionSeen",
     "E.AuctionSeen.revision", "E.SellCheck", "E.SellCheck.Cut", "E.Readable", "E.ShortDay", "E.ListedCount", "E.Coins", "E.GatherSkill",
 }
 METHODS = {"E:MarketHouse", "E:OwnScan", "E:PriceFile", "E:CommunityPrice", "name:gsub"}
@@ -268,6 +269,11 @@ end
 assert(clicked and win().heading.text == 'Your spots in The Barrens' and win().view.text == 'All your spots')
 has('Copper Vein'); has('Silverleaf'); hasNot('Tin Vein')
 press(win().view); assert(win().heading.text == 'Your spots'); has('Tin Vein')
+-- A zone whose ores are not known yet has Show too, once the player has a spot there.
+press(win().mode); hasNot('Redridge Mountains: reported by 3 installs|r >  [Show]'); press(win().mode)
+for _, zone in ipairs(Everloot.GATHER_ZONES.zones) do if #zone.items == 0 then mapId = zone.map end end
+at(800, 800); gather(ORE, 'Tin Vein', 1732, 2771); mapId = 1413
+press(win().mode); has('Redridge Mountains: reported by 3 installs|r >  [Show]'); press(win().mode)
 -- A group switched off leaves the suggestions too.
 for _, spot in ipairs(EverlootDB.farm.spots) do Everloot.Farm.SetGroup(spot.group, false) end
 press(win().mode); hasNot('your')

@@ -31,7 +31,7 @@ WIDGET_METHODS = {
 # What may be indexed with brackets: the file's own tables. A game table never is, since the name would be hidden.
 INDEXED = {
     "db.spots", "db.groups", "KIND_NAME", "close", "byId", "list", "group.spots", "notes", "lines", "sessions", "rows", "f.rows",
-    "U.COLORS", "UISpecialFrames", "spot.items", "out", "zones", "here",
+    "U.COLORS", "UISpecialFrames", "spot.items", "out", "maps", "zones", "here",
 }
 CONSTANTS = {"KIND_NAME", "WIDTH", "HEIGHT", "ROW_HEIGHT", "E", "F", "G", "S", "U"}
 # Widget methods an older client may lack: named without a call only to test that they are there.
