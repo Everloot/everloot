@@ -124,9 +124,10 @@ test("history shows daily min and typical per house and kind, without filling mi
   expect(doc.querySelectorAll("table")).toHaveLength(2);
   for (const table of doc.querySelectorAll("table")) expect(lostOnPhone(table)).toEqual([]);
   expect(doc.querySelectorAll("tbody tr")).toHaveLength(2);
-  expect(doc.querySelectorAll("th")[2].textContent).toBe("Min unit price");
-  expect(doc.querySelectorAll("th")[3].textContent).toBe("Typical unit price");
-  expect(doc.querySelector("h3")!.textContent).toContain("US");
+  expect([...doc.querySelectorAll("table")[0].querySelectorAll("th")].map((th) => th.textContent)).toEqual(["Day", "Lowest buyout", "Typical", "As of"]);
+  expect([...doc.querySelectorAll("details > summary")].map((s) => s.querySelector("h3")!.textContent)).toEqual(["US · PvP, Alliance", "EU · PvP, Alliance"]);
+  expect(doc.querySelectorAll("details[open]")).toHaveLength(0);
+  expect(doc.body.textContent).toContain("Each day is a UTC day");
   for (const reason of ["unavailable", "failed"] as const) {
     const html = renderToStaticMarkup(<BlizzardHistory read={{ ok: false, reason }} />);
     expect(html).toContain(reason === "unavailable" ? "not available yet" : "could not be read");
