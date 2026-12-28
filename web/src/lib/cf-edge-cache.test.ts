@@ -2133,6 +2133,43 @@ test("#2340 AC-5: after a failed refresh the next good one is sent and stored", 
   expect(hit(await h.get("/"))).toBe(true);
 });
 
+/** Next's answer for a saved page: a 304 with no body when the browser's copy is that same page. */
+const nextAnswer = (html: string) => (req: Request) => {
+  const same = req.headers.get("if-none-match") === '"old"' || req.headers.has("if-modified-since");
+  const page = cachedPage(html);
+  page.headers.set("etag", '"old"');
+  return same ? new Response(null, { status: 304, headers: page.headers }) : page;
+};
+
+test("#2340 AC-5: a browser that holds the older page gets the new one, not a 304", async () => {
+  const validators = [{ "if-none-match": '"old"' }, { "if-modified-since": "Mon, 01 Jan 2024 00:00:00 GMT" }] as Record<string, string>[];
+  for (const headers of validators) {
+    for (const method of ["GET", "HEAD"]) {
+      const store = fakeStore(), ctx = fakeContext();
+      const refresh = vi.fn(async (req: Request) => nextAnswer(homeHtml("42"))(req));
+      const res = await cachedResponse(new Request(`${ARMORY}/`, { method, headers }), VERSIONS,
+        async (req) => nextAnswer(homeHtml("41", "hidden guild "))(req), store, ctx, { hideRevision: async () => "42", refresh });
+      await Promise.all(ctx.waits);
+      expect([res.status, await res.text()], method).toEqual([200, method === "GET" ? homeHtml("42") : ""]);
+      expect(refresh, method).toHaveBeenCalledTimes(1);
+      expect(store.entries.size, method).toBe(1);
+      const down = await cachedResponse(new Request(`${ARMORY}/`, { method, headers }), VERSIONS,
+        async (req) => nextAnswer(homeHtml("41", "hidden guild "))(req), fakeStore(), ctx, { hideRevision: async () => "42" });
+      expect(down.status, method).toBe(503);
+    }
+  }
+});
+
+test("#2340 AC-3: a signed-in visitor, a visit without the counter and /chat keep the browser's own check", async () => {
+  const headers = { "if-none-match": '"old"' };
+  const ask = (path: string, extra: Record<string, string>, revision: string | null) =>
+    cachedResponse(new Request(`${ARMORY}${path}`, { headers: { ...headers, ...extra } }), VERSIONS,
+      async (req) => nextAnswer(homeHtml("41"))(req), fakeStore(), fakeContext(), { hideRevision: async () => revision });
+  expect((await ask("/", { cookie: `${ARMORY_SESSION_COOKIES[0]}=abc` }, "42")).status).toBe(304);
+  expect((await ask("/", {}, null)).status).toBe(304);
+  expect((await ask("/chat", {}, "42")).status).toBe(304);
+});
+
 test("#2340 AC-5: a page with a newer list, or none it could read, is served and not stored", async () => {
   for (const body of [homeHtml("43"), homeHtml("unread")]) {
     const h = armoryHarness({ value: null }, { value: "42" });

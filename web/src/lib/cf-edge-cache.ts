@@ -393,6 +393,16 @@ function hideStamp(html: string, token: string): "current" | "safe" | "older" | 
   return BigInt(stamp) < BigInt(token) ? "older" : "safe";
 }
 
+/** What a browser sends to be told "your copy is still good" (304) instead of getting the page. */
+const VALIDATORS = ["if-none-match", "if-modified-since"];
+
+function withoutValidators(req: Request): Request {
+  if (!VALIDATORS.some((name) => req.headers.has(name))) return req;
+  const headers = new Headers(req.headers);
+  for (const name of VALIDATORS) headers.delete(name);
+  return new Request(req, { headers });
+}
+
 /** Headers that describe the page they came with, not the short one sent in its place. */
 const PAGE_HEADERS = ["content-length", "content-encoding", "etag", "last-modified", "link"];
 
@@ -930,6 +940,8 @@ export async function cachedResponse(
       return light;
     }
   }
+  // A 304 would keep the browser's own copy of an older list without homeUnder ever reading it.
+  if (pathname === HOME_PAGE) request = withoutValidators(request);
   let res = await handler(request);
   const ttl = edgeTtl(res);
   report(ttl ? "MISS" : "BYPASS:ttl-0");
