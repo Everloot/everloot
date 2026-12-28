@@ -1936,22 +1936,57 @@ end
 -- Deals: the scan's items well under this house's market value, the deepest discount first, with the Market
 -- treemap's categories to narrow them. At most DEALS_SHOWN rows; each offers the same Buy handoff as Sniper.
 local DEALS_SHOWN = 30
+-- The page's three lists; the last two are deallists.lua's.
+local DEAL_LISTS = { { "market", "Under market" }, { "disenchant", "Disenchant" }, { "vendor", "Vendor" } }
+local showDeals
 
-local function showDeals()
+local function dealSwitches(lines)
+  local panel = T.panel
+  for _, list in ipairs(DEAL_LISTS) do
+    if list[1] ~= (panel.dealsList or "market") then
+      lines[#lines + 1] = action("Show list: " .. list[2], function() panel.dealsList = list[1]; showDeals() end)
+    end
+  end
+end
+
+local function showDealList()
+  local panel, S = T.panel, E.Shopping
+  local page = E.DealLists.Page(panel.dealsList, {
+    action = action,
+    buy = function(row)
+      if not openInBuy({ itemId = row.id, name = E.AuctionMarket.Name(row.id), want = 1 }) then
+        panel.workspaceNotice = S.message or "Buy is unavailable."
+        T.Refresh()
+      end
+    end,
+    redraw = function() showDeals() end,
+  })
+  panel.dealsStamp = page.stamp
+  local lines = {}
+  dealSwitches(lines)
+  for _, line in ipairs(page.lines) do lines[#lines + 1] = line end
+  page.lines = lines
+  showWorkspace(page)
+end
+
+function showDeals()
   local panel, M, S = T.panel, E.AuctionMarket, E.Shopping
+  if (panel.dealsList or "market") ~= "market" then return showDealList() end
   local filter = panel.dealsCategory
   local rows, own, cut, categories = M.Deals(filter)
   if rows and filter and #rows == 0 then
     panel.dealsCategory, filter = nil, nil
     rows, own, cut, categories = M.Deals()
   end
+  local lines = {}
+  dealSwitches(lines)
   if not own then
-    return showWorkspace({ item = "Deals", lines = { { text = "Scan this auction house first. Deals compares the buyouts in your latest scan with Everloot's market value for this house." } } })
+    lines[#lines + 1] = { text = "Scan this auction house first. Deals compares the buyouts in your latest scan with Everloot's market value for this house." }
+    return showWorkspace({ item = "Deals", lines = lines })
   end
   local guide = string.format("%d%% or more under market value · %s or more saved after the %d%% cut · %s %s",
     math.floor(M.DEALS_UNDER * 100 + 0.5), E.Coins(M.DEALS_FLOOR), math.floor(cut * 100 + 0.5),
     own.partial and "partial sample, not a full scan," or "your scan", date("%H:%M", own.at))
-  local lines = {}
   if filter then
     lines[#lines + 1] = action("All categories", function() panel.dealsCategory = nil; showDeals() end)
   elseif #categories > 1 then
@@ -2086,6 +2121,9 @@ function T.Refresh()
     local panel = T.panel
     if panel.workspaceView == "market" and panel.marketVerifying then showMarket() end
     if panel.workspaceView == "details" and panel.detailPending then T.ShowDetails(panel.detailPending) end
+    -- The Disenchant and Vendor lists are read a few items per frame while they are open, and redrawn when they change.
+    if panel.workspaceView == "deals" and (panel.dealsList or "market") ~= "market"
+        and E.DealLists.State().stamp ~= panel.dealsStamp then showDeals() end
     if panel.workspaceView == "owned" and time() > panel.ownedExpires then showOwned() end
     if panel.workspaceView == "sniper" and (panel.sniperMessage ~= E.Shopping.message
         or panel.sniperWatchRevision ~= E.Shopping.watchRevision or time() > panel.sniperExpires) then showSniper() end
@@ -2259,6 +2297,7 @@ local function buildPanel(house)
   if E.AuctionMarket and E.Shopping then
     panel.workspace = {}
     panel.workspaceView = "market"
+    panel.dealsList = "market"
     panel.marketGuide = words(content, "GameFontDisable")
     panel.marketGuide:Hide()
     panel.marketBack = workspaceButton(content)
