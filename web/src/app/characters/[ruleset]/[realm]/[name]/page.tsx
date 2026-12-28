@@ -263,7 +263,7 @@ export default async function CharacterPage(props: { params: Promise<Params> }) 
     <Container width="wide">
       <ReadingLayout
         items={contents.length > 1 ? contents : []}
-        meta={<div className="space-y-2" data-rail="sources"><p className="font-mono text-xs text-muted">Where this comes from</p><RailFacts items={sources} /></div>}
+        meta={<div className="space-y-2" data-rail="sources"><p className="text-xs text-muted">Where this comes from</p><RailFacts items={sources} /></div>}
       >
         <article className="space-y-8">
           {showcase

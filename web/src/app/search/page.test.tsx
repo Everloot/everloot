@@ -412,7 +412,7 @@ test("an exact name or id leads the page as one best-match card: icon, type, fac
   expect(card).toContain("Legendary");
   expect(card).toContain("Sword · One-Hand");
   // The label is a word (sans); only the id is mono.
-  expect(card).toMatch(/ID <span class="font-mono tabular-nums">19019<\/span>/);
+  expect(card).toMatch(/ID <span class="tabular-nums">19019<\/span>/);
   expect(html.indexOf("data-best-match")).toBeLessThan(html.indexOf('id="results-item"'));
   icons.map = new Map();
 

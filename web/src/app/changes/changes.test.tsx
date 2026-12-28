@@ -197,7 +197,7 @@ test("builds say they were first seen by Everloot, link the diff from the title 
   expect(rows(html)).toBe(2);
   expect(html).toMatch(/First seen by Everloot <time dateTime="2026-10-17T06:00:00.000Z"[^>]*>06:00 UTC<\/time>/);
   expect(html).not.toContain("not published yet");
-  expect(html).toMatch(/<a href="https:\/\/everloot.app\/changes\/diff\/70450"[^>]*>WoW: Forever build <span class="font-mono tabular-nums">1.60.1.70450<\/span>[\s\S]*?View diff<\/span><\/a>/);
+  expect(html).toMatch(/<a href="https:\/\/everloot.app\/changes\/diff\/70450"[^>]*>WoW: Forever build <span class="tabular-nums">1.60.1.70450<\/span>[\s\S]*?View diff<\/span><\/a>/);
   expect(html).not.toContain("Synthetic beta notice");
   expect(html).not.toContain("data-byline");
 });
@@ -314,7 +314,7 @@ test("posts and hotfixes lead with a neutral title, and blue text marks the Bliz
 test("a build has no page of its own: without a diff its title is plain text", async () => {
   const html = await page({ show: "builds" });
   expect(html).not.toMatch(/href="\/changes\/build/);
-  expect(html).toMatch(/<h3[^>]*>WoW: Forever build <span class="font-mono tabular-nums">1.60.1.70460<\/span><\/h3>/);
+  expect(html).toMatch(/<h3[^>]*>WoW: Forever build <span class="tabular-nums">1.60.1.70460<\/span><\/h3>/);
 });
 // One announcement on both forums, and twice on the US forum (two threads), as on 2026-10-20.
 const raid = "World of Warcraft: Forever Raid Overview—Locations, Raid Sizes, and Attunement";

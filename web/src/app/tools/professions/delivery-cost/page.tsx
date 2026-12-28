@@ -357,7 +357,7 @@ export default async function DeliveryCostPage({ searchParams }: { searchParams:
         <p className="text-sm text-fg-2">{crate ? "Empty crate" : "Writ"} · {price(entry.copper)} · {entry.basis}</p>
         {rows.some((r) => r.cost === null) && <p className="text-sm text-fg-2">Some prices are missing. Add them above, under “Prices, reward and bundles”.</p>}
         {market && house && <p className="text-sm text-fg-2">Using {market.name} · {house}</p>}
-        <DataTable caption="Estimated cost by material bundle" columns={columns} rows={rows} meta={phoneFacts(columns)} rowKey={(r) => String(r.option)}
+        <DataTable caption="Estimated cost by material bundle" columns={columns} rows={rows} meta={phoneFacts(columns)} rowKey={(r) => String(r.option)} fromFiles={(r) => r.name?.source === "files"}
           rowClass={(r) => cheapest(r) ? "bg-accent/10" : undefined} />
       </section>}
     </div>}

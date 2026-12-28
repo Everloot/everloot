@@ -267,7 +267,7 @@ function PlanCard({ side, plan, catalog, changes, example }: {
                 {rest.map((line, i) => <li key={i}>{line}</li>)}
               </ul>
             )}
-            <p className="font-mono text-xs text-muted">From the game build change records · {catalog.label}</p>
+            <p className="tabular-nums text-xs text-muted">From the game build change records · {catalog.label}</p>
           </section>
         )}
       </Card>

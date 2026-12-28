@@ -134,7 +134,7 @@ test("Wulan uses the shared breadcrumb, reported map point, vendor tab and relat
   expect(out).not.toContain('src="https://www.wow-professions.com/');
   expect(out).toContain("Show on the world map");
   expect(out).toMatch(/<details[^>]*>\s*<summary[^>]*>Data details<\/summary>/);
-  expect(out.split("</header>")[0]).toContain("Report a correction");
+  expect(out.split("</header>")[0]).toContain("Report wrong data");
   expect(fact(out, "Estimated position")).toContain("26.2, 69.7");
   expect(fact(out, "Estimated position")).toContain("3 installs reported this map");
   expect(fact(out, "Estimated position")).toMatch(/datetime="2026-11-08"/i);
@@ -169,7 +169,7 @@ test("community navigation is shown when contributions are enabled and correctio
   vi.stubEnv("EVERLOOT_COMMENTS", "0");
   vi.stubEnv("EVERLOOT_SCREENSHOTS", "0");
   const disabled = await html();
-  expect(disabled).toContain("Report a correction");
+  expect(disabled).toContain("Report wrong data");
   expect(disabled).not.toContain('href="#npc-community"');
   vi.stubEnv("EVERLOOT_COMMENTS", "1");
   const enabled = await html();
