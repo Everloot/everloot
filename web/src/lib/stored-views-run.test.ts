@@ -2,6 +2,8 @@ import { expect, test, vi } from "vitest";
 import { runStoredViewsJob, stepRunner, type StoredViewsResult } from "./stored-views-run";
 
 const history = async () => {};
+/** The corpus feed's files, already up to date. */
+const corpusPages = async () => ({ written: false, removed: 0 });
 const none: StoredViewsResult = {
   settled: null, itemView: null, npcFacts: null, aggregates: null, searchNames: null, farmAreas: null, instanceFacts: null, rankingWeeks: null, censusView: null, auctionHistory: null, professions: null, mapPins: null, mapCells: null, creatureHeat: null, agreedMounts: null,
   databaseActivity: null, guildLadder: null, marketBoards: null, coverage: null, auctionReports: null, failed: [], timings: {},
@@ -11,9 +13,9 @@ test("the job builds the views for the heartbeat's snapshot, adding no uploads, 
   const run = vi.fn(async () => ({ ...none, failed: ["coverage"] }));
   const record = vi.fn(async () => {});
   const beat = { generatedAt: "2026-11-21T04:00:30Z", dataAsOf: "2026-11-21T04:00:12Z", completionPending: false };
-  expect(await runStoredViewsJob({}, { heartbeat: async () => beat, run, record, history })).toMatchObject({ dataAsOf: "2026-11-21T04:00:12Z", failed: ["coverage"] });
+  expect(await runStoredViewsJob({}, { heartbeat: async () => beat, run, record, history, corpusPages })).toMatchObject({ dataAsOf: "2026-11-21T04:00:12Z", failed: ["coverage"] });
   expect(run).toHaveBeenLastCalledWith({ added: 0, rebuild: false, dataAsOf: "2026-11-21T04:00:12Z", reportsDue: true, retries: 1 });
-  await runStoredViewsJob({ rebuild: true }, { heartbeat: async () => ({ ...beat, completionPending: true }), run, record, history });
+  await runStoredViewsJob({ rebuild: true }, { heartbeat: async () => ({ ...beat, completionPending: true }), run, record, history, corpusPages });
   expect(run).toHaveBeenLastCalledWith({ added: 0, rebuild: true, dataAsOf: "2026-11-21T04:00:12Z", reportsDue: false, retries: 1 });
 });
 
@@ -23,17 +25,42 @@ test("a finished run leaves its heartbeat with the snapshot it built, its failed
   let clock = Date.parse("2026-11-22T13:00:00Z");
   const now = () => (clock += 15_000);
   const beat = { generatedAt: "2026-11-22T12:50:30Z", dataAsOf: "2026-11-22T12:50:12Z", completionPending: false };
-  await runStoredViewsJob({}, { heartbeat: async () => beat, run, record, now, history });
+  await runStoredViewsJob({}, { heartbeat: async () => beat, run, record, now, history, corpusPages });
   expect(record).toHaveBeenCalledWith({
     finishedAt: "2026-11-22T13:00:30.000Z", dataAsOf: "2026-11-22T12:50:12Z", failed: ["coverage"], seconds: 15,
     timings: { settled: 1200, coverage: 800 },
   });
 });
 
+test("the corpus feed's files are written last; a failure is tried once more, then named, and stops nothing else", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const order: string[] = [];
+  const beat = { generatedAt: "2026-12-24T12:00:30Z", dataAsOf: "2026-12-24T12:00:12Z", completionPending: false };
+  const record = vi.fn(async () => { order.push("heartbeat"); });
+  const deps = {
+    heartbeat: async () => beat, record, retryWaitMs: 0,
+    run: async () => { order.push("views"); return { ...none, settled: { written: true } } as unknown as StoredViewsResult; },
+    history: async () => { order.push("history"); },
+  };
+  const failed = await runStoredViewsJob({}, { ...deps, corpusPages: async () => { order.push("feed"); throw new Error("the snapshot could not be read"); } });
+  expect(order).toEqual(["views", "history", "feed", "feed", "heartbeat"]);
+  expect(failed).toMatchObject({ corpusPages: null, failed: ["corpusPages"], settled: { written: true } });
+  expect(record).toHaveBeenLastCalledWith(expect.objectContaining({ failed: ["corpusPages"] }));
+  expect(JSON.stringify(error.mock.calls)).toContain("corpus feed files");
+  const feed = { written: true, removed: 2 };
+  const done = await runStoredViewsJob({}, { ...deps, corpusPages: async () => feed });
+  expect(done).toMatchObject({ corpusPages: feed, failed: [] });
+  // The result is printed in a public log and the heartbeat is read by /api/health: neither says how long this step took.
+  expect(done.timings).toEqual(none.timings);
+  expect(record).toHaveBeenLastCalledWith(expect.objectContaining({ timings: none.timings }));
+  vi.restoreAllMocks();
+});
+
 test("a heartbeat that cannot be written fails the run, so the job shows red", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const beat = { generatedAt: "2026-11-22T12:50:30Z", dataAsOf: "2026-11-22T12:50:12Z", completionPending: false };
-  const result = await runStoredViewsJob({}, { heartbeat: async () => beat, run: async () => none, record: async () => { throw new Error("R2 down"); }, history });
+  const result = await runStoredViewsJob({}, { heartbeat: async () => beat, run: async () => none, record: async () => { throw new Error("R2 down"); }, history, corpusPages });
   expect(result.failed).toEqual(["heartbeat"]);
   vi.restoreAllMocks();
 });
@@ -41,7 +68,7 @@ test("a heartbeat that cannot be written fails the run, so the job shows red", a
 test("with no heartbeat the snapshot cron has never run, and the job builds nothing", async () => {
   const run = vi.fn(async () => none);
   const record = vi.fn(async () => {});
-  await expect(runStoredViewsJob({}, { heartbeat: async () => null, run, record, history })).rejects.toThrow("no cron heartbeat yet");
+  await expect(runStoredViewsJob({}, { heartbeat: async () => null, run, record, history, corpusPages })).rejects.toThrow("no cron heartbeat yet");
   expect(run).not.toHaveBeenCalled();
   expect(record).not.toHaveBeenCalled();
 });
@@ -76,6 +103,7 @@ test("the day's platform history is written after the views; a failure is named 
     heartbeat: async () => beat, record,
     run: async () => { order.push("views"); return none; },
     history: async () => { order.push("history"); throw new Error("R2 down"); },
+    corpusPages,
   });
   expect(order).toEqual(["views", "history", "heartbeat"]);
   expect(result.failed).toEqual(["history"]);
@@ -86,7 +114,7 @@ test("a fold that failed before the views is named first in failed and in the he
   const beat = { generatedAt: "2026-11-22T15:00:30Z", dataAsOf: "2026-11-22T14:50:12Z", completionPending: false };
   const run = vi.fn(async () => ({ ...none, failed: ["coverage"] }));
   const record = vi.fn(async () => {});
-  const result = await runStoredViewsJob({ failedBefore: ["snapshot"] }, { heartbeat: async () => beat, run, record, history });
+  const result = await runStoredViewsJob({ failedBefore: ["snapshot"] }, { heartbeat: async () => beat, run, record, history, corpusPages });
   expect(run).toHaveBeenCalledOnce();
   expect(result.failed).toEqual(["snapshot", "coverage"]);
   expect(record).toHaveBeenCalledWith(expect.objectContaining({ dataAsOf: "2026-11-22T14:50:12Z", failed: ["snapshot", "coverage"] }));

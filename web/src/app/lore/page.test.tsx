@@ -36,7 +36,8 @@ test("the landing page states the archive's size, date, licence and notice from 
   expect(html).toContain('href="/wiki"');
   expect(html).toContain('href="/docs/guides/wiki"');
   expect(html).toContain('href="/lore/npcs"');
-  expect(html).toContain('href="/lore/coverage"');
+  // Coverage is for the curious: a line under the licence, not a tile beside the player's lists.
+  expect(html.indexOf('href="/lore/coverage"')).toBeGreaterThan(html.indexOf("Licence and attribution"));
 });
 
 test("the landing page is indexed with its canonical", async () => {

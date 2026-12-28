@@ -272,13 +272,13 @@ export function FilterChips({ chips }: { chips: readonly FilterChip[] }) {
   ));
 }
 
-/** A filtered list with no rows: one line, the filters as removable chips, and a way back. */
-export function NoMatches({ noun, chips, clearHref }: { noun: string; chips: FilterChip[]; clearHref: string }) {
+/** A filtered list with no rows: one line, the filters as removable chips, and a way back. `count` is the filters in force when the page shows their chips elsewhere. */
+export function NoMatches({ noun, chips, clearHref, count = chips.length }: { noun: string; chips: FilterChip[]; clearHref: string; count?: number }) {
   return (
     <div className="flex flex-wrap items-center gap-2 py-4 text-cell text-fg-2">
       <span>No {noun} match these filters.</span>
       <FilterChips chips={chips} />
-      <Link href={clearHref} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Clear filters</Link>
+      {count > 0 && <Link href={clearHref} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Clear {count} {count === 1 ? "filter" : "filters"}</Link>}
     </div>
   );
 }
