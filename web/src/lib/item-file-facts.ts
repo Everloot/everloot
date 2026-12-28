@@ -42,6 +42,6 @@ export async function itemFilesFor(itemId: number, readers: Readers = SITE): Pro
   const read = await readers.tips(assets, [itemId]);
   const tip = read.tips.get(itemId);
   if (tip) return itemFilesFromTip(tip);
-  const whole = assets && read.indexed && !read.unreachable && !read.degraded;
+  const whole = assets && read.indexed && !read.unreachable && !read.degraded && !read.malformed;
   return { status: whole ? "not_in_files" : "unread", ...UNSHOWN };
 }

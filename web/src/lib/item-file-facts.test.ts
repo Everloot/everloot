@@ -10,7 +10,7 @@ const tip = (over: Partial<ItemTip> = {}): ItemTip => ({
 });
 const assets = { version: "1.60.1.71346" } as SiteAssets;
 type Read = Awaited<ReturnType<typeof readItemTips>>;
-const read = (over: Partial<Read> = {}): Read => ({ tips: new Map(), icons: new Map(), unreachable: false, degraded: false, indexed: true, ...over });
+const read = (over: Partial<Read> = {}): Read => ({ tips: new Map(), icons: new Map(), unreachable: false, degraded: false, indexed: true, malformed: false, ...over });
 const readers = (shows: boolean, result: Read, siteAssets: SiteAssets | null = assets) => ({
   showsTip: async () => shows,
   assets: async () => siteAssets,
@@ -53,6 +53,7 @@ describe("item_page game-file facts", () => {
     expect(await itemFilesFor(2589, readers(true, read({ unreachable: true })))).toMatchObject({ status: "unread" });
     expect(await itemFilesFor(2589, readers(true, read({ degraded: true })))).toMatchObject({ status: "unread" });
     expect(await itemFilesFor(2589, readers(true, read({ indexed: false })))).toMatchObject({ status: "unread" });
+    expect(await itemFilesFor(2589, readers(true, read({ malformed: true })))).toMatchObject({ status: "unread" });
     expect(await itemFilesFor(2589, readers(true, read(), null))).toMatchObject({ status: "unread" });
   });
 });
