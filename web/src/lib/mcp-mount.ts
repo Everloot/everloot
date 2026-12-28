@@ -10,6 +10,7 @@ import { attributionHeaders } from "./data-guard";
 import { storedAuctionHistory } from "./auction-history-store";
 import { loadEcosystem } from "./ecosystem";
 import { filesIndex } from "./files-index";
+import { itemFilesFor } from "./item-file-facts";
 import { guildReader, guildsOn } from "./guilds";
 import { loadStoredProfessions } from "./profession-store";
 import { accountMcpTools } from "./my-builds-tool";
@@ -119,6 +120,8 @@ export function toolLoaders(): ToolOptions {
     },
     // The guild ladder, only while its switch is on: off, guild_search and guild_rankings are not listed.
     ...(guildsOn() ? { guilds: guildReader } : {}),
+    // item_page's quality, item level, sell price and the rest, from the files under the item page's tooltip rule.
+    itemFiles: (itemId) => itemFilesFor(itemId),
     // The same census /census shows: counts only, under its thresholds.
     census: async () => {
       const loaded = await loadCensus();

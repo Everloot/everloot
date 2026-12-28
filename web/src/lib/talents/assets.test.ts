@@ -242,6 +242,10 @@ const SHOWS_ART = new Set([
   // reviews; no name, icon or tooltip.
   "web/scripts/repair-armory-item-levels.ts",
   "web/src/app/tools/legacy/perk-art.ts",
+  // item_page's one-item facts (DATA_POLICY.md, the 2026-12-28 amendment): quality, levels, binding, sell price and
+  // stack size, only where the item's page shows its tooltip. No name, icon or tooltip text leaves it
+  // (item-file-facts.test.ts), and the MCP mount imports only this file, never the readers below.
+  "web/src/lib/item-file-facts.ts",
 ]);
 
 test("nothing outside the pages that show the art can read the asset URL or the manifest modules", () => {
