@@ -129,10 +129,12 @@ export function withoutCredentials(req: Request): Request {
   // visitor the claim/edit link, so a session cookie or an Authorization header keeps its credentials (and bypasses
   // the cache); any other cookie, such as cf_clearance after a challenge, is dropped.
   if (armory?.kind === "guild" && (req.headers.has("authorization") || hasSessionCookie(req.headers.get("cookie")))) return req;
-  // A lore list, a population ranking, the rankings hub or the player directory reads neither (a test guards it). A
+  // A lore list, a population ranking, the rankings hub or the player directory reads neither (a test guards it), but a
+  // signed-in visitor still skips the shared copy: a session cookie or an Authorization header stays on the request. A
   // query that is never stored, such as a name search, keeps what it was sent with.
   const list = listKeyQuery(url);
   if (list === "invalid") return req;
+  if (list !== null && (req.headers.has("authorization") || hasSessionCookie(req.headers.get("cookie")))) return req;
   if (list === null && !armory && !CREDENTIAL_FREE_PATH.test(pathname) && !SCREENSHOT_FILE_PATH.test(pathname) && !PUBLIC_CATALOG_PATH.test(pathname)
     && !PUBLIC_SEARCH_PATH.test(pathname) && !credentialFreeAuctionPath(pathname)) return req;
   const headers = new Headers(req.headers);

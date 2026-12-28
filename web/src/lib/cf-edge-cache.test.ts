@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { classContextParams } from "./class-context";
+import { ARMORY_SESSION_COOKIES } from "./armory-cache-key";
 import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, edgeKeyForLog, edgeOutcomeLine, edgePathClass, edgeStoreLine, shortHash, type EdgeStoreOutcome, itemListMoveResponse, type EdgeOutcome, canonicalArmoryRequest, canonicalListRequest, canonicalDatabaseRequest, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
 import { itemIdParam, slugParam } from "./auction-house";
 import { ahHref } from "../app/tools/auctions/browse";
@@ -1815,14 +1816,30 @@ test("#1833 AC-4: a data fetch or a prefetch from an open page reaches middlewar
   }
 });
 
-test("#1833 AC-5: a visitor with a cookie or a sign-in shares the same copy, and the page never sees either", async () => {
+test("#1833 AC-5: a visitor with only a clearance cookie shares the same copy, and the page never sees the cookie", async () => {
   for (const path of ["/lore/npcs", "/rankings", "/rankings/classes", "/players"]) {
     const h = armoryHarness();
-    await h.get(path, { headers: { cookie: "cf_clearance=abc; everloot.session_token=x", authorization: "Bearer x" } });
+    await h.get(path, { headers: { cookie: "cf_clearance=abc" } });
     expect(h.seen[0]!.headers.has("cookie"), path).toBe(false);
-    expect(h.seen[0]!.headers.has("authorization"), path).toBe(false);
     expect(hit(await h.get(path)), path).toBe(true);
     expect(hit(await h.get(path, { headers: { cookie: "cf_clearance=abc" } })), path).toBe(true);
+  }
+});
+
+test("#1833 AC-5: a signed-in visitor is never answered from the shared copy and never leaves one", async () => {
+  const signedIn: Record<string, string>[] = [
+    ...ARMORY_SESSION_COOKIES.map((name) => ({ cookie: `cf_clearance=abc; ${name}=x` })), { authorization: "Bearer x" },
+  ];
+  for (const path of ["/lore/npcs", "/rankings", "/rankings/classes", "/players"]) for (const headers of signedIn) {
+    const label = `${path} ${JSON.stringify(headers)}`;
+    const h = armoryHarness();
+    expect(hit(await h.get(path, { headers })), `cold ${label}`).toBe(false);
+    expect(h.store.entries.size, label).toBe(0);
+    await h.get(path);
+    expect(h.store.entries.size, label).toBe(1);
+    expect(hit(await h.get(path, { headers })), `warm ${label}`).toBe(false);
+    expect(h.seen, label).toHaveLength(3);
+    expect(hit(await h.get(path, { headers: { cookie: "cf_clearance=abc" } })), label).toBe(true);
   }
 });
 
