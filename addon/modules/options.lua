@@ -47,6 +47,8 @@ O.ROWS = {
     text = "Profit tags on recipe rows, an Everloot list beside the profession window that sorts and filters by profit, the cost summary under the selected recipe, and training payback in trainer window hovers. This character only. Off by default while CraftProfit is loaded; your choice here wins. Off while the Everloot window is off (Collect data only). Records nothing; applies at once." },
   { key = "class_training", group = "helpers", live = true, label = "Class training after a level-up",
     text = "Remembers what your class trainer lists when you open their window, for your characters of that class. After a level-up, once combat ends, a window lists the skills you can now train and don't know, their total cost and the trainer last seen. /everloot training opens it. Never trains, buys or moves you; records nothing for the site." },
+  { key = "farm", group = "helpers", live = true, label = "Farm helper",
+    text = "A small window with your gold per hour session and your own ore and herb spots: where you mined or picked, grouped when close together, and how long ago. /everloot gph farm opens it. The spots stay in this file and are never uploaded or shared. Off draws nothing and saves no new spots; the ones you have stay. It never moves you, targets or gathers. Applies at once." },
   { key = "census", group = "data", command = "census", label = "Census",
     text = "Race, class, level and faction of your characters and of players near you, nameplates included. Never names, guilds, gear or places. Off deletes its rows." },
   { key = "openworld", group = "data", label = "World",
@@ -418,6 +420,7 @@ function O.Set(row, on)
     EverlootDB.toggles[row.key] = on
     if row.key == "gold" and not on and E.Wealth then E.Wealth.Withdraw() end
     if row.key == "worldpvp" and not on and E.WorldPvP then E.WorldPvP.Withdraw() end
+    if row.key == "farm" and not on and E.Farm then E.Farm.Hide() end
   end
   O.changed = O.changed or not row.live
   O.Refresh()
@@ -1089,13 +1092,13 @@ O.SETUP_CHOICES = {
 -- What each answer sets: `toggles` are module switches, `fields` top-level settings (O.ROWS).
 O.SETUP = {
   everything = {
-    toggles = { openworld = true, professions = true, mapbounds = true, auctions = true, window = true,
+    toggles = { openworld = true, professions = true, mapbounds = true, auctions = true, window = true, farm = true,
       gold = true, roster = true, guild = true },
     fields = { scanPrompt = true, deals = true, sellCheck = true, sellPrice = true, merchantSell = true, minimapButton = true, tooltip = "full", tooltipMarket = true, tooltipVendor = true, tooltipHistory = true, tooltipPaidNow = true, tooltipSources = true, tooltipDisenchant = true },
     fields = { scanPrompt = true, deals = true, sellCheck = true, sellPrice = true, merchantSell = true, minimapButton = true, tooltip = "full", tooltipMarket = true, tooltipHistory = true, tooltipPaidNow = true, tooltipSources = true, tooltipDisenchant = true, tooltipLikelySales = true },
   },
   collect = {
-    toggles = { openworld = true, professions = true, mapbounds = true, auctions = true, window = false, buttons = false,
+    toggles = { openworld = true, professions = true, mapbounds = true, auctions = true, window = false, buttons = false, farm = false,
       gold = false, roster = false, guild = false },
     fields = { scanPrompt = false, sellCheck = false, sellPrice = false, merchantSell = false, minimapButton = false, tooltip = "off", autoVendor = false, mailCollect = false },
   },

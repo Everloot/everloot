@@ -323,7 +323,7 @@ page lists each command beside the control that does the same. `scripts/check_co
 | `/everloot where [item link\|item id\|NPC name]` | Lists drops, vendors and NPC locations from your own saved sightings only. Shift-click an item link, give its id, or an exact NPC name (case-insensitive). Counts are recorded loot windows, not item quantities or drop rates. |
 | `/everloot price [item]` | Prints the price of an item from the files already in the game: shift-click the item into the command, or give its id. |
 | `/everloot bagcheck [bags\|bank]` | Copies item IDs and quantities on request with Local inventory snapshots enabled. Open the bank to copy bank contents. Paste the code at `everloot.app/tools/bags/value`. |
-| `/everloot gph [start\|pause\|stop\|reset\|show\|hide\|cut on\|off\|history]` | Gold per hour: start, pause or stop a session, reset it, show or hide its window, take the 5% auction cut or not, or list the last five. The sessions stay in your file. |
+| `/everloot gph [start\|pause\|stop\|reset\|show\|hide\|cut on\|off\|history\|farm]` | Gold per hour: start, pause or stop a session, reset it, show or hide its window, take the 5% auction cut or not, or list the last five. The sessions stay in your file. `farm` opens and closes the farm helper: the session with one start and stop button, and your own ore and herb spots. |
 | `/everloot addons on\|off` | The installed addon list, off until enabled; off deletes every recorded addon row. |
 | `/everloot completion [on\|off]` | The completion tracker, on in a new install; older installs keep their choice; bare reads now, off deletes every row it wrote. |
 | `/everloot tracker [on\|off]` | The profession cooldown tracker panel under the minimap: bare shows or hides it, `on` and `off` set it. The same as **Cooldown tracker** on the window's Professions page. |
@@ -399,7 +399,11 @@ open and close the window, `gph history` prints the last five, `gph cut on|off` 
 - It counts, while running: items you loot (the game's "You receive loot" lines, so other players' loot,
   quest rewards, purchases and crafts are left out), money you loot or get as your share of group loot,
   quest money (`QUEST_TURNED_IN`), and what you sell at a vendor. A reload or logout pauses the clock and
-  the session resumes when you are back; after a crash it waits, paused.
+  the session resumes when you are back within 30 minutes. After a longer or unknown time away (a crash) it
+  waits, paused: continue it, or save it as of when you left (an estimated end
+  time, and the window says so, when the game did not note that moment).
+- A session counts at most 200 kinds of items. At that limit the chat says once, and the window says for as long
+  as the session is open, that new kinds are no longer counted and the total may be too low.
 - Each item is valued from the Everloot market value on your realm (the file the Everloot Desktop App
   writes), else your own last full scan, else the vendor price, and the window says which. With the cut on
   (the default) 5% is taken from market and scan values, as the faction houses take it.
@@ -421,6 +425,18 @@ and nothing is sent. The last 50 finished sessions are kept in `EverlootDB.gph.s
 | `items` | `{ itemId, count, unit, source }` per item, most valuable first. `unit` is copper per item after the cut; `source` is `market`, `scan`, `vendor` or `none`. At most 200 items. |
 | `itemValue`, `total`, `perHour` | Copper. `total` is `itemValue` + `money.loot` + `money.quest`. |
 | `cut` | The auction cut taken from market and scan values: 0.05, or 0 when off. |
+
+The farm helper (`/everloot gph farm`) is a small window with the same session, one button to start or stop it, and
+your own ore and herb spots. While the open-world module is on, each vein you mine or herb you pick saves the place
+you stood at. The same kind of node within 10 yards is the same spot; tin beside copper is two. Spots within 60 yards
+of each other form a group, and each spot shows how long ago you last gathered there. It does not say when a node returns: the game does not tell. A group you switch off leaves the list until you
+switch it on again. When a session is open on another character, the window names that character.
+
+The spots live in `EverlootDB.farm` (at most 2,000; the one not visited for the longest time makes room), are
+shown on the realm they were found on (by server id; on a login where the game gives none, nothing is shown or
+saved and the window says so), and never leave your file. The helper only shows things: it never moves you,
+targets, casts or gathers. **Farm helper** on the Helpers settings page switches it off: then it draws nothing and
+saves no new spots.
 
 The running session is `EverlootDB.gph.current` (item counts in `counts`, by item id); `EverlootDB.gph.cut`
 holds the cut setting.
@@ -937,6 +953,7 @@ addon/
 │   ├── prices.lua      item tooltips: your latest scan, the Everloot Desktop App's community prices and your sale history
 │   ├── drops.lua       item tooltips: where an item drops, from the public rates in the same file
 │   ├── gph.lua         gold per hour sessions, kept in your file only
+│   ├── farm.lua        the farm helper window and your own ore and herb spots, kept in your file only
 │   ├── conveniences.lua  sell greys and repair at a merchant, Collect all at the mailbox; each off until enabled, no records
 │   ├── window.lua      the Everloot window: Home from what the file holds; built on first open, no records
 │   ├── crafting_sources.lua  optional Auctionator or TSM quotes in memory only; source choice and fallback are saved

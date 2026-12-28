@@ -861,6 +861,14 @@ local function lootCapture(_, isFromItem)
       end
     end
   end
+  -- The farm helper keeps its own list of the player's ore and herb spots, also for a window that recorded nothing
+  -- (seen before, or a full store). It runs last and gets three values, never the row, so what is recorded above,
+  -- its times and event ids included, is the same with it on, off or failing.
+  if cast and (cast.gatherKind == "ore" or cast.gatherKind == "herb") and E.Farm then
+    for _, group in pairs(groups) do
+      if group.sourceObjectId then pcall(E.Farm.Gathered, cast.gatherKind, cast.name, group.sourceObjectId) end
+    end
+  end
 end
 
 -- GetInstanceInfo: name, instanceType, difficultyID, ..., the 8th return is the instance's map id (a map, not a

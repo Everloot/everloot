@@ -14,7 +14,7 @@ TESTS = [
     "item_facts_contract.py", "auction_contract.py", "auction_fallback_contract.py", "auction_seen_contract.py", "gold_contract.py",
     "ask_contract.py", "recipes_contract.py", "class_training_contract.py", "crafting_plan_contract.py", "addons_contract.py", "mapbounds_contract.py", "market_contract.py",
     "drops_contract.py", "scan_prompt_contract.py", "auction_tab_contract.py", "deal_lists_contract.py", "options_contract.py",
-    "gph_contract.py", "talents_contract.py", "plan_contract.py", "raid_contract.py", "completion_contract.py",
+    "gph_contract.py", "farm_contract.py", "talents_contract.py", "plan_contract.py", "raid_contract.py", "completion_contract.py",
     "attunement_catalog_contract.py", "attunements_contract.py",
     "census_contract.py", "players_contract.py", "player_progress_contract.py", "link_contract.py", "conveniences_contract.py",
     "protocol_contract.py", "no_ads_contract.py", "minimap_contract.py", "secret_values_contract.py",
