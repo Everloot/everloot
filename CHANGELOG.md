@@ -1013,19 +1013,28 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 **Not checked in the game yet.** This version passed the addon's automated tests, but it has not been checked in the live game. A wrong price or count could cost you gold, so check a number yourself before you buy, sell, disenchant or craft because of it.
 
 - **Waylaid Crates**: `/everloot crates` lists the material bundles of the crates in your bags, with what you hold, what is missing, what each bundle costs at your auction house and which is cheapest. A bundle that cannot be priced stays blank with the reason. English client only for now.
-- **Shuffles**: `/everloot shuffles` takes a material in your bags and shows what your learned recipes could turn it into, step by step, with extra materials, left-over units and the auction cut, and the best place to stop and sell. A step with a missing or old price or an unconfirmed cooldown stays blank with the reason.
-- **Deals**: two more lists from your latest scan. Disenchant shows gear whose materials are worth at least 10s more than the buyout on average, after the auction house's cut. Vendor shows items a merchant buys for at least 1s more than the buyout. Items the game has not loaded, or whose materials have no current price, are left out and counted.
-- **Sell tab warning**: the check under Post now warns when your price is at least 40% below this house's normal price, as it is after matching one very cheap listing. It shows the normal price, where it comes from and how old it is, and how many listed units are that cheap. It never changes your price or blocks Post.
+- **Shuffles**: `/everloot shuffles` takes a material in your bags and shows what your learned recipes could turn it into, step by step, with extra materials, left-over units and the auction cut, and the best place to stop and sell. A step with a missing or old price or an unconfirmed cooldown stays blank with the reason. Crafted weapons and armor get no auction price, because one item can be listed in several versions and a saved price does not say which one it belongs to. While such a craft is in the list, no best stop is named.
+- **Deals**: a new Vendor list shows items from your latest scan that a merchant buys for at least 1s more than the buyout. It leaves out weapons and armor, because one item can be listed in several versions and your scan does not say which one a price belongs to. It says how many were left out, and how many items could not be checked yet.
+- **Farm helper**: `/everloot gph farm` opens one small window that starts and stops your gold per hour session and lists the ore and herb spots you gathered at, grouped when close together, with the time since each was last mined or picked. You can switch a group off. The spots stay in your file and are never uploaded or shared.
+- **Gold per hour sessions**: a gold per hour session left open for more than 30 minutes now waits, paused, when you return: continue it, or save it as of when you left. A session that reached its limit of 200 kinds of items says that new kinds are no longer counted.
+- **Sell tab warning**: the check under Post now warns when your price is at least 40% below this house's normal price, as it is after matching one very cheap listing. It shows the normal price, where it comes from and how old it is, and how many listed units are that cheap. For weapons and armor it uses only the listings in the sell window, never an older price. It never changes your price or blocks Post.
+- **Older prices, a fix for 0.3.47**: disenchant values, Sell Check and the auction estimate at a merchant could use your own older scan although a newer shared price was there. They now use the newer one, or stay blank when it cannot be used.
+- **Prices still being checked**: the addon checks the shared price file for a moment after you log in or reload. Until that ends, Crates, Shuffles, the disenchant values, Sell Check and the auction estimate at a merchant give no price and no advice, say that they are checking, and fill in by themselves. If the check fails, they go on with your own scans.
+- **Gold per hour, the newer price**: each item now counts at your own last scan when that is from the day of the shared price or later, and at the shared price otherwise, as in the rest of the addon. Before, an older shared price came ahead of your fresh scan. While the shared prices are being checked the session shows no total, and a session you stop then is saved as soon as the check ends. Finished sessions keep their values.
 - **Safer scan prices**: a search whose listings the game does not mark as yours or not no longer replaces your prices with "none listed", and tooltips show a newer full scan the addon could not match to an auction house, marked "house not recorded". Buy prices, Deals and crafting costs use only this house's own scans.
+
+Known limit: elsewhere in the addon (Deals "Under market", Sell Check, tooltips, the Buy page and crafting costs), a price for a weapon or armor is kept per item, so it can belong to another version of it.
 
 Built for WoW: Forever 1.60.1.
 
 Not confirmed in the game yet:
 
 - **Crates**: that every material name and count matches the crate's own tooltip, and that the window follows your bags and new scans.
-- **Shuffles**: the craft amounts, recipes on cooldown, the disenchant line for crafted gear, and that the window follows your bags and scans.
-- **Deals**: that a merchant pays what a Vendor row says, above all for gear with several versions, and that every Disenchant row can be disenchanted. Disenchant values are averages.
+- **Shuffles**: the craft amounts, recipes on cooldown, that crafted weapons and armor show no price, and that the window follows your bags and scans.
+- **Deals**: that a merchant pays what a Vendor row says, and that no weapon or armor appears in the list.
 - **Sell tab warning**: how often it appears in normal play, and that the longer note fits in both sell windows.
+- **Farm helper**: that a spot is added when you mine ore or pick a herb, that nearby spots are grouped, that a group you switch off stays off, and that a session left open for more than 30 minutes waits when you return.
+- **Gold per hour**: that the total follows your newest scan, and that a session stopped right after a login or reload is saved by itself.
 - **Scans**: which listings the game marks as yours, and scans at an auctioneer the game does not name.
 - **Speed**: that Deals, Crates and Shuffles open without a pause after a full scan or with many recipes.
 

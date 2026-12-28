@@ -82,6 +82,7 @@ local VENDOR_COLUMNS = { { "name", 0, 230 }, { "count", 236, 44 }, { "vendor", 2
 local VENDOR_HELP = "Bag items whose market value at this house, after its cut, is no more than a vendor pays, "
   .. "or beats it by no more than the shortest auction's deposit. Greys, soulbound items and items without a current price here are left out."
 local VENDOR_EMPTY = "Nothing in your bags is worth more to a vendor than to this house, by this house's current prices."
+local VENDOR_CHECKING = "This house's prices are still being checked. The list fills in when that is done."
 local FALLBACK_COLORS = { text = { 1, 1, 1, 1 }, muted = { 0.788, 0.765, 0.69, 1 }, accent = { 0.612, 0.941, 0.227, 1 } }
 local WARN = { 1, 0.4, 0.4, 1 }  -- the tooltip's warning red (prices.lua)
 local SURFACE = { 0.15, 0.135, 0.11, 1 }
@@ -1648,6 +1649,7 @@ function T.RefreshVendor()
       line:Hide()
     end
   end
+  page.empty:SetText(found.checking and VENDOR_CHECKING or VENDOR_EMPTY)
   if #found.rows == 0 then page.empty:Show() else page.empty:Hide() end
   if page.offset > 0 then page.up:Show() else page.up:Hide() end
   if page.offset + SHOP_ROWS < #found.rows then page.down:Show() else page.down:Hide() end
@@ -1937,8 +1939,8 @@ end
 -- Deals: the scan's items well under this house's market value, the deepest discount first, with the Market
 -- treemap's categories to narrow them. At most DEALS_SHOWN rows; each offers the same Buy handoff as Sniper.
 local DEALS_SHOWN = 30
--- The page's three lists; the last two are deallists.lua's.
-local DEAL_LISTS = { { "market", "Under market" }, { "disenchant", "Disenchant" }, { "vendor", "Vendor" } }
+-- The page's two lists; Vendor is deallists.lua's.
+local DEAL_LISTS = { { "market", "Under market" }, { "vendor", "Vendor" } }
 local showDeals
 
 local function dealSwitches(lines)
@@ -1952,7 +1954,7 @@ end
 
 local function showDealList()
   local panel, S = T.panel, E.Shopping
-  local page = E.DealLists.Page(panel.dealsList, {
+  local page = E.DealLists.Page({
     action = action,
     buy = function(row)
       if not openInBuy({ itemId = row.id, name = E.AuctionMarket.Name(row.id), want = 1 }) then
@@ -1972,7 +1974,7 @@ end
 
 function showDeals()
   local panel, M, S = T.panel, E.AuctionMarket, E.Shopping
-  if (panel.dealsList or "market") ~= "market" then return showDealList() end
+  if panel.dealsList == "vendor" then return showDealList() end
   local filter = panel.dealsCategory
   local rows, own, cut, categories = M.Deals(filter)
   if rows and filter and #rows == 0 then
@@ -2122,8 +2124,8 @@ function T.Refresh()
     local panel = T.panel
     if panel.workspaceView == "market" and panel.marketVerifying then showMarket() end
     if panel.workspaceView == "details" and panel.detailPending then T.ShowDetails(panel.detailPending) end
-    -- The Disenchant and Vendor lists are read a few items per frame while they are open, and redrawn when they change.
-    if panel.workspaceView == "deals" and (panel.dealsList or "market") ~= "market"
+    -- The Vendor list is read a few items per frame while it is open, and redrawn when it changes.
+    if panel.workspaceView == "deals" and panel.dealsList == "vendor"
         and E.DealLists.State().stamp ~= panel.dealsStamp then showDeals() end
     if panel.workspaceView == "owned" and time() > panel.ownedExpires then showOwned() end
     if panel.workspaceView == "sniper" and (panel.sniperMessage ~= E.Shopping.message

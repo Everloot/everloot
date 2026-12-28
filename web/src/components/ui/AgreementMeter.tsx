@@ -36,7 +36,7 @@ export default function AgreementMeter({ count, size = "sm", withText = false }:
           <span key={i} aria-hidden="true" className={`block rotate-45 ${s.diamond} ${i < n ? "border-accent bg-accent" : "border-edge"}`} />
         ))}
       </span>
-      {withText && <span aria-hidden="true" className="font-mono text-xs tabular-nums text-muted">{n} of {AGREEMENT_NEEDED}</span>}
+      {withText && <span aria-hidden="true" className="text-xs tabular-nums text-muted">{n} of {AGREEMENT_NEEDED}</span>}
     </span>
   );
 }

@@ -62,11 +62,9 @@ local function detailText(step)
   if step.sale then lines[#lines + 1] = "Selling " .. step.made .. " " .. step.item .. ": " .. saleText(step.sale) end
   if step.why then lines[#lines + 1] = "No gain shown: " .. step.why
   elseif step.leftoverValue > 0 then lines[#lines + 1] = "Left-over units sold now: " .. E.Coins(step.leftoverValue) end
-  local d = step.disenchant
-  if d then
-    lines[#lines + 1] = "Disenchanting them instead: " .. (d.gain
-      and (signed(d.gain) .. " against selling now. Average, not guaranteed; skill needed is not checked. Prices: " .. d.prices)
-      or ("no figure. " .. d.why))
+  if step.gear then
+    lines[#lines + 1] = "One weapon or armor can be listed in several versions, and a saved price does not say which one it belongs to. "
+      .. "The recipe does not say which version it makes, so what a vendor pays and what it disenchants into are not shown either."
   end
   return table.concat(lines, "\n")
 end

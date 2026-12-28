@@ -9,8 +9,8 @@ local frame, offset, selected, waiting = nil, 0, nil, false
 local dirty, pendingItems = false, false
 local entries = {}
 
-local function priceText(value)
-  return value ~= nil and E.Coins(value) or "Unknown"
+local function priceText(value, checking)
+  return value ~= nil and E.Coins(value) or checking and "still being checked" or "Unknown"
 end
 
 local function showDetails(entry)
@@ -18,10 +18,10 @@ local function showDetails(entry)
   local quote = entry.quote
   local lines = { entry.name }
   if quote then
-    local net = priceText(quote.net)
+    local net = priceText(quote.net, quote.checking)
     if quote.net and quote.missing then net = "At least " .. net end
     lines[#lines + 1] = "Materials after AH cut: " .. net .. "    "
-      .. (quote.saleSource == "vendor" and "Vendor" or "Best estimated sale") .. ": " .. priceText(quote.sale)
+      .. (quote.saleSource == "vendor" and "Vendor" or "Best estimated sale") .. ": " .. priceText(quote.sale, quote.checking)
     local materials = {}
     for _, mat in ipairs(entry.materials) do
       local item = D.Item(mat.id)
@@ -84,7 +84,8 @@ local function refresh()
         if mats and #mats > 0 then
           local quote = D.Compare(realm, copy.id, mats, info, copy.bound == true)
           entry.quote, entry.materials = quote, mats
-          if quote.missing then entry.note = "Material price missing"
+          if quote.checking then entry.note = "Checking prices"
+          elseif quote.missing then entry.note = "Material price missing"
           elseif not quote.fresh then entry.note = "Material price uncertain"
           elseif type(copy.bound) ~= "boolean" then entry.note = "Binding unknown"
           elseif not quote.saleCertain then entry.note = "Sale price uncertain"

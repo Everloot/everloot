@@ -462,4 +462,21 @@ f.next.scripts.OnClick(); eq(f.rows[1].name.text, '2 Test G'); assert(not f.rows
 E.PriceFile = function() return { status = 'verifying' } end; f.refresh.scripts.OnClick(); assert(f.note.text:find('still being checked', 1, true))
 prices.Alliance[8] = nil; f.refresh.scripts.OnClick(); assert(f.head.text:find('Cheapest bundle: unknown. Price data is still being checked', 1, true)); eq(f.rows[1].name.text, '2 Test A')
 """)
+# --- A newer shared price wins over an older own scan, as in crafting costs --------------------------------------------
+case(r"""
+now = 1792497600 -- 2026-10-20 12:00 UTC
+date = function(format, at) return os.date(format, at or now) end
+E.Disenchant.Price = realPrice
+EverlootDB.records.auction_snapshot = { { scanId = 'old', realm = 'Forever', house = 'Alliance', part = 1, parts = 1,
+  capturedAt = '2026-10-19T11:00:00Z', items = { { 1, 2, 20, 1000, 1000 } } } }
+EverlootDB.houseScans = { Forever = { Alliance = { scanId = 'old', at = now - 25 * 3600 } } }
+local fresh = '1,100,90,100,50,2026-10-20,3;2,250,245,250,50,2026-10-20,3'
+EverlootPricesDB = { realms = { ['forever|alliance'] = { data = fresh, sum = E.Adler32(fresh), dataAsOf = '2026-10-20' } } }
+E:ResetPrices()
+eq(E.Crafting.Context('Forever', 'Alliance', { scan = true, source = 'everloot' }):Quote(1).unit, 100)
+crate(100, HEAD .. '- 20 Test Root')
+names[1] = 'Test Root'; bags[2] = { 1, 5 }
+local b = first().bundles[1]
+eq(b.unit, 100); eq(b.full, 2000); eq(b.finish, 1500)
+""")
 print("crates contract passed")

@@ -13,7 +13,7 @@ function Words({ line }: { line: GlintLine }) {
   return (
     <>
       {before}
-      <Link href="/wow-forever" className="font-semibold text-fg underline underline-offset-4 hover:text-accent transition-colors">
+      <Link href="/wow-forever" className="font-semibold text-fg underline decoration-edge underline-offset-4 hover:decoration-fg transition-colors">
         <time dateTime={LAUNCH_AT}>{line.when}</time>
       </Link>
       {after}

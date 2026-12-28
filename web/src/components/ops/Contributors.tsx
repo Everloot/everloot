@@ -39,7 +39,7 @@ export default function Contributors({ rows, asOf }: { rows: OpsContributor[]; a
           <td className="px-3 py-2"><button type="button" aria-expanded={contributor?.id === row.id} onClick={() => setSelected(selected === row.id ? null : row.id)} className="min-h-11 text-left text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{row.alias}</button><p className="text-meta text-muted">{row.excluded ? "Known owner/test" : "Outside known exclusions"}</p></td>
           <td className="px-3 py-2">{row.realms.length ? row.realms.map(value => <div key={value}><RealmControl realm={value} onFilter={setRealm} /></div>) : "Unknown"}</td>
           <td className="px-3 py-2 text-fg-2">{row.kinds.join(", ") || "Unknown"}</td>
-          <td className="px-3 py-2 font-mono">{row.successfulReceipts.toLocaleString("en-US")}<p className="text-meta text-muted">{row.series === "receipts" ? "Receipt history" : "Stored-upload baseline"}</p></td>
+          <td className="px-3 py-2 font-mono tabular-nums">{row.successfulReceipts.toLocaleString("en-US")}<p className="text-meta text-muted">{row.series === "receipts" ? "Receipt history" : "Stored-upload baseline"}</p></td>
           <td className="px-3 py-2 font-mono">{row.records.toLocaleString("en-US")}</td><td className="whitespace-nowrap px-3 py-2 text-meta text-fg-2">{row.lastReceivedAt}</td>
         </tr>)}</tbody>
       </table>

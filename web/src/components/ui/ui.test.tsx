@@ -342,6 +342,24 @@ describe("DataTable", () => {
     expect(css).toMatch(/\ntd:has\(> \.dt-meta\) \{\s*@apply max-sm:whitespace-normal max-sm:\[overflow-wrap:anywhere\];/);
   });
 
+  test("one line above the rows says what the hollow diamond means, only when a row carries it", () => {
+    for (const dense of [false, true]) {
+      const table = (fromFiles?: (row: (typeof rows)[number]) => boolean, shown = rows) =>
+        render(<DataTable dense={dense} caption="Items" columns={columns} rows={shown} rowKey={(r) => String(r.id)} fromFiles={fromFiles} />);
+      const marked = table((r) => r.id === rows[0].id);
+      expect(marked.match(/data-files-note/g)).toHaveLength(1);
+      expect(marked).toContain("<span>From the game files, not yet confirmed by players</span>");
+      expect(marked.indexOf("data-files-note")).toBeLessThan(marked.indexOf("<table"));
+      for (const plain of [table(), table(() => false), table(() => true, [])]) expect(plain).not.toContain("data-files-note");
+    }
+  });
+
+  test("a price is Geist Mono in a table's column only", () => {
+    const css = readFileSync(fileURLToPath(new URL("../../app/globals.css", import.meta.url)), "utf8");
+    expect(css).toMatch(/\n\.money \{\s*@apply whitespace-nowrap tabular-nums;/);
+    expect(css).toMatch(/\ntd \.money \{\s*@apply font-mono;/);
+  });
+
   test("dense cells carry one short class each, not the cell's whole style list", () => {
     const html = render(<DataTable dense caption="Items" columns={columns} rows={rows} rowKey={(r) => String(r.id)} meta={(r) => `Seen ${r.count}`} />);
     const cells = [...html.matchAll(/<td class="([^"]*)"/g)].map((m) => m[1]);
@@ -414,10 +432,11 @@ describe("Facts list", () => {
     expect(html).toContain('class="columns-1 gap-x-6 text-meta lg:columns-2"');
   });
 
-  test("labels are sans in every layout and in the reading rail; only a numeric value is mono", () => {
+  test("labels are sans in every layout and in the reading rail; a numeric value lines up without mono", () => {
     const grid = render(<Facts items={[{ label: "Item level", value: 60, numeric: true }]} />);
     expect(grid).toMatch(/<dt class="text-meta text-muted">Item level<\/dt>/);
-    expect(grid).toMatch(/<dd class="[^"]*font-mono tabular-nums[^"]*">60<\/dd>/);
+    expect(grid).toMatch(/<dd class="[^"]*tabular-nums[^"]*">60<\/dd>/);
+    expect(grid).not.toContain("font-mono");
     const rail = render(<ReadingLayout items={[{ id: "a", label: "A" }]} meta={<RailFacts items={[{ label: "Published", value: "today" }]} />}>body</ReadingLayout>);
     expect(rail).not.toMatch(/font-mono text-xs text-muted">(?:Published|On this page)/);
   });

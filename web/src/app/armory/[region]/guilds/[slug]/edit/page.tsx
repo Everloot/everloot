@@ -26,7 +26,7 @@ export default async function EditGuildPage({ params, searchParams }: { params: 
   const path = `${armoryGuildPath(region, slug)}/edit`;
   const user = await getUser();
   let content;
-  if (!user) content = <p className="text-sm">Sign in to claim or edit this guild. <Link className="text-fg underline underline-offset-4" href={signInPath(path)}>Sign in</Link></p>;
+  if (!user) content = <p className="text-sm">Sign in to claim or edit this guild. <Link className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg" href={signInPath(path)}>Sign in</Link></p>;
   else {
     try {
       const store = guildProfileStore();
@@ -37,6 +37,6 @@ export default async function EditGuildPage({ params, searchParams }: { params: 
   const result = (await searchParams).result;
   return <Container width="reading"><div className="space-y-6"><PageHeader title={`Edit ${g.name}`} />
     {result && messages[result] && <p role="status" className="text-sm">{messages[result]}</p>}{content}
-    <Link href={armoryGuildPath(region, slug)} className="text-sm text-fg underline underline-offset-4">Back to guild</Link>
+    <Link href={armoryGuildPath(region, slug)} className="text-sm text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Back to guild</Link>
   </div></Container>;
 }

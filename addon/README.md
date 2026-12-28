@@ -9,7 +9,7 @@ field.
 
 **Status:** 0.3.48. Two new windows: `/everloot crates` prices the material bundles of the Waylaid Crates in your bags,
 and `/everloot shuffles` shows what your learned recipes could turn a held material into and where selling pays most.
-The Deals page has Disenchant and Vendor lists, and the Sell tab check warns when your price is far below this
+The Deals page has a Vendor list, and the Sell tab check warns when your price is far below this
 house's normal price. A search with unreadable owners no longer saves a wrong "none listed". These changes passed
 the automated tests only; live WoW: Forever verification of the exact release archive is pending.
 
@@ -99,7 +99,8 @@ lost on an unsold auction, or when this house's current market value after the c
 note when the disenchant estimate's materials beat both. Stale, thin or incomplete prices say nothing. It also warns
 when your price is at least 40% below this house's normal price, as it is after matching one very cheap listing. The
 normal price is the other listings without the cheap ones, or an earlier day's shared price or scan of yours, and the
-line names it with its age. When much of the stock is near your price it says nothing; when there is no normal price
+line names it with its age. For weapons and armor only the listings count: older prices are kept per item, not per
+version. When much of the stock is near your price it says nothing; when there is no normal price
 it says "No normal price to compare" beside the lowest competing ask. It reads
 Blizzard's own sell window and never changes a price or posts; Esc > Options > AddOns > Everloot > Auction House
 turns it off.
@@ -242,8 +243,9 @@ price is unpriced, never zero, and so is any total or profit that needs it. An u
   with a missing or old price, an unknown result or a cooldown that is not confirmed shows its reason and is never the
   best stop, nor is anything after it. Prices here are Everloot's own scans and community prices, plus merchant prices
   this character saw; other addons' prices carry no date, so they are not used. Conversions that are not a recipe are
-  not included. With Enchanting, a crafted item can also show an average disenchant value, kept apart. Nothing is
-  saved.
+  not included. A weapon or armor, or an item whose class the client does not give, gets no auction, vendor or
+  disenchant value here: one item ID can have several versions, and neither a saved price nor a saved recipe says
+  which one it means. While a craft makes or uses one, no best stop is named. Nothing is saved.
 - **Trainers.** A trainer recipe's hover, and **Ranks and trainers**, show its estimated profit and how many crafts
   repay the training cost, only with the recipe's exact spell ID, a complete schematic and a positive profit.
 - **Prices from other addons.** Auctionator or TSM can be chosen as the auction price source, with an explicit
@@ -315,13 +317,13 @@ page lists each command beside the control that does the same. `scripts/check_co
 | `/everloot flight on\|off` | The flight path bar, on by default; off hides it immediately, on after a reload. Confirmed arrivals teach the median of the last three times per route and realm, kept locally. Before a route's first arrival, the time is InFlight's measured time for the whole route (`modules/flight_times.lua`, MIT, 880 routes), else the sum of its hops' lengths in the game files (`modules/flight_data.lua`) at 30 yards a second, the speed those measured times give. Forever's Frequent Flier perk (flights 20% faster) is read at takeoff: the bar and the tooltips scale for the character flying, and the times a character with the perk teaches are kept at the plain speed, so the realm's other characters are not told a short time. Past its estimate the bar says how long over it is. On a confirmed landing the crest fills green for a moment; the flight map's destination tooltips show the same time. |
 | `/everloot scan` | At the auction house, starts a full scan, like the **Scan prices** button; at most one every 15 minutes. |
 | `/everloot scanprompt on\|off` | The once-per-install chat introduction at the auction house; the button and `/everloot scan` still work with it off. |
-| `/everloot deals [on\|off]` | Opens the Deals page of the Everloot auction tab: items in your latest scan at least 40% under this house's market value, saving 10s or more each after the cut. Two more lists on the page: Disenchant (average materials worth at least 10s more than the buyout, after the cut) and Vendor (a merchant pays at least 1s more than the buyout). `on\|off` shows or hides the page after a `/reload`. |
+| `/everloot deals [on\|off]` | Opens the Deals page of the Everloot auction tab: items in your latest scan at least 40% under this house's market value, saving 10s or more each after the cut. One more list on the page: Vendor (a merchant pays at least 1s more than the buyout; weapons and armor are left out and counted, because a scan does not say which version a price belongs to). `on\|off` shows or hides the page after a `/reload`. |
 | `/everloot vendor on\|off` | At a merchant, sell grey items and repair with your own gold; never the guild bank. |
 | `/everloot mail on\|off` | The **Collect all** button at the mailbox, for auction letters only. |
 | `/everloot where [item link\|item id\|NPC name]` | Lists drops, vendors and NPC locations from your own saved sightings only. Shift-click an item link, give its id, or an exact NPC name (case-insensitive). Counts are recorded loot windows, not item quantities or drop rates. |
 | `/everloot price [item]` | Prints the price of an item from the files already in the game: shift-click the item into the command, or give its id. |
 | `/everloot bagcheck [bags\|bank]` | Copies item IDs and quantities on request with Local inventory snapshots enabled. Open the bank to copy bank contents. Paste the code at `everloot.app/tools/bags/value`. |
-| `/everloot gph [start\|pause\|stop\|reset\|show\|hide\|cut on\|off\|history]` | Gold per hour: start, pause or stop a session, reset it, show or hide its window, take the 5% auction cut or not, or list the last five. The sessions stay in your file. |
+| `/everloot gph [start\|pause\|stop\|reset\|show\|hide\|cut on\|off\|history\|farm]` | Gold per hour: start, pause or stop a session, reset it, show or hide its window, take the 5% auction cut or not, or list the last five. The sessions stay in your file. `farm` opens and closes the farm helper: the session with one start and stop button, and your own ore and herb spots. |
 | `/everloot addons on\|off` | The installed addon list, off until enabled; off deletes every recorded addon row. |
 | `/everloot completion [on\|off]` | The completion tracker, on in a new install; older installs keep their choice; bare reads now, off deletes every row it wrote. |
 | `/everloot tracker [on\|off]` | The profession cooldown tracker panel under the minimap: bare shows or hides it, `on` and `off` set it. The same as **Cooldown tracker** on the window's Professions page. |
@@ -397,10 +399,18 @@ open and close the window, `gph history` prints the last five, `gph cut on|off` 
 - It counts, while running: items you loot (the game's "You receive loot" lines, so other players' loot,
   quest rewards, purchases and crafts are left out), money you loot or get as your share of group loot,
   quest money (`QUEST_TURNED_IN`), and what you sell at a vendor. A reload or logout pauses the clock and
-  the session resumes when you are back; after a crash it waits, paused.
-- Each item is valued from the Everloot market value on your realm (the file the Everloot Desktop App
-  writes), else your own last full scan, else the vendor price, and the window says which. With the cut on
-  (the default) 5% is taken from market and scan values, as the faction houses take it.
+  the session resumes when you are back within 30 minutes. After a longer or unknown time away (a crash) it
+  waits, paused: continue it, or save it as of when you left (an estimated end
+  time, and the window says so, when the game did not note that moment).
+- A session counts at most 200 kinds of items. At that limit the chat says once, and the window says for as long
+  as the session is open, that new kinds are no longer counted and the total may be too low.
+- Each item is valued from your own last full scan of this auction house (or a search since) when it is from the
+  day of the Everloot market value or later, else from that market value (the file the Everloot Desktop App writes).
+  When only one of the two has the item, that one counts; with neither, the vendor price. The window says which. With
+  the cut on (the default) 5% is taken from market and scan values, as the faction houses take it.
+- While the shared price file is still being checked after a login or reload, a session with items shows no total. The
+  window says so and fills in by itself. Stopping then stops the clock at once and saves the session when the check
+  ends. Finished sessions keep the values they were saved with.
 - Total = item values + looted money + quest money. Vendor sales are shown apart and not added: the items
   sold are already in the item values.
 - The window shows the clock, total, gold per hour, the value by source, the top five items and the zone.
@@ -419,6 +429,18 @@ and nothing is sent. The last 50 finished sessions are kept in `EverlootDB.gph.s
 | `items` | `{ itemId, count, unit, source }` per item, most valuable first. `unit` is copper per item after the cut; `source` is `market`, `scan`, `vendor` or `none`. At most 200 items. |
 | `itemValue`, `total`, `perHour` | Copper. `total` is `itemValue` + `money.loot` + `money.quest`. |
 | `cut` | The auction cut taken from market and scan values: 0.05, or 0 when off. |
+
+The farm helper (`/everloot gph farm`) is a small window with the same session, one button to start or stop it, and
+your own ore and herb spots. While the open-world module is on, each vein you mine or herb you pick saves the place
+you stood at. The same kind of node within 10 yards is the same spot; tin beside copper is two. Spots within 60 yards
+of each other form a group, and each spot shows how long ago you last gathered there. It does not say when a node returns: the game does not tell. A group you switch off leaves the list until you
+switch it on again. When a session is open on another character, the window names that character.
+
+The spots live in `EverlootDB.farm` (at most 2,000; the one not visited for the longest time makes room), are
+shown on the realm they were found on (by server id; on a login where the game gives none, nothing is shown or
+saved and the window says so), and never leave your file. The helper only shows things: it never moves you,
+targets, casts or gathers. **Farm helper** on the Helpers settings page switches it off: then it draws nothing and
+saves no new spots.
 
 The running session is `EverlootDB.gph.current` (item counts in `counts`, by item id); `EverlootDB.gph.cut`
 holds the cut setting.
@@ -918,7 +940,7 @@ addon/
 │   ├── minimap.lua     the minimap button: left-click the window, right-click the settings
 │   ├── drawer.lua      the button drawer: other addons' minimap buttons gathered into the Everloot button
 │   ├── shopping.lua    shopping lists saved in your file: items, wanted counts, max prices; one item or a whole list searched at a time
-│   ├── deallists.lua   the Deals page's Disenchant and Vendor lists, read a few items per frame from your scan
+│   ├── deallists.lua   the Deals page's Vendor list, read a few items per frame from your scan
 │   ├── auctiontab.lua  the Everloot tab at the auction house: scan, cooldown, Share now, price lookup, shopping lists
 │   ├── addons.lua      your installed addons' names, titles and versions; off until enabled
 │   ├── mapbounds.lua   each zone's corners in world coordinates, once per zone per build
@@ -936,6 +958,7 @@ addon/
 │   ├── prices.lua      item tooltips: your latest scan, the Everloot Desktop App's community prices and your sale history
 │   ├── drops.lua       item tooltips: where an item drops, from the public rates in the same file
 │   ├── gph.lua         gold per hour sessions, kept in your file only
+│   ├── farm.lua        the farm helper window and your own ore and herb spots, kept in your file only
 │   ├── conveniences.lua  sell greys and repair at a merchant, Collect all at the mailbox; each off until enabled, no records
 │   ├── window.lua      the Everloot window: Home from what the file holds; built on first open, no records
 │   ├── crafting_sources.lua  optional Auctionator or TSM quotes in memory only; source choice and fallback are saved

@@ -24,7 +24,7 @@ export default function Pager(props: Steps | Numbered) {
   return (
     <nav aria-label={label} className="mt-4 flex items-center gap-4 text-sm">
       {prevHref && <Link href={prevHref} className={step}>Previous</Link>}
-      <span className="font-mono tabular-nums text-muted">Page {page}</span>
+      <span className="tabular-nums text-muted">Page {page}</span>
       {nextHref && <Link href={nextHref} className={step}>Next</Link>}
     </nav>
   );

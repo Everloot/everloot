@@ -266,6 +266,18 @@ test("a name from the game files alone shows with the unconfirmed marker", async
   expect(page).not.toContain(`>File name ${ids[0]}</a><span class="sr-only">`);
 });
 
+test("a list with both a wiki name and a files-only name credits the wiki and explains the mark once", async () => {
+  state.assets = assets;
+  const ids = clothIds();
+  const both = matchedNames([ids[0]]);
+  state.matched = { ...both, names: new Map<number, object>([...both.names, [ids[1], { name: `File name ${ids[1]}`, color: "#a335ee", wikiPage: null, source: "files" }]]) };
+  const page = await html(cloth());
+  expect(page).toContain(`File name ${ids[1]}`);
+  expect(page.match(/data-files-note/g)).toHaveLength(1);
+  expect(page).toMatch(/data-name-note[^>]*>Other names players have not confirmed yet are from the Warcraft Wiki\.</);
+  expect(page).not.toContain("marked unconfirmed");
+});
+
 test("without the names file a category shows Item N and no wiki credit", async () => {
   const page = await html(cloth());
   expect(page).not.toContain(NAME_TITLE.wiki);

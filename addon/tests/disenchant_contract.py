@@ -190,6 +190,35 @@ assert(gotLine() == '  You got: Item 200 × 502, Item 203 × 1 (501 disenchants)
 E.CharacterKey = oldKey
 assert(not Everloot.Window.failed)
 """)
+# One rule for every gold screen: the own scan answers from the shared price's day on, else the shared price does.
+lua.execute(r"""
+local E, D = Everloot, Everloot.Disenchant
+local noon, kept = 1794873600 + 12 * 3600, E.OwnScan
+now = noon
+local own
+E.OwnScan = function() return own end
+local function mine(at, quantity, value) own = { scanId = 'x', at = at, scanAt = at, house = 'Alliance',
+  items = { [200] = { 200, 1, quantity or 50, 700, value or 700 } } } end
+local function file(day, quantity)
+  local data = '200,100,90,100,' .. (quantity or 50) .. ',' .. day .. ',3'
+  EverlootPricesDB.realms = { ['forever|alliance'] = { data = data, sum = E.Adler32(data), dataAsOf = '2026-11-17' } }
+  E:ResetPrices()
+end
+local function answer(name, price, current)
+  local got, fresh = D.Price('Forever', 200)
+  assert(got == price and (fresh and true or false) == current, name .. ': ' .. tostring(got) .. ' ' .. tostring(fresh))
+end
+file('2026-11-17'); mine(noon - 11 * 3600); answer('own scan of the same day', 700, true)
+mine(noon - 13 * 3600); answer('own scan of the day before', 100, true)
+file('2026-11-16'); answer('own scan of the shared day', 700, true)
+file('2026-11-15'); answer('own scan newer than the shared price', 700, true)
+file('2026-11-17', 5); assert(select(2, D.Price('Forever', 200)) ~= true, 'a newer thin price is not current')
+assert(D.Price('Forever', 200) ~= 700, 'and the older own one does not take its place')
+file('2026-11-13'); mine(noon - 5 * 86400); assert(not select(2, D.Price('Forever', 200)), 'both too old')
+file('2026-11-17'); mine(noon - 3600, 0, 0); answer('a search that found none', 100, true)
+own = nil; answer('no own scan', 100, true)
+E.OwnScan = kept; now = 1794873600 + 3600
+""")
 block("4,200,1,1,1000,1,1", 1)
 lua.execute("assert(Everloot.Disenchant.Yields(4) == nil); assert(Everloot.Disenchant.Lines('Forever', 100)[1].text:find('checksum'))")
 print("Disenchant contracts: PASS")
