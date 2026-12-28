@@ -105,6 +105,11 @@ function priceFile(house, day, data)
   EverlootPricesDB = { realms = { ['forever|' .. house] = { data = data, sum = Everloot.Adler32(data), dataAsOf = day } } }
   Everloot:ResetPrices()
 end
+-- The price file fails its checksum.
+function breakFile()
+  for _, file in pairs(EverlootPricesDB.realms) do file.sum = Everloot.Adler32('another file') end
+  Everloot:ResetPrices()
+end
 -- Every row of the list, over all its pages.
 function rowsText()
   while win().up:IsShown() do press(win().up) end
@@ -175,12 +180,18 @@ assert(price({ 1, 0, 0 }, {}) == nil, 'none listed is no price')
 -- A search is newer than the scan, and is this house's own also when the scan's house is not.
 p = price({ 1, 9, 40, 90, 100, now - 30 }, { house = 'Alliance', at = now - 9 * day, partial = true })
 assert(p.source == 'search' and p.at == now - 30 and p.why == nil)
--- The price file: used without an own price, or when only it can be ranked. Its own age counts, both dates.
+-- The price file: used without an own price, or when it is the newer of the two. Its own age counts, both dates.
 local file = { market = 200, min = 150, quantity = 30, day = '2026-12-27' }
 assert(price(nil, nil, file).net == 190 and price(nil, nil, file).source == 'file' and price(nil, nil, file).day == '2026-12-27')
-assert(price(good, {}, file).source == 'scan', 'the own scan comes first')
-assert(price(good, { at = now - 9 * day }, file).source == 'file')
-assert(price(good, { at = now - 9 * day }, { market = 200, quantity = 2, day = '2026-12-27' }).source == 'scan', 'neither can be ranked')
+assert(price(good, {}, file).source == 'scan', 'the newer own scan answers')
+assert(price(good, { at = (E.DayNumber('2026-12-27')) * day }, file).source == 'scan', 'from the day of the file on')
+assert(price(good, { at = (E.DayNumber('2026-12-27')) * day - 1 }, file).net == 190, 'a scan from the day before is older, also when it could be ranked')
+p = price(good, { at = now - 9 * day }, { market = 200, quantity = 2, day = '2026-12-27' })
+assert(p.source == 'file' and p.why == 'only 2 listed', 'an older scan never takes the place of a newer thin price')
+assert(price({ 1, 9, 3, 90, 100 }, {}, file).why == 'only 3 listed', 'a newer thin scan is what the market is now')
+assert(price({ 1, 9, 40, 90 }, {}, file).net == 190, 'a lowest price only does not replace a market price')
+assert(price(good, { at = now - 9 * day }, { min = 150, quantity = 30, day = '2026-12-27' }).source == 'scan', 'nor the other way round')
+assert(price(good, {}, nil, { checking = true }) == nil, 'no price while the file is being checked')
 assert(price(nil, nil, { market = 200, quantity = 30, day = '2026-12-24' }).why == '4 days old')
 assert(price(nil, nil, file, { asOf = '2026-12-20' }).why == '8 days old')
 assert(price(nil, nil, { min = 150, quantity = 30, day = '2026-12-27' }).why == 'only its lowest price is known')
@@ -272,13 +283,37 @@ lua = world()
 lua.execute(r"""
 priceFile('alliance', '2026-12-28', '2770,100,90,100,40,2026-12-27,3;2771,400,390,400,4,2026-12-27,3;2772,900,900,900,50,2026-12-24,3' .. string.rep(';9,1,1,1,1,2026-12-27,3', 40000))
 open()
-note('Checking the price file'); has('Copper Ore > no price yet')
+note('Checking the price file'); has('Copper Ore > checking the price'); hasNot('no price yet')
 drain(); for _ = 1, 15 do win().scripts.OnUpdate(win(), 0.1) end
 order('Copper Ore > sells for', '   Price file, Dec 27, 40 listed', 'Iron Ore', 'Dec 24, 50 listed. Not ranked: 4 days old', 'Tin Ore', 'Not ranked: only 4 listed')
 -- An own scan of the item takes its place at the next refresh; the file's other prices stay.
 ownScan('Alliance', 60, { { 2770, 9, 40, 90, 300 } })
 Everloot.Farm.Refresh(true)
 has('Copper Ore > sells for ' .. Everloot.Coins(285)); has('   Your scan, 1 min ago, 40 listed'); has('Iron Ore > sells for')
+""")
+
+# --- An older own scan while the file is checked: no price and no order rests on it, as the file may hold a newer one.
+# When the check passes the newer prices show by themselves; when it fails the own scan answers again.
+PENDING = r"""
+ownScan('Alliance', 86400 + 60, { { 2770, 9, 40, 90, 900 }, { 2771, 9, 40, 90, 100 } })
+priceFile('alliance', '2026-12-28', '2770,100,90,100,40,2026-12-28,3;2771,500,390,400,40,2026-12-28,3' .. string.rep(';9,1,1,1,1,2026-12-27,3', 40000))
+"""
+WAITING = r"""
+open()
+note('Checking the price file'); has('Copper Ore > checking the price'); has('Tin Ore > checking the price')
+hasNot('sells for'); hasNot('Your scan'); has('Durotar: reported')
+drain(); for _ = 1, 15 do win().scripts.OnUpdate(win(), 0.1) end
+hasNot('checking the price')
+"""
+lua = world()
+lua.execute(PENDING + WAITING + r"""
+order('Tin Ore > sells for ' .. Everloot.Coins(475), 'Price file, Dec 28', 'Copper Ore > sells for ' .. Everloot.Coins(95), 'Price file, Dec 28')
+hasNot('Your scan')
+""")
+lua = world()
+lua.execute(PENDING + "breakFile()" + WAITING + r"""
+order('Copper Ore > sells for ' .. Everloot.Coins(855), 'Your scan, 1 d ago', 'Tin Ore > sells for ' .. Everloot.Coins(95), 'Your scan, 1 d ago')
+hasNot('Price file,')
 """)
 lua = world()
 lua.execute(r"""

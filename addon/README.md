@@ -417,8 +417,9 @@ switch it on again. When a session is open on another character, the window name
 **Suggested farms** is the list the window opens with, also for a player who has gathered nothing yet: what one ore
 or herb sells for on your own auction house, and the zones where it is found. Show both, only ore or only herbs.
 - The price is for one item after the house cut. It is not gold per hour. It comes from your own scan or search of
-  that house, else from the price file the Everloot Desktop App brings; each row says which, how old it is and how
-  many were listed. The other faction's house is never used.
+  that house or from the price file the Everloot Desktop App brings, whichever is newer; each row says which, how old
+  it is and how many were listed. While the price file is still being checked, no price shows and the rows say so. The
+  other faction's house is never used.
 - The highest price comes first. An item with no known zone waits below those with one, and below that a price that
   is too thin (5 or fewer listed) or too old (more than 2 days), with the reason. With no price at all the window says
   how to get one and still shows the zones.

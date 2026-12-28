@@ -36,7 +36,8 @@ local function ownPrice(id, from)
   local at = row[6] or scan.scanAt or scan.at
   local why = partial and "part of the market" or not value and "only its lowest price is known"
     or weakness(at and (from.now - at) / 86400, row[3])
-  return { unit = unit, source = row[6] and "search" or "scan", at = at, listed = row[3], why = why or nil }
+  return { unit = unit, source = row[6] and "search" or "scan", at = at, listed = row[3], why = why or nil,
+    market = value and true or nil, dated = at and math.floor(at / 86400) }
 end
 
 -- The price file's row for an item: { market, min, quantity, day }. The file and the item's newest day are both dated.
@@ -48,18 +49,27 @@ local function filePrice(id, from)
   local newest, written = E.DayNumber(row.day), E.DayNumber(from.asOf)
   local age = newest and written and from.today - math.min(newest, written)
   local why = not whole(row.market) and "only its lowest price is known" or weakness(age, row.quantity)
-  return { unit = unit, source = "file", day = row.day, listed = row.quantity, why = why or nil }
+  return { unit = unit, source = "file", day = row.day, listed = row.quantity, why = why or nil,
+    market = whole(row.market) or nil, dated = newest }
 end
 
 --- One item's price on the player's own house, or nil when there is none: { net, source, at or day, listed, why }.
---- `net` is one unit after the house cut; `why` says why it is not ranked. The player's own scan comes first, unless
---- only the price file has one that can be ranked. `from` is { house, cut, now, today, scan, file, asOf }.
+--- `net` is one unit after the house cut; `why` says why it is not ranked. The newer of the own scan and the price file
+--- answers, as in the rest of the addon: the file is dated to the day, so an own price counts from that day on, and an
+--- older own price never takes the place of a newer one that is thin or old. A lowest price only answers when neither
+--- has more. None at all while the file is still being checked, as nothing says yet which of the two is newer.
+--- `from` is { house, cut, now, today, scan, file, asOf, checking }.
 function S.Price(id, from)
-  if not from.house then return nil end
-  local own = ownPrice(id, from)
-  local public = (not own or own.why) and filePrice(id, from) or nil
-  local price = own
-  if not own or own.why and public and not public.why then price = public end
+  if not from.house or from.checking then return nil end
+  local own, public = ownPrice(id, from), filePrice(id, from)
+  local price = own or public
+  if own and public then
+    if own.market ~= public.market then
+      price = own.market and own or public
+    elseif public.dated and (not own.dated or own.dated < public.dated) then
+      price = public
+    end
+  end
   if price then price.net = math.floor(price.unit * (1 - from.cut)) end
   return price
 end
@@ -144,10 +154,11 @@ function S.View(kind, spots, spotsKey)
     local from = {
       house = house, cut = E.SellCheck and E.SellCheck.Cut(house) or 0.05, now = now,
       today = E.DayNumber(date("!%Y-%m-%d")), scan = scan, asOf = file.asOf,
+      checking = house and file.status == "verifying" or false,
     }
     if file.status == "ready" then from.file = function(id) return E:CommunityPrice(realm, id, house) end end
     kept = S.Build(kind, spots(), from)
-    kept.house, kept.cut, kept.checking = house, from.cut, file.status == "verifying"
+    kept.house, kept.cut, kept.checking = house, from.cut, from.checking
     keptKey = key
   end
   return kept
@@ -219,10 +230,11 @@ function S.Rows(list)
     for _, zone in ipairs(item.zones) do if zone.spots then own[zone.map] = true end end
   end
   local function add(row) rows[#rows + 1] = row end
+  local unpriced = list.checking and "checking the price" or "no price yet"
   for _, item in ipairs(list.items) do
     local text, pending = S.ItemText(item.id)
     loading = loading or pending
-    add({ text = text, right = item.price and "sells for " .. E.Coins(item.price.net) or "no price yet" })
+    add({ text = text, right = item.price and "sells for " .. E.Coins(item.price.net) or unpriced })
     if item.price then add({ text = "   " .. priceLine(item.price), muted = true }) end
     local mine = {}
     for _, zone in ipairs(item.zones) do
@@ -255,7 +267,7 @@ function S.Notes(list, kind)
   elseif not list.house then
     notes[1] = "The game has not said which auction house is yours, so no prices are shown."
   elseif list.checking then
-    notes[1] = "Checking the price file. Prices show in a moment."
+    notes[1] = "Checking the price file. Prices show here when that is done."
   else
     notes[1] = "No prices yet. Click Scan prices at the auction house, or get the price file with the Everloot Desktop App."
   end
