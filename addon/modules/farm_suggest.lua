@@ -148,7 +148,8 @@ function S.View(kind, spots, spotsKey)
   -- CurrentAuctionMarket() gives the realm remembered from before, or none. Wait for the file instead.
   local market = house and not E.LiveRealm() and E.ForeverAuctionMarket()
   if market and E:PriceFile(market, house).status == "verifying" then realm = market end
-  -- Without a realm this is the full scan kept on the character, of this house only.
+  -- Without a realm this is the full scan kept on the character, of this house only. It was kept there because the game
+  -- did not say which market it was, so once the regional market answers it is left out, however new it is.
   local scan = house and E:OwnScan(realm, house) or nil
   local file = E:PriceFile(realm, house)
   local now = time()

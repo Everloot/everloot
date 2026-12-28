@@ -94,13 +94,14 @@ function win() return EverlootFarmFrame end
 function open() SlashCmdList.EVERLOOT('gph farm') end
 -- { itemId, auctions, quantity, min, value } rows of a full scan made `age` seconds ago.
 scans = 0
-function ownScan(house, age, items)
+function ownScan(house, age, items, market)
+  market = market or 'Forever'
   scans = scans + 1
   EverlootDB.records.auction_snapshot = EverlootDB.records.auction_snapshot or {}
   table.insert(EverlootDB.records.auction_snapshot, { scanId = 's' .. scans, house = house, items = items })
   EverlootDB.houseScans = EverlootDB.houseScans or {}
-  EverlootDB.houseScans.Forever = EverlootDB.houseScans.Forever or {}
-  EverlootDB.houseScans.Forever[house] = { scanId = 's' .. scans, at = now - age }
+  EverlootDB.houseScans[market] = EverlootDB.houseScans[market] or {}
+  EverlootDB.houseScans[market][house] = { scanId = 's' .. scans, at = now - age }
 end
 function priceFile(house, day, data)
   EverlootPricesDB = { realms = { ['forever|' .. house] = { data = data, sum = Everloot.Adler32(data), dataAsOf = day } } }
@@ -347,8 +348,7 @@ lua = world(api="UnitFactionGroup = function() return nil end\n")
 lua.execute("open(); note('has not said which auction house is yours'); has('Copper Ore > no price yet')")
 
 # --- The game hides the realm name: the prices come from the regional market. While its file is checked nothing answers in
-# its place: a new player is not told to get the file they have, and a scan of the realm remembered from before is not
-# shown or ranked. When the check fails, that scan answers again.
+# its place: a new player is not told to get the file they have, and no own scan is shown or ranked.
 HIDDEN = """
 GetRealmName = function() return '' end
 WOW_PROJECT_ID, WOW_PROJECT_CAMELOT = 30, 30
@@ -374,11 +374,33 @@ OWN = r"""
 order('Copper Ore > sells for ' .. Everloot.Coins(855), 'Your scan, 1 min ago', 'Tin Ore > sells for ' .. Everloot.Coins(95), 'Your scan, 1 min ago')
 hasNot('Price file,')
 """
-for scan, failed in (("", "note('No prices yet'); has('Copper Ore > no price yet')"), (REMEMBERED, OWN), (LOCAL, OWN)):
+lua = world(api=HIDDEN)
+lua.execute(REGIONAL + WAITING + PASSED)
+lua = world(api=HIDDEN)
+lua.execute(REGIONAL + "breakFile()" + WAITING + "note('No prices yet'); has('Copper Ore > no price yet')")
+
+# A scan saved under that same market and house is compared with the file by day, in both directions: a newer file wins
+# over an older scan, and a scan of the same or a later day wins over the file. The other house's scan never answers.
+SCANNED = "ownScan('%s', %d, { { 2770, 9, 40, 90, 900 }, { 2771, 9, 40, 90, 100 } }, 'Forever US PvP')\n"
+LATER = REGIONAL.replace("2026-12-28", "2026-12-27")
+for scan, prices, answer in (
+    (SCANNED % ("Alliance", 86400 + 60), REGIONAL, PASSED),
+    (SCANNED % ("Alliance", 60), REGIONAL, OWN),
+    (SCANNED % ("Alliance", 60), LATER, OWN),
+    (SCANNED % ("Horde", 60), REGIONAL, PASSED),
+):
+    lua = world(api=HIDDEN)
+    lua.execute(scan + prices + WAITING + answer)
+
+# The exception: a scan that cannot be matched to that market. One kept on the character was saved because the game did
+# not say which market it was, and one under a realm name remembered from before belongs to that name. Neither is mixed
+# with the regional market, however new it is (prices.lua keeps the same rule for every price in the addon), so the
+# checked file answers. Without a usable file no market is chosen, and the scan answers for its own house.
+for scan in (REMEMBERED, LOCAL):
     lua = world(api=HIDDEN)
     lua.execute(scan + REGIONAL + WAITING + PASSED)
     lua = world(api=HIDDEN)
-    lua.execute(scan + REGIONAL + "breakFile()" + WAITING + failed)
+    lua.execute(scan + REGIONAL + "breakFile()" + WAITING + OWN)
 # With no realm name and no price file, a full scan kept on the character answers when its house is known, and only then.
 lua = world(api=HIDDEN)
 lua.execute(LOCAL + "assert(Everloot.CurrentAuctionMarket() == nil); open()" + OWN)
