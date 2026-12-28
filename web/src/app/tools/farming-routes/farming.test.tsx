@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -25,6 +26,10 @@ vi.mock("next/navigation", () => ({
 }));
 
 import FarmingPage, { generateMetadata } from "./page";
+import { lostOnPhone } from "@/test/phone-facts";
+
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: Document } } };
+const tablesOf = (page: string) => [...new JSDOM(page).window.document.querySelectorAll("table")];
 
 let n = 0;
 const base = (installId: string) => ({ installId, eventId: `e${n++}`, capturedAt: "2026-10-10T00:00:00.000Z" });
@@ -203,6 +208,11 @@ test("ranks mob returns in the chosen house and keeps the hourly estimate, evide
   expect(page).toContain("100 windows · 4 reporters");
   expect(page).toContain("Items to farm");
   expect(page).toContain("Demand unknown");
+  // A phone shows one column, with every other column's fact under the name.
+  const [mobs, drops] = tablesOf(page).filter((table) => table.querySelector("[data-phone-facts]"));
+  expect(mobs.querySelectorAll("tbody tr")).toHaveLength(2);
+  expect(drops.querySelectorAll("tbody tr")).toHaveLength(1);
+  for (const table of [mobs, drops]) expect(lostOnPhone(table)).toEqual([]);
   expect(marketRead.quotes).toHaveBeenCalledWith(expect.objectContaining({ market: market.key }), [2589]);
 
   const filtered = await html(FarmingPage(search({ market: market.key, q: "Low yield" })));

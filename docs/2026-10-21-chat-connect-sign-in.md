@@ -4,6 +4,14 @@ Carlos asked whether a player could sign in to their provider account instead of
 
 Unknown values are written [?]. Read again before building anything: these terms change.
 
+**Correction, 2026-12-23.**
+
+- OpenRouter's current guide asks for a callback URL and PKCE with S256. It mentions no app registration.
+- On everloot.app a pasted key is kept in the tab (sessionStorage), not in "this browser".
+- OpenRouter advises apps not to keep these keys in localStorage, sessionStorage, IndexedDB or readable cookies. The owner decides how Everloot handles that before this ships.
+- ChatGPT plan sign-in is not offered on everloot.app. For the Desktop App there is a feasibility note only.
+- Claude plan sign-in stays not allowed. The ways in are an own API key, or Everloot inside Claude through our connector.
+
 ## The short answer
 
 - **OpenRouter allows it, and it is the cheapest to add.** It has a sign-in flow for third-party apps (OAuth with PKCE). The player signs in on openrouter.ai and the app receives an OpenRouter key that the player owns and can revoke. No client secret is involved. Whether an app must be registered first is [?]; the flow documented today takes only a callback URL. The key exchange can run in the player's browser, so the key still never reaches Everloot's servers.

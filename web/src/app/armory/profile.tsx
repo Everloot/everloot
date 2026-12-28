@@ -12,6 +12,7 @@ import { itemSetHref, itemSetOf } from "@/lib/item-sets";
 import { classSlugOfName, wornGearSlots } from "@/app/tools/item-compare/gear-slots";
 import { ARMORY_BOARDS, classTokenOfName, metricValue, PLAY_HISTORY_METRICS, rankable, rankText, slotLabel, type ArmoryMetric } from "@/lib/armory";
 import type { ArmoryCharacter } from "@/lib/armory-store";
+import { blizzardLevel } from "@/lib/armory-file-levels";
 import type { ItemTip as Tip } from "@/lib/game-assets";
 import type { PlayHistoryRankedKey } from "@kb/armory/details";
 import { link } from "./parts";
@@ -95,8 +96,21 @@ export function Equipment({ character: c, tips, unknownIcon = null, unknown: unk
       Sets:{" "}{sets.map((s, i) => <span key={s.id}>{i > 0 && " · "}<Link href={itemSetHref(s.id)} className={link}>{s.name}</Link> <span className="font-mono tabular-nums">{s.worn}/{s.total}</span></span>)}
     </p>}
     {fromFiles && fromFiles.size > 0 && <p data-file-levels className="text-meta text-muted">
-      Blizzard&apos;s armory no longer sends item levels, so the levels underlined with dots are the game files&apos; levels for the same items.
+      Item levels underlined with dots come from the game files, not from Blizzard&apos;s armory.
     </p>}
+    {equipped.size ? <>
+      <div data-paper-doll className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,19rem)_minmax(0,1fr)]">
+        <ol aria-label="Left side" className="grid content-start gap-2">{LEFT.map((k) => slot(k, false))}</ol>
+        {center
+          ? <div data-model-space className="order-last sm:col-span-2 lg:order-none lg:col-span-1">{center}</div>
+          : <div aria-hidden="true" data-model-space className="hidden lg:block" />}
+        <ol aria-label="Right side" className="grid content-start gap-2">{RIGHT.map((k) => slot(k, true))}</ol>
+      </div>
+      <ol aria-label="Weapons" className="grid gap-2 sm:grid-cols-3">{WEAPONS.map((k) => slot(k, false))}</ol>
+    </> : <>
+      <p className="text-sm text-fg-2">Nothing equipped when it was read.</p>
+      {center}
+    </>}
     {comparable.length > 0 && (
       <form action="/tools/item-compare" method="get" className="flex flex-wrap items-end gap-2">
         <label className="grid min-w-0 max-w-full gap-1 text-meta text-fg-2">
@@ -115,30 +129,18 @@ export function Equipment({ character: c, tips, unknownIcon = null, unknown: unk
     {mageFinder && <Link href={mageFinder} prefetch={false} className="btn">
       Find Mage headgear
     </Link>}
-    {equipped.size ? <>
-      <div data-paper-doll className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,19rem)_minmax(0,1fr)]">
-        <ol aria-label="Left side" className="grid content-start gap-2">{LEFT.map((k) => slot(k, false))}</ol>
-        {center
-          ? <div data-model-space className="order-last sm:col-span-2 lg:order-none lg:col-span-1">{center}</div>
-          : <div aria-hidden="true" data-model-space className="hidden lg:block" />}
-        <ol aria-label="Right side" className="grid content-start gap-2">{RIGHT.map((k) => slot(k, true))}</ol>
-      </div>
-      <ol aria-label="Weapons" className="grid gap-2 sm:grid-cols-3">{WEAPONS.map((k) => slot(k, false))}</ol>
-    </> : <>
-      <p className="text-sm text-fg-2">Nothing equipped when it was read.</p>
-      {center}
-    </>}
   </section>;
 }
 
 /** A tooltip for an equipped item the game files do not know, from the fields Blizzard's armory read; nothing invented. */
 function armoryOnlyTip(item: ArmoryCharacter["equipment"][number], slot: string, icon: string | null): Tip {
   const q = qualityName(item.quality);
+  const level = blizzardLevel(item);
   return {
     name: item.name, color: qualityColor(q ? QUALITIES.indexOf(q) : 1), quality: q ? q[0]!.toUpperCase() + q.slice(1) : "Common", icon,
-    lines: [...(item.level != null ? [`Item level ${item.level}`] : []), slotLabel(slot)],
+    lines: [...(level ? [`Item level ${level}`] : []), slotLabel(slot)],
     partial: true, why: [], label: "From Blizzard's armory. Not in the game files yet, so it has no database page.",
-    level: item.level ?? 0, required: 0, binding: 0,
+    level, required: 0, binding: 0,
   };
 }
 

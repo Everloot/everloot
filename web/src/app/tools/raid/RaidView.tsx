@@ -46,7 +46,7 @@ export default async function RaidView({ initialCode, classContext }: { initialC
       />
       <Container>
         <p className="mb-4 text-sm text-fg-2">For the raids themselves, entrances and bosses, see <Link prefetch={false} href="/database/instances?type=raid" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">the raid list</Link>.</p>
-        <RaidBuilder art={art} initialCode={initialCode} classContext={classContext} />
+        <RaidBuilder art={art} initialCode={initialCode} classContext={classContext} sample />
         <AdSlot slot="belowTool" />
 
         {/* The explanations stay on the page for readers and search engines, closed until asked for. */}
@@ -54,9 +54,10 @@ export default async function RaidView({ initialCode, classContext }: { initialC
           <SectionHeading id="questions">Questions</SectionHeading>
           <Disclosure summary="Which raid buffs need a talent?">
             <p>
-              In the game files of build {facts.build}, {facts.talent.length} of the effects the planner counts come only through a
-              talent{facts.unknownTree.length ? `, and ${facts.unknownTree.length} more have talent matches in more than one tree` : ""}.
-              The other {facts.baseline} come with the class. Unconfirmed until seen in play.
+              In the game files of build {facts.build}, {facts.count.talent} of the {facts.count.all} buffs and debuffs in the full coverage come only
+              through a talent{facts.count.unknownTree ? `, and ${facts.count.unknownTree} more have talent matches in more than one tree` : ""}.
+              The other {facts.count.baseline} come with the class.
+              {facts.shared && ` Two spells for the same effect, such as ${facts.shared[0]} and ${facts.shared[1]}, count once.`} Unconfirmed until seen in play.
             </p>
             <ul className="list-disc space-y-1 pl-6">
               {facts.talent.map((b) => (

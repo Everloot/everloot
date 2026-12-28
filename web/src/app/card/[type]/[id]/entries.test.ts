@@ -43,7 +43,7 @@ const instance = [...instanceRows().values()].find((r) => r.name && r.encounters
 const CASES: [type: string, id: number, card: Record<string, unknown>][] = [
   ["achievement", 627, { title: "Explore Dun Morogh", icon: icon(627), foot: "Found in game files, unconfirmed" }],
   ["faction", 21, { title: "Booty Bay", icon: null, foot: "Found in game files, unconfirmed" }],
-  ["title", 144, { title: "Bloodsail Admiral <Name>", lines: ["Character title"], foot: "Found in game files, unconfirmed" }],
+  ["title", 144, { title: "Bloodsail Admiral Yourname", lines: ["Character title"], foot: "Found in game files, unconfirmed" }],
   ["chain", 5963, { title: "To Have Loved and Lost", lines: ["1 quest"], foot: "Found in game files, unconfirmed" }],
   ["zone", zone.mapId, { title: zone.name, icon: null }],
   ["instance", instance.instanceMapId, { title: instance.name, icon: null }],

@@ -9,6 +9,7 @@ import {
 } from "@/lib/assistant-oauth";
 import { consentCookieName, readConsentCookie, type ConsentProblem } from "@/lib/assistant-oauth-routes";
 import { signInPath } from "@/lib/auth/return-to";
+import NoLinkedCharacter from "./NoLinkedCharacter";
 import { getUser } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -102,10 +103,7 @@ export default async function AuthorizeAssistant({ searchParams }: { searchParam
             </fieldset>
             <button className={`${AUTH_BUTTON} btn-primary`} type="submit" name="decision" value="allow">Allow</button>
           </>
-        ) : (
-          <p className="text-sm text-fg-2">Link a character in{" "}
-            <Link href="/settings#characters" className="underline">Characters &amp; sync</Link>, then retry in {name}.</p>
-        )}
+        ) : <NoLinkedCharacter name={name} />}
         <button className={AUTH_BUTTON} type="submit" name="decision" value="deny" formNoValidate>Cancel</button>
       </form>
     </AuthShell>

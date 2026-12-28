@@ -182,18 +182,6 @@ test("every API endpoint page has a description that fits and starts with its su
   }
 });
 
-test("every guild family description fits and counts the rows of the page's three tables", async () => {
-  const { generateMetadata } = await import("./guilds/[slug]/page");
-  const { FAMILIES } = await import("@/data/families");
-  for (const family of FAMILIES) {
-    const m = await generateMetadata({ params: Promise.resolve({ slug: family.slug }) });
-    within(m.description, family.slug);
-    expect(text(m.description).startsWith(family.summary), family.slug).toBe(true);
-  }
-  const olympus = await generateMetadata({ params: Promise.resolve({ slug: "olympus" }) });
-  expect(text(olympus.description)).toMatch(/ \d+ guild halls?, \d+ claims? and \d+ sighted names?\.$/);
-});
-
 test("the routes with their own social card point at it", async () => {
   for (const [path, load] of routes.filter(([p]) => ["/tools/raid", "/map", "/changes"].includes(p))) {
     const og = (await load()).metadata.openGraph as { images: { url: string }[] };

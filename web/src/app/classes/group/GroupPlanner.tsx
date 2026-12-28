@@ -2,6 +2,7 @@
 
 import Link from "@/components/Link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import GameIcon from "@/components/game/GameIcon";
 import { CLASS_TEXT } from "@/components/talents/TalentTreeView";
 import { Card, CopyButton, SectionHeading, Segmented } from "@/components/ui";
 import { CLASSES } from "@/design/tokens";
@@ -40,9 +41,9 @@ const showInAddress = (plan: GroupPlan) => history.replaceState(null, "", `${loc
  * The group planner: a size, the classes in parties of five, and what they bring. The group lives in the address's
  * fragment, so the address is the link to share; it holds the size and the classes and nothing else, and the planner
  * sends the player's choices nowhere. `roles` are the ones each class's reviewed guides are written for, read while the
- * site builds.
+ * site builds. `icons` are the class icons, null where the asset folder has none; the name always stays beside them.
  */
-export default function GroupPlanner({ roles }: { roles: Record<ClassSlug, GuideRole[]> }) {
+export default function GroupPlanner({ roles, icons }: { roles: Record<ClassSlug, GuideRole[]>; icons: Record<ClassSlug, string | null> }) {
   const [plan, setPlan] = useState<GroupPlan>(EMPTY_GROUP);
   const [error, setError] = useState<string | null>(null);
   // What the last change did, for the status line; it is in the page from the start, so a screen reader hears each one.
@@ -159,8 +160,9 @@ export default function GroupPlanner({ roles }: { roles: Record<ClassSlug, Guide
               aria-describedby={open ? undefined : FULL_NOTE}
               data-add={c}
               onClick={() => add(c)}
-              className={`flex h-9 min-w-0 items-center rounded-control border border-edge bg-canvas px-2 text-left text-control font-medium transition-colors hover:border-fg-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${CLASS_TEXT[c]}`}
+              className={`flex h-9 min-w-0 items-center gap-1.5 rounded-control border border-edge bg-canvas px-2 text-left text-control font-medium transition-colors hover:border-fg-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${CLASS_TEXT[c]}`}
             >
+              {icons[c] && <GameIcon src={icons[c]} size={20} />}
               <span className="min-w-0 truncate">{classLabel(c)}</span>
             </button>
           ))}
@@ -176,6 +178,7 @@ export default function GroupPlanner({ roles }: { roles: Record<ClassSlug, Guide
                 <ul className="space-y-1">
                   {party.classes.map((c, k) => (
                     <li key={k} data-member={c} className="flex h-9 min-w-0 items-center gap-2 rounded-control border border-edge bg-canvas pl-2">
+                      {icons[c] && <GameIcon src={icons[c]} size={20} />}
                       <span className={`min-w-0 flex-1 truncate text-control font-medium ${CLASS_TEXT[c]}`}>{classLabel(c)}</span>
                       <button
                         type="button"

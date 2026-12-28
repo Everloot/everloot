@@ -45,8 +45,11 @@ combining the player's saved stock with dated quotes. Answers state their dates 
       sell in, with each house's scan day, reporters and units listed; unpriced items counted, never zero.
 - [x] Public auction values only. Vendor sell price and binding are game-file facts the MCP may not read, so the tool
       points to `item_page` for those.
-- [ ] Later: craft-or-sell for learned recipes when the owner projection carries recipes, and realized sale prices once
-      owned-auction outcomes are validated in game (G3/G4).
+- [x] Craft-or-sell for learned recipes in the Desktop local connector (`my_craft_or_sell`, PR #2153): product
+      against materials after the house cut, the buy-and-craft margin and the character's own paid sales over 30 days.
+      Ships with the next Desktop release.
+- [ ] Later: the same answer on the hosted connector once the owner projection carries recipes, and realized sale
+      prices once owned-auction outcomes are validated in game (G3/G4).
 
 ## G3. Character fields ForeverLink reads and Everloot does not
 
@@ -113,3 +116,8 @@ Publish a support claim only after its setup has been tested.
   `read:character read:inventory` (and the old `read:stock`), the 401 challenge asks for both, and `/mcp/public` lists 32 tools.
 - 2026-12-21: assistants respect a paused combat history (closeout PR). Open: Carlos's ChatGPT and Claude sign-in (G6),
   the G3 in-game probe, the G4 measurement, and the G5 scope.
+- 2026-12-22: PR #2153 merged as 66bb26e and deployed. The Desktop local connector takes `--allow-character` and
+  `--allow-inventory` and adds `my_inventory`, `my_sell_advice`, `my_character` and `my_craft_or_sell`; the bundled
+  script was run over stdio before merging. The hosted private tools now declare output schemas, so MCP clients receive
+  structured content. Live: the 401 challenge asks for `read:character read:inventory` and `/mcp/public` lists 32 tools,
+  all with output schemas. Open as before: G6 sign-in, the G3 probe, the G4 measurement, the G5 scope and a Desktop release.

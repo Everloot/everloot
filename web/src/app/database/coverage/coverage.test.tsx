@@ -33,7 +33,7 @@ import { writeCoverage } from "@/lib/coverage-store";
 import { STAMP } from "@/lib/stored-view-freshness";
 import { forgetCoverageSummary } from "@/lib/coverage-summary";
 import { plateauDetail, plateauMeasured, plateauShare, plateauVerdict } from "./plateau";
-import { cellDetail, shareText } from "@/lib/coverage-view";
+import { cellDetail, heldFacts, needRows, scoredTypes, shareText, span } from "@/lib/coverage-view";
 
 const sighting = (i: number, npcId: number, name: string, mapId: number) => ({
   kind: "npc_sighting", installId: `install-${i}`, eventId: `e:${i}:${npcId}`, capturedAt: "2026-10-01T00:00:00.000Z",
@@ -57,15 +57,20 @@ async function stored(c: ReturnType<typeof corpus>) {
   forgetCoverageSummary();
 }
 
-test("the index is a search box, then one row per zone with settled / confirmed shares, lowest first", async () => {
+test("the index is a search box, then one row per zone with its confirmed facts, and no column of unknown shares", async () => {
   await stored(corpus([...westfall, ...durotar]));
   const page = await html(CoveragePage(search({})));
   expect(page).toContain('data-container="data"');
   expect(page.indexOf('type="search"') === -1 ? page.indexOf('name="q"') : page.indexOf('type="search"')).toBeLessThan(page.indexOf("<table"));
-  for (const h of ["Quests", "NPCs", "Pins", "Vendors", "Drops", "Rares", "Entrances", "Bosses", "Treasures"]) expect(page).toContain(`>${h}<`);
+  const zones = page.slice(page.indexOf("<table"), page.indexOf("</table>"));
+  for (const h of ["Zone", "Confirmed so far", "Need 1 or 2 more", "Installs"]) expect(zones).toContain(`>${h}<`);
+  // Without the expected file only entrances have a total (the game files list them): the rest is said once above the table, not as a mark in every cell.
+  for (const h of ["Quests", "NPCs", "Pins", "Vendors", "Drops", "Rares", "Bosses", "Treasures"]) expect(zones).not.toContain(`>${h}<`);
+  expect(zones).not.toContain("[?]");
   expect(page).toContain('href="/database/coverage/1436-westfall"');
-  // Without the expected file a share has no denominator: [?], never 0%.
-  expect(page).toContain("[?] / [?]");
+  // Westfall holds one fact set three installs agree on; Durotar's one report is confirmed by nobody else.
+  expect(zones).toMatch(/[1-9]\d* of [1-9]\d* facts/);
+  expect(zones).toMatch(/>0 of [1-9]\d* facts/);
   expect(page).toContain("No expected counts yet");
   expect(page).toContain("Data as of Oct 20, 2026, 00:00 UTC, from 4 installs");
   // No unagreed value, no breadcrumbs, no licence line.
@@ -85,7 +90,7 @@ test("a zone expecting none of a type reads as a dash, not a share of nothing", 
   expect(cellDetail({ ...none, expected: null, denominator: null, observed: 2, reported: 2 })).toBe("0 settled, 0 confirmed, 2 reported, no expected count (2 reported)");
   // Westfall has no dungeon entrance in the game files: the index cell is the dash with its reason, never "0 settled ... of 0".
   await stored(corpus(westfall));
-  const page = await html(CoveragePage(search({})));
+  const page = await html(CoveragePage(search({ sort: "entrances" })));
   expect(page).toContain('<span title="none expected in this zone" class="tabular-nums">–<span class="sr-only">: none expected in this zone</span></span>');
   expect(page).not.toContain(", of 0<");
   expect(page).not.toContain(', of 0"');
@@ -116,10 +121,36 @@ test("a zone page lists its fields and the facts one or two installs short, link
   expect(page).toContain(">By field<");
   expect(page).toContain('href="/database/npcs/200"');
   expect(page).toContain("1 of 3");
+  // A field without a known total counts what players reported, and never shows an unknown share.
+  expect(page).toContain("0 of 1 reported");
+  // The phone line under a type names its field: three rows reading "NPCs" would not say which is which.
+  expect(page).toMatch(/>name · 1 not confirmed yet</);
+  expect(page.slice(page.indexOf("<table"))).not.toContain("[?]");
   expect(page).toContain("2 more");
   expect(page).not.toContain("Unagreed Name");
   await expect(ZoneCoveragePage({ params: Promise.resolve({ zone: "1411" }) })).rejects.toThrow("REDIRECT /database/coverage/1411-durotar");
   await expect(ZoneCoveragePage({ params: Promise.resolve({ zone: "99999-nowhere" }) })).rejects.toThrow("NEXT_NOT_FOUND");
+});
+
+test("a field players reported more of than the files expect counts the reported ones, by that name", async () => {
+  await stored(corpus([...westfall, ...durotar]));
+  const report = JSON.parse(bucket.body!);
+  const cells: Record<string, unknown>[] = [];
+  const walk = (x: unknown): void => { if (x && typeof x === "object") { if ("denominator" in x && "expected" in x) cells.push(x as Record<string, unknown>); Object.values(x).forEach(walk); } };
+  const show = async (cell: object) => {
+    cells.forEach((c) => Object.assign(c, cell));
+    bucket.body = JSON.stringify(report);
+    forgetCoverageSummary();
+    return html(ZoneCoveragePage({ params: Promise.resolve({ zone: "1411-durotar" }) }));
+  };
+  walk(report);
+  expect(cells.length).toBeGreaterThan(0);
+  const over = await show({ expected: 1, observed: 2, denominator: 2, confirmed: 1, settled: 0 });
+  expect(over).toContain("1 of 2 reported");
+  expect(over).not.toContain("1 of 2 expected");
+  expect(await show({ expected: 3, denominator: 3 })).toContain("1 of 3 expected");
+  // Entrances have a total from the game files without an expected count.
+  expect(await show({ expected: null, denominator: 2 })).toContain("1 of 2 known");
 });
 
 test("with no stored score the pages say storage is unreachable, never a table of zeros, and never compute it", async () => {
@@ -229,4 +260,29 @@ test("coverage zone links navigate on click without prefetching", async () => {
     expect(zones.length).toBeGreaterThan(0);
     expect(zones.every((link) => link.prefetch === false)).toBe(true);
   }
+});
+
+test("the confirmed bar adds every type's facts, and only a type with a known total is scored", () => {
+  const none = { expected: null, observed: 0, denominator: null, reported: 0, recheck: 0, confirmed: 0, settled: 0 };
+  const types = { quests: { ...none, observed: 8, confirmed: 3 }, npcs: { ...none, observed: 2, confirmed: 2, expected: 40, denominator: 40 }, pins: none, vendors: none, drops: none, rares: none, entrances: { ...none, denominator: 0 }, bosses: none, treasures: none };
+  expect(heldFacts({ types })).toEqual({ confirmed: 5, held: 10 });
+  expect(scoredTypes([{ types }])).toEqual(["npcs"]);
+});
+
+test("one quest short on several fields is one row naming them, with the range of installs still needed", () => {
+  const need = (id: number, field: string, voters: number) => ({ type: "quests" as const, label: `Quest ${id}`, field, href: `/database/quests/${id}` as const, voters, need: 3 - voters });
+  const rows = needRows([need(63, "title", 2), need(64, "title", 2), need(63, "level", 1), need(63, "level", 1)]);
+  expect(rows.map((r) => [r.label, r.fields.join(", "), span(r.voters), span(r.need)])).toEqual([
+    ["Quest 63", "title, level", "1 to 2", "1 to 2"], ["Quest 64", "title", "2", "1"],
+  ]);
+});
+
+test("the zone with the most facts one or two installs short comes first, and a sort by a type keeps its column", async () => {
+  await stored(corpus([...westfall, ...durotar]));
+  const page = await html(CoveragePage(search({})));
+  expect(page.indexOf('href="/database/coverage/1411-durotar"')).toBeLessThan(page.indexOf('href="/database/coverage/1436-westfall"'));
+  const byConfirmed = await html(CoveragePage(search({ sort: "-confirmed" })));
+  expect(byConfirmed.indexOf('href="/database/coverage/1436-westfall"')).toBeLessThan(byConfirmed.indexOf('href="/database/coverage/1411-durotar"'));
+  const quests = await html(CoveragePage(search({ sort: "quests" })));
+  expect(quests.slice(quests.indexOf("<table"), quests.indexOf("</table>"))).toContain(">Quests<");
 });

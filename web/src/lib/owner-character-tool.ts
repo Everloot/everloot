@@ -29,6 +29,9 @@ const def: McpToolDef = {
   title: "My linked character details",
   description: "List your linked WoW: Forever characters or read a selected character's details, progression, inventory, recent private combat and PvP history, or source timestamps. Use the sources section to check recency and available data. Requires the Read my linked characters permission.",
   inputSchema: toolArgs,
+  // Every top-level key a section can answer with (readCharacterTool), so clients get the structured content.
+  outputSchema: Object.fromEntries(["characters", "linkId", "source", "itemId", "stock", "inventory", "combatHistory", "character",
+    "sources", "details", "progression", "blizzardCredit"].map((key) => [key, z.unknown().optional()])),
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 };
 

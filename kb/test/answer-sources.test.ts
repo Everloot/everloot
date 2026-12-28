@@ -78,6 +78,33 @@ test.each(["Were Artisan Writs daily before the hotfix?", "Where can I farm Arti
 
 const foreverFiles = () => readFilesIndex(fileURLToPath(new URL("../../web/src/data/game-data", import.meta.url)));
 
+test("a French flight lookup uses the same current files and source as English", async () => {
+  const db = await seed();
+  const files = foreverFiles();
+  const english = await answerSources(db, { question: "How do I fly to Lakeshire?", limit: 3 }, null, null, files);
+  const question = "Comment prendre un vol pour Lakeshire ?";
+  const french = await answerSources(db, { question, limit: 3 }, null, null, files);
+  expect(french.evidence).toHaveLength(1);
+  expect(french.evidence[0]).toEqual({ ...english.evidence[0],
+    claim: expect.stringMatching(/Lakeshire : point de vol à Redridge Mountains pour l\u2019Alliance.*débloqué.*Version de WoW: Forever/),
+  });
+  expect(french.unavailable).toBeUndefined();
+  expect(evidenceAnswers(question, french.evidence[0]!)).toBe(true);
+});
+
+test("a French current-level question keeps a wiki level historical", async () => {
+  const db = openDb(":memory:");
+  await replaceSourceRows(db, "warcraft-wiki-2023", ["lore_page"], [
+    row("tallowfang", "Tallowfang", "Tallowfang was a level 28 elite worg."),
+  ]);
+  const current = await answerSources(db, { question: "Quel est le niveau actuel de Tallowfang ?", limit: 3 }, null, null);
+  expect(current.unavailable?.predicate).toBe("level");
+  expect(current.evidence).toEqual([expect.objectContaining({ kind: "lore", claim: expect.stringContaining("level 28") })]);
+  const historical = await answerSources(db, { question: "Que dit la Warcraft Wiki de 2023 sur Tallowfang ?", limit: 3 }, null, null);
+  expect(historical.unavailable).toBeUndefined();
+  expect(historical.evidence).toEqual(current.evidence);
+});
+
 test.each([
   ["How do I fly to Lakeshire?", /Lakeshire.*flight master in Redridge Mountains.*Alliance/],
   ["¿Cómo vuelo a Lakeshire?", /Lakeshire.*punto de vuelo en Redridge Mountains.*la Alianza.*desbloqueaste.*Versión de WoW: Forever/],
@@ -374,6 +401,8 @@ test.each(["What drops Synthetic Night Cloth?", "¿Qué suelta Synthetic Night C
 test.each([
   ["What is the drop rate for Synthetic Keeper's Cloth from Synthetic Moss Keeper's Guard?", true],
   ["What's the drop chance from Synthetic Moss Keeper's Guard for Synthetic Keeper's Cloth?", true],
+  ["À quelle fréquence Synthetic Moss Keeper's Guard lâche Synthetic Keeper's Cloth ?", true],
+  ["À quelle fréquence Synthetic Ash Keeper's Guard lâche Synthetic Keeper's Cloth ?", false],
   ["¿Cuál es la tasa de caída de Synthetic Keeper's Cloth que suelta Synthetic Moss Keeper's Guard?", true],
   ["What is the drop rate for Synthetic Keeper’s  Cloth from Synthetic Moss Keeper’s Guard?", true],
   ["¿Cuál es la tasa de caída de Synthetic Keeper’s Cloth que suelta Synthetic Moss  Keeper’s Guard?", true],

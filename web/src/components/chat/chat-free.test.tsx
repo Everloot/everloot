@@ -9,6 +9,7 @@ import ChatClient from "./ChatClient";
 const KEY = "sk-or-v1-secretsecretsecretsecret1234";
 const PROVIDERS = "everloot.chat.providers.v1";
 const FREE = "/api/chat/free/chat/completions";
+const NAMES = "/api/chat/free/names";
 const HIT = "[item] Linen Cloth\nDropped by humanoids.\nMore: https://everloot.app/database/item/2589\nSource: https://warcraft.wiki.gg/wiki/Linen_Cloth (CC-BY-SA-4.0, retrieved 2023-11-13)\n";
 /** answer_sources' text for the same item, as Everloot search reads it. */
 const EVIDENCE = "- [lore (Warcraft Wiki 2023, may differ in WoW: Forever)] Dropped by humanoids.\n  Source: https://warcraft.wiki.gg/wiki/Linen_Cloth (CC-BY-SA-4.0, retrieved 2023-11-13)\n  More: https://everloot.app/database/item/2589";
@@ -21,7 +22,7 @@ function sse(events: unknown[]): Response {
 let calls: { url: string; init?: RequestInit }[];
 
 /** This site, with the free proxy answering as `proxy` says, and OpenRouter for a player's own key. */
-function api(proxy: "ok" | "limit" = "ok") {
+function api(proxy: "ok" | "limit" = "ok", names: string[] | (() => Promise<Response>) = ["Groq"]) {
   calls = [];
   let turns = 0;
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
@@ -31,6 +32,7 @@ function api(proxy: "ok" | "limit" = "ok") {
     if (url.startsWith("/schema/mcp/")) return Response.json({ title: "T", inputSchema: { type: "object", properties: {} } });
     if (url.startsWith("/api/tools/answer_sources")) return Response.json({ text: EVIDENCE });
     if (url.startsWith("/api/tools/")) return Response.json({ text: HIT });
+    if (url === NAMES) return typeof names === "function" ? names() : Response.json({ names });
     if (url === FREE) {
       if (proxy === "limit") return Response.json({ error: { message: "The free model has reached its limit for now.", code: "free_chat_limit" } }, { status: 429 });
       return turns++ === 0
@@ -83,7 +85,7 @@ async function send(question: string) {
 describe("Everloot (free) on /chat", () => {
   test("Master Cooking goes to Everloot's training data even when free AI is available", async () => {
     api();
-    await render(<ChatClient freeChat={["Groq"]} cooking={ARTISAN_COOKING ?? undefined} />);
+    await render(<ChatClient cooking={ARTISAN_COOKING ?? undefined} />);
     await send("Wehere to train Master Cooking.");
     expect(text()).toContain("Dirge Quikcleave");
     expect(text()).toContain("character level 35");
@@ -94,7 +96,7 @@ describe("Everloot (free) on /chat", () => {
 
   test("Cooking cap guidance identifies the character level blocker before the trip to Gadgetzan", async () => {
     api();
-    await render(<ChatClient freeChat={["Groq"]} cooking={ARTISAN_COOKING ?? undefined} />);
+    await render(<ChatClient cooking={ARTISAN_COOKING ?? undefined} />);
     await send("I'm level 32 and stuck at 225 Cooking");
     expect(text()).toContain("At character level 32, reach level 35 first. You already meet the 225 Cooking requirement.");
     expect(text().indexOf("reach level 35 first")).toBeLessThan(text().indexOf("Clamlette Surprise"));
@@ -108,7 +110,7 @@ describe("Everloot (free) on /chat", () => {
     ["blasted lands horde flight path retail", "Everloot covers WoW: Forever. This question asks about Retail WoW."],
   ])("%s has a direct reply even with free AI available", async (question, expected) => {
     api();
-    await render(<ChatClient freeChat={["Groq"]} />);
+    await render(<ChatClient />);
     await send(question);
     expect(text()).toContain(expected);
     expect(calls.some((c) => c.url === FREE || c.url.startsWith("/api/tools/answer_sources"))).toBe(false);
@@ -117,7 +119,7 @@ describe("Everloot (free) on /chat", () => {
 
   test("without a key it is the default mode, says what it is and who sees the question, and keeps search selectable", async () => {
     api();
-    await render(<ChatClient freeChat={["Groq"]} />);
+    await render(<ChatClient />);
     const menu = modelMenu();
     expect(menu?.value).toBe("free");
     expect(Array.from(menu!.options).map((o) => o.textContent)).toEqual(["Everloot Free", "Search only"]);
@@ -126,14 +128,14 @@ describe("Everloot (free) on /chat", () => {
   });
 
   test("with two free providers the banner names both", async () => {
-    api();
-    await render(<ChatClient freeChat={["Groq", "Cloudflare"]} />);
+    api("ok", ["Groq", "Cloudflare"]);
+    await render(<ChatClient />);
     expect(text()).toContain("send your chat and attached context to Groq or Cloudflare");
   });
 
   test("Send runs the model through the proxy with the free tools only, and shows its answer", async () => {
     api();
-    await render(<ChatClient freeChat={["Groq"]} />);
+    await render(<ChatClient />);
     await send("Where does Linen Cloth drop?");
     const proxied = calls.filter((c) => c.url === FREE);
     expect(proxied).toHaveLength(2);
@@ -146,7 +148,7 @@ describe("Everloot (free) on /chat", () => {
 
   test("at the limit the reply is Everloot search, with one line saying so", async () => {
     api("limit");
-    await render(<ChatClient freeChat={["Groq"]} />);
+    await render(<ChatClient />);
     await send("Where does Linen Cloth drop?");
     expect(text()).toContain(FREE_FALLBACK);
     expect(text()).toContain("Dropped by humanoids.");
@@ -155,7 +157,7 @@ describe("Everloot (free) on /chat", () => {
 
   test("choosing Everloot search sends no question to the model", async () => {
     api();
-    await render(<ChatClient freeChat={["Groq"]} />);
+    await render(<ChatClient />);
     await act(async () => setValue(modelMenu()!, "search"));
     expect(text()).toContain("Sourced game data · No AI provider");
     await send("Where does Linen Cloth drop?");
@@ -166,7 +168,7 @@ describe("Everloot (free) on /chat", () => {
   test("a key the player added takes precedence over the free model", async () => {
     api();
     sessionStorage.setItem(PROVIDERS, JSON.stringify([{ kind: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY }]));
-    await render(<ChatClient freeChat={["Groq"]} />);
+    await render(<ChatClient />);
     await send("Where does Linen Cloth drop?");
     expect(calls.some((c) => c.url === FREE)).toBe(false);
     expect(text()).toContain("Own key answer.");
@@ -176,7 +178,7 @@ describe("Everloot (free) on /chat", () => {
     api();
     window.history.replaceState(null, "", "/chat?mode=free");
     sessionStorage.setItem(PROVIDERS, JSON.stringify([{ kind: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY }]));
-    await render(<ChatClient freeChat={["Groq"]} />);
+    await render(<ChatClient />);
     expect(modelMenu()?.value).toBe("free");
     await send("Where does Linen Cloth drop?");
     expect(calls.some((c) => c.url === FREE)).toBe(true);
@@ -196,7 +198,7 @@ describe("Everloot (free) on /chat", () => {
       }
       sessionStorage.setItem(PROVIDERS, JSON.stringify([{ kind: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY }]));
       sessionStorage.setItem("everloot.chat.ask.v1", "Where does Linen Cloth drop?");
-      await render(<ChatClient freeChat={["Groq"]} />);
+      await render(<ChatClient />);
       expect(textarea().value).toBe("Where does Linen Cloth drop?");
       expect(document.activeElement).toBe(textarea());
       expect(calls.some((c) => c.url === FREE || c.url === "https://openrouter.ai/api/v1/chat/completions" || c.url.startsWith("/api/tools/"))).toBe(false);
@@ -213,7 +215,7 @@ describe("Everloot (free) on /chat", () => {
     window.history.replaceState(null, "", `/chat?ask=${encodeURIComponent("Where does Linen Cloth drop?")}`);
     // jsdom cannot reload; the page asks for a clean /chat, and the stored question is what the reload reads.
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    await render(<ChatClient freeChat={["Groq"]} />);
+    await render(<ChatClient />);
     error.mockRestore();
     expect(sessionStorage.getItem("everloot.chat.ask.v1")).toBe("Where does Linen Cloth drop?");
     expect(calls.some((c) => c.url === FREE || c.url.startsWith("/api/tools/"))).toBe(false);
@@ -224,7 +226,7 @@ describe("Everloot (free) on /chat", () => {
     api();
     window.history.replaceState(null, "", `/chat?ask=${encodeURIComponent("Where does Linen Cloth drop?")}`);
     const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
-    await render(<ChatClient freeChat={["Groq"]} />);
+    await render(<ChatClient />);
     setItem.mockRestore();
     expect(textarea().value).toBe("Where does Linen Cloth drop?");
     expect(document.activeElement).toBe(textarea());
@@ -234,11 +236,46 @@ describe("Everloot (free) on /chat", () => {
   });
 
   test("while the free model is off, the page is as before: search, no mode menu, no proxy", async () => {
-    api();
+    api("ok", []);
     await render(<ChatClient />);
     expect(modelMenu()).toBeNull();
     expect(text()).toContain("Sourced game data · No AI provider");
     await send("Where does Linen Cloth drop?");
     expect(calls.some((c) => c.url === FREE)).toBe(false);
+  });
+
+  test("while the free model is off, a failed search offers Retry and nothing else", async () => {
+    api("ok", []);
+    const site = fetch;
+    vi.stubGlobal("fetch", (input: string, init?: RequestInit) => (String(input).startsWith("/api/tools/") ? Promise.reject(new TypeError("offline")) : site(input, init)));
+    await render(<ChatClient />);
+    await send("What drops Linen Cloth?");
+    const retry = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Retry");
+    expect(retry?.parentElement?.textContent).toBe("Retry");
+  });
+
+  test("a question sent before the site has said who answers waits for it, then uses the free model", async () => {
+    let say!: (r: Response) => void;
+    api("ok", () => new Promise<Response>((resolve) => { say = resolve; }));
+    await render(<ChatClient />);
+    expect(text()).toContain("When free AI is on, it can send your chat and attached context to its provider.");
+    await send("Where does Linen Cloth drop?");
+    expect(calls.some((c) => c.url === FREE || c.url.startsWith("/api/tools/answer_sources"))).toBe(false);
+    await act(async () => say(Response.json({ names: ["Groq"] })));
+    await settle();
+    expect(text()).toContain("Humanoids drop it.");
+    expect(text()).toContain("send your chat and attached context to Groq");
+  });
+
+  test("when the site cannot say, search answers, and the next question asks again", async () => {
+    let up = false;
+    api("ok", async () => (up ? Response.json({ names: ["Groq"] }) : new Response("down", { status: 503 })));
+    await render(<ChatClient />);
+    await send("Where does Linen Cloth drop?");
+    expect(calls.some((c) => c.url === FREE)).toBe(false);
+    expect(text()).toContain("Dropped by humanoids.");
+    up = true;
+    await send("Where does Wool Cloth drop?");
+    expect(calls.some((c) => c.url === FREE)).toBe(true);
   });
 });

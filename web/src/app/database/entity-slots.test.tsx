@@ -29,7 +29,7 @@ vi.mock("next/navigation", () => ({
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { ENTITY_SLOTS, EntityPage, known } from "./entity";
+import { ENTITY_SLOTS, EntityPage, SHORT_ENTITY_SLOTS, known } from "./entity";
 import AchievementPage from "./achievements/[id]/page";
 import BossPage from "./bosses/[boss]/page";
 import CurrencyPage from "./currencies/[id]/page";
@@ -94,8 +94,9 @@ test.each(PAGES)("the %s page fills the entity template's slots in its one order
   expect(slots[0]).toBe("header");
   expect(slots).toContain("summary");
   expect(slots.at(-1)).toBe("footer");
-  // Each slot at most once, in the template's order.
-  expect(slots).toEqual(ENTITY_SLOTS.filter((slot) => slots.includes(slot)));
+  // Each slot at most once, in the template's order; a page with few facts has the short order.
+  const order: readonly string[] = slots.includes("need") ? SHORT_ENTITY_SLOTS : ENTITY_SLOTS;
+  expect(slots).toEqual(order.filter((slot) => slots.includes(slot)));
   const footer = html.slice(html.indexOf('data-slot="footer"'));
   expect(footer).toContain("Copy for AI");
   if (name === "NPC") expect(html.split("</header>")[0]).toContain("Report a correction");

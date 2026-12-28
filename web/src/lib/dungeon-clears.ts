@@ -24,6 +24,8 @@ export interface InstanceClear {
 export interface DungeonsAndRaidsData {
   /** False when no synced history is available for the character: unknown, not "no kills". */
   synced: boolean;
+  /** The histories could not be read, so `synced: false` says nothing about this character; a page must not call it an empty history. */
+  unavailable?: true;
   /** Tracked dungeons cleared, as the tooltip feed and Collection count them. */
   summary: { cleared: number; total: number } | null;
   /** Only instances with at least one boss killed, dungeons, then raids, then world bosses. */

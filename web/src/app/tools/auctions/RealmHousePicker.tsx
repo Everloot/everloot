@@ -2,7 +2,8 @@ import type { AuctionHouse } from "@everloot/protocol";
 import type { ReactNode } from "react";
 import { FilterMenu, LinkTabs, type FilterOption } from "@/components/ui";
 import { HOUSES, houseParam, houseSlug, slugParam } from "@/lib/auction-house";
-import RealmMemory from "./RealmMemory";
+import { realmQualifier } from "@/lib/realms";
+import RealmMemory, { RealmPicks } from "./RealmMemory";
 import { RealmName } from "./RealmName";
 
 type Search = Record<string, string | string[] | undefined>;
@@ -41,12 +42,15 @@ function HouseCount({ n }: { n: number }) {
  * The one realm and house picker of the market tools (the Auction House, bags, disenchanting and the profession
  * pages' AH Ledger margins): a realm menu and a tab per auction house, every choice a link built by `href`, so a
  * view is a URL and works without JavaScript. Rendered on the server from the page's own reading of the URL. The
- * browser remembers the last choice (RealmMemory) and offers it on a page opened with no realm.
+ * browser remembers what the player last picked in it (RealmPicks), never what a link opened, and offers it on a page
+ * opened with no realm (RealmMemory).
  */
-export function RealmHousePicker({ realms, realm, house, href, houses = HOUSES, allRealms = false, allHouses = false, counts, remember, linkBase }: {
+export function RealmHousePicker({ realms, realm, picked = true, house, href, houses = HOUSES, allRealms = false, allHouses = false, counts, remember, linkBase }: {
   realms: readonly PickerRealm[];
   /** The realm shown, by slug; null for none (or every realm, with `allRealms`). */
   realm: string | null;
+  /** Off when the page chose `realm` itself: the browser's remembered realm is then still offered. */
+  picked?: boolean;
   /** The house shown; null for none chosen (or every house, with `allHouses`). */
   house: AuctionHouse | null;
   href: (realm: string | null, house: AuctionHouse | null) => string;
@@ -60,10 +64,14 @@ export function RealmHousePicker({ realms, realm, house, href, houses = HOUSES, 
   remember: "redirect" | "link" | "save";
   linkBase?: string;
 }) {
-  const chosen = realm ? realms.find((r) => r.slug === realm) ?? null : null;
+  const names = realms.map((r) => r.name);
+  const nameOf = (name: string) => {
+    const qualifier = realmQualifier(name, names);
+    return <><RealmName name={name} />{qualifier && ` (${qualifier})`}</>;
+  };
   const options: FilterOption[] = [
     ...(allRealms ? [{ label: "All realms", href: href(null, house), on: !realm, reset: true }] : []),
-    ...realms.map((r) => ({ label: <RealmName name={r.name} />, href: href(r.slug, house), on: r.slug === realm, count: r.count })),
+    ...realms.map((r) => ({ label: nameOf(r.name), href: href(r.slug, house), on: r.slug === realm, count: r.count })),
   ];
   const count = (h: AuctionHouse | null): ReactNode => (counts ? <HouseCount n={counts.get(h) ?? 0} /> : null);
   const tabs = [
@@ -71,13 +79,17 @@ export function RealmHousePicker({ realms, realm, house, href, houses = HOUSES, 
     ...houses.map((h) => ({ href: href(realm, h), label: <>{h}{count(h)}</>, current: house === h })),
   ];
   return (
-    <div data-realm-house-picker className="space-y-2">
+    <RealmPicks
+      realm={realm}
+      house={house ? houseSlug(house) : null}
+      realms={realms.map((r) => ({ href: href(r.slug, house), slug: r.slug, name: r.name }))}
+      houses={[...(allHouses ? [null] : []), ...houses].map((h) => ({ href: href(realm, h), house: h ? houseSlug(h) : null }))}
+      className="space-y-2"
+    >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <FilterMenu label="Realm" control={{ type: "menu", key: "realm", label: "Realm", options }} />
         <RealmMemory
-          realm={realm}
-          name={chosen?.name ?? null}
-          house={house ? houseSlug(house) : null}
+          realm={picked ? realm : null}
           known={realms.map((r) => r.slug)}
           houses={houses.map(houseSlug)}
           mode={remember}
@@ -85,6 +97,6 @@ export function RealmHousePicker({ realms, realm, house, href, houses = HOUSES, 
         />
       </div>
       <LinkTabs label="Auction house" tabs={tabs} />
-    </div>
+    </RealmPicks>
   );
 }

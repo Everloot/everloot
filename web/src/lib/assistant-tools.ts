@@ -34,16 +34,24 @@ const sellArgs = {
 };
 const combatArgs = { before: z.string().max(200).optional().describe("The next value from a previous page, for older entries.") };
 
+// Output schemas name every top-level key an answer can carry: MCP clients reject structured content with an unlisted
+// key, and without a schema the structured content is not sent at all. Nested parts follow the documented contracts.
+const part = () => z.unknown().optional();
+const named = { character: z.unknown() };
+const unavailable = { available: z.boolean(), reason: z.string().optional() };
+
 const characterDef: McpToolDef = {
   title: "My character",
   description: "Read the approved WoW: Forever character's saved sheet from Everloot: gear, talents, professions, stats, PvP and gold (details), quests, attunements, reputations, achievements, mounts, lockouts and boss kills (progression), or capture dates (sources). Every part carries its source and capture time; a missing part was never captured, not zero. Resolve item, quest or zone names with the knowledge tools such as item_page.",
   inputSchema: characterArgs,
+  outputSchema: { ...named, details: part(), progression: part(), sources: part(), blizzardCredit: z.string().optional() },
   annotations: READ_ONLY,
 };
 const inventoryDef: McpToolDef = {
   title: "My bags and bank",
   description: "Read the approved character's saved bag and bank contents as item IDs and counts, each location with its capture time, or count one item. A location never captured is unknown, not empty; an item absent from a captured location has a count of 0. Resolve names with item_page.",
   inputSchema: inventoryArgs,
+  outputSchema: { ...named, ...unavailable, itemId: inventoryItemId.optional(), stock: part(), locations: part(), notCaptured: part() },
   annotations: READ_ONLY,
 };
 const stockDef: McpToolDef = {
@@ -60,12 +68,20 @@ const sellDef: McpToolDef = {
   title: "What should I sell",
   description: "Rank the approved character's saved bags and bank by what they are worth on its realm's auction houses: for each item, the count, the best house this character can sell in (its faction's or the neutral one) with the per-unit market value in copper, and each house's public scan day, reporters and units listed. Values are medians of public scan days before the auction house cut, not a promise of a sale, and units listed are not sales. Items with no public value are counted under unpriced, never valued as zero. Resolve names with item_page and history with auction_history.",
   inputSchema: sellArgs,
+  outputSchema: {
+    ...named, ...unavailable, connected: z.boolean().optional(), market: part(), capturedAt: part(), items: part(), totals: part(),
+    unpriced: part(), notes: z.array(z.string()).optional(),
+  },
   annotations: READ_ONLY,
 };
 const combatDef: McpToolDef = {
   title: "My combat and PvP history",
   description: "Read the approved character's recent private combat and PvP entries Everloot saved, newest first, a page at a time. Pass next as before for older entries. Group members' names are not included.",
   inputSchema: combatArgs,
+  outputSchema: {
+    ...named, available: z.boolean().optional(), reason: z.string().optional(), enabled: z.boolean().optional(), revision: part(),
+    acceptAfter: part(), entries: part(), next: part(),
+  },
   annotations: READ_ONLY,
 };
 

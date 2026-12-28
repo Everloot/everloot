@@ -45,6 +45,19 @@ test("the job stores the weeks rankingWeeks gives for the census as of its own t
   expect(state.puts).toBe(2);
 });
 
+test("a file that is current for the census's own time costs no census read; an unknown time reads it", async () => {
+  const { fetch, state } = bucket();
+  const read = vi.fn(async () => census);
+  const write = (time: string | null) => writeRankingWeeks({ census: read, time: async () => time, weeks: rankingWeeks, cloud, fetch });
+  expect(await write(census.dataAsOf)).toMatchObject({ written: true });
+  expect(await write(census.dataAsOf)).toEqual({ written: false });
+  expect(read).toHaveBeenCalledOnce();
+  expect(await write(null)).toEqual({ written: false });
+  expect(await write("2026-11-23T03:00:00.000Z")).toEqual({ written: false });
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(state.puts).toBe(1);
+});
+
 test("a page reads the stored weeks once and keeps them; with no file it gets null and reads the census itself", async () => {
   const body = JSON.stringify({ version: 1, revision: RANKING_WEEKS_REVISION, dataAsOf: census.dataAsOf, weeks: [week] });
   const { fetch } = bucket({ body, stamp: stampOf(census.dataAsOf, RANKING_WEEKS_REVISION) });

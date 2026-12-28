@@ -5,7 +5,7 @@ import GameIcon from "@/components/game/GameIcon";
 import { CLASS_BG, classColour } from "@/components/ui/class-colour";
 import { Movers, Swatch, percent } from "@/app/rankings/parts";
 import { Progress } from "@/app/guilds/parts";
-import { guildPath, LADDER_LINE, START_LINE as LADDER_START_LINE } from "@/lib/guilds";
+import { guildPath } from "@/lib/guilds";
 import { COLLECTING_LINE, START_LINE as RANKINGS_START_LINE } from "@/lib/rankings";
 import { realmLabel } from "@/lib/realms";
 import { utcDay } from "@/lib/time";
@@ -14,7 +14,7 @@ import type { HomeFact, HomeLadder, HomeWeek } from "@/lib/home-live";
 /**
  * The landing page's live row, right under the hero: what reached three installs last, the top of the guild ladder,
  * and who played this week. Each panel takes its own read: null when that read failed (the panel says so, the others
- * still show); the ladder is undefined while the guild pages are off, and then it is left out.
+ * still show); the ladder is undefined while the guild pages are off. It is left out then, and while no guild is on it.
  */
 
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
@@ -66,7 +66,7 @@ function LadderPanel({ ladder }: { ladder: HomeLadder | null }) {
       note={<>{ladder?.instance ? `${ladder.instance.name}: bosses killed, then who got there first. ` : ""}{LADDER_RULE}</>}
       action={<Link href="/rankings#guilds" prefetch={false} className={link}>Guild rankings →</Link>}
     >
-      {ladder === null ? <Unread what="The guild ladder" /> : !ladder.instance ? <p className="text-cell text-fg-2">{ladder.raidsOpen ? LADDER_START_LINE : LADDER_LINE}</p> : (
+      {ladder === null ? <Unread what="The guild ladder" /> : (
         <>
           <ol className="border-t border-line">
             {ladder.rows.map((r) => (
@@ -118,10 +118,12 @@ function WeekPanel({ week }: { week: HomeWeek | null }) {
 }
 
 export default function LivePanels({ newest, ladder, week }: { newest: HomeFact[] | null; ladder: HomeLadder | null | undefined; week: HomeWeek | null }) {
+  // A ladder nobody is on yet is left out; one that could not be read keeps its panel, which says so.
+  const showLadder = ladder === null || Boolean(ladder?.instance && ladder.rows.length);
   return (
-    <div data-live-row className={`grid gap-4 ${ladder === undefined ? "lg:grid-cols-2" : "lg:grid-cols-3"}`}>
+    <div data-live-row className={`grid gap-4 ${showLadder ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
       <NewestPanel facts={newest} />
-      {ladder !== undefined && <LadderPanel ladder={ladder} />}
+      {showLadder && <LadderPanel ladder={ladder ?? null} />}
       <WeekPanel week={week} />
     </div>
   );

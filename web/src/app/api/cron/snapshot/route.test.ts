@@ -30,6 +30,8 @@ const npcFactsStore = vi.hoisted(() => ({ writeNpcFacts: vi.fn(), loadStoredNpcF
 vi.mock("@/lib/npc-facts-store", () => npcFactsStore);
 const rankingWeeksStore = vi.hoisted(() => ({ writeRankingWeeks: vi.fn() }));
 vi.mock("@/lib/ranking-weeks-store", () => rankingWeeksStore);
+const censusViewStore = vi.hoisted(() => ({ writeCensusView: vi.fn() }));
+vi.mock("@/lib/census-view-store", () => censusViewStore);
 const auctions = vi.hoisted(() => ({ writeAuctionHistory: vi.fn(), buildAuctionHistory: vi.fn() }));
 vi.mock("@/lib/auction-history-store", () => auctions);
 const professions = vi.hoisted(() => ({ writeProfessions: vi.fn(), buildProfessions: vi.fn() }));
@@ -40,6 +42,8 @@ const mapCells = vi.hoisted(() => ({ writeMapCells: vi.fn(), buildMapCellsFile: 
 vi.mock("@/lib/map-cells-store", () => mapCells);
 const creatureHeat = vi.hoisted(() => ({ writeCreatureHeat: vi.fn(), buildCreatureHeat: vi.fn() }));
 vi.mock("@/lib/creature-heat-store", () => creatureHeat);
+const agreedMounts = vi.hoisted(() => ({ writeAgreedMounts: vi.fn(), buildAgreedMounts: vi.fn() }));
+vi.mock("@/lib/agreed-mounts-store", () => agreedMounts);
 const activity = vi.hoisted(() => ({ writeDatabaseActivity: vi.fn(), buildDatabaseActivity: vi.fn() }));
 vi.mock("@/lib/database-activity-store", () => ({ writeDatabaseActivity: activity.writeDatabaseActivity }));
 vi.mock("@/lib/database-activity", () => ({ buildDatabaseActivity: activity.buildDatabaseActivity }));
@@ -58,6 +62,7 @@ beforeEach(() => {
   instanceFacts.writeInstanceFacts.mockReset().mockResolvedValue({ written: false });
   npcFactsStore.writeNpcFacts.mockReset().mockResolvedValue({ written: false });
   rankingWeeksStore.writeRankingWeeks.mockReset().mockResolvedValue({ written: false });
+  censusViewStore.writeCensusView.mockReset().mockResolvedValue({ written: false });
   activity.writeDatabaseActivity.mockReset().mockResolvedValue({ written: false });
   professions.writeProfessions.mockReset().mockResolvedValue({ written: false });
   mapPins.writeMapPins.mockReset().mockResolvedValue({ written: false });

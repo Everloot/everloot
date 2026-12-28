@@ -45,18 +45,22 @@ const r2 = (cloud: R2Config) => new AwsClient({ accessKeyId: cloud.r2AccessKeyId
 /**
  * The job's write: the weeks as of the census's own time, rewritten whenever the census has moved on (the file is
  * stamped with the census's `dataAsOf`, not the corpus snapshot's). `census` reads the rows, `weeks` works them out:
- * the same `rankingWeeks` the pages ran. An unreadable census writes nothing; the pages keep the last file.
+ * the same `rankingWeeks` the pages ran. `time` answers the census's time without its rows, so a current file costs no
+ * row read; null (not known) reads them. An unreadable census writes nothing; the pages keep the last file.
  */
 export async function writeRankingWeeks(deps: {
   census: () => Promise<CensusRead>; weeks: (rows: CensusRead["rows"], asOf: string | Date) => RankingWeek[];
-  cloud?: R2Config | null; fetch?: typeof fetch; now?: () => Date;
+  time?: () => Promise<string | null>; cloud?: R2Config | null; fetch?: typeof fetch; now?: () => Date;
 }): Promise<{ written: boolean; weeks?: number; bytes?: number }> {
   const cloud = deps.cloud === undefined ? r2FromEnv() : deps.cloud;
   if (!cloud) throw new Error("the stored ranking weeks need the cloud store");
   const doFetch = deps.fetch ?? fetch;
+  const needsWrite = (at: string | null) => storedViewNeedsWrite(r2(cloud), r2Url(cloud), at, doFetch, RANKING_WEEKS_REVISION);
+  const at = await deps.time?.() ?? null;
+  if (at !== null && !await needsWrite(at)) return { written: false };
   const read = await deps.census();
   if (read.unreachable) throw new Error("census unreachable");
-  if (!await storedViewNeedsWrite(r2(cloud), r2Url(cloud), read.dataAsOf, doFetch, RANKING_WEEKS_REVISION)) return { written: false };
+  if ((at === null || read.dataAsOf !== at) && !await needsWrite(read.dataAsOf)) return { written: false };
   const weeks = deps.weeks(read.rows, read.dataAsOf ?? (deps.now?.() ?? new Date()));
   const body = JSON.stringify({ version: 1, revision: RANKING_WEEKS_REVISION, dataAsOf: read.dataAsOf, weeks } satisfies RankingWeeksFile);
   const put = await doFetch(await r2(cloud).sign(r2Url(cloud), { method: "PUT", body, headers: { "content-type": "application/json", [STAMP]: stampOf(read.dataAsOf, RANKING_WEEKS_REVISION) } }));

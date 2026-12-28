@@ -1,6 +1,6 @@
 "use client";
 
-import { formatCopper } from "@kb/market";
+import Coins from "@/components/ui/Coins";
 import ProfessionItemLink from "../../tools/professions/item-link";
 import { GuideMarketControls, useGuideMarket } from "../../tools/professions/leveling-guide-market";
 
@@ -28,8 +28,8 @@ export default function HerbPrices({ herbs }: { herbs: readonly { id: number; na
               <tr key={herb.id} data-herb={herb.id} className="border-b border-line">
                 <th scope="row" className="p-3 font-medium"><ProfessionItemLink id={herb.id} name={herb.name} /></th>
                 {row ? <>
-                  <td className="p-3 tabular-nums">{row[1] === null ? <span className="text-muted">Too few listed</span> : formatCopper(row[1])}</td>
-                  <td className="p-3 tabular-nums">{formatCopper(row[2])}</td>
+                  <td className="p-3 tabular-nums">{row[1] === null ? <span className="text-muted">Too few listed</span> : <Coins copper={row[1]} />}</td>
+                  <td className="p-3 tabular-nums">{<Coins copper={row[2]} />}</td>
                   <td className="p-3 tabular-nums">{row[4].toLocaleString("en-US")}</td>
                 </> : <td colSpan={3} className="p-3 text-muted">{state.market ? "No public price on this house" : "Choose a realm and faction"}</td>}
               </tr>

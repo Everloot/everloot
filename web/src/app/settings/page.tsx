@@ -271,7 +271,8 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
         <section id="chat-keys" aria-labelledby="chat-keys-heading" className={section} tabIndex={-1}>
           {!keysOn && <p id="keys" className={legacyTarget}>API key management is turned off. Assistant setup is still available.</p>}
           <h2 id="chat-keys-heading" className={heading}>Assistant setup</h2>
-          <ChatKeys free={freeChatNames().length > 0} />
+          <ChatKeys names={freeChatNames()} />
+          <a href="/docs/mcp/clients" className={`${link} inline-flex min-h-11 items-center text-sm`}>Use Everloot in another AI app</a>
         </section>
 
         {keysOn && (

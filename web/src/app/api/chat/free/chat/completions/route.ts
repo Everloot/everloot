@@ -1,4 +1,5 @@
-import { withAuthDatabase, pgRateLimitStore } from "@/lib/auth/db";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { withAuthDatabase, pgRateLimitStore, pgUsageCounter } from "@/lib/auth/db";
 import { createFreeChat } from "@/lib/chat/free-chat";
 
 /**
@@ -10,9 +11,16 @@ import { createFreeChat } from "@/lib/chat/free-chat";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const freeChat = createFreeChat({ store: () => ({
-  consume: (key, rule) => withAuthDatabase((pool) => pgRateLimitStore(pool).consume(key, rule)),
-}) });
+const freeChat = createFreeChat({
+  store: () => ({
+    consume: (key, rule) => withAuthDatabase((pool) => pgRateLimitStore(pool).consume(key, rule)),
+    add: (entries) => withAuthDatabase((pool) => pgUsageCounter(pool).add(entries)),
+  }),
+  // A Worker stops a request's work once it has replied, unless it is told to wait; elsewhere it runs on.
+  later: (work) => {
+    try { getCloudflareContext().ctx.waitUntil(work); } catch { /* not on a Worker */ }
+  },
+});
 
 export function POST(req: Request): Promise<Response> {
   return freeChat.POST(req);

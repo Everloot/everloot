@@ -7,6 +7,7 @@ import EntityLink from "@/components/EntityLink";
 import Link from "@/components/Link";
 import { CopyButton, DataTable, type Column } from "@/components/ui";
 import { CoinText } from "@/components/ui/Coins";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import { ScansPausedNotice } from "@/app/tools/auctions/parts";
 import { RealmHousePicker, realmHouseHref, realmHouseParams } from "@/app/tools/auctions/RealmHousePicker";
 import { RealmName } from "@/app/tools/auctions/RealmName";
@@ -142,7 +143,7 @@ function Price({ itemId, row, paused }: { itemId: number; row: MarketRow; paused
   ];
   return <>
     {paused && <ScansPausedNotice className="mb-2" />}
-    <DataTable dense caption={`Public scan price, ${row.house} house`} columns={columns} rows={[row]} rowKey={(r) => `${r.realm.key}:${r.house}`} />
+    <DataTable dense caption={`Public scan price, ${row.house} house`} columns={columns} meta={phoneFacts(columns)} rows={[row]} rowKey={(r) => `${r.realm.key}:${r.house}`} />
     <p className={NOTE}>{day && <>{reportersText(day.reporters)}. </>}<Link href={itemHref(row.realm, itemId, row.house)} className={LINK}>Open this price for {row.house} on its realm page</Link></p>
   </>;
 }

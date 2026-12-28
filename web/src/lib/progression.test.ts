@@ -9,7 +9,7 @@ vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown, ...args: unknown[])
 vi.mock("./supabase/server", () => ({ authQuery: state.query, getUser: () => { throw new Error("Public progression must not read sessions"); } }));
 vi.mock("./rollup-compute", () => ({ loadInstanceFacts: state.facts }));
 vi.mock("./instance-facts-store", () => ({ loadStoredInstanceFacts: state.stored }));
-import { loadGuildProgression, loadGuildProgressionRanking, loadCharacterProgression, loadInstanceClears, loadRosterProgression } from "./progression";
+import { loadGuildProgression, loadGuildProgressionRanking, loadCharacterProgression, loadInstanceClears, loadRosterProgression, readInstanceClears } from "./progression";
 import { createCloudProgressionStore, progressionStore } from "./progression-store";
 
 const kills = [{ instanceMapId: 33, encounterId: 2748, lastKillAt: "2026-11-18T01:00:00Z" }];
@@ -38,7 +38,10 @@ test.each(["missing", "malformed", "storage down"])("%s histories show no data",
   if (why === "missing") state.query.mockResolvedValue([]);
   if (why === "malformed") state.query.mockResolvedValue([{ region: "us", slug: slugs[0], kills: [{}] }]);
   if (why === "storage down") state.query.mockRejectedValue(new Error("down"));
-  expect((await loadCharacterProgression("us", slugs[0])).instances.every((r) => r.state === "no data")).toBe(true);
+  const character = await loadCharacterProgression("us", slugs[0]);
+  expect(character.instances.every((r) => r.state === "no data")).toBe(true);
+  // Only a failed read is marked: a character with no history was read.
+  expect(character.dungeons.unavailable).toBe(why === "missing" ? undefined : true);
   expect((await loadGuildProgression(members)).score).toBe(0);
   expect(await loadGuildProgressionRanking(null)).toEqual([]);
 });
@@ -127,13 +130,14 @@ test("a character's dungeons and raids keep the history's kill counts and first 
   expect(dungeons.instances.map((r) => r.id)).toEqual([33]);
   expect(dungeons.instances[0]!.bosses[0]).toMatchObject({ id: 2748, killed: true, kills: 4, firstKillDay: "2026-11-17", lastKillDay: "2026-11-18" });
   state.query.mockRejectedValue(new Error("down"));
-  expect((await loadCharacterProgression("us", slugs[0])).dungeons).toEqual({ synced: false, summary: null, instances: [] });
+  expect((await loadCharacterProgression("us", slugs[0])).dungeons).toEqual({ synced: false, summary: null, instances: [], unavailable: true });
 });
 test("instance clears stay dark until their switch is on, then read one instance's public histories", async () => {
   const clears = [{ region: "us", slug: "mira-dawn", name: "Mira", surname: "Dawn", kills: [{ ...kills[0], difficulty: 1, firstKillAt: "2026-11-17T01:00:00Z", killCount: 2 }] }];
   state.query.mockResolvedValue(clears);
   vi.stubEnv("EVERLOOT_INSTANCE_CLEARS", "");
   expect(await loadInstanceClears(33)).toBeNull();
+  expect(await readInstanceClears(33)).toBeNull();
   expect(state.query).not.toHaveBeenCalled();
   vi.stubEnv("EVERLOOT_INSTANCE_CLEARS", "1");
   vi.stubEnv("EVERLOOT_ARMORY", "1"); // the clears link armory pages
@@ -142,4 +146,9 @@ test("instance clears stay dark until their switch is on, then read one instance
   expect(JSON.parse(state.query.mock.calls[0][1].body)).toEqual({ p_map: 33 });
   state.query.mockRejectedValue(new Error("migration not applied"));
   expect(await loadInstanceClears(33)).toBeNull();
+  // The reader tells that failure from the switch off and from an instance with no boss to clear, which reads nothing.
+  expect(await readInstanceClears(33)).toBe("unreachable");
+  state.query.mockClear();
+  expect(await readInstanceClears(999999)).toBeNull();
+  expect(state.query).not.toHaveBeenCalled();
 });

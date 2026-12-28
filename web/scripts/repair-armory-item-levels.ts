@@ -1,48 +1,89 @@
 /**
- * One-time repair for armory characters stored with no item levels. It reads; it never writes to production.
+ * One-time repair for armory characters stored with missing item levels. It reads; it never writes to production.
  *
  * Since 2026-11-24/25, Blizzard's Forever equipment answer has no item level for a character who has logged in since the
  * change. The crawler stored those reads with null levels until PR #1641 (2026-11-27), and since then keeps a stored
  * level only when one exists, so these rows have no ranked item level and no Gear Score and are missing from the boards
  * and the /players gear columns. The armory pages fill the levels in at display time (lib/armory-file-levels.ts); this
- * script prepares the same fill for the stored rows.
+ * script prepares the same fill for the stored rows. Until #2184 the crawler also stored a far too low total for a
+ * character with a level on only some items (each unknown item counted 0); those rows are repaired here too.
  *
  * What it does:
  * 1. Reads every armory_characters row with at least one equipped item of null level, through the Supabase Management
  *    API's read-only query (a database_read token is enough: it runs as supabase_read_only_user).
  * 2. Reads the game files' item level for each of those item ids (ItemSparse, the private item shards the site reads).
- * 3. For each row where at least one item gets a level: fills the null levels and recomputes item_level and gear_score
- *    with the crawler's formula (kb/src/armory/gear.ts). An item the files give no level stays null (an empty slot).
+ * 3. For each row: fills the null levels and works out item_level and gear_score by the crawler's own rule
+ *    (storedGearNumbers in kb/src/armory/gear.ts): a stored number changes only when the items worn now prove it wrong,
+ *    because every one's level is known and gives another number, or because even level 1 for the unknown ones gives
+ *    more. The two numbers are checked on their own and neither is worked out from the other. An item the files give no
+ *    level stays null. A number proven wrong is emptied when too few levels are known for a better one, so it no longer
+ *    counts in the ranks and guild averages; no other number is ever emptied. The report lists each one under "emptied"
+ *    with its old value, which is the way back, and the least the worn items can give.
+ *    Every number that stays without proof (doubts, same file) is out of the SQL: the report lists it under "review"
+ *    with the reasons and what the known slots alone would give, for a person to decide on, each apart from this repair.
  *    A level already stored is never changed; Blizzard's equipped and average item levels are left as they are.
- * 4. Prints the counts. With --sql <file>, writes one SQL file for the owner to review and apply (Supabase SQL editor,
- *    as the postgres role). The SQL changes only equipment, item_level and gear_score, and only where the row's
- *    fetched_at is still the one read here, so a row the crawler has re-read since is left alone. It does not touch
+ *    A level it fills in is marked as from the game files (level_source), as the armory refresh marks one (#2207), so the
+ *    pages keep saying where it is from. Apply it only once the site that reads the mark is live.
+ * 4. Prints the counts and a few old and new values. With --report <file>, writes one JSON line per row that changes or
+ *    needs a person, with its old numbers and equipment (the backup) and its new numbers, after a first line about the
+ *    run. With --sql <file>, writes one SQL file for the owner to review and apply (Supabase SQL editor, as the
+ *    postgres role), and the file that undoes it (--undo <file>, else <file>.undo.sql). All of them name characters, so
+ *    keep them private, and all carry the run's ID, so the right undo is found for a repair.
+ *    The SQL changes only equipment, item_level and gear_score, and only where the row's fetched_at, equipment and both
+ *    numbers are still those read here (repairSql): a row that anything has changed since is skipped whole. So a file
+ *    applied late, or twice, changes nothing more; make a new file after each one that is applied. It does not touch
  *    fetched_at or checked_at (the pages' "Last read"), details, or the queue, as the crawler's upsert would.
+ *    Each row it changes carries the run's ID, on its first item. The undo puts a row back only while it is exactly as
+ *    that run left it (undoSql), so it never takes back another run's work; undo the latest run first. It only updates,
+ *    so a character removed since does not come back.
+ *
+ * --level <n> takes only characters of that level. --batch <rows> splits both SQL files into transactions of that many
+ * characters, each with its own lock and statement timeout: one that fails changes nothing, and those before it stay.
+ * Run the same file again for the rest. No file is ever written over an older one: that could be the only way back.
  *
  * Run from web/ (dry run, counts only):
  *   SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=... NEXT_PUBLIC_GAME_ASSETS_URL=... \
  *   GAME_DATA_S3_ENDPOINT=... GAME_DATA_BUCKET=... GAME_DATA_ACCESS_KEY_ID=... GAME_DATA_SECRET_ACCESS_KEY=... \
- *   npx tsx --tsconfig tsconfig.scripts.json scripts/repair-armory-item-levels.ts [--limit <rows>] [--sql <file>]
+ *   npx tsx --tsconfig tsconfig.scripts.json scripts/repair-armory-item-levels.ts \
+ *     [--level <n>] [--limit <rows>] [--batch <rows>] [--report <file>] [--sql <file> [--undo <file>]]
  */
-import { writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { gearNumbers } from "@kb/armory/gear";
+import { parseArgs } from "node:util";
+import { doubts, provenGear, provenWrong, storedGearNumbers, type Doubt } from "@kb/armory/gear";
 
 /** A stored equipped item, as the crawler writes it (kb/src/armory/parse.ts). */
-export interface StoredItem { slot: string; item_id: number; name?: string; level: number | null; quality?: string; inventory_type?: string }
+export interface StoredItem { slot: string; item_id: number; name?: string; level: number | null; quality?: string; inventory_type?: string; level_source?: string; repair_run?: string }
 export interface StoredRow {
   region: string; slug: string; fetched_at: string; level: number;
-  item_level: number | null; gear_score: number | null; equipment: StoredItem[];
+  item_level: number | null; gear_score: number | null; equipped_item_level?: number | null; average_item_level?: number | null;
+  equipment: StoredItem[];
 }
 export interface Repair {
   region: string; slug: string; fetched_at: string; level: number;
+  /** The row's items as they were read. */
+  equipment_before: StoredItem[];
+  /** Every item's level in the stored order, with the files' levels filled in: what `after` is worked out from. */
+  levels: (number | null)[];
   /** Items that get the files' level, and items that stay without one. */
   filled: number; missing: number;
+  /** Whether the SQL changes this row: a level to fill, or a number the gear proves wrong. */
+  changes: boolean;
+  /** Each number the SQL empties: the stored one, and the least the worn items can give, which is more. */
+  emptied: Partial<Record<Metric, { old: number; least: number }>>;
+  /** Why a number that stays may still be wrong, and what the known slots alone would give. Never in the SQL. */
+  review: Doubt[];
+  suggested: { item_level: number | null; gear_score: number | null } | null;
   before: { item_level: number | null; gear_score: number | null };
   after: { item_level: number | null; gear_score: number | null };
 }
 
-/** The row's repair, or null when the files give a level for none of its items without one. */
+const METRICS = ["item_level", "gear_score"] as const;
+type Metric = (typeof METRICS)[number];
+
+/** The row's repair, or null when nothing changes and nothing needs a person. */
 export function repairRow(row: StoredRow, fileLevel: (itemId: number) => number | null | undefined): Repair | null {
   let filled = 0, missing = 0;
   const items = row.equipment.map((i) => {
@@ -52,15 +93,21 @@ export function repairRow(row: StoredRow, fileLevel: (itemId: number) => number 
     filled++;
     return { ...i, level };
   });
-  if (filled === 0) return null;
-  const n = gearNumbers(items.map((i) => ({
-    slot: { type: i.slot }, item: { id: i.item_id }, name: i.name ?? "", level: i.level == null ? null : { value: i.level },
-    quality: { type: i.quality ?? "" }, inventory_type: { type: i.inventory_type ?? "" },
-  })));
+  const after = storedGearNumbers(items, row), review = doubts(row, items), proof = provenGear(items), emptied: Repair["emptied"] = {};
+  for (const m of METRICS) {
+    const old = row[m];
+    if (old === null || after[m] !== null) continue;
+    // Emptied only on proof. Where no ranked item is worn there is none: the number stays, and doubts lists it.
+    if (provenWrong(old, proof, m)) emptied[m] = { old, least: proof.lowest[m]! };
+    else after[m] = old;
+  }
+  const changes = filled > 0 || after.item_level !== row.item_level || after.gear_score !== row.gear_score;
+  if (!changes && review.length === 0) return null;
   return {
-    region: row.region, slug: row.slug, fetched_at: row.fetched_at, level: row.level, filled, missing,
+    region: row.region, slug: row.slug, fetched_at: row.fetched_at, level: row.level, equipment_before: row.equipment, levels: items.map((i) => i.level ?? null), filled, missing, changes, emptied,
+    review, suggested: review.length ? storedGearNumbers(items) : null,
     before: { item_level: row.item_level, gear_score: row.gear_score },
-    after: { item_level: n.item_level, gear_score: n.gear_score },
+    after,
   };
 }
 
@@ -75,30 +122,92 @@ const int = (n: number) => {
   return String(n);
 };
 
-/**
- * One transaction: the files' level per item id and the recomputed numbers per row in temporary tables, then one update
- * that fills each null level from the first and sets the numbers from the second, guarded by fetched_at.
- */
-export function repairSql(repairs: readonly Repair[], levels: ReadonlyMap<number, number>, header: string): string {
-  const ids = [...levels.keys()].sort((a, b) => a - b);
-  const chunk = <T,>(xs: readonly T[], size = 1000) => Array.from({ length: Math.ceil(xs.length / size) }, (_, k) => xs.slice(k * size, (k + 1) * size));
+/** What the files of one run share: its ID, the comment lines on top, and how many characters one transaction takes. */
+export interface Run { id: string; header: string; batch?: number }
+
+const chunk = <T,>(xs: readonly T[], size: number) => Array.from({ length: Math.ceil(xs.length / size) }, (_, k) => xs.slice(k * size, (k + 1) * size));
+
+/** One transaction per batch. Its limits are its own: a batch that waits or runs too long is rolled back whole. */
+function batches(kind: string, run: Run, repairs: readonly Repair[], body: (part: readonly Repair[]) => string[]): string {
+  if (run.batch !== undefined && !(Number.isSafeInteger(run.batch) && run.batch > 0)) throw new Error(`not a batch size: ${run.batch}`);
+  const parts = chunk(repairs, run.batch ?? Math.max(1, repairs.length));
   return [
-    ...header.split("\n").map((l) => `-- ${l}`),
-    "begin;",
-    "create temp table repair_levels(item_id integer primary key, level integer not null) on commit drop;",
-    ...chunk(ids).map((part) => `insert into repair_levels values ${part.map((id) => `(${int(id)},${int(levels.get(id)!)})`).join(",")};`),
-    "create temp table repair_rows(region text, slug text, fetched_at timestamptz, item_level numeric, gear_score numeric, primary key(region, slug)) on commit drop;",
-    ...chunk(repairs).map((part) => `insert into repair_rows values ${part.map((r) => `(${lit(r.region)},${lit(r.slug)},${lit(r.fetched_at)},${num(r.after.item_level)},${num(r.after.gear_score)})`).join(",")};`),
-    "update public.armory_characters c set",
-    "  equipment = (select coalesce(jsonb_agg(case when x.e->>'level' is null and l.level is not null then jsonb_set(x.e, '{level}', to_jsonb(l.level)) else x.e end order by x.o), '[]'::jsonb)",
-    "               from jsonb_array_elements(c.equipment) with ordinality as x(e, o) left join repair_levels l on l.item_id = (x.e->>'item_id')::integer),",
-    "  item_level = r.item_level, gear_score = r.gear_score",
-    "from repair_rows r",
-    "where c.region = r.region and c.slug = r.slug and c.fetched_at = r.fetched_at;",
-    `-- Expect UPDATE ${repairs.length} or fewer: a row read again since this file was made is skipped.`,
-    "commit;",
+    ...`${run.header}\n${kind} of run ${run.id}: ${repairs.length} characters in ${parts.length} batches.`.split("\n").map((l) => `-- ${l}`),
+    ...parts.flatMap((part, k) => [
+      `-- Run ${run.id}, ${kind.toLowerCase()} batch ${k + 1} of ${parts.length}. Expect UPDATE ${part.length} or fewer: a row that is no longer as it was is skipped.`,
+      "begin;",
+      "set local lock_timeout = '5s';",
+      "set local statement_timeout = '60s';",
+      ...body(part),
+      "commit;",
+    ]),
     "",
   ].join("\n");
+}
+
+const rowKey = (r: Repair) => `${lit(r.region)},${lit(r.slug)},${lit(r.fetched_at)}`;
+const levelList = (r: Repair) => `'[${r.levels.map(num).join(",")}]'`;
+const inserts = (table: string, values: readonly string[]) => chunk(values, 1000).map((part) => `insert into ${table} values ${part.join(",")};`);
+
+/**
+ * Both files hold each row as it was read and as the run leaves it: the old equipment, every level with the files' ones
+ * filled in, and both numbers before and after.
+ */
+const rowsTable = (part: readonly Repair[]) => [
+  `create temp table repair_rows(region text, slug text, fetched_at timestamptz not null, equipment_old jsonb not null, levels jsonb not null, ${METRICS.map((m) => `${m}_old numeric, ${m}_new numeric`).join(", ")}, primary key(region, slug)) on commit drop;`,
+  ...inserts("repair_rows", part.map((r) => `(${rowKey(r)},${lit(JSON.stringify(r.equipment_before))},${levelList(r)},${METRICS.map((m) => `${num(r.before[m])},${num(r.after[m])}`).join(",")})`)),
+];
+/**
+ * The equipment this run leaves: a filled level is marked as the armory refresh marks one (`level_source`,
+ * kb/src/armory/parse.ts), so the page can say where it is from and the API can leave it out, and the first item carries
+ * the run's ID. No page reads that ID. It tells which run changed the row, also from another one that gave the same
+ * levels and numbers, and goes with the row's next armory refresh.
+ */
+const repaired = (run: Run) => [
+  "(select jsonb_agg(x.e",
+  "    || case when x.e->>'level' is null and r.levels->>(x.o::integer - 1) is not null then jsonb_build_object('level', r.levels->(x.o::integer - 1), 'level_source', 'files') else '{}'::jsonb end",
+  `    || case when x.o = 1 then jsonb_build_object('repair_run', ${lit(run.id)}) else '{}'::jsonb end order by x.o)`,
+  "    from jsonb_array_elements(r.equipment_old) with ordinality as x(e, o))",
+].join("\n");
+/** The row is still the read the run was made from, and its equipment and both numbers are exactly these. */
+const still = (equipment: string, side: "old" | "new") => [
+  "from repair_rows r",
+  "where c.region = r.region and c.slug = r.slug and c.fetched_at = r.fetched_at",
+  ...METRICS.map((m) => `  and c.${m} is not distinct from r.${m}_${side}`),
+  `  and c.equipment = ${equipment};`,
+];
+
+/**
+ * The repair, for the rows that change only, one update per character: the null levels are filled, and each number the
+ * gear proves wrong is set. A row is changed whole or not at all: only while it is the read this file is made from
+ * (fetched_at) and its equipment and both numbers are exactly as they were then. So of two files made from the same read
+ * only the first one applied changes a row. It refuses to clear a number unless the row carries the proof that the worn
+ * items cannot give it (`emptied`).
+ */
+export function repairSql(all: readonly Repair[], run: Run): string {
+  const repairs = all.filter((r) => r.changes);
+  for (const r of repairs) for (const m of METRICS) {
+    const old = r.before[m], proof = r.emptied[m];
+    if (old !== null && r.after[m] === null && !(proof && proof.old === old && old < proof.least)) throw new Error(`would clear a stored ${m}`);
+  }
+  return batches("Repair", run, repairs, (part) => [
+    ...rowsTable(part),
+    `update public.armory_characters c set ${METRICS.map((m) => `${m} = r.${m}_new`).join(", ")}, equipment = ${repaired(run)}`,
+    ...still("r.equipment_old", "old"),
+  ]);
+}
+
+/**
+ * The way back for the same rows, the repair reversed: the old equipment and both old numbers, only while the row is
+ * exactly what this run left, its ID included. A row this run skipped, one another run changed, and one anything has
+ * changed since are left alone. It only updates.
+ */
+export function undoSql(all: readonly Repair[], run: Run): string {
+  return batches("Undo", run, all.filter((r) => r.changes), (part) => [
+    ...rowsTable(part),
+    `update public.armory_characters c set ${METRICS.map((m) => `${m} = r.${m}_old`).join(", ")}, equipment = r.equipment_old`,
+    ...still(repaired(run), "new"),
+  ]);
 }
 
 /** A read-only query through the Management API (POST /v1/projects/{ref}/database/query, read_only). */
@@ -113,30 +222,55 @@ async function query<T>(sql: string, token: string, ref: string): Promise<T[]> {
   return (await res.json()) as T[];
 }
 
-/** Every row with an equipped item of null level, in pages ordered by region and slug. */
-async function readRows(token: string, ref: string, limit: number): Promise<StoredRow[]> {
+/** One page of the rows with an equipped item of null level, of one character level when asked. */
+export const rowsSql = (after: readonly [string, string], size: number, level?: number) =>
+  `select region, slug, fetched_at::text as fetched_at, level, item_level::float8 as item_level, gear_score::float8 as gear_score,
+          equipped_item_level::float8 as equipped_item_level, average_item_level::float8 as average_item_level, equipment
+   from public.armory_characters
+   where exists (select 1 from jsonb_array_elements(equipment) e where e->>'level' is null)${level === undefined ? "" : ` and level = ${int(level)}`}
+     and (region, slug) > (${lit(after[0])}, ${lit(after[1])})
+   order by region, slug limit ${int(size)}`;
+
+/** Every such row, in pages ordered by region and slug. */
+async function readRows(token: string, ref: string, limit: number, level?: number): Promise<StoredRow[]> {
   const rows: StoredRow[] = [];
   let after: [string, string] = ["", ""];
   while (rows.length < limit) {
-    const page = await query<StoredRow>(
-      `select region, slug, fetched_at::text as fetched_at, level, item_level::float8 as item_level, gear_score::float8 as gear_score, equipment
-       from public.armory_characters
-       where exists (select 1 from jsonb_array_elements(equipment) e where e->>'level' is null)
-         and (region, slug) > (${lit(after[0])}, ${lit(after[1])})
-       order by region, slug limit ${Math.min(1000, limit - rows.length)}`,
-      token, ref,
-    );
+    const size = Math.min(1000, limit - rows.length);
+    const page = await query<StoredRow>(rowsSql(after, size, level), token, ref);
     rows.push(...page);
-    if (page.length < 1000) break;
+    if (page.length < size) break;
     after = [page.at(-1)!.region, page.at(-1)!.slug];
   }
   return rows;
 }
 
+/** The command line, checked before anything is read: a typo must not widen the run or cost the way back. */
+export function options(argv: string[]) {
+  const text = { type: "string" } as const;
+  const { values } = parseArgs({ args: argv, options: { level: text, limit: text, batch: text, report: text, sql: text, undo: text } });
+  const count = (name: "level" | "limit" | "batch") => {
+    const value = values[name];
+    if (value !== undefined && !/^[1-9]\d{0,8}$/.test(value)) throw new Error(`--${name} must be a whole number above 0`);
+    return value === undefined ? undefined : Number(value);
+  };
+  if (values.undo !== undefined && !values.sql) throw new Error("--undo goes with --sql: it undoes that file");
+  const files = { report: values.report, sql: values.sql, undo: values.sql && (values.undo ?? `${values.sql}.undo.sql`) };
+  const paths = Object.values(files).filter((f) => f !== undefined);
+  if (paths.some((f) => !f || f.startsWith("--"))) throw new Error("a file option has no file name");
+  if (new Set(paths.map((f) => resolve(f))).size < paths.length) throw new Error("the report, the SQL and the undo need files of their own");
+  for (const f of paths) if (existsSync(f)) throw new Error(`${f} exists: give a new name, so an older way back is not lost`);
+  return { level: count("level"), limit: count("limit"), batch: count("batch"), ...files };
+}
+
+/** The text of each file, all with the run's ID. */
+export function runFiles(found: readonly Repair[], run: Run) {
+  const lines = [{ run: run.id, about: run.header, rows: found.length }, ...found.map((r) => ({ run: run.id, ...r }))];
+  return { report: `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`, sql: repairSql(found, run), undo: undoSql(found, run) };
+}
+
 async function main(argv: string[]) {
-  const arg = (name: string) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
-  const sqlOut = arg("--sql");
-  const limit = Number(arg("--limit") ?? Infinity);
+  const opt = options(argv);
   const token = process.env.SUPABASE_ACCESS_TOKEN?.trim(), ref = process.env.SUPABASE_PROJECT_REF?.trim();
   if (!token || !ref) throw new Error("set SUPABASE_ACCESS_TOKEN (database_read is enough) and SUPABASE_PROJECT_REF");
   const { loadItemLevels, loadSiteAssets, privateStoreFromEnv } = await import("../src/lib/game-assets");
@@ -144,22 +278,30 @@ async function main(argv: string[]) {
   const store = privateStoreFromEnv();
   if (!assets || !store) throw new Error("set NEXT_PUBLIC_GAME_ASSETS_URL and the GAME_DATA_* read key: the item levels come from the game files");
 
-  const rows = await readRows(token, ref, limit);
+  const rows = await readRows(token, ref, opt.limit ?? Infinity, opt.level);
   const ids = [...new Set(rows.flatMap((r) => r.equipment.filter((i) => i.level == null).map((i) => i.item_id)))];
   const read = await loadItemLevels(assets, ids, store);
   const levels = new Map([...read].filter(([, l]) => l.level > 0).map(([id, l]) => [id, l.level]));
-  const repairs = rows.flatMap((r) => repairRow(r, (id) => levels.get(id)) ?? []);
+  const found = rows.flatMap((r) => repairRow(r, (id) => levels.get(id)) ?? []);
+  const repairs = found.filter((r) => r.changes), review = found.filter((r) => r.review.length > 0);
 
+  const made = new Date().toISOString(), id = `${made.replace(/[-:]|\.\d+/g, "")}-${randomBytes(3).toString("hex")}`;
   const counts = {
+    run: id,
     build: assets.version,
     rows_with_null_levels: rows.length,
     rows_repaired: repairs.length,
     rows_fully_filled: repairs.filter((r) => r.missing === 0).length,
     rows_still_missing_some: repairs.filter((r) => r.missing > 0).length,
-    rows_files_know_nothing: rows.length - repairs.length,
+    rows_unchanged: rows.length - repairs.length,
+    needs_a_person: review.length,
+    needs_a_person_by_reason: Object.fromEntries([...new Set(review.flatMap((r) => r.review))].sort().map((why) => [why, review.filter((r) => r.review.includes(why)).length])),
     level_60_repaired: repairs.filter((r) => r.level >= 60).length,
     item_level_from_null: repairs.filter((r) => r.before.item_level === null && r.after.item_level !== null).length,
-    item_level_changed: repairs.filter((r) => r.before.item_level !== null && r.before.item_level !== r.after.item_level).length,
+    item_level_emptied: repairs.filter((r) => r.emptied.item_level).length,
+    gear_score_emptied: repairs.filter((r) => r.emptied.gear_score).length,
+    item_level_changed: repairs.filter((r) => r.before.item_level !== null && r.after.item_level !== null && r.before.item_level !== r.after.item_level).length,
+    gear_score_changed: repairs.filter((r) => r.before.gear_score !== null && r.after.gear_score !== null && r.before.gear_score !== r.after.gear_score).length,
     item_ids_without_level: ids.length,
     item_ids_known_in_files: levels.size,
     items_filled: repairs.reduce((a, r) => a + r.filled, 0),
@@ -167,13 +309,18 @@ async function main(argv: string[]) {
   };
   console.log(JSON.stringify(counts, null, 1));
   for (const r of repairs.slice(0, 5)) console.log(`${r.region}/${r.slug}: item level ${r.before.item_level} -> ${r.after.item_level}, Gear Score ${r.before.gear_score} -> ${r.after.gear_score}, ${r.filled} filled, ${r.missing} left`);
-  if (sqlOut) {
-    const header = `Armory item-level repair, made ${new Date().toISOString()} from game files build ${assets.version}.\n${repairs.length} rows, ${levels.size} item levels. Review, then run as the postgres role. See web/scripts/repair-armory-item-levels.ts.`;
-    writeFileSync(sqlOut, repairSql(repairs, levels, header));
-    console.log(`wrote ${sqlOut}`);
-  } else {
-    console.log("Dry run: nothing written. Add --sql <file> to write the SQL for review.");
+  const files = runFiles(found, {
+    id, batch: opt.batch,
+    header: `Armory item-level repair, made ${made} from game files build ${assets.version}${opt.level === undefined ? "" : `, level ${opt.level} only`}.\nNames characters: keep it private. Review, then run as the postgres role. See web/scripts/repair-armory-item-levels.ts.`,
+  });
+  // The way back is on disk before the file that needs it.
+  for (const kind of ["report", "undo", "sql"] as const) {
+    const out = opt[kind];
+    if (!out) continue;
+    writeFileSync(out, files[kind], { flag: "wx" });
+    console.log(`wrote ${out}: the ${kind === "sql" ? "repair" : kind} of run ${id}, private`);
   }
+  if (!opt.sql) console.log("Dry run: no SQL written. Add --sql <file> to write the repair and its undo for review.");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

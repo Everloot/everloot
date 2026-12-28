@@ -127,9 +127,6 @@ export function removeProvider(storage: Storage, kind: ChatProviderKind): SavedP
 /** Whether chat can call a model: at least one provider is saved (Ollama needs no key, the others do). */
 export const keyReady = (providers: SavedProvider[]) => providers.length > 0;
 
-/** A key as the provider's card shows it: its last four characters only. */
-export const maskKey = (key: string) => (key ? `ending ••••${key.slice(-4)}` : "no key needed");
-
 function messagesIn(list: unknown): ChatMessage[] {
   if (!Array.isArray(list)) return [];
   return (list as ChatMessage[])

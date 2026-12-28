@@ -4,7 +4,7 @@ import Link from "@/components/Link";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import { notFound, redirect } from "next/navigation";
 import { QUALITIES } from "@kb/item-taxonomy";
-import { MARKET_RULE, reportersText } from "@kb/market";
+import { MARKET_RULE } from "@kb/market";
 import { uploadStore } from "@/lib/upload-store";
 import { loadMarketBoards } from "@/lib/market-boards";
 import {
@@ -14,7 +14,7 @@ import {
 import type { Crumb } from "@/lib/jsonld";
 import { trailFor } from "@/lib/breadcrumbs";
 import {
-  AH_PATH, changesHref, crossRealmHref, findBoard, hordeOnlyScans, houseCounts, itemHref, itemIdParam, newestScanDay, noWeekMoveReason, onRuleset, percent,
+  AH_PATH, OLD_PRICE_DAYS, changesHref, crossRealmHref, findBoard, freshestBoard, hordeOnlyScans, houseCounts, isOldPrice, itemHref, itemIdParam, newestScanDay, noWeekMoveReason, onRuleset, percent,
   realmHref, rulesetSummaries, scanDayText, slugWords,
 } from "@/lib/auction-house";
 import { AFTER_LAUNCH, REGION_LABEL, RULESET_LABEL, inRegion, isRulesetSlug, mappedRulesets, realmRegion, realmRuleset, type RegionFilter } from "@/lib/realms";
@@ -23,7 +23,7 @@ import {
   AH_PER_PAGE, DEFAULT_SORT, activeFilters, ahHref, ahQuery, browseRows, categoryRow, categoryTree, inCategory,
   type AhQuery, type AhSort, type BrowseRow, type TreeNode,
 } from "./browse";
-import { Contribute, Facts, ItemLink, PendingRealms, RealmName, RulesetSummaryTable, ScansPaused, Sparkline, count } from "./parts";
+import { Contribute, Facts, ItemLink, PendingRealms, RealmName, Reporters, ReportersNote, RulesetSummaryTable, ScansPaused, Sparkline, count } from "./parts";
 import { RealmHousePicker, realmHouseHref } from "./RealmHousePicker";
 import { realmDisplayName } from "./RealmName";
 import TimeAgo from "./TimeAgo";
@@ -37,15 +37,15 @@ const LEVEL_BRACKETS = [[1, 10], [11, 20], [21, 30], [31, 40], [41, 50], [51, 60
 const bracket = (r: { min: number; max: number }) => (r.min === r.max ? String(r.min) : `${r.min}–${r.max}`);
 
 /** Only the plain view is indexed; a filter, a house, a ruleset, a sort or a later page points its canonical at it. */
-export const isPlainView = (q: AhQuery) => activeFilters(q) === 0 && !q.house && !q.region && !q.ruleset && !q.sort && q.page === 1;
+export const isPlainView = (q: AhQuery) => activeFilters(q) === 0 && !q.house && !q.region && !q.ruleset && !q.allRealms && !q.sort && q.page === 1;
 
-/** One category in the left tree, its open children under it. */
 /** A 7-day cell with no change: the dash, with its reason on hover, on keyboard focus and for screen readers. */
 function NoMove({ reason }: { reason: string | null }) {
   if (!reason) return <span className="text-muted">—</span>;
   return <span tabIndex={0} title={reason}><span aria-hidden="true" className="text-muted">—</span><span className="sr-only">{reason}</span></span>;
 }
 
+/** One category in the left tree, its open children under it. */
 function TreeItem({ node, depth }: { node: TreeNode; depth: number }) {
   return (
     <li>
@@ -86,7 +86,11 @@ export async function browseView({ slug, search }: { slug: string | null; search
   // A realm is on one ruleset, so the ruleset tabs are the all-realms page's only.
   const ruleset = slug ? null : q.ruleset ?? null;
   const rulesetName = ruleset ? RULESET_LABEL[ruleset] : null;
-  const mine = slug ? boards.filter((b) => b.realm.slug === slug) : onRuleset(boards, ruleset);
+  // The Auction House page opens on one realm, the one scanned last, so an old scan of another realm is not mixed into
+  // today's prices. A search looks on every realm, as do a region, a ruleset and "All realms" itself.
+  const focus = !slug && !ruleset && !q.region && !q.allRealms && !q.q && realmWide.length > 1 ? freshestBoard(realmWide) : null;
+  const shownSlug = slug ?? focus?.realm.slug ?? null;
+  const mine = shownSlug ? boards.filter((b) => b.realm.slug === shownSlug) : onRuleset(boards, ruleset);
   const realmsHere = slug ? realmWide : onRuleset(realmWide, ruleset);
   const realmName = slug ? (findBoard(realmWide, slug)?.realm.name ?? mine[0]?.realm.name ?? (stored && findBoard(stored.boards(null), slug)?.realm.name) ?? slugWords(slug)) : null;
   const rows = mine.flatMap((b) => b.rows);
@@ -124,8 +128,10 @@ export async function browseView({ slug, search }: { slug: string | null; search
   }
 
   const here = (over: Partial<AhQuery>) => ahHref(path, { ...q, page: 1, ...over });
-  const pageHref = (page: number) => ahHref(path, { ...q, page });
-  const resultNoun = slug && q.house ? "item" : "price";
+  // The pages after the first are the shown realm's own: the plain address follows the newest scan, so it could be another
+  // realm's by the time the link is followed.
+  const pageHref = (page: number) => ahHref(focus ? realmHref(focus.realm) : path, { ...q, page });
+  const resultNoun = shownSlug && q.house ? "item" : "price";
   const resultLabel = count(results.length, resultNoun);
   const strip = <ResultStrip total={results.length} noun={results.length === 1 ? resultNoun : `${resultNoun}s`} page={q.page} perPage={AH_PER_PAGE} href={pageHref} label="Result pages" />;
   const board = slug ? findBoard(realmWide, slug) : null;
@@ -137,20 +143,23 @@ export async function browseView({ slug, search }: { slug: string | null; search
   const rebuilt = market.dataAsOf ? Date.parse(market.dataAsOf) : null;
   // Sentences, captions and the trail name a realm as its heading shows it ("US1 · Realm 4 PvP"), not by its recorded code.
   const realmLabel = realmName ? realmDisplayName(realmName) : null;
+  const shownRealm = realmLabel ?? (focus ? realmDisplayName(focus.realm.name) : null);
   const title = realmLabel ?? (rulesetName ? `${rulesetName} Auction House` : "Auction House");
   const trail: Crumb[] = [...trailFor(AH_PATH)!, ...(slug ? [{ name: title, path }] : [])];
-  const showRealm = !slug;
+  const showRealm = !shownSlug;
 
-  const counts = stored ? houseCounts(stored.boards, now, slug ?? undefined, ruleset, q.region) : new Map<AuctionHouse | null, number>();
+  const counts = stored ? houseCounts(stored.boards, now, shownSlug ?? undefined, ruleset, q.region) : new Map<AuctionHouse | null, number>();
   // Read across every realm, not this page's filters: the line is about the whole market.
   const hordeOnly = hordeOnlyScans(state, Boolean(stored?.boards("Horde").length));
   // The realm and house picker's links: another realm keeps the filters (not the ruleset, which is the all-realms page's).
-  const pickHref = (realm: string | null, house: AuctionHouse | null) => (realm === slug
+  // "All realms" is asked for by name, as the page without it opens on one.
+  const pickHref = (realm: string | null, house: AuctionHouse | null) => (realm === shownSlug
     ? here({ house })
-    : ahHref(realm ? realmHref({ slug: realm }) : AH_PATH, { ...q, house, ...(realm ? { ruleset: undefined } : {}), page: 1 }));
+    : realm ? ahHref(realmHref({ slug: realm }), { ...q, house, ruleset: undefined, allRealms: undefined, page: 1 })
+    : ahHref(AH_PATH, { ...q, house, allRealms: true, page: 1 }));
 
   const rulesetTabs = summaries.flatMap(({ ruleset: r, items }) => (isRulesetSlug(r)
-    ? [{ href: here({ ruleset: r }), label: RULESET_LABEL[r], count: items, current: ruleset === r }]
+    ? [{ href: here({ ruleset: r, allRealms: undefined }), label: RULESET_LABEL[r], count: items, current: ruleset === r }]
     : []));
   // A ruleset is filed once the map names a realm on it or a realm with prices is named for it (`realmRuleset`).
   const mapped = new Set<string>([...mappedRulesets(), ...summaries.filter((s) => s.mapped).map((s) => s.ruleset)]);
@@ -167,11 +176,12 @@ export async function browseView({ slug, search }: { slug: string | null; search
     const x = categoryRow(r.value.itemId)?.[4];
     if (x !== undefined && x !== null) qualityCount.set(x, (qualityCount.get(x) ?? 0) + 1);
   }
-  // No explicit sort means most units, or the week's change when that filter is on.
+  // No explicit sort means the most gold on sale, or the week's change when that filter is on.
   const fallback = q.moved ? { key: "change" as AhSort, desc: true } : DEFAULT_SORT;
   const sort = q.sort ?? fallback;
   const sortHref = (key: AhSort, desc: boolean) => here({ sort: key === fallback.key && desc === fallback.desc ? undefined : { key, desc } });
   const orders = [
+    { key: "value", desc: true, label: "Most gold on sale" },
     { key: "units", desc: true, label: "Most units" },
     { key: "min", desc: false, label: "Lowest buyout" },
     { key: "market", desc: false, label: "Lowest market value" },
@@ -183,7 +193,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
       type: "menu", key: "region", label: "Region",
       options: [
         // Like Quality and Req. level, the region stays on the page it was picked on: a realm page keeps its realm.
-        { label: "All regions", href: here({ region: undefined }), on: !q.region, reset: true },
+        { label: "All regions", href: here({ region: undefined, ...(q.region && !slug ? { allRealms: true } : {}) }), on: !q.region, reset: true },
         ...(Object.keys(REGION_LABEL) as RegionFilter[]).map((region) => ({
           label: REGION_LABEL[region], href: here({ region }), on: q.region === region,
         })),
@@ -212,8 +222,9 @@ export async function browseView({ slug, search }: { slug: string | null; search
   ];
   // The search box keeps every other filter (not the page) as hidden fields.
   const keep = Object.fromEntries(new URLSearchParams(ahHref("", { ...q, q: undefined, page: 1 }).split("?")[1] ?? ""));
-  const clearHref = ahHref(path, { house: q.house, region: q.region, ruleset: q.ruleset });
+  const clearHref = ahHref(path, { house: q.house, region: q.region, ruleset: q.ruleset, allRealms: q.allRealms });
 
+  const isOld = (row: BrowseRow["row"]) => isOldPrice(row.value.day, now);
   const listings = shown.some((b) => b.row.listings !== null);
   const columns: SparseColumn<BrowseRow>[] = [
     {
@@ -224,13 +235,13 @@ export async function browseView({ slug, search }: { slug: string | null; search
     // Every row is one house's price; with every house shown, the row says which.
     ...(!q.house ? [{ key: "house", header: "House", nowrap: true, cell: ({ row }: BrowseRow) => row.house }] : []),
     // ClientCoins: the page's flight data carries each price as a number, not a copy of the coins' markup.
-    { key: "min", header: "Min buyout", numeric: true, sortable: true, cell: ({ row }) => <ClientCoins copper={row.value.min} /> },
-    { key: "market", header: "Market value", numeric: true, sortable: true, cell: ({ row }) => <span className={row.value.market === null ? "text-muted" : undefined}><ClientCoins copper={row.value.market} /></span> },
-    { key: "units", header: "Units", numeric: true, sortable: true, cell: ({ row }) => `${row.value.quantity.toLocaleString("en-US")}${row.value.thin ? " (thin)" : ""}` },
+    { key: "min", header: "Min buyout", numeric: true, sortable: true, cell: ({ row }) => <span className={isOld(row) ? "text-muted" : undefined}><ClientCoins copper={row.value.min} /></span> },
+    { key: "market", header: "Market value", numeric: true, sortable: true, cell: ({ row }) => <span className={row.value.market === null || isOld(row) ? "text-muted" : undefined}><ClientCoins copper={row.value.market} /></span> },
+    { key: "units", header: "Units", numeric: true, sortable: true, cell: ({ row }) => <span className={isOld(row) ? "text-muted" : undefined}>{`${row.value.quantity.toLocaleString("en-US")}${row.value.thin ? " (thin)" : ""}`}</span> },
     ...(listings ? [{ key: "listings", header: "Listings", numeric: true, sortable: true, cell: ({ row }: BrowseRow) => row.listings?.toLocaleString("en-US") ?? <span className="text-muted">—</span> }] : []),
     { key: "scan", header: "Price scan", cell: ({ row }) => <>
-      <time className="whitespace-nowrap" dateTime={row.value.day}>{scanDayText(row.value.day)}</time>
-      <span className="block text-meta text-muted">{reportersText(row.value.reporters)}</span>
+      <time className={`whitespace-nowrap ${isOld(row) ? "text-muted" : ""}`.trim()} dateTime={row.value.day}>{scanDayText(row.value.day)}</time>
+      <span className="block whitespace-nowrap text-meta text-muted">{isOld(row) && <><span data-old-price className="font-medium text-fg-2">Old price</span> · </>}<Reporters n={row.value.reporters} /></span>
     </> },
     { key: "change", header: "7 days", numeric: true, sortable: true, cell: ({ row, move }) => (move ? <span className={move.change > 0 ? "text-accent" : "text-fg"}>{percent(move.change)}</span> : <NoMove reason={noWeekMoveReason(row, now)} />) },
     { key: "trend", header: <span className="sr-only">Trend</span>, cell: ({ row }) => <Sparkline points={row.points} now={now} /> },
@@ -275,9 +286,9 @@ export async function browseView({ slug, search }: { slug: string | null; search
       </Card>
     );
   } else if (rows.length === 0) {
-    const where = `${q.house ? `the ${q.house} auction house on ` : ""}${realmLabel ?? (q.house ? "any realm" : "")}${q.region && !realmName ? ` in ${REGION_LABEL[q.region]}` : ""}`;
-    body = slug
-      ? <EmptyState count={stored.agreement(slug, q.house)} message={`No public prices in ${where} yet: a price shows once 3 players scan the same item there.`} />
+    const where = `${q.house ? `the ${q.house} auction house on ` : ""}${shownRealm ?? (q.house ? "any realm" : "")}${q.region && !shownRealm ? ` in ${REGION_LABEL[q.region]}` : ""}`;
+    body = shownSlug
+      ? <EmptyState count={stored.agreement(shownSlug, q.house)} message={`No public prices in ${where} yet: a price shows once 3 players scan the same item there.`} />
       : <EmptyState message={q.house
         ? `No public prices in ${where} yet: a price shows once 3 players scan the same item in that house.`
       : q.region ? `No public prices in ${REGION_LABEL[q.region]} yet: a price shows once 3 players scan the same item in one recorded market.`
@@ -292,7 +303,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
     body = (
       <DataTable
         dense
-        caption={`${title}, ${q.house ? `${q.house} auction house` : "each auction house apart"}: ${resultLabel}`}
+        caption={`${focus ? `${title}, ${shownRealm}` : title}, ${q.house ? `${q.house} auction house` : "each auction house apart"}: ${resultLabel}`}
         columns={filledColumns(columns, shown)}
         rows={shown}
         rowKey={({ row }) => `${row.realm.key}:${row.house}:${row.value.itemId}`}
@@ -301,7 +312,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
         meta={({ row, move }) => <>
           <span>{showRealm ? <RealmName name={row.realm.name} /> : row.house}{showRealm && ` · ${row.house}`}</span>
           <span className="block">Buyout <ClientCoins copper={row.value.min} />{row.value.market !== null && <> · Market <ClientCoins copper={row.value.market} /></>}{move && ` · ${percent(move.change)}`}</span>
-          <span className="block">{row.value.quantity.toLocaleString("en-US")} units · <time dateTime={row.value.day}>{scanDayText(row.value.day)}</time> · {reportersText(row.value.reporters)}</span>
+          <span className="block">{row.value.quantity.toLocaleString("en-US")} units · <time dateTime={row.value.day}>{scanDayText(row.value.day)}</time> · <Reporters n={row.value.reporters} />{isOld(row) && <> · <span data-old-price className="font-medium text-fg-2">Old price</span></>}</span>
         </>}
         empty={empty}
       />
@@ -322,7 +333,7 @@ export async function browseView({ slug, search }: { slug: string | null; search
               ...(slug
                 ? [otherRegion ? `This realm isn't in ${REGION_LABEL[otherRegion]}` : newest ? `Newest scan ${scanDayText(newest)}` : "No public scan yet"]
                 : rebuilt === null ? ["Rebuild time unrecorded"]
-                : [<>{newest ? "Rebuilt" : "Checked"} <TimeAgo at={rebuilt} renderedAt={now.getTime()} />{newest && ` · newest scan ${scanDayText(newest)}`}</>]),
+                : [<>{newest ? "Rebuilt" : "Checked"} <TimeAgo at={rebuilt} renderedAt={now.getTime()} />{newest && !focus && ` · newest scan ${scanDayText(newest)}`}</>]),
               ...(slug && board ? [`${count(board.reporters, "reporter")} this week`] : []),
               ...(!slug && realmsHere.length ? [count(realmsHere.length, "realm")] : []),
             ]} />
@@ -350,7 +361,8 @@ export async function browseView({ slug, search }: { slug: string | null; search
         </form>
         <RealmHousePicker
           realms={realmsHere.map((b) => ({ slug: b.realm.slug, name: b.realm.name, count: b.items }))}
-          realm={slug}
+          realm={shownSlug}
+          picked={!focus}
           house={q.house}
           href={pickHref}
           allRealms
@@ -359,6 +371,12 @@ export async function browseView({ slug, search }: { slug: string | null; search
           remember="link"
           linkBase={AH_PATH}
         />
+        {focus && (
+          <p data-realm-focus className="mt-2 text-meta text-fg-2">
+            Showing <span className="text-fg">{shownRealm}</span>, the realm with the newest scan ({scanDayText(newestScanDay(focus.rows)!)}).{" "}
+            <Link href={pickHref(null, q.house)} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Show all realms</Link>
+          </p>
+        )}
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
           <Link href={realmHouseHref("/tools/professions", {}, slug, slug ? q.house ?? null : null)} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Plan profession materials</Link>
           <Link href={realmHouseHref("/tools/farming-routes", {}, slug, slug ? q.house ?? null : null)} className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Compare farming spots</Link>
@@ -369,12 +387,12 @@ export async function browseView({ slug, search }: { slug: string | null; search
             <Disclosure as="h2" summary="Rulesets and scan coverage" wide>
               <LinkTabs
                 label="Ruleset"
-                tabs={[{ href: here({ ruleset: undefined }), label: <>All<span className="sr-only"> rulesets</span></>, current: !ruleset }, ...rulesetTabs]}
+                tabs={[{ href: here({ ruleset: undefined, allRealms: true }), label: <>All<span className="sr-only"> rulesets</span></>, current: !ruleset && !focus }, ...rulesetTabs]}
                 aside={laterRulesets.length ? <span>{laterRulesets.map((r) => RULESET_LABEL[r]).join(", ")}: after launch</span> : undefined}
               />
               <p className="text-meta text-fg-2">Ruleset counts cover all auction houses in the selected region.</p>
               {summaryRows.length > 0 && (
-                <RulesetSummaryTable rows={summaryRows} names={names} href={(r) => here({ ruleset: r })} />
+                <RulesetSummaryTable rows={summaryRows} names={names} href={(r) => here({ ruleset: r, allRealms: undefined })} />
               )}
             </Disclosure>
           </div>
@@ -397,6 +415,8 @@ export async function browseView({ slug, search }: { slug: string | null; search
             <div className="mt-2">{body}</div>
             {pending.length > 0 && <PendingRealms realms={pending} href={(realm) => ahHref(realmHref(realm), { region: q.region })} />}
             {pages > 1 && <div className="mt-2">{stripBelow(strip)}</div>}
+            <ReportersNote counts={shown.map((b) => b.row.value.reporters)} />
+            {shown.some((b) => isOld(b.row)) && <p className="mt-1 text-meta text-muted">Old price: the last scan is more than {OLD_PRICE_DAYS} days old, so the price may have changed.</p>}
           </div>
         </div>
         <div className="mt-8 space-y-4">

@@ -14,7 +14,7 @@ import { Container, DataTable, Disclosure, Facts, FilterBar, PageHeader, Pager, 
 import { CLASS_BG, classColour } from "@/components/ui/class-colour";
 import {
   armoryCharacterPath, armoryGuildPath, armoryOn, classTokenOfId, isArmoryRegion, metricValue, raceOfId, regionLabel,
-  slugFromSegment, UNKNOWN, validArmorySlug, ARMORY_RECHECK_DAYS,
+  slugFromSegment, UNKNOWN, validArmorySlug, ARMORY_RECHECK_DAYS, FILE_LEVELS_NOTE,
 } from "@/lib/armory";
 import { armoryStore, type ArmoryGuild, type ArmoryMember } from "@/lib/armory-store";
 import { ROSTER_FIRST_DIRECTION, rosterHref, rosterView, type RosterActivity, type RosterSort, type RosterView } from "@/lib/armory-cache-key";
@@ -301,7 +301,7 @@ export default async function ArmoryGuildPage(props: { params: Promise<Params>; 
         {featured}
 
         <section aria-labelledby="armory-roster" className="space-y-3">
-          <SectionHeading id="armory-roster" note="Item level and last login show once the character itself has been read.">Roster</SectionHeading>
+          <SectionHeading id="armory-roster" note={`Item level and last login show once the character itself has been read. ${FILE_LEVELS_NOTE}`}>Roster</SectionHeading>
           {roster.length === 0 ? <p className="text-sm text-fg-2">No members listed.</p> : (
             <>
               <FilterBar
