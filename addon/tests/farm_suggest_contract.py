@@ -3,7 +3,8 @@
 Suggested farms (farm_suggest.lua) in the farm helper window: what ore and herbs sell for on the player's own auction
 house after its cut, best first, and the zones they are found in, the player's own spots told apart from the zones
 other installs reported. Thin, old and partial prices are not ranked and say why; what is not known is said. It makes
-no game call that is not on the list below, and it saves, records and sends nothing.
+no game call that is not on the list below, and it saves, records and sends nothing. The last part plays the whole
+flow: the Gold tab's button, Mining or Herbs, a farm picked from the list, Start and Stop.
 """
 import re
 from calendar import timegm
@@ -228,9 +229,10 @@ has('Redridge Mountains: ore, kind not known yet >'); has('   Redridge Mountains
 hasNot('Mithril'); hasNot('Silverleaf'); hasNot('your spot'); hasNot('[Show]')
 assert(EverlootDB.farm == nil, 'looking saves nothing')
 -- Herbs alone: nothing is known, and it says that.
-press(win().view); assert(win().view.text == 'Showing: ore'); assert(not win().note.text:find('herb zone'))
-press(win().view); assert(win().view.text == 'Showing: herbs' and rowsText() == ''); note('no herb zone yet')
-press(win().view); assert(win().view.text == 'Showing: both')
+assert(not win().both:IsShown() and not win().view:IsShown())
+press(win().ore); assert(win().heading.text == 'Suggested farms: Mining'); assert(not win().note.text:find('herb zone'))
+press(win().herb); assert(win().heading.text == 'Suggested farms: Herbs' and rowsText() == ''); note('no herb zone yet')
+press(win().both); assert(win().heading.text == 'Suggested farms' and not win().both:IsShown())
 -- Your spots is one click away, and the window remembers the list for this session.
 press(win().mode); assert(win().heading.text == 'Your spots' and win().mode.text == 'Suggested farms'); note('No spots yet')
 open(); open(); assert(win().heading.text == 'Your spots')
@@ -257,8 +259,8 @@ has('   The Barrens: your spot >  [Show]'); hasNot(C(99999)); hasNot('2835')
 local all = (rowsText() .. win().note.text):lower():gsub('this is not gold per hour', '')
 for _, word in ipairs({ 'per hour', '/h', 'earn', 'require', 'you need', 'best' }) do assert(not all:find(word, 1, true), word) end
 -- The herbs filter holds herbs only.
-press(win().view); hasNot('Silverleaf'); press(win().view); has('Silverleaf'); hasNot('Copper Ore')
-press(win().view)
+press(win().ore); hasNot('Silverleaf'); press(win().herb); has('Silverleaf'); hasNot('Copper Ore')
+press(win().both)
 -- Show opens the player's own spots in that zone, and only those; the button under it gives all of them back.
 mapId = 1424; at(100, 100); gather(ORE, 'Tin Vein', 1732, 2771); mapId = 1413
 Everloot.Farm.Refresh(true)
@@ -512,7 +514,7 @@ GetProfessionInfo = function(i) if i == 1 then return 'Mining', 1, 112, 150, 0, 
 lua = world(api=SKILLS)
 lua.execute(r"""
 open(); note('Your Mining 117, Herbalism 40.')
-press(win().view); note('Your Mining 117.')
+press(win().ore); note('Your Mining 117.')
 """)
 lua = world(api="GetProfessions = nil\n")
 lua.execute("open(); assert(not win().note.text:find('Your Mining'))")
@@ -591,5 +593,195 @@ press(win().mode); at(100, 100); gather(ORE, 'Copper Vein', 1731, 2770); has('Co
 """)
 lua = world()
 lua.execute("Everloot.FarmSuggest = nil; open(); note('did not load'); at(100, 100); gather(ORE, 'Copper Vein', 1731, 2770); press(win().mode); has('Copper Vein')")
+
+# --- The whole flow in the one window: the Gold tab's button opens it, the player chooses Mining or Herbs, picks a farm
+# and presses Start, farms, and presses Stop. The pick stays over a reload and the session never depends on it.
+FLOW = API + r"""
+GOLD_AMOUNT = '%d Gold'; SILVER_AMOUNT = '%d Silver'; COPPER_AMOUNT = '%d Copper'
+function dump(v)
+  if type(v) == 'string' then return string.format('%q', v) end
+  if type(v) ~= 'table' then return tostring(v) end
+  local out = {}
+  for k, x in pairs(v) do out[#out + 1] = '[' .. dump(k) .. ']=' .. dump(x) end
+  return '{' .. table.concat(out, ',') .. '}'
+end
+function gold()
+  assert(Everloot.Window.Open('gold') == true)
+  local g = EverlootWindow.gold
+  press(g.tabs.session)
+  return g
+end
+function shown() return EverlootFarmFrame ~= nil and win():IsShown() end
+function farmText(text) assert(win().farm.text:find(text, 1, true), text .. '\n--- not in\n' .. win().farm.text) end
+-- Every zone row that can be picked, over all pages: its text and what the button says.
+function picks()
+  while win().up:IsShown() do press(win().up) end
+  local out = {}
+  while true do
+    for _, row in ipairs(win().rows) do
+      if row:IsShown() and row.pick:IsShown() then out[#out + 1] = row.label.text .. ' = ' .. row.pick.text end
+    end
+    if not win().down:IsShown() then return table.concat(out, '\n') end
+    press(win().down)
+  end
+end
+function pick(text)
+  while win().up:IsShown() do press(win().up) end
+  while true do
+    for _, row in ipairs(win().rows) do
+      if row:IsShown() and row.label.text:find(text, 1, true) and row.pick:IsShown() then return press(row.pick) end
+    end
+    assert(win().down:IsShown(), text .. ' cannot be picked'); press(win().down)
+  end
+end
+"""
+
+
+def flow(saved: str = "nil", api: str = ""):
+    return fresh(saved, FLOW + api, extra=EXTRA)
+
+
+for kind, name, spell, node, item, zone_id, zone in (
+    ("ore", "Mining", "ORE", 1731, 2770, 1411, "Durotar"),
+    ("herb", "Herbs", "HERB", 1617, 765, 1424, "Hillsbrad Foothills"),
+):
+    lua = flow()
+    lua.globals().kind, lua.globals().work, lua.globals().spell = kind, name, lua.eval(spell)
+    lua.globals().node, lua.globals().item, lua.globals().zoneId, lua.globals().zone = node, item, zone_id, zone
+    # No herb zone is reported yet, so a herb farm is one the player gathered in before.
+    if kind == "herb":
+        lua.execute("mapId = zoneId; at(100, 100); gather(HERB, 'Silverleaf', node, item); mapId = 1413")
+    lua.execute(r"""
+local before = dump(EverlootDB.farm)
+local g = gold()
+assert(g.farmButton.text == 'Farm helper' and g.farmNote.text == '' and not shown())
+press(g.farmButton)
+assert(shown() and win().strata == 'HIGH' and win().raised, 'it opens above the window its button is in')
+farmText('No farm picked'); farmText('Start also works without one'); assert(not win().clear:IsShown())
+press(kind == 'ore' and win().ore or win().herb)
+assert(win().heading.text == 'Suggested farms: ' .. work)
+assert(dump(EverlootDB.farm) == before, 'looking and choosing a kind save nothing')
+assert(not picks():find('Picked', 1, true) and picks():find(zone, 1, true), picks())
+pick(zone)
+local kept = EverlootDB.farm.pick
+assert(kept.map == zoneId and kept.kind == kind and kept.zone == zone)
+farmText('Picked farm: |cfff0c75a' .. zone .. '|r (' .. work .. ')')
+farmText('You are in The Barrens. Go to ' .. zone .. '.')
+assert((win().farm.text:find('No ore spots of yours there yet. Each one is added as you gather.', 1, true) ~= nil) == (kind == 'ore'), win().farm.text)
+assert(win().clear:IsShown())
+-- Every row of the picked zone says so, and no other one does.
+for line in picks():gmatch('[^\n]+') do assert((line:find(zone, 1, true) ~= nil) == (line:find('= Picked', 1, true) ~= nil), line) end
+assert(EverlootDB.gph == nil or EverlootDB.gph.current == nil, 'a pick starts nothing')
+
+press(win().main)
+local s = EverlootDB.gph.current
+assert(s and s.runningSince and win().main.text == 'Stop')
+mapId = zoneId; at(500, 500); gather(spell, 'Node', node, item)
+fire('CHAT_MSG_MONEY', 'You loot 1 Gold, 7 Silver, 3 Copper'); now = now + 1800
+Everloot.Farm.Refresh()
+assert(not win().farm.text:find('Go to') and not win().farm.text:find('No ' .. kind .. ' spots', 1, true), win().farm.text)
+-- While it runs, farm, time, total, gold per hour and Stop stand together over each list, as the session has them.
+local sum = Everloot.Gph.Summary(s)
+assert(sum.total >= 10703)
+for _, list in ipairs({ win().mode, win().zones, win().mode }) do
+  press(list); farmText(zone)
+  for _, part in ipairs({ 'Running  0:30:00', Everloot.Coins(sum.total), Everloot.Coins(sum.perHour) .. ' / hour' }) do
+    assert(win().session.text:find(part, 1, true), part .. '\n' .. win().session.text)
+  end
+  assert(win().main.text == 'Stop' and win().main:IsShown())
+end
+-- Another farm, or none, does not stop, restart or split the session.
+local session = dump(EverlootDB.gph)
+Everloot.Farm.Pick(1443, 'Desolace', 'ore'); farmText('Desolace')
+press(win().clear); farmText('No farm picked'); assert(EverlootDB.farm.pick == nil and not picks():find('Picked', 1, true))
+assert(dump(EverlootDB.gph) == session and EverlootDB.gph.current == s)
+pick(zone)
+press(win().main)
+assert(EverlootDB.gph.current == nil and #EverlootDB.gph.sessions == 1 and EverlootDB.gph.sessions[1].total == sum.total)
+farmText(zone)
+press(g.farmButton); assert(not shown(), 'the same button closes it')
+assert(EverlootDB.records.farm == nil)
+fire('PLAYER_LOGOUT')
+""")
+    # After /reload the farm is still picked, named by the game as it is called now, and still marked.
+    lua = flow(lua.eval("dump(EverlootDB)"), "now = now + 60\n")
+    lua.globals().zone, lua.globals().work = zone, name
+    lua.execute(r"""
+open(); farmText('Picked farm: |cfff0c75a' .. zone .. '|r (' .. work .. ')')
+assert(picks():find('= Picked', 1, true)); press(win().clear)
+""")
+    lua = flow(lua.eval("dump(EverlootDB)"))
+    lua.execute("open(); farmText('No farm picked'); assert(not picks():find('Picked', 1, true))")
+
+# --- One zone can be a farm for mining and one for herbs: picking one does not mark the other.
+lua = flow()
+lua.execute(r"""
+at(100, 100); gather(HERB, 'Silverleaf', 1617, 765)
+open(); press(win().herb); pick('The Barrens')
+press(win().ore); assert(picks():find('The Barrens', 1, true) and not picks():find('Picked', 1, true), picks())
+farmText('(Herbs)')
+-- A zone the player has spots in and others reported is one farm for one ore: one Pick, on the first row, beside Show.
+at(300, 100); gather(ORE, 'Copper Vein', 1731, 2770)
+local _, count = picks():gsub('The Barrens', '')
+assert(count == 2 and picks():find('The Barrens: your spot = Pick', 1, true), picks())  -- Copper Ore and Pyrite
+-- A picked zone whose kind of node is not known yet works the same.
+pick('Redridge Mountains'); farmText('Redridge Mountains|r (Mining)')
+""")
+
+# --- Herbs gathered in a zone do not count as spots for mining there.
+lua = flow()
+lua.execute(r"""
+mapId = 1411; at(100, 100); gather(HERB, 'Silverleaf', 1617, 765); mapId = 1413
+open(); press(win().ore); pick('Durotar'); farmText('No ore spots of yours there yet')
+press(win().herb); pick('Durotar'); assert(not win().farm.text:find('No herb spots', 1, true), win().farm.text)
+""")
+
+# --- Where to go: the zone's own cave counts as the zone; without a map the zone is still named; no place is guessed.
+lua = flow()
+lua.execute(r"""
+local info = C_Map.GetMapInfo
+C_Map.GetMapInfo = function(id) if id == 9001 then return { name = 'A Cave', parentMapID = 1411 } end return info(id) end
+open(); pick('Durotar'); farmText('Go to Durotar')
+mapId = 9001; Everloot.Farm.Refresh(); assert(not win().farm.text:find('Go to'), win().farm.text)
+mapId = nil; Everloot.Farm.Refresh(); farmText('\nGo to Durotar.'); assert(not win().farm.text:find('You are in'))
+-- A map that names itself as its parent ends the search.
+C_Map.GetMapInfo = function(id) return { name = 'Loop', parentMapID = id } end
+mapId = 7; Everloot.Farm.Refresh(); farmText('You are in Loop')
+-- The game has no name for it now: the saved one.
+C_Map.GetMapInfo = function() end
+Everloot.Farm.Refresh(); farmText('Picked farm: |cfff0c75aDurotar|r')
+-- Nothing can be saved: it does not promise spots.
+EverlootDB.toggles.openworld = false
+Everloot.Farm.Refresh(); farmText('none can be saved now'); assert(not win().farm.text:find('added as you gather'))
+""")
+
+# --- A saved pick that cannot be read counts as none, and the window works on.
+for bad in ("5", "'x'", "{}", "{ map = 'x', kind = 'ore' }", "{ map = 1411 }", "{ map = 1411, kind = 'fish' }", "{ kind = 'ore' }"):
+    lua = flow(f"{{ installId = 'abcd-1234', toggles = {{}}, records = {{}}, farm = {{ pick = {bad} }} }}")
+    lua.execute("open(); farmText('No farm picked'); pick('Durotar'); farmText('Durotar')")
+# One without a zone name shows the game's.
+lua = flow("{ installId = 'abcd-1234', toggles = {}, records = {}, farm = { pick = { map = 1411, kind = 'ore' } } }")
+lua.execute("open(); farmText('Durotar'); C_Map.GetMapInfo = nil; Everloot.Farm.Refresh(); farmText('Map 1411')")
+
+# --- Switched off, the button says so and what to do, opens nothing and saves nothing; back on, it opens.
+lua = flow()
+lua.execute(r"""
+EverlootDB.toggles.farm = false
+local g = gold()
+assert(g.farmButton.text == 'Farm helper is off' and g.farmNote.text:find('/everloot options, page Helpers', 1, true))
+press(g.farmButton); assert(not shown() and said('the farm helper is off') and not Everloot.Window.failed)
+Everloot.Farm.Pick(1411, 'Durotar', 'ore'); assert(EverlootDB.farm == nil, 'nothing is saved while it is off')
+EverlootDB.toggles.farm = true
+EverlootWindow.scripts.OnUpdate = nil
+press(g.tabs.session); assert(g.farmButton.text == 'Farm helper' and g.farmNote.text == '')
+press(g.farmButton); assert(shown())
+""")
+lua = flow()
+lua.execute(r"""
+Everloot.Farm = nil
+local g = gold()
+assert(g.farmButton.text == 'Farm helper: error' and g.farmNote.text:find('did not load', 1, true))
+press(g.farmButton); assert(not Everloot.Window.failed and EverlootGphFrame == nil)
+""")
 
 print("suggested farms contract ok")

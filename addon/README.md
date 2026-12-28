@@ -410,14 +410,15 @@ and nothing is sent. The last 50 finished sessions are kept in `EverlootDB.gph.s
 | `byZone` | What the session measured in each zone, by zone name: `{ seconds, loot, quest, items = { [itemId] = count }, total }`, `total` valued with the units in `items`. Empty when the farm helper was off; missing in sessions started before the version that added it. |
 | `realmId` | The realm's server id, when the game gave one. Comes with `byZone`. |
 
-The farm helper (`/everloot gph farm`) is a small window with the same session, one button to start or stop it, and
-one of three lists: suggested farms, your own ore and herb spots, or your zones. While the open-world module is on, each vein you mine or herb you pick saves the place
+The farm helper is a small window with the same session, one button to start or stop it, the farm you picked, and
+one of three lists. Open it with the **Farm helper** button on the Gold tab's Session page, or `/everloot gph farm`. The lists: suggested farms, your own ore and herb spots, or your zones. While the open-world module is on, each vein you mine or herb you pick saves the place
 you stood at. The same kind of node within 10 yards is the same spot; tin beside copper is two. Spots within 60 yards
 of each other form a group, and each spot shows how long ago you last gathered there. It does not say when a node returns: the game does not tell. A group you switch off leaves the list until you
 switch it on again. When a session is open on another character, the window names that character.
 
 **Suggested farms** is the list the window opens with, also for a player who has gathered nothing yet: what one ore
-or herb sells for on your own auction house, and the zones where it is found. Show both, only ore or only herbs.
+or herb sells for on your own auction house, and the zones where it is found. **Mining** lists only ore, **Herbs**
+only herbs, and **Show both** brings back the full list.
 - The price is for one item after the house cut. It is not gold per hour. It comes from your own scan or search of
   that house or from the price file the Everloot Desktop App brings, whichever is newer; each row says which, how old
   it is and how many were listed. While the price file is still being checked, no price shows and the rows say so. The
@@ -431,6 +432,17 @@ or herb sells for on your own auction house, and the zones where it is found. Sh
   No zone or price is guessed, so the list is short today: no herb zone has 3 installs yet.
 - To bring the zones up to date, save the site's two gathering pages and run
   `python scripts/build-gather-zones.py <mining.html> <herbalism.html>`; it stops when a page does not read as expected.
+
+**Picking a farm**: press **Pick** beside a zone in Suggested farms, then **Start**, in the same window.
+- The top of the window names the farm (the zone, and Mining or Herbs). Away from it, it says which zone you are in
+  and which to go to. A cave inside the zone counts as the zone. It shows no direction, distance or route.
+- A farm is a zone, not a list of spots. When you have no spots there yet, the window says so, and each one is added
+  as you gather.
+- Start works without a farm, and picking another farm does not change a running session. **Clear** drops the farm.
+- The pick is kept in `EverlootDB.farm.pick` (the zone's map id and name, and ore or herb), so it is still there after
+  `/reload`. It is one pick for the account, and it is never uploaded or shared.
+- A zone can be picked only from Suggested farms. No herb zone has 3 installs yet, so today a herb farm can be picked
+  only in a zone where you have gathered herbs yourself.
 
 **Your zones** is your own gold per hour in each zone, best first, with the time each number rests on.
 - It reads your finished sessions that are known to be from this realm, all your characters together, at the values each session was saved
@@ -576,7 +588,8 @@ never larger than the screen); right-click the grip for the normal size. The siz
 - **Gold** has four tabs. **Overview** shows the period's gold earned, spent and profit, every character's gold by realm
   (each realm under its short name, "Realm 4 PvP"), and a chart of gold earned (up) and spent (down) for each day of the period, or each UTC hour for Today; hover a
   day for its earned, spent, net and the gold held at its close. **Ledger** lists the money events by category, by
-  day or by receipt. **Sales** lists auction sales one by one or by item. **Session** is the gold per hour session.
+  day or by receipt. **Sales** lists auction sales one by one or by item. **Session** is the gold per hour session, with a
+  button that opens the farm helper.
   Hover a paid sale to see earlier purchases of items with that name by the same character.
   Overview, Ledger and Sales can be set to today, 7 days, 30 days or all, and to this character or the account;
   Session has neither.

@@ -244,8 +244,8 @@ local function reportedLine(zone)
   return "reported by " .. zone.installs .. " installs" .. (zone.skill and ", lowest skill seen " .. zone.skill or "")
 end
 
---- The rows as the window draws them: { text, right, map, zone, muted }. `map` is set where the player has own spots to
---- show. `made` holds the player's own gold per hour as text, by zone name. Also returns true while a name is still loading.
+--- The rows as the window draws them: { text, right, map, zone, pick, kind, muted }. `map` is set where the player has own spots to
+--- show, `pick` on the first row of each zone under an item: the map the player can pick as a farm for `kind`. `made` holds the player's own gold per hour as text, by zone name. Also returns true while a name is still loading.
 function S.Rows(list, made)
   local rows, loading = {}, false
   local own = list.maps or {}
@@ -268,10 +268,12 @@ function S.Rows(list, made)
       local name = zoneName(zone)
       if zone.spots then
         mine[zone.map] = true
-        add({ text = "   " .. name .. ": your " .. (zone.spots == 1 and "spot" or zone.spots .. " spots"), map = zone.map, zone = name })
+        add({ text = "   " .. name .. ": your " .. (zone.spots == 1 and "spot" or zone.spots .. " spots"), map = zone.map, zone = name,
+          pick = zone.map, kind = item.kind })
       else
         local show = own[zone.map] and not mine[zone.map]
-        add({ text = "   " .. name .. ": " .. reportedLine(zone), map = show and zone.map or nil, zone = name })
+        add({ text = "   " .. name .. ": " .. reportedLine(zone), map = show and zone.map or nil, zone = name,
+          pick = not mine[zone.map] and zone.map or nil, kind = item.kind })
       end
       ownRate(name, told)
     end
@@ -280,7 +282,8 @@ function S.Rows(list, made)
   for _, zone in ipairs(list.unnamed) do
     local name = zoneName(zone)
     add({ text = name .. ": " .. KIND_WORD[zone.kind] .. ", kind not known yet" })
-    add({ text = "   " .. name .. ": " .. reportedLine(zone), map = own[zone.map] and zone.map or nil, zone = name, muted = true })
+    add({ text = "   " .. name .. ": " .. reportedLine(zone), map = own[zone.map] and zone.map or nil, zone = name,
+      pick = zone.map, kind = zone.kind, muted = true })
     ownRate(name, {})
   end
   return rows, loading

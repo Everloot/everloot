@@ -1,7 +1,8 @@
 -- Everloot window, Gold: every character's gold by realm with the period's earning and spending as a chart, the
 -- ledger by category, day and receipt, auction sales one by one or by item, and the gold per hour session. It reads
 -- the roster (roster.lua), the ledger store (ledger.lua) and the gph session (gph.lua) and displays them.
--- Display only: it reads, the session buttons run the gph commands the player could type, and nothing here
+-- Display only: it reads, the session buttons run the gph commands the player could type (Farm helper opens and
+-- closes that window, as /everloot gph farm does), and nothing here
 -- records. It registers no events; the window builds it the first time Gold is opened.
 
 local E = Everloot
@@ -572,6 +573,11 @@ local function drawSession(g)
   g.session:SetText(ok and type(lines) == "table" and table.concat(lines, "\n") or "-")
   local s = gphSession()
   g.sessionButton:SetText(not s and "Start" or (s.runningSince and "Pause" or "Resume"))
+  -- The button says so itself when it cannot open the window.
+  local on = E.Farm and E:IsEnabled("farm")
+  g.farmButton:SetText(on and "Farm helper" or E.Farm and "Farm helper is off" or "Farm helper: error")
+  g.farmNote:SetText(on and "" or E.Farm and "To turn it on: /everloot options, page Helpers."
+    or "It did not load. /everloot status says why.")
 end
 
 function refresh(f)
@@ -845,6 +851,11 @@ local function build(f, parent)
   g.sessionButton:SetPoint("BOTTOMLEFT", 10, 10)
   g.stopButton = button(sb, "Stop", 90, function() pcall(E.GphCommand, "stop") end)
   g.stopButton:SetPoint("LEFT", g.sessionButton, "RIGHT", 6, 0)
+  g.farmButton = button(sb, "Farm helper", 130, function() if E.Farm then pcall(E.GphCommand, "farm") end end)
+  g.farmButton:SetPoint("LEFT", g.stopButton, "RIGHT", 6, 0)
+  g.farmNote = text(sb, 12)
+  g.farmNote:SetPoint("LEFT", g.farmButton, "RIGHT", 8, 0)
+  g.farmNote:SetWidth(W - 350)
   local wait = 0
   parent:SetScript("OnUpdate", function(_, dt)
     wait = wait + (dt or 0)

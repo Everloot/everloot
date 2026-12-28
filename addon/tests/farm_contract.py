@@ -27,13 +27,15 @@ WIDGET_METHODS = {
     "Hide", "Show", "IsShown", "SetShown", "SetText", "SetSize", "SetPoint", "SetWidth", "SetHeight", "SetJustifyH", "SetJustifyV",
     "SetWordWrap", "SetScript", "CreateFontString", "SetMovable", "EnableMouse", "EnableMouseWheel", "SetClampedToScreen",
     "RegisterForDrag", "StartMoving", "StopMovingOrSizing", "SetBackdrop", "SetBackdropColor",
+    # The window lies on the Everloot window's layer and comes up above it when its button opens it.
+    "SetFrameStrata", "Raise",
 }
 # What may be indexed with brackets: the file's own tables. A game table never is, since the name would be hidden.
 INDEXED = {
-    "db.spots", "db.groups", "KIND_NAME", "close", "byId", "list", "group.spots", "notes", "lines", "sessions", "rows", "f.rows",
+    "db.spots", "db.groups", "KIND_NAME", "KIND_WORK", "close", "byId", "list", "group.spots", "notes", "lines", "sessions", "rows", "f.rows",
     "U.COLORS", "UISpecialFrames", "spot.items", "out", "maps", "zones", "here", "made",
 }
-CONSTANTS = {"KIND_NAME", "WIDTH", "HEIGHT", "ROW_HEIGHT", "E", "F", "G", "S", "U"}
+CONSTANTS = {"KIND_NAME", "KIND_WORK", "WIDTH", "HEIGHT", "ROW_HEIGHT", "E", "F", "G", "S", "U"}
 # Widget methods an older client may lack: named without a call only to test that they are there.
 TESTED = {"f.SetBackdrop", "f.EnableMouseWheel", "row.label.SetWordWrap"}
 # Tables whose members the lists above name. Alone they may only be tested, so no other name can stand for one.
@@ -832,6 +834,7 @@ result = sorted(EverlootDB.records) .. sorted(EverlootDB.paused or {})
 FAILING = {
     "on": "",
     "off": "EverlootDB.toggles.farm = false",
+    "picked": "Everloot.Farm.Pick(1429, 'Elwynn Forest', 'ore')",
     "raises": "Everloot.Farm.Gathered = function() error('broken') end",
     "map fails": "C_Map.GetWorldPosFromMapPos = function() error('broken') end; EverlootDB.farm = { spots = { 5 } }",
     "missing": "Everloot.Farm = nil",
@@ -869,7 +872,7 @@ for name, before in {**FAILING, "raises": "Everloot.Farm.Gathered = function(...
     lua.execute("opened = now; at(100, 100); gather(ORE, 'Copper Vein', 101)")
     rows[name] = lua.eval("EverlootDB.records.loot[1].capturedAt .. ' ' .. EverlootDB.records.loot[1].eventId")
     assert lua.eval("EverlootDB.records.loot[1].capturedAt == os.date('!%Y-%m-%dT%H:%M:%SZ', opened)"), name
-    assert lua.eval("now - opened") == (1 if name in ("on", "raises") else 0), "the helper did cross the second"
+    assert lua.eval("now - opened") == (1 if name in ("on", "picked", "raises") else 0), "the helper did cross the second"
 assert len(set(rows.values())) == 1, rows
 
 print("farm helper contract ok")

@@ -1,12 +1,14 @@
--- Farm helper: one small window for a farming session. Above, the gold per hour session (gph.lua) with one button to
--- start or stop it; below, one of three lists. Suggested farms (farm_suggest.lua) is what ore and herbs sell for and the
+-- Farm helper: one window for a farming session. Above, the farm the player picked and the gold per hour session (gph.lua)
+-- with one button to start or stop it; below, one of three lists. A farm is a zone, picked for mining or for herbs in
+-- Suggested farms; it stays picked until the player picks another or clears it, and the session never depends on it. Suggested farms (farm_suggest.lua) is what ore and herbs sell for and the
 -- zones they are found in. Your spots is where the player gathered, grouped when close together, each with the time
 -- since it was last mined or picked. A spot is where the player stood when the loot window opened, not the node itself, and
 -- the age is all it says: the game does not tell when a node returns, so nothing here guesses it.
 -- Your zones is the player's own gold per hour in each zone, from their finished sessions (gph.lua).
 -- Everything stays in EverlootDB.farm. It is not a record: it never goes through E:Store, no uploader reads it and
 -- nothing here is sent or shared. Display only: it moves, targets, casts, uses and gathers nothing. farm_contract.py
--- lists every game call this file may make. Opened by /everloot gph farm; the switch is EverlootDB.toggles.farm.
+-- lists every game call this file may make. Opened by the Farm helper button in the window's Gold tab (view_gold.lua) or
+-- /everloot gph farm; the switch is EverlootDB.toggles.farm.
 
 local E = Everloot
 local F = {}
@@ -24,11 +26,12 @@ F.LIST_SECONDS = 10      -- and the list, when nothing new was gathered
 F.NAME_TRIES = 5         -- how many times the list is read again, a second apart, while an item's name or the price file loads
 
 local KIND_NAME = { ore = "Ore", herb = "Herb" }
-local WIDTH, HEIGHT, ROW_HEIGHT = 500, 524, 18
+local KIND_WORK = { ore = "Mining", herb = "Herbs" }
+local WIDTH, HEIGHT, ROW_HEIGHT = 560, 604, 18
 
 local panel
 local offset, showOff = 0, false
-local mode, onlyKind, onlyMap = "farms", nil, nil  -- "farms" or "spots"; ore, herb or both; one zone's spots or all
+local mode, onlyKind, onlyMap = "farms", nil, nil  -- "farms", "spots" or "zones"; ore, herb or both; one zone's spots or all
 local revision, tries = 0, 0  -- counts changes to the saved spots; how often a loading name was waited for
 local notSaved  -- why the last node was not saved, as the window says it; nil when it was
 
@@ -268,6 +271,72 @@ local function clock(seconds)
   return string.format("%d:%02d:%02d", math.floor(seconds / 3600), math.floor(seconds % 3600 / 60), seconds % 60)
 end
 
+-- A zone's name as the game gives it now, else as it was saved.
+local function zoneName(map, saved)
+  local info = C_Map and read(C_Map.GetMapInfo, map)
+  local name = type(info) == "table" and E.Readable(info.name)
+  if type(name) ~= "string" or name == "" then name = type(saved) == "string" and saved or "Map " .. map end
+  return plain(name)
+end
+
+-- The farm the player picked, or nil: { map, zone, kind }. A saved pick this version cannot read counts as none.
+local function picked()
+  local db = data()
+  local pick = db and db.pick
+  if type(pick) ~= "table" or type(pick.map) ~= "number" or not KIND_WORK[pick.kind] then return nil end
+  return pick
+end
+
+--- Picks a farm: the zone `map`, for "ore" or "herb". Only a click on Pick does this. The session is not touched.
+function F.Pick(map, zone, kind)
+  if not E:IsEnabled("farm") or type(map) ~= "number" or not KIND_WORK[kind] then return end
+  local db = data(true)
+  db.pick = { map = map, zone = zone, kind = kind }
+  F.Refresh(true)
+end
+
+--- No farm picked any more. The spots there and the session stay.
+function F.ClearPick()
+  local db = data()
+  if db then db.pick = nil end
+  F.Refresh(true)
+end
+
+-- Whether the player's map is the picked zone or lies in it, as a cave with a map of its own does.
+local function within(map, zone)
+  for _ = 1, 5 do
+    if map == zone then return true end
+    local info = C_Map and read(C_Map.GetMapInfo, map)
+    map = type(info) == "table" and E.Readable(info.parentMapID)
+    if type(map) ~= "number" then return false end
+  end
+  return false
+end
+
+--- What stands at the top about the picked farm: the lines, and true when one is picked. Where to go when the player is
+--- elsewhere, and that spots are still to come when none is known. It never guesses a place.
+function F.PickView()
+  local pick = picked()
+  if not pick then
+    return { "No farm picked. In Suggested farms choose Mining or Herbs, then press Pick beside a zone.", "Start also works without one." }, false
+  end
+  local name = zoneName(pick.map, pick.zone)
+  local lines = { "Picked farm: |cfff0c75a" .. name .. "|r (" .. KIND_WORK[pick.kind] .. ")" }
+  local here = C_Map and read(C_Map.GetBestMapForUnit, "player")
+  if type(here) ~= "number" then lines[2] = "Go to " .. name .. "."
+  elseif not within(here, pick.map) then lines[2] = "You are in " .. zoneName(here) .. ". Go to " .. name .. "." end
+  local db, realm = data(), thisRealm()
+  for _, spot in ipairs(realm and db.spots or {}) do
+    if spot.kind == pick.kind and spot.mapId == pick.map and onRealm(spot, realm) then return lines, true end
+  end
+  if realm and E:IsEnabled("openworld") then
+    lines[#lines + 1] = "No " .. pick.kind .. " spots of yours there yet. Each one is added as you gather."
+  else
+    lines[#lines + 1] = "No " .. pick.kind .. " spots to show there, and none can be saved now. Your spots says why."
+  end
+  return lines, true
+end
+
 --- What the upper part shows: the lines, the main button's text (nil hides it) and the second button's.
 function F.SessionView()
   local G = E.Gph
@@ -405,12 +474,18 @@ local function drawRow(row, entry)
   if not entry then row:Hide(); return end
   row:Show()
   row.farm = entry.text and entry.map and { id = entry.map, zone = entry.zone } or false
+  row.zone = entry.text and entry.pick and { id = entry.pick, zone = entry.zone, kind = entry.kind } or false
+  row.pick:SetShown(row.zone ~= false)
   if entry.text then
     row.groupId = nil
     row.switch:SetShown(row.farm ~= false)
+    row.switch:SetWidth(58)
     row.switch:SetText("Show")
-    row.label:SetWidth(WIDTH - 32 - (entry.right and 160 or row.farm and 86 or 0))
-    row.label:SetText(entry.muted and "|cffa8a390" .. entry.text .. "|r" or entry.text)
+    local pick = row.zone and picked()
+    local chosen = pick and pick.map == entry.pick and pick.kind == entry.kind
+    row.pick:SetText(chosen and "Picked" or "Pick")
+    row.label:SetWidth(WIDTH - 32 - (entry.right and 160 or (row.zone or row.farm) and 128 or 0))
+    row.label:SetText(chosen and "|cfff0c75a" .. entry.text .. "|r" or entry.muted and "|cffa8a390" .. entry.text .. "|r" or entry.text)
     row.age:SetText(entry.right or "")
     return
   end
@@ -419,6 +494,7 @@ local function drawRow(row, entry)
   row.switch:SetShown(entry.group ~= nil)
   if entry.group then
     local group = entry.group
+    row.switch:SetWidth(80)
     row.label:SetText(string.format("|cfff0c75a%s: %d %s|r", plain(group.zone or ("Map " .. tostring(group.mapId))),
       #group.spots, #group.spots == 1 and "spot" or "spots"))
     row.age:SetText("")
@@ -431,6 +507,9 @@ local function drawRow(row, entry)
 end
 
 local function drawSession()
+  local farm, chosen = F.PickView()
+  panel.farm:SetText(table.concat(farm, "\n"))
+  panel.clear:SetShown(chosen)
   local lines, main, second = F.SessionView()
   panel.session:SetText(table.concat(lines, "\n"))
   panel.main:SetShown(main ~= nil)
@@ -443,10 +522,9 @@ local function drawFarms()
   local notes, rows, loading = F.FarmView()
   tries = loading and tries + 1 or 0
   offset = math.max(0, math.min(offset, #rows - F.ROWS))
-  panel.heading:SetText("Suggested farms")
+  panel.heading:SetText(onlyKind and "Suggested farms: " .. KIND_WORK[onlyKind] or "Suggested farms")
   panel.mode:SetText("Your spots")
-  panel.view:Show()
-  panel.view:SetText(onlyKind == "ore" and "Showing: ore" or onlyKind == "herb" and "Showing: herbs" or "Showing: both")
+  panel.view:Hide()
   return notes, rows
 end
 
@@ -477,6 +555,9 @@ local function drawList()
   elseif mode == "zones" then notes, rows = drawZones()
   else notes, rows = drawSpots() end
   panel.zones:SetShown(mode ~= "zones")
+  panel.ore:SetShown(mode == "farms")
+  panel.herb:SetShown(mode == "farms")
+  panel.both:SetShown(mode == "farms" and onlyKind ~= nil)
   panel.note:SetText(table.concat(notes, "\n"))
   for i, row in ipairs(panel.rows) do drawRow(row, rows[offset + i]) end
   panel.up:SetShown(offset > 0)
@@ -502,13 +583,16 @@ local function switchMode(to, zone)
   F.Refresh(true)
 end
 
--- The button under the list: which materials to show, or which of the player's spots.
+-- Mining, Herbs or both in Suggested farms. It changes the list only, not the picked farm.
+local function showKind(kind)
+  onlyKind, offset = kind, 0
+  F.Refresh(true)
+end
+
+-- The button above Your spots: one zone's or all of them, the ones shown or the ones switched off.
 local function viewButton()
   offset = 0
-  if mode == "farms" then
-    if not onlyKind then onlyKind = "ore" elseif onlyKind == "ore" then onlyKind = "herb" else onlyKind = nil end
-  elseif onlyMap then onlyMap = nil
-  else showOff = not showOff end
+  if onlyMap then onlyMap = nil else showOff = not showOff end
   F.Refresh(true)
 end
 
@@ -532,6 +616,7 @@ local function build()
   f:Hide()
   f:SetSize(WIDTH, HEIGHT)
   f:SetPoint("RIGHT", UIParent, "RIGHT", -60, 0)
+  f:SetFrameStrata("HIGH")  -- the Everloot window's own layer; Toggle raises it above that window
   f:SetMovable(true)
   f:EnableMouse(true)
   f:SetClampedToScreen(true)
@@ -554,21 +639,37 @@ local function build()
   end
   line(14, "accent", -14):SetText("Everloot farm helper")
   CreateFrame("Button", nil, f, "UIPanelCloseButton"):SetPoint("TOPRIGHT", -4, -4)
-  f.session = line(12, "text", -36)
+  f.farm = line(12, "text", -36)
+  f.farm:SetWidth(WIDTH - 112)
+  f.clear = button(f, 70, F.ClearPick)
+  f.clear:SetPoint("TOPRIGHT", -16, -38)
+  f.clear:SetText("Clear")
+  f.session = line(12, "text", -88)
   f.main = button(f, 100, mainButton)
-  f.main:SetPoint("TOPLEFT", 16, -122)
+  f.main:SetPoint("TOPLEFT", 16, -174)
   f.second = button(f, 130, secondButton)
   f.second:SetPoint("LEFT", f.main, "RIGHT", 6, 0)
-  f.heading = line(13, "gold", -154)
+  f.heading = line(13, "gold", -206)
   f.heading:SetWidth(WIDTH - 172)
   f.mode = button(f, 130, function() switchMode(mode == "farms" and "spots" or "farms") end)
-  f.mode:SetPoint("TOPRIGHT", -16, -148)
-  f.note = line(12, "muted", -172)
+  f.mode:SetPoint("TOPRIGHT", -16, -200)
+  f.ore = button(f, 80, function() showKind("ore") end)
+  f.ore:SetPoint("TOPLEFT", 16, -226)
+  f.ore:SetText("Mining")
+  f.herb = button(f, 80, function() showKind("herb") end)
+  f.herb:SetPoint("LEFT", f.ore, "RIGHT", 6, 0)
+  f.herb:SetText("Herbs")
+  f.both = button(f, 80, function() showKind(nil) end)
+  f.both:SetPoint("LEFT", f.herb, "RIGHT", 6, 0)
+  f.both:SetText("Show both")
+  f.view = button(f, 140, viewButton)
+  f.view:SetPoint("TOPLEFT", 16, -226)
+  f.note = line(12, "muted", -254)
   f.rows = {}
   for i = 1, F.ROWS do
     local row = CreateFrame("Frame", nil, f)
     row:SetSize(WIDTH - 32, ROW_HEIGHT)
-    row:SetPoint("TOPLEFT", 16, -262 - (i - 1) * ROW_HEIGHT)
+    row:SetPoint("TOPLEFT", 16, -342 - (i - 1) * ROW_HEIGHT)
     row.label = words(row, 12, "text")
     row.label:SetPoint("LEFT", 0, 0)
     row.label:SetWidth(WIDTH - 132)
@@ -582,12 +683,15 @@ local function build()
     end)
     row.switch:SetHeight(ROW_HEIGHT)
     row.switch:SetPoint("RIGHT", 0, 0)
+    row.pick = button(row, 58, function()
+      if row.zone then F.Pick(row.zone.id, (row.zone.zone:gsub("||", "|")), row.zone.kind) end
+    end)
+    row.pick:SetHeight(ROW_HEIGHT)
+    row.pick:SetPoint("RIGHT", -64, 0)
     f.rows[i] = row
   end
-  f.view = button(f, 140, viewButton)
-  f.view:SetPoint("BOTTOMLEFT", 16, 14)
   f.zones = button(f, 100, function() switchMode("zones") end)
-  f.zones:SetPoint("LEFT", f.view, "RIGHT", 6, 0)
+  f.zones:SetPoint("BOTTOMLEFT", 16, 14)
   f.zones:SetText("Your zones")
   f.down = button(f, 60, function() scroll(F.ROWS) end)
   f.down:SetPoint("BOTTOMRIGHT", -16, 14)
@@ -617,7 +721,7 @@ function F.Hide()
   if panel then panel:Hide() end
 end
 
---- Opens or closes the window (/everloot gph farm).
+--- Opens or closes the window (the Gold tab's Farm helper button and /everloot gph farm).
 function F.Toggle()
   if panel and panel:IsShown() then return panel:Hide() end
   if not E:IsEnabled("farm") then return say("the farm helper is off. Turn it on in /everloot options, page Helpers.") end
@@ -631,6 +735,7 @@ function F.Toggle()
   end
   offset, showOff, onlyMap, tries = 0, false, nil, 0
   panel:Show()
+  panel:Raise()
   F.Refresh(true)
 end
 
@@ -644,5 +749,5 @@ function F.Gathered(kind, name, objectId, items)
 end
 
 E:RegisterModule("farm", function()
-  return "ready (/everloot gph farm; spots stay in this file)"
+  return "ready (Farm helper in the Gold tab or /everloot gph farm; spots stay in this file)"
 end)
