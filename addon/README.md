@@ -99,7 +99,8 @@ lost on an unsold auction, or when this house's current market value after the c
 note when the disenchant estimate's materials beat both. Stale, thin or incomplete prices say nothing. It also warns
 when your price is at least 40% below this house's normal price, as it is after matching one very cheap listing. The
 normal price is the other listings without the cheap ones, or an earlier day's shared price or scan of yours, and the
-line names it with its age. When much of the stock is near your price it says nothing; when there is no normal price
+line names it with its age. For weapons and armor only the listings count: older prices are kept per item, not per
+version. When much of the stock is near your price it says nothing; when there is no normal price
 it says "No normal price to compare" beside the lowest competing ask. It reads
 Blizzard's own sell window and never changes a price or posts; Esc > Options > AddOns > Everloot > Auction House
 turns it off.
@@ -315,7 +316,7 @@ page lists each command beside the control that does the same. `scripts/check_co
 | `/everloot flight on\|off` | The flight path bar, on by default; off hides it immediately, on after a reload. Confirmed arrivals teach the median of the last three times per route and realm, kept locally. Before a route's first arrival, the time is InFlight's measured time for the whole route (`modules/flight_times.lua`, MIT, 880 routes), else the sum of its hops' lengths in the game files (`modules/flight_data.lua`) at 30 yards a second, the speed those measured times give. Forever's Frequent Flier perk (flights 20% faster) is read at takeoff: the bar and the tooltips scale for the character flying, and the times a character with the perk teaches are kept at the plain speed, so the realm's other characters are not told a short time. Past its estimate the bar says how long over it is. On a confirmed landing the crest fills green for a moment; the flight map's destination tooltips show the same time. |
 | `/everloot scan` | At the auction house, starts a full scan, like the **Scan prices** button; at most one every 15 minutes. |
 | `/everloot scanprompt on\|off` | The once-per-install chat introduction at the auction house; the button and `/everloot scan` still work with it off. |
-| `/everloot deals [on\|off]` | Opens the Deals page of the Everloot auction tab: items in your latest scan at least 40% under this house's market value, saving 10s or more each after the cut. Two more lists on the page: Disenchant (average materials worth at least 10s more than the buyout, after the cut) and Vendor (a merchant pays at least 1s more than the buyout). `on\|off` shows or hides the page after a `/reload`. |
+| `/everloot deals [on\|off]` | Opens the Deals page of the Everloot auction tab: items in your latest scan at least 40% under this house's market value, saving 10s or more each after the cut. Two more lists on the page: Disenchant (average materials worth at least 10s more than the buyout, after the cut) and Vendor (a merchant pays at least 1s more than the buyout; weapons and armor are left out and counted, because a scan does not say which version a price belongs to). `on\|off` shows or hides the page after a `/reload`. |
 | `/everloot vendor on\|off` | At a merchant, sell grey items and repair with your own gold; never the guild bank. |
 | `/everloot mail on\|off` | The **Collect all** button at the mailbox, for auction letters only. |
 | `/everloot where [item link\|item id\|NPC name]` | Lists drops, vendors and NPC locations from your own saved sightings only. Shift-click an item link, give its id, or an exact NPC name (case-insensitive). Counts are recorded loot windows, not item quantities or drop rates. |

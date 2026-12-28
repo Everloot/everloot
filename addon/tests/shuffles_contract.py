@@ -540,4 +540,21 @@ assert(f.detail.text:find('Average, not guaranteed; skill needed is not checked.
 assert(f.rows[1].sub.text:find('makes 10 to 20, 10 counted', 1, true), f.rows[1].sub.text)
 assert(f.head.text:find('Best stop: Item 2, +1s 90c', 1, true), f.head.text)
 """)
+# --- A newer shared price wins over an older own scan, as in crafting costs --------------------------------------------
+case(r"""
+now = 1792497600 -- 2026-10-20 12:00 UTC
+date = function(format, at) return os.date(format, at or now) end
+E.Disenchant.Price = realPrice
+EverlootDB.records.auction_snapshot = { { scanId = 'old', realm = 'Forever', house = 'Alliance', part = 1, parts = 1,
+  capturedAt = '2026-10-19T11:00:00Z', items = { { 1, 2, 20, 1000, 1000 } } } }
+EverlootDB.houseScans = { Forever = { Alliance = { scanId = 'old', at = now - 25 * 3600 } } }
+local fresh = '1,100,90,100,50,2026-10-20,3;2,250,245,250,50,2026-10-20,3'
+EverlootPricesDB = { realms = { ['forever|alliance'] = { data = fresh, sum = E.Adler32(fresh), dataAsOf = '2026-10-20' } } }
+E:ResetPrices()
+eq(E.Crafting.Context('Forever', 'Alliance', { scan = true, source = 'everloot' }):Quote(1).unit, 100)
+bags = { { 1, 10, false } }
+recipe(11, { 1, 1 }, 2)
+local w = S.Walk(1)
+eq(w.now.net, 950); eq(step(w, 11).sale.net, 2375); eq(step(w, 11).gain, 1425)
+""")
 print("shuffles contract passed")

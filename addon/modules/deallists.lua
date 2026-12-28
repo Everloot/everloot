@@ -1,5 +1,6 @@
 -- Two more lists on the Deals page, from the player's own latest scan of this house: Disenchant (the average value of
--- the materials after the house's cut is above the buyout) and Vendor (a merchant pays more than the buyout).
+-- the materials after the house's cut is above the buyout) and Vendor (a merchant pays more than the buyout; weapons and
+-- armor are left out and counted, because the scan keeps one price per item id and not per version).
 -- A full scan holds thousands of items, so the work runs a few items per frame, only while the page is open, and asks
 -- the client to load item details in small batches. An item the client has not loaded is counted as not checked, never
 -- guessed. Reads the scan, the price file and the client's item data. Records, sends and buys nothing.
@@ -20,24 +21,6 @@ local round = 0           -- counts the rebuilds after a price went out of date,
 
 local function whole(n) return type(n) == "number" and n >= 0 and n == math.floor(n) and n <= 9007199254740991 end
 
--- The item classes that can be disenchanted at all, from the disenchant groups themselves.
-local gearClasses
-local function canBeGear(id, item)
-  if not gearClasses then
-    gearClasses = {}
-    for _, band in ipairs(E.DISENCHANT_BANDS) do gearClasses[band[2]] = true end
-  end
-  local class = item and item.class
-  if class == nil then
-    local instant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
-    if type(instant) == "function" then
-      local ok, _, _, _, _, _, classID = pcall(instant, id)
-      class = ok and E.Readable(classID) or nil
-    end
-  end
-  return class == nil or gearClasses[class] == true
-end
-
 --- What one disenchant of this group is worth on average after the cut, and how many were observed. Nil with a reason
 --- when nothing was observed, or when any material has no price, an old one, or a thin one.
 local function bandValue(j, band)
@@ -51,16 +34,15 @@ local function bandValue(j, band)
     known.reason = "yields"
     return nil, known.reason
   end
-  local scan = E:OwnScan(j.realm, j.house)
   for _, row in ipairs(rows) do
     known.count = math.min(known.count or row.n, row.n)
-    -- D.Price answers from the player's own scan first and judges only its age, so its size is checked here.
-    local own = scan and scan.house == j.house and scan.items[row.id]
-    if own and whole(own[5]) then
+    -- When the player's own scan answers, D.Price judges only its age, so its size is checked here.
+    local _, _, _, own, at = D.Price(j.realm, row.id)
+    if own then
       if not (whole(own[3]) and own[3] > E.THIN_UNITS) then known.reason = "price" end
       -- When D.Price stops calling this price current. A price-file one ends with the UTC day, which the hour in the
       -- list's key covers.
-      local ends = (own[6] or scan.scanAt or scan.at) + E.STALE_DAYS * 86400
+      local ends = at + E.STALE_DAYS * 86400
       if ends >= time() and ends < (j.expires or math.huge) then j.expires = ends end
     end
   end
@@ -81,14 +63,19 @@ local function check(j, entry)
   local min, listed = E.Readable(scanned[4]), E.Readable(scanned[3])
   if not whole(min) or min == 0 or not whole(listed) or listed == 0 then return true end
   local id, item = entry.id, E.Disenchant.Item(entry.id)
-  if entry.vendor and item and whole(item.sell) then
+  local gear, class = E.Disenchant.CanBeGear(id, item)
+  if entry.vendor and gear and (class or item) then
+    -- The cheapest listing can be another version than the one whose vendor price the client gives.
+    entry.vendor = false
+    j.left.versions = j.left.versions + 1
+  elseif entry.vendor and not gear and item and whole(item.sell) then
     entry.vendor = false
     if item.sell - min >= L.VENDOR_FLOOR then
       add(j, "vendor", { id = id, min = min, value = item.sell, gain = item.sell - min })
     end
   end
   if entry.disenchant then
-    if E.NO_DISENCHANT[id] or not canBeGear(id, item) then
+    if E.NO_DISENCHANT[id] or not gear then
       entry.disenchant = false
     elseif item and whole(item.class) and whole(item.quality) and whole(item.level) then
       entry.disenchant = false
@@ -134,7 +121,7 @@ function work.read(j)
   for _ = 1, L.STEP do
     local id = j.ids[j.next]
     if not id then
-      -- Possible gear first: it can fill both lists.
+      -- Possible gear first: only gear can fill the Disenchant list.
       j.queue, j.next = j.gear, 1
       for _, entry in ipairs(j.other) do j.queue[#j.queue + 1] = entry end
       j.phase = #j.queue > 0 and "load" or "ready"
@@ -217,7 +204,7 @@ function L.State()
     table.sort(ids)
     job = { key = key, realm = realm, house = house, scan = own, items = own.items, ids = ids, next = 1, phase = "wait",
       paused = true, revision = 0, asked = 0, bands = {}, rows = { disenchant = {}, vendor = {} }, gear = {},
-      other = {}, queue = {}, left = { yields = 0, price = 0 }, unchecked = { disenchant = 0, vendor = 0 } }
+      other = {}, queue = {}, left = { yields = 0, price = 0, versions = 0 }, unchecked = { disenchant = 0, vendor = 0 } }
   end
   job.touched = time()
   if job.paused then job.paused = nil; step(job) end
@@ -309,6 +296,10 @@ function L.Page(kind, act)
       say(items(unchecked) .. " not checked: the game has not loaded their details.")
       lines[#lines + 1] = act.action("Check more items", function() L.CheckMore(); act.redraw() end)
     end
+  end
+  if vendor and state.left.versions > 0 then
+    say(items(state.left.versions) .. " left out: weapons and armor can be listed in several versions, and your scan "
+      .. "does not say which one a price belongs to.")
   end
   if not vendor and state.yields == "ready" then
     if state.left.price > 0 then

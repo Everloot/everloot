@@ -1013,8 +1013,9 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 - **Waylaid Crates**: `/everloot crates` lists the material bundles of the crates in your bags, with what you hold, what is missing, what each bundle costs at your auction house and which is cheapest. A bundle that cannot be priced stays blank with the reason. English client only for now.
 - **Shuffles**: `/everloot shuffles` takes a material in your bags and shows what your learned recipes could turn it into, step by step, with extra materials, left-over units and the auction cut, and the best place to stop and sell. A step with a missing or old price or an unconfirmed cooldown stays blank with the reason.
-- **Deals**: two more lists from your latest scan. Disenchant shows gear whose materials are worth at least 10s more than the buyout on average, after the auction house's cut. Vendor shows items a merchant buys for at least 1s more than the buyout. Items the game has not loaded, or whose materials have no current price, are left out and counted.
-- **Sell tab warning**: the check under Post now warns when your price is at least 40% below this house's normal price, as it is after matching one very cheap listing. It shows the normal price, where it comes from and how old it is, and how many listed units are that cheap. It never changes your price or blocks Post.
+- **Deals**: two more lists from your latest scan. Disenchant shows gear whose materials are worth at least 10s more than the buyout on average, after the auction house's cut. Vendor shows items a merchant buys for at least 1s more than the buyout. Weapons and armor stay out of Vendor, because one item can be listed in several versions and your scan does not say which one a price belongs to. Items left out are counted.
+- **Sell tab warning**: the check under Post now warns when your price is at least 40% below this house's normal price, as it is after matching one very cheap listing. It shows the normal price, where it comes from and how old it is, and how many listed units are that cheap. For weapons and armor it uses only the listings in the sell window, never an older price. It never changes your price or blocks Post.
+- **Older prices, a fix for 0.3.47**: disenchant values, Sell Check and the auction estimate at a merchant could use your own older scan although a newer shared price was there. They now use the newer one, or stay blank when it cannot be used.
 - **Safer scan prices**: a search whose listings the game does not mark as yours or not no longer replaces your prices with "none listed", and tooltips show a newer full scan the addon could not match to an auction house, marked "house not recorded". Buy prices, Deals and crafting costs use only this house's own scans.
 
 Built for WoW: Forever 1.60.1.
@@ -1023,7 +1024,7 @@ Not confirmed in the game yet:
 
 - **Crates**: that every material name and count matches the crate's own tooltip, and that the window follows your bags and new scans.
 - **Shuffles**: the craft amounts, recipes on cooldown, the disenchant line for crafted gear, and that the window follows your bags and scans.
-- **Deals**: that a merchant pays what a Vendor row says, above all for gear with several versions, and that every Disenchant row can be disenchanted. Disenchant values are averages.
+- **Deals**: that a merchant pays what a Vendor row says, and that every Disenchant row can be disenchanted. Disenchant values are averages.
 - **Sell tab warning**: how often it appears in normal play, and that the longer note fits in both sell windows.
 - **Scans**: which listings the game marks as yours, and scans at an auctioneer the game does not name.
 - **Speed**: that Deals, Crates and Shuffles open without a pause after a full scan or with many recipes.

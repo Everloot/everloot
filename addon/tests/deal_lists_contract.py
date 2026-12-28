@@ -157,7 +157,7 @@ end
 out('200,10000,9000,10000,50,2026-10-20,3', 'one material has no price')
 out('200,10000,9000,10000,50,2026-10-20,3;201,1000,900,1000,50,2026-10-10,3', 'one price is old')
 out('200,10000,9000,10000,50,2026-10-20,3;201,1000,900,1000,5,2026-10-20,3', 'one price is thin')
--- The same for the player's own scan, which answers before the price file: 5 listed is thin, 6 is not.
+-- The same for the player's own scan, which answers before a price of the same day: 5 listed is thin, 6 is not.
 prices(MATS, YIELDS)
 items[201] = { 1, 1, 0, 7 }
 scan({ { 100, 1, 1, 100, 100 }, { 201, 1, 5, 900, 1000 } }, 'Alliance')
@@ -165,8 +165,17 @@ local state = finish()
 assert(#state.rows.disenchant == 0 and state.left.price == 1, 'a thin own price')
 scan({ { 100, 1, 1, 100, 100 }, { 201, 1, 6, 900, 1000 } }, 'Alliance')
 assert(ids(finish().rows.disenchant) == '100')
-scan({ { 100, 1, 1, 100, 100 }, { 201, 1, 6, 900, 1000 } }, 'Alliance', now - 3 * 86400)
+scan({ { 100, 1, 1, 100, 100 }, { 201, 1, 6, 900, 9000 } }, 'Alliance', now - 3 * 86400)
+state = finish()
+assert(ids(state.rows.disenchant) == '100' and state.rows.disenchant[1].value == 19950, 'the newer shared price')
+prices('200,10000,9000,10000,50,2026-10-20,3', YIELDS)
+scan({ { 100, 1, 1, 100, 100 }, { 201, 1, 6, 900, 9000 } }, 'Alliance', now - 3 * 86400)
 assert(#finish().rows.disenchant == 0, 'an own price older than two days')
+-- The thin check follows the price that was used: a thin own row under a newer shared price does not count.
+prices(MATS, YIELDS)
+scan({ { 100, 1, 1, 100, 100 }, { 201, 1, 5, 900, 9000 } }, 'Alliance', now - 86400 - 13 * 3600)
+state = finish()
+assert(ids(state.rows.disenchant) == '100' and state.rows.disenchant[1].value == 19950, 'a thin own row that was not used')
 """)
 
 case("a material price that goes out of date while the page is open, in the same hour", """
@@ -234,6 +243,18 @@ expect('vendor', 'no auction cut')
 for _, id in ipairs({ 301, 302, 303, 304, 305, 306, 307 }) do refuse('vendor', 'Item ' .. id) end
 """)
 
+case("weapons and armor stay out of Vendor: the scan does not say which version a price belongs to", """
+-- Item 92000 is listed at 4,000 in a level 40 version a merchant pays 100 for, and at 6,000 in the plain one (5,000).
+items = { [92000] = { 2, 10, 5000, 4 }, [92001] = { 1, 1, 5000, 2 }, [92002] = { 1, 1, 5000, 7 }, [92003] = { 1, 1, 10, 4 } }
+local auctions, quantity, minimum, average = E.ScanSummary({ { 4000, 1, 4000 }, { 6000, 1, 6000 } })
+scan({ { 92000, auctions, quantity, minimum, average }, { 92001, 1, 1, 100, 100 }, { 92002, 1, 1, 100, 100 },
+  { 92003, 1, 1, 100, 100 } }, 'Alliance')
+local state = finish()
+assert(ids(state.rows.vendor) == '92002', 'got ' .. ids(state.rows.vendor))
+refuse('vendor', 'Item 92000'); refuse('vendor', 'Item 92001')
+expect('vendor', '3 items left out: weapons and armor can be listed in several versions')
+""")
+
 case("the largest gain first, then the item ID, thirty rows and the count", """
 items = {}
 local rows = {}
@@ -266,14 +287,14 @@ items, cold, asked = {}, {}, {}
 local rows = {}
 for i = 1, 620 do
   items[1000 + i] = { 1, 1, 5000, i > 600 and 4 or 7 }
-  cold[1000 + i] = i == 620 and 'never' or 'loads'
+  cold[1000 + i] = (i == 600 or i == 620) and 'never' or 'loads'
   rows[i] = { 1000 + i, 1, 1, 1000, 1000 }
 end
 scan(rows, 'Alliance')
 timers = {}
 local state = L.State()
 while L.State().status == 'reading' do frame() end
-expect('vendor', '620 items not checked yet: the game is loading their details')
+expect('vendor', '600 items not checked yet: the game is loading their details')
 expect('disenchant', '20 items not checked yet')
 assert(#L.State().rows.vendor == 0)
 while #asked == 0 do frame() end
@@ -282,7 +303,7 @@ assert(asked[1] > 1600, 'possible gear is asked for first')
 assert(timers[1].delay == 1, 'a second between batches')
 state = finish()
 assert(#asked == 500 and L.LOAD_LIMIT == 500, 'no more than the limit; got ' .. #asked)
-assert(#state.rows.vendor == 499 and state.unchecked.vendor == 121, #state.rows.vendor .. ' ' .. state.unchecked.vendor)
+assert(#state.rows.vendor == 480 and state.unchecked.vendor == 120 and state.left.versions == 20, #state.rows.vendor .. ' ' .. state.unchecked.vendor)
 for _ = 1, 5 do L.State(); frame() end
 assert(#asked == 500, 'nothing more without the button')
 local _, page = words('vendor')
@@ -291,7 +312,7 @@ for _, line in ipairs(page.lines) do if line.text == 'Check more items' then mor
 more()
 assert(L.State().status == 'loading')
 state = finish()
-assert(#state.rows.vendor == 619 and state.unchecked.vendor == 1 and state.unchecked.disenchant == 1)
+assert(#state.rows.vendor == 599 and state.unchecked.vendor == 1 and state.unchecked.disenchant == 1)
 expect('disenchant', '1 item not checked')
 expect('vendor', '1 item not checked: the game has not loaded their details.')
 """)

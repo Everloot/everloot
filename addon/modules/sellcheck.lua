@@ -6,8 +6,9 @@
 -- cancels or blocks Post. Everything Everloot is unsure of (no vendor price, a stale or thin market, an incomplete
 -- disenchant estimate) stays unsaid.
 -- It also warns when the price is far below this house's normal price, as it is after matching one very cheap listing.
--- The normal price leaves that listing out (S.ListedNormal) or comes from an earlier day (earlierNormal). Where the note
--- compares with the lowest competing ask and no normal price is known, it says so rather than imply the price is fine.
+-- The normal price leaves that listing out (S.ListedNormal) or, except for weapons and armor, comes from an earlier day
+-- (earlierNormal). Where the note compares with the lowest competing ask and no normal price is known, it says so
+-- rather than imply the price is fine.
 -- S.BagCandidates applies the same comparison to the bags, at this house's market values, for the Everloot auction
 -- house tab's Vendor these page (modules/auctiontab.lua).
 -- Two helpers need no setup and are on in a new install, each with its own switch:
@@ -188,12 +189,15 @@ local function marketUnit(realm, itemId)
   return nil
 end
 
---- Whether prices kept per item id describe the item in the sell window. Commodities have one version. Gear can share
---- an id between suffixes, levels and pets, so only the plain version at the item's own level counts.
+--- Whether prices kept per item id describe the item in the sell window. Commodities have one version. Weapons and
+--- armor never count: scans and shared prices are kept by item id, so an earlier price can come from another version
+--- even when the player's own copy is the plain one. Anything else counts only as the plain version at its own level.
 local function oneVersion(location, itemId)
   local id, identity, commodity = E.AuctionMarket.PostingIdentity(location)
   if id ~= itemId or not identity then return false end
   if commodity then return true end
+  local D = E.Disenchant
+  if not (D and D.CanBeGear) or D.CanBeGear(itemId) then return false end
   local level, suffix, species = identity:match("^%d+:(%d+):(%-?%d+):(%d+)$")
   if suffix ~= "0" or species ~= "0" then return false end
   if level == "0" then return true end

@@ -61,27 +61,56 @@ function D.Yields(band)
   return cached.status == "ready" and cached.bands[band] or nil, cached
 end
 
--- The current house only. A scan whose house was never recorded cannot price these estimates.
+--- One unit's price at the current house: price, whether it is current, its source in words, and when the player's own
+--- scan gave it, that row and its time. The newer of the own scan and the shared price answers, by the same rule as
+--- Context:EverlootMarket (crafting.lua): shared prices are dated to the day, so an own row counts only from that day
+--- on. A newer shared price that is old or thin is returned as not current; an older own row never takes its place.
+--- A scan whose house was never recorded cannot price these estimates.
 function D.Price(realm, id)
   local house = E:MarketHouse()
   if not house then return nil, false end
   local scan = E:OwnScan(realm, house)
   local own = scan and scan.house == house and scan.items[id]
-  if own and whole(own[5], 0) then
+  local row = E:CommunityPrice(realm, id, house)
+  if row and not whole(row.market, 0) then row = nil end
+  -- A search that found none listed keeps a row with no price: it prices nothing.
+  if own and whole(own[5], 1) then
     -- A row seen in a search since the scan (auction_seen.lua) is dated by its own time.
     local at = own[6] or scan.scanAt or scan.at
-    local age = time() - at
-    return own[5], age >= 0 and age <= E.STALE_DAYS * 86400,
-      (own[6] and "your search " or "your scan ") .. date("!%Y-%m-%d", at)
+    local shared = row and E.DayNumber(row.day)
+    if not shared or math.floor(at / 86400) >= shared then
+      local age = time() - at
+      return own[5], age >= 0 and age <= E.STALE_DAYS * 86400,
+        (own[6] and "your search " or "your scan ") .. date("!%Y-%m-%d", at), own, at
+    end
   end
-  local row = E:CommunityPrice(realm, id, house)
-  if not row or not whole(row.market, 0) then return nil, false end
+  if not row then return nil, false end
   local today, seen = E.DayNumber(date("!%Y-%m-%d")), E.DayNumber(row.day)
   local file = E:PriceFile(realm, house)
   local built = E.DayNumber(file.asOf)
   return row.market, today and seen and built and today - seen >= 0 and today - seen <= E.STALE_DAYS
     and today - built >= 0 and today - built <= E.STALE_DAYS and row.quantity > E.THIN_UNITS,
     "community " .. row.day .. " (file " .. tostring(file.asOf or "unknown") .. ")"
+end
+
+--- Whether the item can be a weapon or armor, and its class when known. Gear can be listed in several versions (item
+--- level, suffix) under one item id, and scans and shared prices are kept by item id, so neither says which version a
+--- price belongs to. An item whose class the client does not give counts as gear. `item` is D.Item(id) when at hand.
+local gearClasses
+function D.CanBeGear(id, item)
+  if not gearClasses then
+    gearClasses = {}
+    for _, band in ipairs(E.DISENCHANT_BANDS) do gearClasses[band[2]] = true end
+  end
+  local class = item and item.class
+  if class == nil then
+    local instant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+    if type(instant) == "function" then
+      local ok, _, _, _, _, _, classID = pcall(instant, id)
+      class = ok and E.Readable(classID) or nil
+    end
+  end
+  return class == nil or gearClasses[class] == true, class
 end
 
 function D.Value(realm, mats)

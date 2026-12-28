@@ -165,7 +165,7 @@ def check_far_below():
     """A price far below this house's normal price (S.FAR_BELOW): what the normal price is, when nothing is said, and
     that the box and Post stay as they were."""
     lua = fresh("{ installId = 'far-below-contract', toggles = {}, records = {} }", api, extra=(
-        "modules/auctionmarket.lua", "modules/sellcheck.lua",
+        "modules/disenchant_data.lua", "modules/disenchant.lua", "modules/auctionmarket.lua", "modules/sellcheck.lua",
     ))
     lua.execute(r"""
 local E, S = Everloot, Everloot.SellCheck
@@ -340,18 +340,37 @@ end
 scanned(500, { '2026-11-16', 80, 601, 1000 })
 assert(has(post(goods, herb, 100, 20), WARN), 'a scan with an ordinary low ask counts')
 
--- Gear: live listings are always of this version. A price kept by item id counts only for the plain version (item 100
--- is level 10), and otherwise there is no normal price.
+-- Weapons and armor: live listings are always of this version. A price kept by item id can come from another version, so
+-- it is never the normal price, whichever version is posted (item 100 is level 10) and with or without live listings.
 EverlootDB.records.auction_snapshot = {}
 shared('100,100000,90000,100000,20,2026-11-16,3')
 list({ 10000, 1 })
-assert(has(post(gear, { id = 100, level = 10 }, 10000, 1), 'from the shared price of Nov 16'))
-for name, item in pairs({ suffix = { id = 100, level = 10, suffix = -6 }, level = { id = 100, level = 13 } }) do
+for name, item in pairs({ plain = { id = 100, level = 10 }, suffix = { id = 100, level = 10, suffix = -6 }, level = { id = 100, level = 13 } }) do
   text = post(gear, item, 10000, 1)
   assert(has(text, NONE) and not has(text, WARN), name .. ': ' .. text)
 end
 list({ 10000, 1 }, { 100000, 1 }, { 110000, 5 })
 assert(has(post(gear, { id = 100, level = 10, suffix = -6 }, 10000, 1), 'from the other listings'))
+-- One cheap plain listing and six dear ones of another version, saved under one item id by an earlier full scan.
+shared(nil)
+list({ 10000, 1 })
+do
+  local _, quantity, minimum, average = E.ScanSummary({ { 100000, 1, 100000 }, { 100000, 6, 600000 } })
+  scanned(100, { '2026-11-16', quantity, minimum, average })
+end
+text = post(gear, { id = 100, level = 10 }, 10000, 1)
+assert(has(text, NONE) and not has(text, WARN), text)
+book = nil
+assert(not has(post(gear, { id = 100, level = 10 }, 10000, 1), WARN), 'and none without live listings')
+-- Something else the house lists one by one, such as a pattern, has one version: its earlier price counts.
+do
+  local instant = GetItemInfoInstant
+  GetItemInfoInstant = function(id) return id, '', '', '', 1, id == 100 and 9 or nil end
+  list({ 10000, 1 })
+  assert(has(post(gear, { id = 100, level = 10 }, 10000, 1), 'from your scan of Nov 16'))
+  GetItemInfoInstant = instant
+end
+EverlootDB.records.auction_snapshot = {}
 
 -- The neutral house's larger cut changes the proceeds, not the comparison of prices.
 house = 'Neutral'
@@ -415,6 +434,9 @@ text = post(goods, herb, 100, 20)
 assert(has(text, WARN) and has(text, 'from the other listings') and has(text, '3 of the 203 other units'), 'a few cheap units: ' .. text)
 
 -- An item auction is a fixed stack with its own auction ID: one seller, also when the game gives no number.
+-- Item 100 is here something with one version, such as a pattern, so its earlier shared price counts.
+local instantInfo = GetItemInfoInstant
+GetItemInfoInstant = function(id) return id, '', '', '', 1, id == 100 and 9 or nil end
 local sword = { id = 100, level = 10 }
 local key = C_AuctionHouse.GetItemKeyFromItem(sword)
 AuctionHouseFrameDisplayMode.ItemBuy = 'items'
@@ -446,6 +468,7 @@ assert(not has(post(gear, sword, 100, 1), WARN), 'a number the game gives is use
 auctioned({ 100, 10 }, { 100, 10 })
 text = post(gear, sword, 100, 1)
 assert(not has(text, WARN) and not has(text, NONE), 'two auctions near the price are the going price: ' .. text)
+GetItemInfoInstant = instantInfo
 
 -- The Sell check's own switch covers it, and nothing is recorded.
 EverlootDB.sellCheck = false
