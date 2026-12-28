@@ -370,7 +370,7 @@ local function drawPanel()
     end
   end
   state.ids = ids
-  local rows = C.Rank(all, { sort = state.sort, profitableOnly = state.profitableOnly })
+  local rows, unranked = C.Rank(all, { sort = state.sort, profitableOnly = state.profitableOnly })
   local selected = selection()
   state.offset = math.min(state.offset, math.floor(math.max(#rows - 1, 0) / ROWS) * ROWS)
   local top = TOP + (state.optionsOpen and OPTIONS_HEIGHT or 0)
@@ -421,13 +421,14 @@ local function drawPanel()
   if not status and selected and ids[selected] then
     local inRows = false
     for _, row in ipairs(rows) do if row.id == selected then inRows = true end end
-    if not inRows and state.profitableOnly then status = "The selected recipe is hidden by Profitable only." end
+    if not inRows and state.profitableOnly and not unranked then status = "The selected recipe is hidden by Profitable only." end
     if inRows and not visible then status = "The selected recipe is on another page of this list." end
   end
   if not status and overview then status = "All your professions. Open one to craft." end
   panel.status:SetText(status or "")
   panel.empty:SetText((overview and #all == 0 and "No recipes recorded for your professions yet. Open each profession once.")
     or (not overview and #infos == 0 and "No recipes listed in the profession window.")
+    or (unranked and "Prices are being checked. Profitable recipes show here when that is done.")
     or "No recipe shows an estimated profit at these prices.")
   if #rows == 0 then panel.empty:Show() else panel.empty:Hide() end
   local last = math.min(state.offset + ROWS, #rows)
@@ -671,7 +672,7 @@ local function showRow(line)
   GameTooltip:SetOwner(line, tooltipAnchor(line))
   GameTooltip:AddLine(row.name)
   GameTooltip:AddLine("Est. profit per craft: " .. C.Tag(row, "both", state.checking), 1, 1, 1)
-  GameTooltip:AddLine("Materials: " .. (row.cost and U.Money(row.cost)
+  GameTooltip:AddLine("Materials: " .. (row.cost and U.Money(row.cost) or (row.costChecking and "prices are being checked")
     or (row.unpriced .. " reagent" .. (row.unpriced == 1 and "" or "s") .. " without a price")), 1, 1, 1)
   GameTooltip:AddLine(U.CraftValueLine(row, context()), 1, 1, 1, true)
   GameTooltip:AddLine(U.CraftComparison(row, "ah"), 1, 1, 1, true)

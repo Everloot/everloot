@@ -192,6 +192,29 @@ function E.CurrentAuctionMarket()
   return E.CurrentRealm()
 end
 
+--- What decides where auction prices are read, as { house, realm, regional }: the house of E:MarketHouse(), the realm,
+--- and the regional market that comes before it where the realm's name cannot be read.
+function E.AuctionMarketHere()
+  local live = E.LiveRealm()
+  return { house = E.MarketHouse and E:MarketHouse(), realm = live or E.CurrentRealm(),
+    regional = not live and (not E.auctionHouseOpen or E.auctionHouseKind) and E.ForeverAuctionMarket() or nil }
+end
+
+--- The market `at` (from E.AuctionMarketHere) takes its prices from, as E.CurrentAuctionMarket has it, and whether its
+--- price file is still being checked. Until the regional file is checked nothing says whether the realm's own prices
+--- count, so that check is waited for too.
+function E.MarketAt(at)
+  local house, regional = at.house, at.regional
+  if not house then return at.realm, false end
+  local function status(market) return E.PriceFile and E:PriceFile(market, house).status end
+  if regional then
+    local scans = EverlootDB and EverlootDB.houseScans and EverlootDB.houseScans[regional]
+    local checked = status(regional)
+    if checked == "ready" or checked == "verifying" or (scans and scans[house]) then return regional, checked == "verifying" end
+  end
+  return at.realm, at.realm ~= nil and status(at.realm) == "verifying"
+end
+
 --- The NPC id in a creature GUID (Creature-0-server-instance-zone-NPCID-spawn); nil for anything else.
 function E.NpcIdFromGuid(guid)
   guid = E.Readable(guid)

@@ -270,6 +270,11 @@ scan of this house, the scan interval and older scan's age, the price file's mar
 and the price swing across those sources. These are listing changes, never sales. Missing prices stay unknown;
 one scan asks you to scan again later. Green points up, gold points down, and a dash means no direction is known.
 
+While the shared price file is still being checked after a login or reload, this page, the profession window's
+Everloot list and the recipe tooltips show no cost, profit, ranking or profitable-only result that needs a market
+price. They say prices are being checked and count again by themselves when the check ends, also when the file is
+damaged or missing. Dated scan quotes on the Buy card and in tooltips stay.
+
 ### Shopping lists
 
 **Shopping list**, at the top right of the Everloot tab at the auction house, swaps the scan controls and the price
@@ -410,7 +415,9 @@ open and close the window, `gph history` prints the last five, `gph cut on|off` 
   the cut on (the default) 5% is taken from market and scan values, as the faction houses take it.
 - While the shared price file is still being checked after a login or reload, a session with items shows no total. The
   window says so and fills in by itself. Stopping then stops the clock at once and saves the session when the check
-  ends. Finished sessions keep the values they were saved with.
+  ends. It keeps the auction house you stopped at, so walking away, a reload or a logout cannot give it another
+  house's prices. A session left waiting by an older version has no house noted: it is saved with vendor prices
+  only. Finished sessions keep the values they were saved with.
 - Total = item values + looted money + quest money. Vendor sales are shown apart and not added: the items
   sold are already in the item values.
 - The window shows the clock, total, gold per hour, the value by source, the top five items and the zone.

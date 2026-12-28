@@ -301,6 +301,18 @@ assert(est.parts[1].source == 'tsm' and est.parts[1].fallback == nil and est.cos
 assert(est.source == 'community' and est.value == 900 and est.fallback == 'no price' and est.external == true)
 assert(est.profit == math.floor(1800 * 95 / 100) - 300, tostring(est.profit))
 
+-- While the price file is being checked, only what Everloot's own prices decide has to wait.
+est = C.Evaluate(fish, C.Context('Forever', 'Alliance', { checking = true }), 1)
+assert(est.cost == 300 and est.valueChecking and est.checking and not est.profit, 'the fallback price waits, the own source does not')
+tsmPrices[4] = 1000
+ctx = C.Context('Forever', 'Alliance', { checking = true })
+est = C.Evaluate(fish, ctx, 1)
+assert(est.profit == 1600 and not est.checking and ctx:RouteChecking(), 'a price of its own source is final')
+CS.SetChoice('tsm', false)
+ctx = C.Context('Forever', 'Alliance', { checking = true })
+assert(C.Evaluate(fish, ctx, 1).profit == 1600 and not ctx:RouteChecking(), 'without the fallback nothing waits')
+CS.SetChoice('tsm', true); tsmPrices[4] = nil
+
 -- A caller may still ask for Everloot explicitly, whatever the choice.
 est = C.Evaluate(fish, C.Context('Forever', 'Alliance', { source = 'everloot' }), 1)
 assert(est.profit == 1510 and est.priceSource.name == 'everloot')

@@ -4,18 +4,21 @@
 --   Everloot.Crafting.Context(realm, house, options) -> the lookups for one refresh, each item looked up once.
 --     options.scan: let a fresh scan of this house (under a day old, not older than the community day) price items.
 --     options.oldFile: the price file is old, so every community quote is old.
+--     options.checking: the price file is still being checked, so what Everloot's own prices say can still change:
+--       an estimate that rests on them has no cost, profit or place in the ranking until the check ends.
 --     options.destination: 'ah' (default; the house's own cut) or 'vendor' (the client's sell price, no cut).
 --     options.source, options.fallback: the auction price source (crafting_sources.lua), else the player's choice.
 --     context.priceSource = { name, label, fallback, available, reason }. An estimate keeps it, and marks external
 --     prices (external, unknownAge), fallback prices (fallback = why) and prices the source lacked (missing = why).
 --   Everloot.Crafting.Evaluate(recipe, context, crafts) -> one recipe's estimate. A missing price stays unknown.
 --     profit, margin, saleGross and cutCopper follow the context's destination; ahProfit and vendorProfit are both
---     kept for Details.
+--     kept for Details. While the price file is being checked, costChecking and valueChecking say which side waits for
+--     it and checking that the profit does; the parts and the value keep their dated quotes.
 --   Everloot.Crafting.Sale(estimate, crafts[, destination]) -> sale, cut, profit for that many crafts, rounded once.
 --   Everloot.Crafting.Plan(recipe, context, crafts, options) -> CraftingPlan.Resolve's plan for that many crafts of one
 --     recipe: options = { strategy = 'buy'|'cheapest', owned, known, noCooldown }. known defaults to this character's
 --     proven recipes; the cooldown evidence defaults to CooldownEvidence() and this character's current reads.
---     nil when the planner is not loaded.
+--     nil when the planner is not loaded, or while the price file it would compare is being checked.
 --   Everloot.Crafting.PlanOptions(characterKey, strategy) -> Resolve's options with that default evidence.
 --   Everloot.Crafting.CooldownEvidence() -> what the client cooldown data (recipe_cooldown_data.lua) says for the
 --     running build: { status = 'match'|'mismatch'|'unknown build'|'missing', build, running, noCooldown, limited,
@@ -26,7 +29,8 @@
 --     client is still loading the item).
 --   Everloot.Crafting.Ranked(recipes, context, options) -> estimates in order; Rank(estimates, options) orders
 --     estimates already evaluated. options = { sort = 'profit'|'name', profitableOnly }. Profit per craft first,
---     unknown profit last and never profitable; ties by name, then recipe ID.
+--     unknown profit last and never profitable; ties by name, then recipe ID. While any of them waits for the price
+--     file's check there is no order by profit and nothing is profitable: by name, and Rank's second result is true.
 --   Everloot.Crafting.Tag(estimate, mode, checking) -> the short signed text of a recipe row ('money'|'margin'|'both').
 --   Everloot.Crafting.TrainerEstimate(service, context) -> a trainer recipe's estimate and training payback, or nil and
 --     why. service = { spellId, trainingCostCopper[, name] }: the recipe's exact spell ID, never an item ID or a name.
@@ -146,6 +150,7 @@ function C.Context(realm, house, options)
   options = options or {}
   return setmetatable({
     realm = realm, house = house, own = options.scan and freshScan(realm, house) or nil, oldFile = options.oldFile,
+    checking = options.checking and true or nil,
     cut = E.SellCheck and math.floor(E.SellCheck.Cut(house) * 100 + 0.5) or 5,
     destination = options.destination == "vendor" and "vendor" or "ah",
     priceSource = priceSource(options),
@@ -251,6 +256,22 @@ function Context:EverlootMarket(itemId)
     return listing[5], "scan"
   end
   if row and row.market then return row.market, "community", row.day end
+end
+
+--- Whether the price file's check can still change what this item is quoted at. An external source's own price does
+--- not wait for it.
+function Context:Unchecked(itemId)
+  if not self.checking then return false end
+  local ps = self.priceSource
+  if not ps or ps.name == "everloot" then return true end
+  self:Market(itemId)
+  return not self.external[itemId] and ps.fallback and true or false
+end
+
+--- Whether a comparison of routes, which can price any item, has to wait for the price file's check.
+function Context:RouteChecking()
+  local ps = self.priceSource
+  return self.checking and (not ps or ps.name == "everloot" or ps.fallback) and true or false
 end
 
 --- What one unit costs to buy: { unit, source, observed, vendor }, or nil when there is no price.
@@ -386,7 +407,7 @@ end
 
 function C.Plan(recipe, context, crafts, options)
   local CP = E.CraftingPlan
-  if not CP then return nil end
+  if not CP or context:RouteChecking() then return nil end
   options = options or {}
   local key = E.CharacterKey and E.CharacterKey() or nil
   local known = options.known or CP.Known(key)
@@ -426,12 +447,15 @@ function C.Evaluate(recipe, context, crafts)
       fallback = q and not q.vendor and id and context.fellBack[id] or nil,
       missing = not q and id and context.missing[id] or nil }
     if q then cost = cost + q.unit * g.count else out.unpriced = out.unpriced + 1 end
+    if id and context:Unchecked(id) then out.costChecking = true end
   end
-  if out.unpriced == 0 then out.cost = cost end
+  -- A quote the price file could still replace is a dated quote, not a cost to compare.
+  if out.unpriced == 0 and not out.costChecking then out.cost = cost end
   if recipe.product then
     out.value, out.source, out.observed = context:Market(recipe.product)
     out.fallback = out.value and context.fellBack[recipe.product] or nil
     out.missing = not out.value and context.missing[recipe.product] or nil
+    out.valueChecking = context:Unchecked(recipe.product) or nil
     out.vendorValue, out.vendorPending = context:VendorSell(recipe.product)
   end
   -- Which source priced it: an external price has no known age or market; a fallback price says why.
@@ -446,13 +470,14 @@ function C.Evaluate(recipe, context, crafts)
   end
   out.unknownAge = out.external
   if out.cost and out.output then
-    if out.value then out.ahSale, out.ahCutCopper, out.ahProfit = C.Sale(out, 1, "ah") end
+    if out.value and not out.valueChecking then out.ahSale, out.ahCutCopper, out.ahProfit = C.Sale(out, 1, "ah") end
     if out.vendorValue then
       local sale, _, profit = C.Sale(out, 1, "vendor")
       out.vendorSale, out.vendorProfit = sale, profit
     end
   end
   local vendor = out.destination == "vendor"
+  out.checking = (out.costChecking or (not vendor and out.valueChecking)) or nil
   if vendor then
     out.profit, out.saleGross, out.cutCopper = out.vendorProfit, out.vendorSale, out.vendorSale and 0
   else
@@ -472,7 +497,7 @@ end
 --- at its quote, the sale, cut and destination exactly as Sale rounds them for that count. Every slot of that item
 --- varies together. nil and why: "no count", "not an input" (no slot is that single item, or the recipe makes it),
 --- "made" (the cheapest route crafts it from a recipe this character proved: its cost is not a buy price), "unpriced"
---- (another material has no quote or is ambiguous), "no sale price", "no yield" or "loss" (no price of 0 or more
+--- (another material has no quote or is ambiguous), "checking" (the price file is), "no sale price", "no yield" or "loss" (no price of 0 or more
 --- breaks even). options go to Plan (known, noCooldown) for the made check.
 function C.BreakEven(recipe, itemId, context, crafts, options)
   if type(crafts) ~= "number" or crafts < 1 or crafts % 1 ~= 0 then return nil, "no count" end
@@ -489,6 +514,7 @@ function C.BreakEven(recipe, itemId, context, crafts, options)
     end
   end
   if count == 0 or itemId == recipe.product then return nil, "not an input" end
+  if est.checking or context:RouteChecking() then return nil, "checking" end
   if not other then return nil, "unpriced" end
   local vendor = est.destination == "vendor"
   if not (vendor and est.vendorValue or (not vendor and est.value)) then return nil, "no sale price" end
@@ -530,15 +556,17 @@ local function byProfit(a, b)
   return byNameThenId(a, b)
 end
 
---- Estimates already evaluated, in a new list: sorted, and with profitableOnly only those with a known gain.
+--- Estimates already evaluated, in a new list: sorted, and with profitableOnly only those with a known gain. While one
+--- of them waits for the price file's check no order by profit holds: all by name, none profitable, and true.
 function C.Rank(estimates, options)
   options = options or {}
-  local out = {}
+  local out, checking = {}, false
+  for _, r in ipairs(estimates) do checking = checking or r.checking or false end
   for _, r in ipairs(estimates) do
-    if not options.profitableOnly or (r.profit and r.profit > 0) then out[#out + 1] = r end
+    if not options.profitableOnly or (not checking and r.profit and r.profit > 0) then out[#out + 1] = r end
   end
-  table.sort(out, options.sort == "name" and byNameThenId or byProfit)
-  return out
+  table.sort(out, (checking or options.sort == "name") and byNameThenId or byProfit)
+  return out, checking
 end
 
 --- Every recipe evaluated once for one craft with the same context, then ranked.
@@ -564,7 +592,7 @@ function C.Tag(estimate, mode, checking)
   local profit = estimate and estimate.profit
   if not profit then
     local loading = estimate and estimate.destination == "vendor" and estimate.vendorPending
-    return (checking or loading) and "checking" or "no price"
+    return (checking or loading or (estimate and estimate.checking)) and "checking" or "no price"
   end
   local cash = (profit > 0 and "+" or "") .. money(profit)
   local margin = estimate.margin and string.format("%+d%%", math.floor(estimate.margin * 100 + 0.5))
@@ -579,7 +607,7 @@ end
 --- (C_TradeSkillUI.GetRecipeSchematic; the client can read it only while it has the recipe's profession data), one
 --- craft priced with the context like every other estimate, and payback = ceil(training cost / profit) for a complete,
 --- positive profit only. Returns { spellId, trainingCost, row, profit, payback, why } and why when there is no
---- payback: "unpriced" (a reagent, the item or the yield has no price), "zero", "loss" or "no cost" (training cost
+--- payback: "checking" (the price file is), "unpriced" (a reagent, the item or the yield has no price), "zero", "loss" or "no cost" (training cost
 --- unknown). nil and "no spell ID", "no schematic" or "other recipe" (the client answered for another recipe) when
 --- there is no estimate. Reads only; a trainer offering is never recorded as a learned recipe.
 function C.TrainerEstimate(service, context)
@@ -611,7 +639,7 @@ function C.TrainerEstimate(service, context)
   local cost = E.Readable(service.trainingCostCopper)
   if type(cost) ~= "number" or cost < 0 or cost % 1 ~= 0 then cost = nil end
   local out = { spellId = spellId, trainingCost = cost, row = row, profit = row.profit }
-  if not row.profit then out.why = "unpriced"
+  if not row.profit then out.why = row.checking and "checking" or "unpriced"
   elseif row.profit == 0 then out.why = "zero"
   elseif row.profit < 0 then out.why = "loss"
   elseif not cost then out.why = "no cost"

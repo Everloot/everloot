@@ -47,8 +47,10 @@ end
 WORLD = r"""
 E, D, S, K = Everloot, Everloot.Disenchant, Everloot.Shuffles, Everloot.Crates
 KEY = E.CharacterKey()
-E.MarketHouse = function() return 'Alliance' end
-E.CurrentAuctionMarket = function() return 'Forever' end
+if not REAL_MARKET then
+  E.MarketHouse = function() return 'Alliance' end
+  E.CurrentAuctionMarket = function() return 'Forever' end
+end
 E.SellCheck.Cut = function() return .05 end
 function eq(a, b, what) if a ~= b then error((what or '') .. ': expected ' .. tostring(b) .. ', got ' .. tostring(a), 2) end end
 function has(text, part) if not tostring(text):find(part, 1, true) then error('expected "' .. part .. '" in: ' .. tostring(text), 2) end end
@@ -117,16 +119,16 @@ def world(saved: str = "nil", api: str = ""):
     return lua
 
 
-def case(name: str, *bodies: str):
+def case(name: str, *bodies: str, api: str = ""):
     """Each further body runs after a logout and a new login `away` seconds later (60 unless the body before set it), in
-    a new Lua world that knows only the saved file and the same shared prices."""
-    lua = world()
+    a new Lua world that knows only the saved file and the same shared prices. `api` is there in each of them."""
+    lua = world(api=api)
     try:
         for i, body in enumerate(bodies):
             if i:
                 lua.execute("Everloot.frame.onEvent(nil, 'PLAYER_LOGOUT')")
                 lua = world(lua.eval("dump(EverlootDB)"), "said = {}; print = function(...) said[#said + 1] = table.concat({ ... }, ' ') end\n"
-                            f"now = {lua.eval('now + (away or 60)')}; EverlootPricesDB = {lua.eval('dump(EverlootPricesDB)')}")
+                            f"now = {lua.eval('now + (away or 60)')}; EverlootPricesDB = {lua.eval('dump(EverlootPricesDB)')}\n" + api)
             lua.execute(body)
     except Exception as error:  # every case is reported, not only the first
         failures.append(f"{name}: {str(error).splitlines()[0]}")
@@ -458,6 +460,115 @@ now = now + 7200; G.Stop(true); now = now + 60; drain()
 eq(EverlootDB.gph.sessions[2].endedAt, date('!%Y-%m-%dT%H:%M:%SZ', left)); eq(EverlootDB.gph.sessions[2].seconds, 1800)
 """)
 
+# --- The client's own market and house, not a stand-in. Several price files, one per market and house.
+PLACES = r"""
+G = E.Gph
+heard = {}
+print = function(...) heard[#heard + 1] = table.concat({ ... }, ' ') end
+function files(prices, damaged)
+  EverlootPricesDB = { realms = {} }
+  for key, price in pairs(prices) do
+    local rows = { string.format('1,%d,%d,%d,100,2026-11-17,4', price, price, price) }
+    for id = 500000, 501500 do rows[#rows + 1] = id .. ',7,7,7,100,2026-11-17,4' end
+    local data = table.concat(rows, ';')
+    EverlootPricesDB.realms[key] = { data = data, sum = E.Adler32(data) + (damaged == key and 1 or 0), dataAsOf = '2026-11-17' }
+  end
+  timers = {}
+  E:ResetPrices()
+end
+function begin()
+  G.Start()
+  EverlootDB.gph.current.counts = { [1] = 5 }
+  now = now + 1800
+  EverlootDB.stopTest = now
+end
+function only() eq(#EverlootDB.gph.sessions, 1, 'sessions saved'); return EverlootDB.gph.sessions[1] end
+function saved(total, source)
+  local row = only()
+  eq(row.total, total, 'total saved'); eq(row.items[1].source, source); eq(row.seconds, 1800)
+  eq(row.endedAt, date('!%Y-%m-%dT%H:%M:%SZ', EverlootDB.stopTest), 'it ended when it was stopped')
+  eq(row.stoppedAt, nil, 'the saved session is as before')
+end
+function pending() eq(#EverlootDB.gph.sessions, 0, 'nothing is saved yet'); assert(EverlootDB.gph.current.waiting); eq(EverlootDB.gph.current.runningSince, nil) end
+"""
+FRESH = PLACES + "EverlootDB.gph = { cut = false, sessions = {} }; "
+
+# The realm's name is hidden: the regional file counts once it is checked, and a Stop waits for it.
+HIDDEN = r"""
+REAL_MARKET = true
+GetRealmName = function() return '' end
+WOW_PROJECT_ID, WOW_PROJECT_CAMELOT = 30, 30
+GetCurrentRegion = function() return 1 end
+Enum = Enum or {}
+Enum.GameRule = { PvPRuleset = 10, RPRuleset = 20, HardcoreRuleset = 30 }
+C_GameRules = { IsGameRuleActive = function(rule) return rule == 10 end }
+vendor[1] = 5
+"""
+REGION = "'forever us pvp|alliance'"
+STOP_HIDDEN = FRESH + f"""EverlootDB.realmNames = nil
+EverlootDB.roster = {{ [KEY] = {{ realm = 'Old Realm' }} }}
+eq(E.CurrentRealm(), 'Old Realm'); eq(E.ForeverAuctionMarket(), 'Forever US PvP')
+files({{ [{REGION}] = 100 }}); begin()
+"""
+case("hidden realm: Stop waits for the regional file", STOP_HIDDEN + r"""
+eq(G.Summary(EverlootDB.gph.current).checking, true); has(table.concat(G.Lines(), '\n'), 'still being checked')
+eq(G.Stop(), nil); pending(); now = now + 60; drain(); saved(500, 'market'); eq(EverlootDB.gph.current, nil)
+""", api=HIDDEN)
+case("hidden realm: the regional file is ready", STOP_HIDDEN + "E:PriceFile('Forever US PvP', 'Alliance'); drain(); G.Stop(); saved(500, 'market')", api=HIDDEN)
+case("hidden realm: the regional file fails", STOP_HIDDEN + f"files({{ [{REGION}] = 100 }}, {REGION}); G.Stop(); pending(); drain(); saved(25, 'vendor')", api=HIDDEN)
+case("hidden realm: the regional file fails and the realm's own is checked next", STOP_HIDDEN + f"""
+files({{ [{REGION}] = 100, ['old realm|alliance'] = 60 }}, {REGION}); G.Stop(); pending(); drain(); saved(300, 'market')
+""", api=HIDDEN)
+case("hidden realm: no price file", STOP_HIDDEN + "files({}); G.Stop(); saved(25, 'vendor')", api=HIDDEN)
+case("hidden realm: a session with money alone waits for nothing", STOP_HIDDEN + r"""
+EverlootDB.gph.current.counts = {}; EverlootDB.gph.current.money.loot = 7; G.Stop(); eq(only().total, 7)
+""", api=HIDDEN)
+for word, then in (("", "eq(EverlootDB.gph.current, nil)"), ("true", "assert(EverlootDB.gph.current.runningSince == now and not EverlootDB.gph.current.stoppedAt)")):
+    case(f"hidden realm: repeated reloads {word}", STOP_HIDDEN + f"G.Stop({word}); away = 5", PLACES + "pending(); away = 7200", PLACES + "pending(); drain(); saved(500, 'market'); " + then,
+         api=HIDDEN)
+case("hidden realm: the file is gone after a logout", STOP_HIDDEN + "G.Stop(); EverlootPricesDB = nil", PLACES + "drain(); saved(25, 'vendor')", api=HIDDEN)
+case("hidden realm: resumed or discarded", STOP_HIDDEN + r"""
+G.Stop(); G.Start(); drain(); eq(#EverlootDB.gph.sessions, 0); eq(EverlootDB.gph.current.stoppedAt, nil); assert(EverlootDB.gph.current.runningSince)
+E:ResetPrices(); G.Stop(); SlashCmdList.EVERLOOT('gph reset'); drain(); eq(#EverlootDB.gph.sessions, 0); eq(EverlootDB.gph.current, nil)
+""", api=HIDDEN)
+
+# Stopped at a neutral auctioneer: that house's prices count, wherever the player is when the check ends.
+REALM = "REAL_MARKET = true; vendor[1] = 5"
+AT_NEUTRAL = FRESH + r"""
+files({ ['forever|neutral'] = 100, ['forever|alliance'] = 900 })
+function leave() E.auctionHouseOpen, E.auctionHouseKind = nil, nil; eq(E:MarketHouse(), 'Alliance') end
+E.auctionHouseOpen, E.auctionHouseKind = true, 'Neutral'
+begin(); eq(E:MarketHouse(), 'Neutral')
+"""
+case("stopped at the neutral house, the window closed", AT_NEUTRAL + r"""
+G.Stop(); pending(); leave(); has(table.concat(G.Lines(), '\n'), 'saved by itself'); eq(#EverlootDB.gph.sessions, 0)
+now = now + 60; drain(); saved(500, 'market')
+""", api=REALM)
+case("stopped at the neutral house, whose file is ready", AT_NEUTRAL + "E:PriceFile('Forever', 'Neutral'); drain(); G.Stop(); saved(500, 'market')", api=REALM)
+case("stopped at the neutral house, whose file fails", AT_NEUTRAL + r"""
+files({ ['forever|neutral'] = 100, ['forever|alliance'] = 900 }, 'forever|neutral'); G.Stop(); leave(); drain(); saved(25, 'vendor')
+""", api=REALM)
+case("stopped at the neutral house, which has no file", AT_NEUTRAL + "files({ ['forever|alliance'] = 900 }); G.Stop(); leave(); drain(); saved(25, 'vendor')", api=REALM)
+case("stopped at the neutral house with an own scan of the other", AT_NEUTRAL + r"""
+scan({ [1] = 700 }, 0); G.Stop(); leave(); drain(); saved(500, 'market')
+""", api=REALM)
+for word, then in (("", "eq(EverlootDB.gph.current, nil)"), ("true", "assert(EverlootDB.gph.current.runningSince == now and not EverlootDB.gph.current.stoppedAt)")):
+    case(f"stopped at the neutral house, repeated reloads {word}", AT_NEUTRAL + f"G.Stop({word}); away = 5", PLACES + "eq(E:MarketHouse(), 'Alliance'); pending(); away = 7200",
+         PLACES + "pending(); drain(); saved(500, 'market'); " + then, api=REALM)
+case("stopped at the neutral house, file gone after a logout", AT_NEUTRAL + "G.Stop(); EverlootPricesDB.realms['forever|neutral'] = nil", PLACES + "drain(); saved(25, 'vendor')", api=REALM)
+case("stopped at the neutral house, then resumed", AT_NEUTRAL + r"""
+G.Stop(); leave(); G.Start(); drain(); eq(#EverlootDB.gph.sessions, 0); eq(EverlootDB.gph.current.stoppedAt, nil)
+E:PriceFile('Forever', 'Alliance'); drain(); G.Stop(); eq(only().total, 4500, 'a later stop is priced where it is made')
+""", api=REALM)
+case("stopped twice, the second time somewhere else", AT_NEUTRAL + "G.Stop(); leave(); G.Stop(true); drain(); saved(500, 'market'); assert(EverlootDB.gph.current.runningSince)", api=REALM)
+# A stop that waited in a file from before the house was noted: it closes, at no house's price.
+case("a waiting stop without its house", AT_NEUTRAL + "G.Stop(); EverlootDB.gph.current.stoppedAt = nil", PLACES + r"""
+drain(); saved(25, 'vendor'); eq(EverlootDB.gph.current, nil); has(table.concat(said, '\n'), 'did not note the auction house')
+""", api=REALM)
+case("a waiting stop without its house, start new", AT_NEUTRAL + "scan({ [1] = 700 }, 0); G.Stop(true); EverlootDB.gph.current.stoppedAt = nil", PLACES + r"""
+drain(); saved(25, 'vendor'); assert(EverlootDB.gph.current.runningSince)
+""", api=REALM)
+
 case("farm window while checking", GPH + r"""
 EverlootDB.gph = { cut = false, sessions = {} }
 scan({ [1] = 1000 }); shared({ [1] = 100 })
@@ -469,6 +580,91 @@ drain(); has(E.Farm.SessionView()[2], '5s 0c')
 shared({ [1] = 100 }); G.Stop()
 local lines, main, second = E.Farm.SessionView()
 has(lines[1], 'Stopped'); has(lines[2], 'saved by itself'); lacks(table.concat(lines, ' '), 'away'); eq(main, 'Start'); eq(second, nil)
+""")
+
+# Crafting costs: a scan two hours old, from the day before the file. By the scan "Losing" earns 9s; by the file it loses
+# 15s 75c. Nothing on the page may say so, rank by it or let it through "Profitable only" while the file is checked.
+CRAFT = r"""
+U = E.Window
+OLD, NEW = { [1] = 2000, [2] = 1000, [3] = 1000, [4] = 800 }, { [1] = 500, [2] = 2050, [3] = 1000, [4] = 500 }
+names[1], names[2], names[3], names[4] = 'Lost Cloak', 'Lost Thread', 'Steady Cloak', 'Steady Thread'
+function M(copper) return U.MoneyShort(copper) end
+function craft(saved)
+  scan(saved or OLD, 2)
+  EverlootDB.records.recipe_observed = {
+    { profession = 'Mining', recipe = 'Losing', recipeId = 9001, productItemId = 1, reagents = { { item = 'Lost Thread', itemId = 2, count = 1 } } },
+    { profession = 'Mining', recipe = 'Steady', recipeId = 9002, productItemId = 3, reagents = { { item = 'Steady Thread', itemId = 4, count = 1 } } } }
+  EverlootDB.records.item_seen = {}
+  for id = 1, 4 do EverlootDB.records.item_seen[id] = { itemId = id, name = names[id] } end
+  EverlootDB.craftingKnown = { [KEY] = { [197] = { recipes = {} } } }
+  EverlootDB.recipeOutput = { [9001] = { itemId = 1, minimum = 1, maximum = 1 }, [9002] = { itemId = 3, minimum = 1, maximum = 1 } }
+end
+function open()
+  assert(U.Open('professions')); EverlootWindow.professions.toggle.scripts.OnClick()
+  c = EverlootWindow.professions.craft; b = c.buy
+  assert(not U.failed, tostring(U.failed))
+end
+-- Every word the page shows now.
+function page()
+  local t = { c.age.text, c.rows.empty.shown and c.rows.empty.text or '', b.title.text, b.total.text, b.math and b.math.text or '', b.alt and b.alt.text or '', b.receipt.text }
+  for _, r in ipairs(c.rows) do if r.shown then t[#t + 1] = table.concat({ r.name.text, r.cost.text, r.value.text, r.profit.text }, ' / ') end end
+  return table.concat(t, '\n')
+end
+function shownRows() local n = 0; for _, r in ipairs(c.rows) do if r.shown then n = n + 1 end end; return n end
+-- What the check must keep to itself: the scan's own profits.
+function quiet() lacks(page(), '+' .. M(900)); lacks(page(), '+' .. M(150)); lacks(page(), 'Profit: +') end
+"""
+CHECKED = r"""
+eq(c.rows[1].name.text, 'Steady'); eq(c.rows[1].profit.text, '+' .. M(450)); eq(c.rows[2].profit.text, M(-1575)); quiet()
+"""
+case("crafting costs, a recipe that loses by the file", CRAFT + r"""
+craft(); shared(NEW); open()
+assert(checking()); has(c.age.text, 'Checking the price file')
+eq(shownRows(), 2); eq(c.rows[1].name.text, 'Losing', 'by name: no order by profit yet')
+for i = 1, 2 do eq(c.rows[i].profit.text, 'checking'); eq(c.rows[i].cost.text, 'checking') end
+quiet(); has(page(), 'Total: prices are being checked'); has(page(), 'Profit: prices are being checked')
+eq(c.selected, nil, 'a recipe shown first by name is not one that was chosen')
+drain(); eq(checking(), false)
+""" + CHECKED + "eq(b.title.text:find('Steady', 1, true) ~= nil, true, 'and the best one is shown')")
+case("crafting costs, profitable only", CRAFT + r"""
+craft(); shared(NEW); open()
+c.profitable = true; U.Views.professions.refresh(EverlootWindow)
+eq(shownRows(), 0); assert(c.rows.empty.shown); has(c.rows.empty.text, 'Prices are being checked'); quiet()
+drain(); eq(shownRows(), 1); eq(c.rows[1].name.text, 'Steady'); eq(c.rows[1].profit.text, '+' .. M(450))
+""")
+case("crafting costs, a damaged file", CRAFT + r"""
+craft(); shared(NEW, true); open(); quiet(); eq(c.rows[1].profit.text, 'checking')
+drain(); eq(c.rows[1].name.text, 'Losing'); eq(c.rows[1].profit.text, '+' .. M(900), 'the own scan answers')
+""")
+case("crafting costs, no file", CRAFT + r"""
+craft(); EverlootPricesDB = nil; E:ResetPrices(); open(); drain(); eq(c.rows[1].profit.text, '+' .. M(900))
+""")
+case("crafting costs, a chosen recipe stays chosen", CRAFT + r"""
+craft(); shared(NEW); open(); c.rows[1].scripts.OnClick(); has(b.title.text, 'Losing')
+drain(); has(b.title.text, 'Losing'); eq(c.rows[1].name.text, 'Steady'); has(page(), M(1575))
+""")
+case("crafting costs, cheapest route", CRAFT + r"""
+craft(); shared(NEW); open(); c.rows[1].scripts.OnClick(); c.strategy = 'cheapest'; U.Views.professions.refresh(EverlootWindow)
+quiet(); eq(b.plan, nil); has(page(), 'Total: prices are being checked')
+local added = 0; E.Shopping = { Add = function() added = added + 1; return true end }
+b.add.scripts.OnClick(); E.Shopping = nil; has(b.receipt.text, 'Not added: prices are being checked'); eq(added, 0)
+drain(); assert(b.plan, 'then the route is worked out'); lacks(b.total.text, 'checked')
+""")
+case("crafting costs, the realm's name hidden", CRAFT + r"""
+EverlootDB.realmNames = nil; EverlootDB.roster = { [KEY] = { realm = 'Old Realm' } }; craft()
+EverlootDB.houseScans = { ['Old Realm'] = EverlootDB.houseScans.Forever }
+shared(NEW); EverlootPricesDB.realms = { ['forever us pvp|alliance'] = EverlootPricesDB.realms['forever|alliance'] }
+timers = {}; E:ResetPrices(); open(); quiet(); eq(c.rows[1].profit.text, 'checking')
+drain(); """ + CHECKED, api=HIDDEN)
+case("crafting estimates", CRAFT + r"""
+craft(); shared(NEW); open()
+local C, ctx = E.Crafting, c.context
+eq(ctx:RouteChecking(), true)
+eq(C.Tag({ checking = true }), 'checking')
+local ranked, waiting = C.Rank({ { name = 'B', profit = 5, checking = true, key = 1 }, { name = 'A', profit = 1, key = 2 } }, { profitableOnly = true })
+eq(#ranked, 0); eq(waiting, true)
+ranked = C.Rank({ { name = 'Z', profit = 5, key = 1 }, { name = 'A', checking = true, key = 2 } }, {})
+eq(ranked[1].name, 'A', 'one profit known early is not first place')
 """)
 
 assert not failures, "\n" + "\n".join(failures)

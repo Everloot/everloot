@@ -180,6 +180,7 @@ local function signedMoney(copper) return (copper > 0 and "+" or "") .. U.Money(
 -- Why a material has no break-even, after "No break-even for <item>: ".
 local NO_BREAK_EVEN = {
   unpriced = "another material has no price",
+  checking = "prices are being checked",
   ["no sale price"] = "the finished item has no price",
   ["no yield"] = "the recipe's yield is unknown",
   loss = "the other materials already cost more than the sale",
@@ -284,9 +285,11 @@ local function showDetails(panel)
   GameTooltip:AddLine("Everloot Crafting Costs")
   if E.ProfessionLevelingView then GameTooltip:AddLine("Right-click to open the Leveling planner.", 0.8, 0.8, 0.8, true) end
   if not panel.expanded then
-    GameTooltip:AddLine("Materials per craft: " .. (row.cost and U.Money(row.cost) or "unpriced"), 1, 1, 1, true)
+    GameTooltip:AddLine("Materials per craft: " .. (row.cost and U.Money(row.cost)
+      or (row.costChecking and "prices are being checked") or "unpriced"), 1, 1, 1, true)
     local ah = row.ahProfit
-    GameTooltip:AddLine("Est. AH profit after cut: " .. (ah and signedMoney(ah) or "unavailable"), 1, 1, 1, true)
+    GameTooltip:AddLine("Est. AH profit after cut: " .. (ah and signedMoney(ah)
+      or ((row.costChecking or row.valueChecking) and "prices are being checked") or "unavailable"), 1, 1, 1, true)
     if row.vendorProfit and (row.destination == "vendor" or not ah or row.vendorProfit > ah) then
       GameTooltip:AddLine("Est. vendor profit: " .. signedMoney(row.vendorProfit), 1, 1, 1, true)
     end

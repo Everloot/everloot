@@ -131,24 +131,33 @@ local function itemName(itemId)
   return ok and (link or name) or ("item " .. itemId)
 end
 
---- Whether this house's shared prices are still being checked. Until that ends (it always does, passed or failed)
---- nothing says which of the shared price and the own scan is the newer.
-function G.Checking()
-  local realm, house = E.CurrentAuctionMarket(), E.MarketHouse and E:MarketHouse()
-  return realm and house and E.PriceFile and E:PriceFile(realm, house).status == "verifying" or false
+-- `waiting` of an open session: true while the player, back after a long break, has not said what to do with it;
+-- "save" or "new" once the player stopped it and only its prices are missing ("new" also begins the next session).
+-- It is in the saved file, so a reload before the prices are checked does not lose the stop.
+local function stopped(s) return s.waiting == "save" or s.waiting == "new" end
+
+-- Where a session's items are valued: here and now, or, once it is stopped, the auction house it was stopped at
+-- (`stoppedAt`), wherever the player is by then. A stop saved before that was noted knows no house: its items get no
+-- auction price, never another house's. Until the shared prices are checked (that always ends, passed or failed)
+-- nothing says which of the shared price and the own scan is the newer.
+local function market(s)
+  local at = stopped(s) and (s.stoppedAt or {}) or E.AuctionMarketHere()
+  local realm, checking = E.MarketAt(at)
+  return { realm = realm, house = at.house, checking = checking }
 end
 
 --- One unit's value and where it came from: "scan" (the player's own last full scan, or a search since, when it is
 --- from the shared price's day or later, as Context:EverlootMarket in crafting.lua has it), "market" (the Everloot
 --- market value on this realm), "vendor" (the game's sell price), "none", or "checking" while the shared prices are
 --- still being checked. `cut` takes the auction house's 5% from market and scan values: they are prices someone pays,
---- not what the seller keeps.
-function G.Value(itemId, cut)
-  if G.Checking() then return 0, "checking" end
-  local realm = E.CurrentAuctionMarket()
+--- not what the seller keeps. `at` is the auction house to value it at (see `market`), else the one here.
+function G.Value(itemId, cut, at)
+  at = at or market({})
+  if at.checking then return 0, "checking" end
+  local realm, house = at.realm, at.house
   local unit, source = 0, "none"
-  local row = realm and E.CommunityPrice and E:CommunityPrice(realm, itemId)
-  local own = E.OwnScan and E:OwnScan(realm)
+  local row = realm and house and E.CommunityPrice and E:CommunityPrice(realm, itemId, house)
+  local own = house and E.OwnScan and E:OwnScan(realm, house)
   local scanned = own and own.items[itemId]
   local shared = row and row.market and row.market > 0
   if scanned and scanned[5] and scanned[5] > 0 then
@@ -172,8 +181,9 @@ end
 function G.Summary(s, cut)
   if cut == nil then cut = data().cut end
   local items, itemValue, sources = {}, 0, { market = 0, scan = 0, vendor = 0, none = 0, checking = 0 }
+  local at = market(s)
   for id, count in pairs(s.counts or {}) do
-    local unit, source = G.Value(id, cut)
+    local unit, source = G.Value(id, cut, at)
     items[#items + 1] = { id, count, unit, source }
     itemValue = itemValue + unit * count
     sources[source] = sources[source] + 1
@@ -257,12 +267,8 @@ local function pause(s)
   s.runningSince = nil
 end
 
--- `waiting` of an open session: true while the player, back after a long break, has not said what to do with it;
--- "save" or "new" once the player stopped it and only its prices are missing ("new" also begins the next session).
--- It is in the saved file, so a reload before the prices are checked does not lose the stop.
-local function stopped(s) return s.waiting == "save" or s.waiting == "new" end
-
 local function resume(s)
+  s.stoppedAt = nil
   s.waiting, s.leftAt, s.leftUnknown, s.resumeOnLogin = nil, nil, nil, nil
   s.runningSince = time()
   lastMoney = playerMoney()
@@ -466,10 +472,10 @@ function G.Start()
   return true
 end
 
--- Whether the game can already price the session: right after a login it may not know the player's side or have
--- loaded the items yet, and a value read then would be saved as "no price".
+-- Whether the game can already price the session: right after a login it may not have loaded the items yet, and a value
+-- read then would be saved as "no price".
 local function pricesReadable(s)
-  local ready = E:MarketHouse() ~= nil
+  local ready = true
   for id in pairs(s.counts or {}) do
     if itemName(id) == "item " .. id then
       ready = false
@@ -502,6 +508,7 @@ function G.Stop(startNew)
     if s.runningSince then pause(s) end
     if not stopped(s) then
       if not s.waiting then s.leftAt = time() end -- it ends now, not when the check does
+      s.stoppedAt = E.AuctionMarketHere() -- and is valued at this auction house, also after a reload
       say("your session has stopped. The prices are still being checked; it is saved by itself when that is done.")
     end
     s.waiting = startNew and "new" or "save"
@@ -509,10 +516,12 @@ function G.Stop(startNew)
     refresh()
     return nil
   end
+  local unknownHouse = s and stopped(s) and not s.stoppedAt
   local saved = finish()
   if saved then
     say(string.format("session saved: %s in %s, %s/hour over %s. Your sessions stay in this file; nothing is uploaded.",
       E.Coins(saved.total), saved.zone or "?", E.Coins(saved.perHour), clock(saved.seconds)))
+    if unknownHouse then say("it was stopped with an older version that did not note the auction house, so its items have no auction price.") end
   else say("no session to stop.") end
   if saved and startNew then G.Start() end
   refresh()

@@ -71,6 +71,7 @@ local HELP_SCANS = "Your scans: how the lowest buyout of what the recipe makes m
   .. "auction house, with bars for up to three scans. These are listings, not sales; hover a recipe for the numbers."
 local NO_FILE = "No price file in the game yet: the Everloot Desktop App writes it, then /reload. Vendor prices you saw still count."
 local CHECKING = "Checking the price file..."
+local STILL_CHECKING = "Prices are being checked. Profitable recipes show here when that is done."
 local FAILED = "The price file failed its checksum and is not used. Vendor prices you saw still count."
 local NO_REALM = "The price file has no market values for this realm yet. Vendor prices you saw still count."
 local WARN = { 1, 0.4, 0.4, 1 }  -- the tooltip's warning red (prices.lua)
@@ -450,6 +451,8 @@ local function plural(n, word) return n .. " " .. word .. (n == 1 and "" or "s")
 -- Where the market values come from and how old they are: a short line that fits beside the buttons, the colour to
 -- say it in, and the full sentence for its hover.
 local function ageLine(realm)
+  -- With the realm's name hidden the region's file can still be the one that counts: its check is waited for too.
+  if E.MarketAt and select(2, E.MarketAt(E.AuctionMarketHere())) then return CHECKING, COLORS.muted, CHECKING end
   if type(EverlootPricesDB) ~= "table" or not realm or not E.PriceFile then
     return "No price file: vendor prices only", COLORS.muted, NO_FILE
   end
@@ -480,6 +483,7 @@ end
 function U.CraftContext(realm, house)
   local status, _, detail = ageLine(realm)
   local context = E.Crafting.Context(realm, house, { scan = true, oldFile = status:find("^Old price file") ~= nil,
+    checking = status == CHECKING,
     destination = E.Options and E.Options.CraftDestination and E.Options.CraftDestination() or "ah" })
   local describe = U.CraftSourceLine(context)
   if describe then detail = describe .. (context.priceSource.fallback and (" Fallback prices: " .. detail) or "")
@@ -543,6 +547,7 @@ end
 
 --- Where a recipe's item value comes from, said with its scope and date: "Item value: 4s each (your Alliance scan)".
 function U.CraftValueLine(row, context)
+  if not row.value and row.valueChecking then return "Item value: prices are being checked" end
   if not row.value then return "Item value: no price" .. U.CraftMissingNote(row.priceSource, row.missing) end
   local seenAge = row.source == "scan" and row.listing and E.AuctionSeen and E.AuctionSeen.Age(row.listing)
   local source = U.CraftExternalLabel(row.source) or seenAge or (row.source == "scan" and ("your " .. tostring(context.house) .. " scan"))
@@ -561,6 +566,7 @@ function U.CraftComparison(row, destination, count)
     return label .. (row.vendorPending and "the game is still loading the item's sell price."
       or "no verified sell price for the finished item.")
   end
+  if row.costChecking or (not vendor and row.valueChecking) then return label .. "prices are being checked." end
   if not vendor and not row.value then return label .. "no auction price for the finished item." end
   if not row.cost then return label .. "materials unpriced." end
   if not (vendor and row.vendorProfit or (not vendor and row.ahProfit)) then return label .. "recipe yield unavailable." end
@@ -795,8 +801,9 @@ local function drawBuy(c, row)
   -- Buy every reagent, or the cheapest route with this character's own recipes, for the selected count.
   if E.CraftingPlan and row.recipe then b.route:Show() else b.route:Hide() end
   b.route:SetText(c.strategy == "cheapest" and ROUTE_CHEAPEST or ROUTE_BUY)
-  local plan = c.strategy == "cheapest" and E.CraftingPlan and row.recipe and c.context
-    and E.Crafting.Plan(row.recipe, c.context, c.count, { strategy = "cheapest" }) or nil
+  local cheapest = c.strategy == "cheapest" and E.CraftingPlan and row.recipe and c.context
+  b.routeChecking = cheapest and c.context:RouteChecking() or nil
+  local plan = cheapest and E.Crafting.Plan(row.recipe, c.context, c.count, { strategy = "cheapest" }) or nil
   b.plan = plan
   local output = row.output
   if output then
@@ -821,7 +828,9 @@ local function drawBuy(c, row)
   for _, part in ipairs(row.parts) do
     if part.unit then priced = priced + part.unit * part.count * c.count end
   end
-  if row.unpriced == 0 then
+  if row.costChecking or b.routeChecking then
+    b.total:SetText("Total: prices are being checked")
+  elseif row.unpriced == 0 then
     b.total:SetText("Total: " .. U.Money(priced))
   else
     b.total:SetText("Total unknown: " .. plural(row.unpriced, "reagent") .. " unpriced"
@@ -830,7 +839,9 @@ local function drawBuy(c, row)
   -- The selected destination's calculation, then the other one for comparison.
   local vendor = row.destination == "vendor"
   local calculation
-  if row.profit then
+  if row.checking or b.routeChecking then
+    calculation = "Profit: prices are being checked. It follows by itself."
+  elseif row.profit then
     local sale, cut, profit = E.Crafting.Sale(row, c.count)
     calculation = (vendor and ("Vendor sale: " .. U.Money(sale))
       or ("Sale: " .. U.Money(sale) .. " - " .. row.cut .. "% AH cut: " .. U.Money(cut)))
@@ -858,15 +869,17 @@ local function drawCraftRow(line, row, selected, showDemand)
   line.name:SetText(row.name)
   line.name:SetTextColor(unpack(selected and COLORS.accent or COLORS.text))
   -- An unknown cost says in its own column how many reagents have no price; the product's value still shows.
-  line.cost:SetText(row.cost and U.MoneyShort(row.cost) or (row.unpriced .. " unpriced"))
+  line.cost:SetText(row.cost and U.MoneyShort(row.cost) or (row.costChecking and "checking") or (row.unpriced .. " unpriced"))
   line.cost:SetTextColor(unpack(row.cost and COLORS.text or COLORS.muted))
   -- The value at the selected destination: the auction value, or the vendor's sell price.
-  local value = row.destination == "vendor" and row.vendorValue or (row.destination ~= "vendor" and row.value)
-  line.value:SetText(value and U.MoneyShort(value) or (row.destination == "vendor" and row.vendorPending and "checking" or "no price"))
+  local vendor = row.destination == "vendor"
+  local waiting = vendor and row.vendorPending or (not vendor and row.valueChecking)
+  local value = not waiting and (vendor and row.vendorValue or (not vendor and row.value))
+  line.value:SetText(value and U.MoneyShort(value) or (waiting and "checking" or "no price"))
   line.value:SetTextColor(unpack(value and COLORS.text or COLORS.muted))
   -- Profit per craft: a gain signed and green, a loss red, none muted.
   local profit = row.profit
-  line.profit:SetText(profit and ((profit > 0 and "+" or "") .. U.MoneyShort(profit) .. (row.oldQuote and " old" or "")) or "-")
+  line.profit:SetText(profit and ((profit > 0 and "+" or "") .. U.MoneyShort(profit) .. (row.oldQuote and " old" or "")) or (row.checking and "checking" or "-"))
   line.profit:SetTextColor(unpack(not profit and COLORS.muted or (profit > 0 and COLORS.accent) or (profit < 0 and WARN) or COLORS.text))
   if showDemand then
     line.change:SetText(row.paidUnits and tostring(row.paidUnits) or "Unknown")
@@ -921,7 +934,7 @@ local function refreshCrafting(c)
       U.RefreshCrafting()
     end)
   end
-  local rows = E.Crafting.Rank(all, { sort = c.sort, profitableOnly = c.profitable })
+  local rows, unranked = E.Crafting.Rank(all, { sort = c.sort, profitableOnly = c.profitable })
   local showDemand = c.sort == "demand" and E.Ledger and E.Ledger.PaidItemSummary
   if showDemand then
     local now, order = time(), {}
@@ -942,10 +955,14 @@ local function refreshCrafting(c)
   c.destButton:SetText(vendor and "Sell: vendor" or "Sell: AH")
   c.head.value:SetText(vendor and "Vendor price" or "Item value")
 
-  -- The chosen recipe stays chosen while it is filtered out of the list; without one, the first row is.
+  -- The chosen recipe stays chosen while it is filtered out of the list; without one, the first row is, and only shown
+  -- while the prices that order the list are being checked.
   local selected
   for _, r in ipairs(all) do if r.key == c.selected then selected = r end end
-  if not selected then selected = rows[1]; c.selected = selected and selected.key or nil end
+  if not selected then
+    selected = rows[1]
+    c.selected = not unranked and selected and selected.key or nil
+  end
 
   c.context = context
   local list = c.rows
@@ -953,9 +970,9 @@ local function refreshCrafting(c)
   for i, line in ipairs(list) do
     local row = rows[list.offset + i]
     line.row = row
-    if row then drawCraftRow(line, row, row.key == c.selected, showDemand); line:Show() else line:Hide() end
+    if row then drawCraftRow(line, row, row == selected, showDemand); line:Show() else line:Hide() end
   end
-  list.empty:SetText(#all == 0 and NO_RECIPES or NONE_PROFITABLE)
+  list.empty:SetText(#all == 0 and NO_RECIPES or (unranked and STILL_CHECKING) or NONE_PROFITABLE)
   if #rows == 0 then list.empty:Show() else list.empty:Hide() end
   if list.offset > 0 then list.up:Show() else list.up:Hide() end
   if list.offset + CRAFT_ROWS < #rows then list.down:Show() else list.down:Hide() end
@@ -1336,6 +1353,10 @@ buildCrafting = function(parent)
     if not (E.Shopping and b.row) then return end
     -- The cheapest route adds what it buys, already for every craft; buying all adds the reagents per craft.
     local plan = b.plan
+    if b.routeChecking then
+      c.added = "Not added: prices are being checked, so the cheapest route is not known yet."
+      return
+    end
     local parts, crafts = b.row.parts, c.count
     -- An incomplete route is not added: a partial list would look like everything needed.
     if plan and not plan.complete then
