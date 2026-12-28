@@ -284,6 +284,8 @@ function brokenCopy(copy: string | null): { at: number; text: string } | null {
 function sameJson(text: string, value: unknown): boolean {
   try { return JSON.stringify(JSON.parse(text)) === JSON.stringify(value); } catch { return false; }
 }
+/** Whether a read brought no usable file, though there may be one. A 404 (null) is an answer. */
+const unusable = (value: unknown) => value === PRIVATE_UNREACHABLE || value === PRIVATE_MALFORMED;
 
 /**
  * The private bucket from GAME_DATA_S3_ENDPOINT, GAME_DATA_BUCKET, GAME_DATA_ACCESS_KEY_ID and
@@ -297,6 +299,11 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
   if (!endpoint || !bucket || !accessKeyId || !secretAccessKey || !/^https?:\/\//.test(endpoint)) return null;
   const client = new AwsClient({ accessKeyId, secretAccessKey, service: "s3", region: env.GAME_DATA_REGION?.trim() || "auto" });
   const root = `${endpoint.replace(/\/+$/, "")}/${encodeURIComponent(bucket)}`;
+  /** Shares a file with a broken record as BROKEN, and leaves no copy of it that a reader accepts for the hour. */
+  async function shareBroken(path: string, at: number, text: string, generation: number): Promise<void> {
+    await writeEdgeFile(edge, bucket, `${path}${BROKEN}`, JSON.stringify({ at, text }), generation);
+    await writeEdgeFile(edge, bucket, path, "null", generation);
+  }
   async function get(path: string, parse?: (raw: unknown) => unknown, caller?: GameDataCaller): Promise<unknown | null> {
     const url = `${root}/${path}`;
     const key = parse ? `${url}${PARSED}` : url;
@@ -306,11 +313,12 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
       const short = hit?.value === null || hit?.value === PRIVATE_UNREACHABLE || hit?.value === PRIVATE_MALFORMED || hit?.distrusted;
       return hit && Date.now() - hit.at < (short ? RETRY_MS : REVALIDATE_SECONDS * 1000) ? hit : undefined;
     };
-    const keep = (entry: PrivateKept) => keepRead(kept, key, entry, reusable(), (v) => v === PRIVATE_UNREACHABLE);
+    const keep = (entry: PrivateKept) => keepRead(kept, key, entry, reusable(), unusable);
     // A file that holds only `null` is there, so it goes through `parse` too: null is kept for a file that is not.
     const parsed = (value: unknown) => (parse ? parse(value) : value);
     // The fetch keeps its whole timeout, also when the caller has less time left: a large file that arrives after this
-    // caller's answer still serves the next one.
+    // caller's answer still serves the next one. Reads of one file can therefore overlap: another starts when half the
+    // timeout has passed on the last one, and an earlier one may still be in progress.
     return readShared<unknown | null>(privateReads, key, FETCH_TIMEOUT_MS, PRIVATE_UNREACHABLE, () => reusable()?.value, async (_left, order) => {
       let value: unknown | null = null;
       // The location's shared copy first (game-data-edge-cache.ts): another isolate here may already have read the file.
@@ -345,9 +353,17 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
             outcome = value === PRIVATE_MALFORMED ? "MALFORMED" : "BUCKET";
             // Kept before the shared copy is written, so a slow write does not cost this caller the file. A read that a
             // later one overtook does not replace the shared copy either.
-            const newest = keep({ at: Date.now(), value, order });
+            const entry: PrivateKept = { at: Date.now(), value, order };
+            const newest = keep(entry);
             done = true;
-            if (newest && text && value !== PRIVATE_MALFORMED) await writeEdgeFile(edge, bucket, path, text, generation);
+            if (newest && text && value !== PRIVATE_MALFORMED) {
+              await writeEdgeFile(edge, bucket, path, text, generation);
+              // During the write, a reader may have found a broken record in this copy (`distrust` then saw no shared
+              // copy to replace), or a later read may have kept a newer file. Neither may leave this copy shared.
+              const now = kept.get(key);
+              if (entry.distrusted) await shareBroken(path, entry.at, text, generation);
+              else if (now && now !== entry) await writeEdgeFile(edge, bucket, path, "null", generation);
+            }
           } else {
             value = res.status === 404 ? null : PRIVATE_UNREACHABLE;
             outcome = res.status === 404 ? "MISSING" : "FAILED";
@@ -361,7 +377,7 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
       if (edge) logGameDataRead(path, outcome, caller);
       if (!done) keep(brokenAt === undefined ? { at: Date.now(), value, order } : { at: brokenAt, value, order, distrusted: true });
       // Another page's read may have found the file while this one failed.
-      const found = value === PRIVATE_UNREACHABLE ? reusable() : undefined;
+      const found = unusable(value) ? reusable() : undefined;
       return found ? found.value : value;
     });
   }
@@ -375,8 +391,7 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
       const text = hit ? await readEdgeFile(edge, bucket, path, generation) : null;
       // Only the copy this reader saw: another instance may have shared a corrected file since.
       if (!hit || !text || text === "null" || !sameJson(text, hit.value)) return;
-      await writeEdgeFile(edge, bucket, `${path}${BROKEN}`, JSON.stringify({ at: hit.at, text }), generation);
-      await writeEdgeFile(edge, bucket, path, "null", generation);
+      await shareBroken(path, hit.at, text, generation);
     },
   };
 }

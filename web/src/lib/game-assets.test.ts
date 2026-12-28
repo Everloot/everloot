@@ -7,7 +7,7 @@ import { CLIENT_BAGS } from "@/data/game-data/client-bags";
 import {
   pendingSiteAssets, privateReads,
   assetUrl, BANNER_MAP, buildFolder, classAndProfessionIcons, continentArt, creditWhat, emblems, FETCH_TIMEOUT_MS, forgetItemLevels, forgetPrivateReads, forgetSiteAssets, iconUrl,
-  instanceThumbs, isItemNamesFile, itemIconUrl, itemShard, itemTip, gameNameFor, launchArt, loadingArt, loadItemNames, loadItemLevels, readItemLevels, loadItemSetNames, loadItemTips,loadQuestNames, loadSpellNames, loadSiteAssets, parseSiteManifest, poiIcons, PRIVATE_MALFORMED, PRIVATE_UNREACHABLE, privateStoreFromEnv, raidArt, readItemTips, readQuestNames, readSpellNames, type ItemNames,
+  instanceThumbs, isItemNamesFile, itemIconUrl, itemShard, itemTip, gameNameFor, launchArt, loadingArt, loadItemNames, loadItemLevels, readItemNames, readItemLevels, loadItemSetNames, loadItemTips,loadQuestNames, loadSpellNames, loadSiteAssets, parseSiteManifest, poiIcons, PRIVATE_MALFORMED, PRIVATE_UNREACHABLE, privateStoreFromEnv, raidArt, readItemTips, readQuestNames, readSpellNames, type ItemNames,
 } from "./game-assets";
 import type { EdgeCacheStore } from "./cf-edge-cache";
 import { itemTipText, qualityColor, tipLines, tooltipMoney, WHY } from "./item-names";
@@ -960,6 +960,74 @@ describe("the private store's reads, when others wait on them", () => {
     bad.finish({}, 503);
     expect(await badRead).toBe(kept);
     expect(await bad.store.read(path)).toBe(kept);
+  });
+
+  /** A shared cache that keeps copies; the first write of `slow` waits for `release`. */
+  const slowEdge = (slow: string) => {
+    const copies = new Map<string, Response>();
+    let release!: () => void;
+    let held: Promise<void> | null = new Promise<void>((r) => { release = r; });
+    const isSlow = (url: string) => new URL(url).pathname.endsWith(slow);
+    const writes: string[] = [];
+    const put = async (req: Request, copy: Response) => {
+      const wait = isSlow(req.url) ? held : null;
+      if (isSlow(req.url)) { held = null; writes.push(req.url); }
+      if (wait) await wait;
+      copies.set(req.url, copy.clone());
+    };
+    const edge = { match: async (req: Request) => copies.get(req.url)?.clone(), put } as unknown as EdgeCacheStore;
+    const text = async (is: (url: string) => boolean) => { const url = [...copies.keys()].find(is); return url ? copies.get(url)!.clone().text() : null; };
+    return { edge, writes, release, copy: () => text(isSlow), broken: () => text((url) => decodeURIComponent(new URL(url).pathname).endsWith(`${slow}#broken`)) };
+  };
+
+  test("a shard found broken while its shared copy is still being written does not stay shared", async () => {
+    const slow = slowEdge("/items/0.json"), broken = { 9: { malformed: true } };
+    const fetcher = vi.fn(async (req: Request) => Response.json(new URL(req.url).pathname.endsWith("/items.json") ? itemIndex : broken));
+    const store = privateStoreFromEnv(env, fetcher as unknown as typeof fetch, slow.edge)!;
+    const assets = parseSiteManifest(siteManifest, BASE);
+    const first = readItemTips(assets, [9], store);
+    await vi.waitFor(() => expect(slow.writes).toHaveLength(1));
+    // This page has the file from the kept copy, finds the broken record and marks it before the shared copy exists.
+    expect((await readItemTips(assets, [9], store)).degraded).toBe(true);
+    expect(await slow.copy()).toBeNull();
+    slow.release();
+    expect((await first).degraded).toBe(true);
+    expect(await slow.copy()).toBe("null");
+    expect(JSON.parse((await slow.broken())!)).toMatchObject({ text: JSON.stringify(broken) });
+  });
+
+  test("a shared copy whose write ends after a later read kept a newer file does not stay shared", async () => {
+    const slow = slowEdge("/items.json"), first = held(slow.edge), second = held(slow.edge);
+    const old = first.store.read(path);
+    await called(first.fetcher);
+    const next = second.store.read(path);
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS / 2 + 1);
+    await called(second.fetcher);
+    first.finish({ ...itemIndex, older: true });
+    await vi.waitFor(() => expect(slow.writes).toHaveLength(1));
+    second.finish(itemIndex);
+    expect(await next).toEqual(itemIndex);
+    expect(JSON.parse((await slow.copy())!)).toEqual(itemIndex);
+    slow.release();
+    expect(await old).toEqual({ ...itemIndex, older: true });
+    // No file is shared, so the next instance asks the bucket.
+    expect(await slow.copy()).toBe("null");
+  });
+
+  test("a later read that finds a file of the wrong shape does not replace a good names file, and answers with it", async () => {
+    const good = held(), wrong = held();
+    const names = { schema: "everloot.item-names/1", build: { version: "1.60.1.70450" }, wiki: { name: "Warcraft Wiki", url: "https://warcraft.wiki.gg", licence: "CC-BY-SA-4.0" }, names: { "9": { n: "Fixture", q: 1 } } };
+    const first = readItemNames("1.60.1.70450", BASE, good.store);
+    await called(good.fetcher);
+    const second = readItemNames("1.60.1.70450", BASE, wrong.store);
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS / 2 + 1);
+    await called(wrong.fetcher);
+    good.finish(names);
+    const valid = await first;
+    expect(valid).toMatchObject({ version: "1.60.1.70450" });
+    wrong.finish({ wrong: true });
+    expect(await second).toBe(valid);
+    expect(await readItemNames("1.60.1.70450", BASE, wrong.store)).toBe(valid);
   });
 
   test("a slow write of the shared copy does not cost the page its file", async () => {
