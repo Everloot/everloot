@@ -45,7 +45,12 @@ export const loadRanks = cache((region: string, slug: string): Promise<ArmoryRan
 export const loadRankHistory = cache(async (region: string, slug: string): Promise<ArmoryRankSnapshot[]> =>
   await armoryStore().rankHistory?.(region, slug).catch(sideReadFallback([] as ArmoryRankSnapshot[])) ?? []);
 
-export const loadProgression = cache((region: string, slug: string) => loadCharacterProgression(region, slug));
+/** Kills that could not be read leave a page that says so: marked degraded, so the edge cache drops that copy soon. */
+export const loadProgression = cache(async (region: string, slug: string) => {
+  const progression = await loadCharacterProgression(region, slug);
+  if (progression.dungeons.unavailable) sideReads().failed = true;
+  return progression;
+});
 
 /** Achievement category names come from player reports only (the game files carry the id); none read leaves "Other". */
 async function loadCategories(c: ArmoryCharacter): Promise<Map<number, string>> {
@@ -97,7 +102,8 @@ function historyRanks(c: ArmoryCharacter, ranks: ArmoryRank[]): HistoryRank[] {
 
 /**
  * Every rank but the play-history ones shows as a badge under the facts strip, scoped by region and ruleset, in the
- * same words as every other rank (rankText: the tie count and top share once the database returns them).
+ * same words as every other rank (rankText: the tie count and top share once the database returns them). `c` is the
+ * character with trusted numbers only (withFileLevels): a gear rank by a wrong total is as wrong as the total (#2184).
  */
 export function rankBadges(c: ArmoryCharacter, ranks: ArmoryRank[], history: readonly ArmoryRankSnapshot[] = []): RankBadge[] {
   return shownRanks(c, ranks).flatMap((r) => {

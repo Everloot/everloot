@@ -208,7 +208,7 @@ test("/wow-forever quotes only the source, shows the checked-on date and links t
   expect(visible(html)).toContain("Checked on October 17, 2026");
   expect(html).toContain(`href="${LAUNCH.sourceUrl}"`);
   expect(visible(html)).toContain("What is WoW: Forever?");
-  expect(visible(html)).toContain("When does WoW: Forever launch?");
+  expect(visible(html)).toContain("When did WoW: Forever launch?");
   // One block: the page and the game it is about (its own test below); no claim of its own beyond that.
   expect(blocks(html).map((b) => b["@type"])).toEqual(["WebPage"]);
 });
@@ -233,7 +233,9 @@ test("/wow-forever shows Blizzard's race and class tables with the new combinati
   // Per faction: who can be what, then the racial traits.
   expect(races.match(/<table/g)).toHaveLength(4);
   const tables = races.match(/<table[\s\S]*?<\/table>/g)!.join("");
-  expect(tables.match(/>New</g)).toHaveLength(NEW_COMBOS.length);
+  // Once in the wide table's cell and once in the phone line that stands in for it.
+  expect(tables.match(/<span class="block text-center"><span[^>]*>New</g)).toHaveLength(NEW_COMBOS.length);
+  expect(tables.match(/<li[^>]*>[^<]+<span[^>]*>New</g)).toHaveLength(NEW_COMBOS.length);
 });
 
 test("/methodology states the three-installs rule, unrecorded is not zero, and links the data policy", async () => {

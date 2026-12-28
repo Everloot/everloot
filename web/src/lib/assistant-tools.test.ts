@@ -1,3 +1,7 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { ExtraTool } from "@kb/mcp-server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { approvableScopes, grantedParts, hasScope, requestedScopes, supportedScopes } from "./assistant-oauth";
 import { chosenParts, consentParams } from "./assistant-oauth-routes";
@@ -31,6 +35,28 @@ const run = async (scopes: string[], name: string, args: unknown = {}) => {
   return typeof answer === "string" ? JSON.parse(answer) : answer.structured;
 };
 const bags = { location: "bags" as const, capturedAt: "2026-12-18T10:00:00.000Z", items: [{ itemId: 2589, count: 5 }] };
+
+/** Calls a tool through a real MCP client, which rejects structured content its output schema does not allow. */
+async function throughClient(tool: ExtraTool, args: Record<string, unknown> = {}) {
+  const server = new McpServer({ name: "test", version: "1.0.0" });
+  server.registerTool(tool.name, { description: tool.def.description, inputSchema: tool.def.inputSchema, outputSchema: tool.def.outputSchema },
+    async (input: unknown) => {
+      const answer = await tool.handler(input);
+      return typeof answer === "string" ? { content: [{ type: "text" as const, text: answer }] }
+        : { content: [{ type: "text" as const, text: answer.text }], structuredContent: answer.structured as Record<string, unknown> };
+    });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverSide);
+  const client = new Client({ name: "test", version: "1.0.0" });
+  await client.connect(clientSide);
+  try {
+    await client.listTools(); // the client checks structured content only against output schemas it has listed
+    const result = await client.callTool({ name: tool.name, arguments: args });
+    return result.structuredContent;
+  } finally { await client.close(); }
+}
+const viaClient = (scopes: string[], name: string, args: Record<string, unknown> = {}) =>
+  throughClient(assistantTools(grant(scopes)).find((entry) => entry.name === name)!, args);
 
 beforeEach(() => {
   vi.stubEnv("EVERLOOT_CHARACTER_LINKS", "1");
@@ -147,6 +173,35 @@ test("combat history pages with the cursor it returned and refuses a made-up one
   expect(await run(["read:combat"], "my_combat_history")).toEqual({ character: ilyra, enabled: true, entries: [], next: null });
   expect(reads.combat).toHaveBeenCalledWith(user, link, undefined);
   await expect(run(["read:combat"], "my_combat_history", { before: "not-a-cursor" })).rejects.toThrow(/next value/);
+});
+
+test("every private tool declares its answer, and each answer shape passes an MCP client's output check", async () => {
+  vi.stubEnv("EVERLOOT_COMBAT_HISTORY", "1");
+  for (const tool of assistantTools(grant(["read:character", "read:inventory", "read:combat"]))) expect(tool.def.outputSchema).toBeDefined();
+  reads.character.mockResolvedValueOnce({ character: { id: link }, details: { gold: 1 }, blizzardCredit: "Data from Blizzard Entertainment" })
+    .mockResolvedValueOnce({ character: { id: link }, progression: { titles: [] } })
+    .mockResolvedValueOnce({ character: { id: link }, sources: { armoryFetchedAt: null, latestCombatAt: null } });
+  expect(await viaClient(["read:character"], "my_character")).toMatchObject({ details: { gold: 1 } });
+  expect(await viaClient(["read:character"], "my_character", { section: "progression" })).toMatchObject({ progression: { titles: [] } });
+  expect(await viaClient(["read:character"], "my_character", { section: "sources" })).toMatchObject({ sources: { armoryFetchedAt: null } });
+
+  reads.inventory.mockResolvedValue({ grantedAt: "2026-12-18T09:00:00.000Z", locations: [bags] });
+  expect(await viaClient(["read:inventory"], "my_inventory")).toMatchObject({ available: true, notCaptured: ["bank"] });
+  expect(await viaClient(["read:inventory"], "my_inventory", { itemId: 2589 })).toMatchObject({ itemId: 2589 });
+  expect(await viaClient(["read:stock"], "my_item_stock", { itemId: 2589 })).toMatchObject({ available: true });
+  reads.market.mockResolvedValue({ state: null, dataAsOf: null });
+  expect(await viaClient(["read:inventory"], "my_sell_advice")).toMatchObject({ available: true, connected: false });
+  const { emptyMarket } = await import("@kb/market");
+  reads.market.mockResolvedValue({ state: emptyMarket(), dataAsOf: "2026-12-18T11:00:00.000Z" });
+  expect(await viaClient(["read:inventory"], "my_sell_advice")).toMatchObject({ connected: true, notes: expect.any(Array) });
+  reads.inventory.mockResolvedValue({ grantedAt: null, locations: [] });
+  expect(await viaClient(["read:inventory"], "my_inventory")).toMatchObject({ available: false, reason: expect.any(String) });
+  expect(await viaClient(["read:inventory"], "my_sell_advice")).toMatchObject({ available: false });
+
+  reads.combat.mockResolvedValue({ enabled: true, revision: 1, acceptAfter: null, entries: [], next: null });
+  expect(await viaClient(["read:combat"], "my_combat_history")).toMatchObject({ enabled: true, entries: [] });
+  reads.combat.mockResolvedValue({ enabled: false, revision: 2, acceptAfter: null, entries: [], next: null });
+  expect(await viaClient(["read:combat"], "my_combat_history")).toMatchObject({ available: false });
 });
 
 test("a paused combat history is hidden from assistants, entries and last date alike, until the player resumes it", async () => {

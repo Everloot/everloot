@@ -408,6 +408,20 @@ export function newestScanDay(rows: readonly { value: { day: string } }[]): stri
   return newest;
 }
 
+/** A price whose newest public scan is more than this many UTC days old is marked as an old one in the price lists. */
+export const OLD_PRICE_DAYS = 7;
+export const isOldPrice = (day: string, now: Date): boolean => todayNumber(now) - dayNumber(day) > OLD_PRICE_DAYS;
+
+/** The board with the newest public scan, the one with more items when two share the day; null with no prices at all. */
+export function freshestBoard<B extends { rows: readonly { value: { day: string } }[]; items: number }>(boards: readonly B[]): B | null {
+  let best: { board: B; day: string } | null = null;
+  for (const board of boards) {
+    const day = newestScanDay(board.rows);
+    if (day !== null && (best === null || day > best.day || (day === best.day && board.items > best.board.items))) best = { board, day };
+  }
+  return best?.board ?? null;
+}
+
 /** Whole UTC days without any scan, on any realm, before the Auction House pages say community scans are paused. */
 export const SCANS_PAUSED_DAYS = 3;
 const newestAnywhereMemo = new WeakMap<MarketState, string | null>();

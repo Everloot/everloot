@@ -5,6 +5,7 @@ import { AssistantMessage, pageKind } from "./Message";
 import { searchOnly } from "@/lib/chat/agent";
 import { NO_RECORDED_ANSWER_ES } from "@/lib/chat/evidence";
 import { itemQuery } from "@/lib/chat/items";
+import { composerSuggestion } from "@/lib/chat/follow-ups";
 
 const ICON = "https://assets.everloot.app/b/icons/warrior.webp";
 
@@ -85,6 +86,32 @@ test("a saved Spanish gap still labels both archive links as related", () => {
   expect(html).toContain("Fuentes relacionadas (2)");
   expect(html).toContain('aria-label="Fuentes relacionadas"');
   expect(html).not.toContain("From Everloot");
+});
+
+test("a Spanish model reply localizes sources and actions without changing its links", () => {
+  const html = renderToStaticMarkup(<AssistantMessage spanish onSave={() => {}} m={{
+    role: "assistant", at: "", text: "Lakeshire tiene un punto de vuelo.", model: "m", steps: [{ tool: "answer_sources", input: "", chars: 0 }],
+    pages: ["https://everloot.app/map?zone=1433"], sources: ["https://example.test/spanish-source"],
+  }} />);
+  expect(html).toContain("Fuentes (2)");
+  expect(html).toContain('aria-label="Fuentes"');
+  expect(html).toContain("De Everloot");
+  expect(html).toContain("Cita");
+  expect(html).toContain("se abre en otra pestaña");
+  expect(html).toContain("1 consulta");
+  expect(html).toContain("Copiar");
+  expect(html).toContain("Guardar en el proyecto");
+  expect(html).toContain('href="https://example.test/spanish-source"');
+});
+
+test("a contextual Spanish suggestion names the NPC resolved by the lookup", () => {
+  const reply = {
+    role: "assistant" as const, at: "", model: null, pages: [], sources: [],
+    text: `${NO_RECORDED_ANSWER_ES}\n- **Warcraft Wiki 2023, puede diferir de WoW: Forever:** Hogger.`,
+    steps: [{ tool: "answer_sources", input: '{"question":"What level is Hogger now?"}', chars: 0 }],
+  };
+  expect(composerSuggestion(reply, "¿De qué nivel es ahora?")).toEqual({ text: "¿Qué dice la Warcraft Wiki de 2023 sobre Hogger?", spanish: true });
+  expect(composerSuggestion({ ...reply, steps: [] }, "¿De qué nivel es ahora?")).toBeUndefined();
 });
 
 test("a Spanish source-only answer keeps an unconfirmed game-file level distinct from the archive claim", async () => {

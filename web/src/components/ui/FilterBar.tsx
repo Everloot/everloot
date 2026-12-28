@@ -38,11 +38,17 @@ export interface FilterBarProps {
 
 const control = "ctl inline-flex items-center gap-1.5 whitespace-nowrap border px-3";
 const idle = "border-edge text-fg-2 hover:border-fg-2 hover:text-fg";
-const lit = "border-accent text-fg";
+/** On: an accent edge and tint; each control adds a ticked box or the chosen value, so colour is never the only sign. */
+const lit = "border-accent bg-accent/[0.14] text-fg";
 
 // Points up while its own <details> is open (a menu inside the phone sheet does not follow the sheet).
 function Chevron() {
   return <Icon name="chevron" className="text-muted [[open]>summary>&]:rotate-180" />;
+}
+
+/** The square box of a choice that is on or off, ticked when on. Square, since a round one reads as "pick one". */
+function Box({ on }: { on: boolean }) {
+  return <span aria-hidden="true" className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[2px] border ${on ? "border-accent bg-accent text-bg" : "border-edge"}`}>{on && <Icon name="check" />}</span>;
 }
 
 function Menu({ c: given, rel }: { c: Extract<FilterControl, { type: "menu" }>; rel?: string }) {
@@ -63,9 +69,10 @@ function Menu({ c: given, rel }: { c: Extract<FilterControl, { type: "menu" }>; 
           <li key={i}>
             {/* Short shared classes (globals.css): a bar holds dozens of these choices. */}
             <Link href={o.href} rel={rel} aria-current={o.on ? "true" : undefined} className="fm-opt">
-              {c.multi && <span aria-hidden="true" className={`h-3.5 w-3.5 shrink-0 rounded-control border ${o.on ? "border-accent bg-accent" : "border-edge"}`} />}
+              {c.multi && <Box on={o.on} />}
               <span className={["fm-lbl", o.on && !c.multi ? "text-fg" : "", o.className ?? ""].filter(Boolean).join(" ")} style={o.style}>{o.label}</span>
               {o.count !== undefined && <span className="tabular-nums text-muted">{o.count.toLocaleString("en-US")}</span>}
+              {o.on && !c.multi && <Icon name="check" className="shrink-0 text-accent" />}
               {o.on && <span className="sr-only">(selected)</span>}
             </Link>
           </li>
@@ -90,7 +97,7 @@ function FilterSearch({ search }: { search: NonNullable<FilterBarProps["search"]
         placeholder={search.placeholder}
         className={`ctl w-full min-w-0 border bg-panel px-3 text-fg placeholder:text-muted focus:border-accent focus:outline-none sm:w-44 ${search.value ? "border-accent" : "border-edge"}`}
       />
-      <button type="submit" className={`${control} ${idle} ml-1 shrink-0 bg-panel focus-visible:border-accent`}>{search.submitLabel ?? "Filter"}</button>
+      <button type="submit" className="btn btn-sm ml-2 shrink-0 max-sm:min-h-11">{search.submitLabel ?? "Search"}</button>
     </form>
   );
 }
@@ -104,9 +111,9 @@ function Controls({ search, controls, active, clearHref, nofollow }: FilterBarPr
         // Keyed on its choices, so after a client-side navigation the menu comes back closed.
         ? <Menu key={`${c.key}-${c.options.map((o) => Number(o.on)).join("")}`} c={c} rel={rel} />
         : <Link key={c.key} href={c.href} rel={rel} aria-current={c.on ? "true" : undefined} className={`${control} ${c.on ? lit : idle}`}>
-            <span aria-hidden="true" className={`h-3 w-3 shrink-0 rounded-control border ${c.on ? "border-accent bg-accent" : "border-edge"}`} />{c.label}
+            <Box on={c.on} />{c.label}
           </Link>)}
-      {active > 0 && <Link href={clearHref} rel={rel} className="ctl inline-flex items-center px-2 text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Clear filters</Link>}
+      {active > 0 && <Link href={clearHref} rel={rel} className="ctl inline-flex items-center px-2 text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Clear {active} {active === 1 ? "filter" : "filters"}</Link>}
     </>
   );
 }
@@ -123,7 +130,8 @@ export function FilterMenu({ label, control }: { label: string; control: Extract
 /**
  * The filter row above a database list: one wrapping row of 32 px dropdown buttons and toggles, every choice a
  * link (the filters live in the URL, so a view can be shared and works without JavaScript). Below 640 px the
- * controls fold into one "Filters (n)" button that opens them as a sheet; the aside and a pinned search stay in view.
+ * controls fold into one "Filters (n)" button that opens them as a sheet; the current order, the aside and a pinned
+ * search stay in view.
  *
  * The controls are drawn once for both widths. The phone sheet is a checkbox and its label (a closed <details>
  * cannot be shown by CSS in every browser we support): checked, or from 640 px, the same row shows. Without
@@ -131,6 +139,9 @@ export function FilterMenu({ label, control }: { label: string; control: Extract
  */
 export default function FilterBar(props: FilterBarProps) {
   const { label, active, aside, search } = props;
+  // The order the list is in, beside the phone button that folds the Sort menu away.
+  const sort = props.controls.find((c) => c.type === "menu" && c.key === "sort");
+  const order = sort?.type === "menu" ? sort.options.find((o) => o.on)?.label : undefined;
   const sheetActive = active - Number(Boolean(search?.visibleOnMobile && search.value));
   const sheet = `filter-sheet-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
@@ -140,6 +151,7 @@ export default function FilterBar(props: FilterBarProps) {
       <label htmlFor={sheet} className={`${control} cursor-pointer select-none peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent sm:hidden ${sheetActive ? lit : idle}`}>
         Filters{sheetActive > 0 && <span className="tabular-nums"> ({sheetActive})</span>}<Icon name="chevron" className="text-muted [:checked+label>&]:rotate-180" />
       </label>
+      {order && <span data-filter-order className="min-w-0 text-meta text-muted sm:hidden">Sort: <span className="text-fg-2">{order}</span></span>}
       <div id={`${sheet}-panel`} data-filter-sheet-panel className="pop hidden w-full flex-wrap gap-2 rounded-control border border-line bg-panel p-2 peer-checked:flex sm:contents">
         <Controls {...props} />
         {props.children}

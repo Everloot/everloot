@@ -356,11 +356,12 @@ const CORPUS = {
   "wow-forever-drakefire-amulet-onyxia-attunement-guide": "f3d9126d1989423bbd1e58d171d651c0bc8c8568ea3b8e961bdf6117863a5d7b",
   "wow-forever-raid-nerfs-loot-buffs-healer-tuning": "579d429df12c60364441adf7d2e89b71bb31a47d7a764bb0500f378694efafa0",
   "wow-forever-mining-guide-pyrite-drop-rates": "c0bf1025ed71f4f557320f2db2093027e417c97fd9fd890ad6674ecf0ef2e26f",
-  "wow-forever-level-60-census-leveling-pace": "47449ed931e1ef296b7b4ef85d9df39da8f6a2514e5aa43b78ed3f19dfdb522e"
+  "wow-forever-level-60-census-leveling-pace": "47449ed931e1ef296b7b4ef85d9df39da8f6a2514e5aa43b78ed3f19dfdb522e",
+  "wow-forever-mage-buffs-dec-22-hotfix-recap": "de2b6ebdd6ade2de901efc00c199afb8c667280ca2080a6c2009324d37a2a052"
 };
 
-test("the reviewed 28-post corpus retains its source and hero across news surfaces", async () => {
-  vi.setSystemTime(new Date("2026-12-20T16:31:00Z"));
+test("the reviewed 29-post corpus retains its source and hero across news surfaces", async () => {
+  vi.setSystemTime(new Date("2026-12-22T16:31:00Z"));
   const dir = fileURLToPath(new URL("../../../../kb/news/", import.meta.url));
   vi.stubEnv("NEWS_DIR", dir); vi.stubEnv("WIKI_DIR", WIKI);
   vi.stubEnv("NEXT_PUBLIC_ADSENSE_CLIENT", "ca-pub-test");
@@ -369,7 +370,7 @@ test("the reviewed 28-post corpus retains its source and hero across news surfac
   const posts = publishedPosts(news, new Date());
   const slugs = Object.keys(CORPUS).sort();
   expect(posts.map((p) => p.slug).sort()).toEqual(slugs);
-  expect(posts.filter((p) => p.hero)).toHaveLength(28);
+  expect(posts.filter((p) => p.hero)).toHaveLength(29);
   const { default: NewsArticle, generateStaticParams } = await import("./[slug]/page");
   const { default: NewsHub } = await import("./page");
   const { GET } = await import("./feed.xml/route");
@@ -377,9 +378,9 @@ test("the reviewed 28-post corpus retains its source and hero across news surfac
   const hub = renderToStaticMarkup(await NewsHub());
   const rss = await (await GET()).text();
   const sitemap = newsSitemapPaths(news, new Date()).map((p) => p.path);
-  expect(hub.match(/data-news-post=/g)).toHaveLength(28);
-  expect(rss.match(/<item>/g)).toHaveLength(28);
-  expect(sitemap).toHaveLength(29);
+  expect(hub.match(/data-news-post=/g)).toHaveLength(29);
+  expect(rss.match(/<item>/g)).toHaveLength(29);
+  expect(sitemap).toHaveLength(30);
   expect(hub).not.toContain("data-ad-slot");
   for (const post of posts) {
     const source = readFileSync(join(dir, `${post.slug}.md`), "utf8").replace(/\r\n/g, "\n");

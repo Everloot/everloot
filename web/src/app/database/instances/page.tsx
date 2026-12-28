@@ -21,6 +21,7 @@ import { byRank, countBy, facetRows, flag, LEVEL_BRACKETS, nameMatches, Respelle
 import { ANNOUNCED_DUNGEONS, ANNOUNCEMENT } from "./announced-dungeons";
 import { DRAKEFIRE_AMULET_PATH, ONYXIA_RAID_ID, ONYXIA_RAID_LEVEL, ONYXIA_RAID_SIZE, onyxiaAttunementHref } from "@/lib/onyxia-attunement";
 import { ENTRY_UNVERIFIED, FOREVER_RAIDS, NO_ATTUNEMENT, RAID_LAUNCH_SOURCE, RAID_PREP } from "@/lib/forever-raids";
+import { segment, SEGMENTS } from "@/components/ui/Segmented";
 import { INSTANCE_SORT_KEYS } from "@/lib/database-filters";
 import { instanceListHref as href } from "../list-hrefs";
 
@@ -172,6 +173,8 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
     if (listed) return `${listed} ${listed === 1 ? "boss" : "bosses"} in game files`;
     return seen.unreachable ? "Boss reports unavailable" : "Bosses unrecorded";
   };
+  const someEntrance = rows.some((r) => r.record?.confirmed.length);
+  const fromFiles = shown.some(({ record: r }) => r && (r.statisticBoss || (!r.bosses.length && bossRows(r).length > 0)));
   const columns: Column<Listing>[] = [
     { key: "name", header: "Name", sortable: true, cell: ({ record: r, announcement }) => {
       if (!r) return (
@@ -214,10 +217,8 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
       return at ? <>{at.href ? <Link prefetch={false} href={at.href} className={link}>{at.name}</Link> : at.name}
         {isAnnouncedZone(r) && <span className="ml-1 text-meta text-muted">announced</span>}</> : dash;
     } },
-    { key: "confirmed", header: "Entrance confirmed", numeric: true, cell: (r) => {
-      if (r.record?.confirmed.length || q.newOnly) return entranceCoverage(r);
-      return seen.unreachable ? PLACEHOLDER : dash;
-    } },
+    // Left out while no instance in the list has one: a column of dashes says less than the one line under the table.
+    ...(someEntrance || q.newOnly ? [{ key: "confirmed", header: "Entrance confirmed", numeric: true, cell: (r: Listing) => r.record?.confirmed.length || q.newOnly ? entranceCoverage(r) : dash }] : []),
     // A published prep page where one binds the instance; for a raid, the raid builder as well.
     { key: "guide", header: "Guide", cell: ({ record, announcement }) => {
       const prep = record && guides?.get(record.instanceMapId);
@@ -283,9 +284,9 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
       <article>
         <DataTitle title="Dungeons and raids" meta={!q.newOnly && extra > 0 && !seen.unreachable ? `${placed} in game files · ${extra} from player reports only` : undefined} aside={strip} trail={trailFor(META.path) ?? undefined} />
         {seen.unreachable && <p className="mb-2 text-meta text-warning">{STORAGE_UNREACHABLE}</p>}
-        <nav aria-label="Instance views" className="mb-2 flex flex-wrap gap-2">
-          <Link prefetch={false} href={here({ newOnly: undefined })} aria-current={!q.newOnly ? "page" : undefined} className={`ctl inline-flex items-center border px-3 ${q.newOnly ? "border-edge text-fg-2" : "border-accent text-fg"}`}>Database records</Link>
-          <Link prefetch={false} href={here({ newOnly: true })} aria-current={q.newOnly ? "page" : undefined} className={`ctl inline-flex items-center border px-3 ${q.newOnly ? "border-accent text-fg" : "border-edge text-fg-2"}`}>New in Forever</Link>
+        <nav aria-label="Instance views" className={`mb-2 inline-flex ${SEGMENTS}`}>
+          <Link prefetch={false} href={here({ newOnly: undefined })} aria-current={!q.newOnly ? "page" : undefined} className={segment(!q.newOnly)}>Database records</Link>
+          <Link prefetch={false} href={here({ newOnly: true })} aria-current={q.newOnly ? "page" : undefined} className={segment(Boolean(q.newOnly))}>New in Forever</Link>
         </nav>
         <section aria-labelledby="raids-opening" data-raids-opening className="mb-4">
           <Card>
@@ -319,8 +320,8 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
           label="Instance filters"
           search={{ action: META.path, value: q.q, placeholder: "Name or id", label: "Filter by name or id", keep }}
           controls={controls}
-          active={activeFilters(q) - Number(Boolean(q.newOnly))}
-          clearHref={here({ q: undefined, level: undefined, zone: undefined, type: undefined })}
+          active={activeFilters(q)}
+          clearHref={clearHref}
         />
         {respelled && rows.length > 0 && <Respelled q={respelled} />}
         <div className="mt-2">
@@ -354,6 +355,8 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
           <ListNote>
             {q.newOnly && <>Announced ranges and zones come from <a href={ANNOUNCEMENT} className={link}>Blizzard’s dungeon overview</a>. </>}
             Game-file levels are shown where available. Entrances and bosses are confirmed when three installs agree.
+            {!seen.unreachable && !q.newOnly && !someEntrance && rows.length > 0 && " No entrance listed here is confirmed yet."}
+            {fromFiles && <>{" "}<Badge tone="files" /> marks a name or a count from the game files that players have not confirmed yet.</>}
             {!seen.unreachable && " Bosses reads 7 of 8 when 3 installs confirm 7 of the 8 bosses the instance's page lists."}
             {!q.newOnly && countNote && <span data-instance-count-note>{` Of the ${all.length} instances, ${countNote}`}</span>}
           </ListNote>

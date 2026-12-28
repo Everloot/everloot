@@ -36,6 +36,12 @@ test("agreed numbers replace their placeholders, the reasons that no longer appl
   expect(sword.lines).toContain("+[?] Stamina");
 });
 
+test("an unconfirmed number says how many players saw it, in the line and in the note under the box", () => {
+  const got = withReported(itemTipText(shard0["25"]), { shown: [], unconfirmed: [fact({ fact: "damage_per_second", value: 13.8, reporters: 1 })], contested: [] });
+  expect(got.lines).toContain("(13.8 damage per second) (unconfirmed, seen by 1 player)");
+  expect(got.why).toContain("13.8 damage per second (unconfirmed, seen by 1 player): reported by 1 install, last seen 2026-11-05, build 1.60.1.70450.");
+});
+
 test("a line the files did not print goes where the game prints it; a contested line keeps its [?] and says why", () => {
   const shield = itemTipText({ ...shard0["9"], c: 4, sc: 6, s: 14, st: [7, 6], r: 20 });
   expect(shield.lines.slice(0, 4)).toEqual(["Off Hand · Shield", "[?] Armor", "+[?] Stamina", "+[?] Spirit"]);

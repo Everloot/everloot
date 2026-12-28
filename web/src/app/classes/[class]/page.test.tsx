@@ -58,7 +58,7 @@ test("with no reviewed guide the hub shows the shared empty state for its class;
   // The words are guides-empty.test.tsx's; here, that the hub renders it for this class.
   const empty = await render();
   expect(empty).toContain("data-guides-empty");
-  expect(empty).toContain(`No ${name} guide is reviewed yet.`);
+  expect(empty).toContain(`We don&#x27;t have a ${name} guide yet.`);
   hubData.guides = [GUIDE];
   const html = await render();
   expect(html).not.toContain("data-guides-empty");
@@ -75,8 +75,9 @@ test("an address that is not a catalog class is a 404 and stays out of search", 
 test("the title carries the game's class icon and the trees their icons when the asset folder has them, and none without it", async () => {
   const plain = await render();
   expect(plain).not.toContain("<img");
-  assets.value = { classes: new Map([[slug, { name, icon: "https://assets.test/icons/class.webp", trees: [{ name: null, icon: "https://assets.test/icons/tree.webp" }] }]]) };
+  assets.value = { classes: new Map([[slug, { name, icon: "https://assets.test/icons/class.webp", trees: [{ name: null, icon: "https://assets.test/icons/tree.webp" }] }]]), professions: new Map([["alchemy", { icon: "https://assets.test/icons/profession.webp" }]]) };
   const html = await render();
   expect(/<header[\s\S]*?<\/header>/.exec(html)?.[0]).toContain('src="https://assets.test/icons/class.webp"');
   expect(html).toContain('src="https://assets.test/icons/tree.webp"');
+  expect(html.split('src="https://assets.test/icons/profession.webp"')).toHaveLength(2);
 });

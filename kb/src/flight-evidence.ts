@@ -1,4 +1,5 @@
 import { SITE } from "@everloot/protocol";
+import { readFrenchLookup } from "./french.js";
 import { allTerms } from "./search.js";
 import { worldToZone, zoneAt, zoneTable, zoneToWorld } from "./world-coords.js";
 import { WorldMapData } from "./world-map-data.js";
@@ -20,8 +21,9 @@ function flightMapLink(zones: ReturnType<typeof zoneTable>, mapId: number, node:
 }
 
 /** Look up a named flight master, or a faction's flight points for one released zone. */
-export function flightPathClaim(question: string, map: FlightMap): { claim: string; url: string; language?: "es" } | undefined {
-  const query = allTerms(question).replace(/\b(?:world of warcraft|wow) forever$/, "").trim();
+export function flightPathClaim(question: string, map: FlightMap): { claim: string; url: string; language?: "es" | "fr" } | undefined {
+  const french = readFrenchLookup(question);
+  const query = allTerms(french?.intent === "flight" ? french.query : question).replace(/\b(?:world of warcraft|wow) forever$/, "").trim();
   const hidden = map.heldBackZones.map((zone) => zone.name.toLowerCase());
   const hiddenNode = (node: FlightMap["flightNodes"][number]) => hidden.some((name) => node.name.toLowerCase().includes(name));
   const named = DESTINATION.exec(query);
@@ -35,6 +37,13 @@ export function flightPathClaim(question: string, map: FlightMap): { claim: stri
     if (!zone) return;
     const sides = ["alliance", "horde"].filter((side) => nodes.some((n) => n.faction === side || n.faction === "both"));
     const url = nodes.length === 1 ? flightMapLink(zones, zone.mapId, node) : `${SITE}/map?zone=${zone.mapId}`;
+    if (french?.intent === "flight") {
+      const faction = sides.map((side) => side === "horde" ? "la Horde" : "l\u2019Alliance").join(" et ");
+      return {
+        claim: `${nodeName(node.name)} : point de vol à ${zone.name}${faction ? ` pour ${faction}` : ""}. Tu peux l\u2019utiliser si tu l\u2019as débloqué et s\u2019il figure sur ta carte des vols.`,
+        url, language: "fr",
+      };
+    }
     if (!english) {
       const faction = sides.map((side) => side === "horde" ? "la Horda" : "la Alianza").join(" y ");
       return {

@@ -123,11 +123,12 @@ one is not recorded here.
 | `EVERLOOT_SHOWCASE_BUILDS` | `web/src/lib/character-showcase.ts` | A showcase label links a saved build; needs the showcase and saved builds | Switch |
 | `EVERLOOT_PULL_SUMMARIES` | `web/src/lib/pull-summaries.ts` | Collecting and storing raid pull summaries | Switch |
 | `EVERLOOT_SETTLED_TALLY` | `web/src/lib/settled-store.ts` | A tally instead of a row for a fact that matches its settled value | Switch |
-| `EVERLOOT_FREE_CHAT_KEY` | `web/src/lib/chat/free-chat.ts` | The first free chat provider's key; the provider is off without it | No |
-| `EVERLOOT_FREE_CHAT_BASE_URL` | `web/src/lib/chat/free-chat.ts` | That provider's endpoint; has a default | No |
-| `EVERLOOT_FREE_CHAT_MODEL` | `web/src/lib/chat/free-chat.ts` | That provider's model; has a default | No |
-| `EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID` | `web/src/lib/chat/free-chat.ts` | The second free chat provider's account; the provider is off without both | No |
-| `EVERLOOT_FREE_CHAT_CF_TOKEN` | `web/src/lib/chat/free-chat.ts` | The second free chat provider's token | No |
+| `EVERLOOT_FREE_CHAT_KEY` | `web/src/lib/chat/free-chat.ts` | The first free chat account's key, for Groq, which has two models; the account is off without it. The file lists the models in the order they are tried. The Worker reads all six free chat names on each request, and `/chat` asks `/api/chat/free/names` who is on, so a change shows without a new build. Never give them to the build. The caps per provider are in the file | No |
+| `EVERLOOT_FREE_CHAT_BASE_URL` | `web/src/lib/chat/free-chat.ts` | Another provider's endpoint in place of Groq's, for one model; has a default. Groq's caps apply to any address, and one of Cloudflare's turns the provider off: Workers AI goes only through the three `EVERLOOT_FREE_CHAT_CF_*` names | No |
+| `EVERLOOT_FREE_CHAT_MODEL` | `web/src/lib/chat/free-chat.ts` | One model in place of the first account's list; unset, Groq's two are tried in order | No |
+| `EVERLOOT_FREE_CHAT_CF_ACCOUNT_ID` | `web/src/lib/chat/free-chat.ts` | The second free chat account, Cloudflare, by its id, 32 hex characters; it is off without this, the token and `EVERLOOT_FREE_CHAT_CF_FREE_PLAN` | No |
+| `EVERLOOT_FREE_CHAT_CF_TOKEN` | `web/src/lib/chat/free-chat.ts` | That account's API token, for Workers AI only | No |
+| `EVERLOOT_FREE_CHAT_CF_FREE_PLAN` | `web/src/lib/chat/free-chat.ts` | `1` says that account is on Workers Free, where Cloudflare refuses calls past the daily free allowance. Leave it unset for a Workers Paid account: there the same calls are billed, and Cloudflare has no spending limit for Workers AI. The account is off without it | No |
 | `GAME_DATA_S3_ENDPOINT` | `web/src/lib/game-assets.ts` | The private game-data bucket behind item tooltips; tooltips are off without the four | No |
 | `GAME_DATA_BUCKET` | `web/src/lib/game-assets.ts` | That bucket's name | No |
 | `GAME_DATA_ACCESS_KEY_ID` | `web/src/lib/game-assets.ts` | Credential for that bucket | No |
@@ -174,6 +175,7 @@ the Worker. The browser bundle keeps the `NEXT_PUBLIC_*` values.
 | `DISCORD_BOT_TOKEN` | `.github/workflows/discord-bridge.yml`, `scripts/discord_bridge.py` | The Discord bridge | For the bridge |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | `.github/workflows/stored-views.yml` | The cron Worker's read-write uploads bucket key, for the stored-views job | For that job |
 | `VIEWS_SUPABASE_URL`, `VIEWS_SUPABASE_SERVICE_ROLE_KEY` | `.github/workflows/stored-views.yml` | The cron Worker's Supabase project, under their own names so the job's publication pass reads the same opt-outs whatever `SUPABASE_*` hold | For that job |
+| `GAME_DATA_ACCESS_KEY_ID`, `GAME_DATA_SECRET_ACCESS_KEY`, `GAME_DATA_BUCKET`, `GAME_DATA_S3_ENDPOINT` | `.github/workflows/armory.yml` | The same game-data reader, for the item levels Blizzard leaves out; the crawl runs without them | No |
 | `GAME_DATA_ACCESS_KEY_ID`, `GAME_DATA_SECRET_ACCESS_KEY`, `GAME_DATA_BUCKET`, `GAME_DATA_S3_ENDPOINT`, `EVERLOOT_TRUSTED_INSTALLS` | `.github/workflows/stored-views.yml` | The game-data reader and trusted installs the views read, as on the cron Worker | For that job |
 
 ## Actions repository variables (repository settings, Variables)

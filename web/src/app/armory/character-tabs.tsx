@@ -3,6 +3,7 @@ import Link from "@/components/Link";
 import { Disclosure, Facts, type Fact, type TabItem } from "@/components/ui";
 import { metricValue } from "@/lib/armory";
 import type { ArmoryCharacter } from "@/lib/armory-store";
+import type { DungeonsAndRaidsData } from "@/lib/dungeon-clears";
 import ProgressionMatrix, { shownProgress, type ProgressionMatrixProps } from "@/components/progression/ProgressionMatrix";
 import { characterProgression, PROGRESSION_GROUPS, progressionCatalogue } from "@kb/progression";
 import { Achievements, blizzardBossKillsLine, NO_ACHIEVEMENTS, PlayHistoryView, QuestCount, ReputationList, StatList, TalentTrees, type HistoryRank } from "./profile";
@@ -38,6 +39,9 @@ export const EMPTY_TAB: Record<Exclude<CharacterTabId, "attunements">, string> =
   progress: "No boss kills synced yet. Kills come from the Everloot Desktop App.",
 };
 
+/** Boss kills whose read failed: not an empty history, and nothing for the player to do in the Desktop App. */
+export const KILLS_UNREAD = "Dungeon and raid kills could not be read right now. Try again in a moment.";
+
 /** Blizzard's API gives no talents below level 10, where the game gives no talent points. */
 export const NO_TALENT_POINTS = "No talent points before level 10.";
 
@@ -52,7 +56,7 @@ export interface SheetParts {
   historyRanks?: readonly HistoryRank[];
   questChains?: readonly { id: number; name: string; completed: number; total: number }[];
   questZones?: SheetParts["questChains"];
-  progression?: ProgressionMatrixProps;
+  progression?: ProgressionMatrixProps & { dungeons?: Pick<DungeonsAndRaidsData, "unavailable"> };
 }
 
 /** The tab that opens when the address names none: drawn with the page. */
@@ -107,7 +111,7 @@ export function characterPanel(c: ArmoryCharacter, id: CharacterTabId, parts: Sh
       const links = progression.links ?? {};
       return <>
         <p className="py-3 text-sm text-fg-2">
-          {EMPTY_TAB.progress}{blizzardBossKillsLine(c) && <> {blizzardBossKillsLine(c)}</>}
+          {parts.progression?.dungeons?.unavailable ? KILLS_UNREAD : EMPTY_TAB.progress}{blizzardBossKillsLine(c) && <> {blizzardBossKillsLine(c)}</>}
         </p>
         <ProgressionMatrix {...progression} instances={[]} notes="tucked" />
         <Disclosure as="h3" summary={`Every dungeon, raid and world boss (${instances.length})`} wide>

@@ -8,7 +8,7 @@ import { trailFor } from "@/lib/breadcrumbs";
 import { Card, Container, PageHeader } from "@/components/ui";
 import { dataAgeLabel } from "@/lib/data-age";
 import { factionLabel, guildPath, guildSegment, guildsOn, hideGuildPath, loadGuildPage } from "@/lib/guilds";
-import { realmLabel } from "@/lib/realms";
+import { realmInTitle, realmLabel } from "@/lib/realms";
 import { pageMetadata } from "@/lib/seo";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import AddonSections from "../../addon-sections";
@@ -34,7 +34,7 @@ export async function generateMetadata(props: Params): Promise<Metadata> {
   const { summary } = loaded.page;
   return {
     ...pageMetadata({
-      title: `${summary.guildName} – WoW Forever Guild on ${realmLabel(summary.realm)}`,
+      title: `${summary.guildName} – WoW Forever Guild on ${realmInTitle(realmLabel(summary.realm))}`,
       description: `${summary.guildName} on ${realmLabel(summary.realm)}: the characters Everloot's addon saw in the guild and the kills its members reported. Not read from Blizzard yet.`,
       path: guildPath(summary.realm, summary.guildName),
     }),

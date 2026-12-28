@@ -11,6 +11,7 @@
 import cacheVersions from "./cache-versions.json";
 import { runCrons } from "../src/lib/cf-crons.ts";
 import { cachedResponse, logEdgeOutcome, logEdgeStore } from "../src/lib/cf-edge-cache.ts";
+import { crawlerLimited } from "../src/lib/crawler-limit.ts";
 import { armoryCheckedAtLookup, armoryHideRevisionLookup } from "../src/lib/armory-cache-key.ts";
 
 export { DOQueueHandler } from "./.build/durable-objects/queue.js";
@@ -31,6 +32,9 @@ const openNext = () =>
 
 export default {
   async fetch(request, env, ctx) {
+    // First, so a request over PerplexityBot's limit reads no cached page and loads no bundle (src/lib/crawler-limit.ts).
+    const limited = await crawlerLimited(request, env);
+    if (limited) return limited;
     if (typeof caches === "undefined") return (await openNext()).fetch(request, env, ctx);
     // The route's content versions, not the commit: another page's deploy keeps this cache. src/lib/cf-edge-cache.ts
     // also refuses a request that carries a cookie, the account's and session's paths, and a missing version.

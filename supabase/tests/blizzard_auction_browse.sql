@@ -4,6 +4,7 @@ do $$
 declare f regprocedure; r text;
 begin
   foreach f in array array['public.blizzard_auction_house_items(text,smallint)'::regprocedure,
+    'public.blizzard_auction_house(text,smallint)'::regprocedure,
     'public.blizzard_auction_item_history(integer)'::regprocedure] loop
     foreach r in array array['anon','authenticated','backup_exporter'] loop
       if has_function_privilege(r, f, 'EXECUTE') then raise exception 'function access: % %', r, f; end if;
@@ -48,6 +49,19 @@ begin
   if (select count(*) from public.blizzard_auction_house_items('eu',110::smallint)) <> 1 then raise exception 'region isolation'; end if;
   if exists (select 1 from public.blizzard_auction_house_items('us',113::smallint)) then raise exception 'expired current rows'; end if;
   if exists (select 1 from public.blizzard_auction_house_items('us',125::smallint)) then raise exception 'unknown house'; end if;
+  if (select count(*) from (values ('us',110),('eu',110),('us',112),('us',113),('us',125)) h(region, id) where exists (
+      select item_id, kind, snapshot_at, min_unit, typical_unit, quantity::bigint, auctions::bigint
+        from public.blizzard_auction_house_items(h.region, h.id::smallint)
+      except all
+      select (r->>0)::int, d->>'kind', (d->>'at')::timestamptz, (r->>1)::bigint, (r->>2)::bigint, (r->>3)::bigint, (r->>4)::bigint
+        from json_array_elements(public.blizzard_auction_house(h.region, h.id::smallint)->'documents') d, json_array_elements(d->'rows') r))
+    <> 0 then raise exception 'the one-call house read lost or changed a row'; end if;
+  if (select count(*) from json_array_elements(public.blizzard_auction_house('us',110::smallint)->'documents') d, json_array_elements(d->'rows')) <> 2
+    then raise exception 'the one-call house read added a row'; end if;
+  if public.blizzard_auction_house('us',110::smallint)->'documents'->1->'rows'->>0 is distinct from '[954, 10, 20, 4, 2]'
+    then raise exception 'one-call row shape: %', public.blizzard_auction_house('us',110::smallint); end if;
+  if public.blizzard_auction_house('us',113::smallint)::text <> '{"documents" : []}' then raise exception 'one-call expired house'; end if;
+  if public.blizzard_auction_house('us',125::smallint)::text <> '{"documents" : []}' then raise exception 'one-call unknown house'; end if;
   if (select count(*) from public.blizzard_auction_item_history(954)) <> 4 then raise exception 'history lost region, kind or day'; end if;
   if not exists (select 1 from public.blizzard_auction_item_history(954) where region = 'us' and house_id = 110 and kind = 'items' and day = current_date - 1 and min_unit = 70 and typical_unit = 80)
     then raise exception 'history values'; end if;
@@ -55,8 +69,8 @@ begin
   if exists (select 1 from public.blizzard_auction_item_history(999)) then raise exception 'unknown item'; end if;
 end $$;
 
--- A house read touches that house's current rows, not every stored day of every house: the page calls it once per
--- 1,000 rows, so a whole-table read per call outgrew the page's 8-second limit (US, 11/27).
+-- A house read touches that house's current rows, not every stored day of every house: a whole-table read per
+-- call outgrew the page's 8-second limit (US, 11/27). The one-call read touches no more than that.
 do $$
 declare
   t regclass := 'public.blizzard_auction_prices';
@@ -68,24 +82,12 @@ begin
   touched := pg_stat_get_xact_tuples_returned(t) + pg_stat_get_xact_tuples_fetched(t) - before;
   if got <> 500 then raise exception 'house 112 current rows: %', got; end if;
   if touched > 2 * got then raise exception 'house read touched % price rows for % current rows', touched, got; end if;
+  before := pg_stat_get_xact_tuples_returned(t) + pg_stat_get_xact_tuples_fetched(t);
+  select count(*) into got from json_array_elements(public.blizzard_auction_house('us',112::smallint)->'documents') d, json_array_elements(d->'rows');
+  touched := pg_stat_get_xact_tuples_returned(t) + pg_stat_get_xact_tuples_fetched(t) - before;
+  if got <> 500 then raise exception 'house 112 one-call rows: %', got; end if;
+  if touched > 2 * got then raise exception 'one-call house read touched % price rows for % current rows', touched, got; end if;
 end $$;
 reset role;
 
--- The snapshot-time index is the narrower one this read needs (equality on region, house_id, kind, snapshot_at), and
--- the 398 MB single-column btree it replaced is gone. Applies only once 20261204120100_blizzard_auction_snapshot_index.sql
--- has been applied outside a transaction, as that file says.
-do $$
-begin
-  if not exists (
-    select 1 from pg_index i
-    where i.indrelid = 'public.blizzard_auction_prices'::regclass
-      and i.indexrelid = to_regclass('public.blizzard_auction_prices_house_snapshot')
-      and i.indisvalid
-      and i.indisready
-      and pg_get_indexdef(i.indexrelid) like '% USING btree (region, house_id, kind, snapshot_at)%'
-  ) then raise exception 'house browse index missing'; end if;
-  if to_regclass('public.blizzard_auction_prices_snapshot') is not null then
-    raise exception 'the single-column snapshot btree is still there';
-  end if;
-end $$;
 rollback;

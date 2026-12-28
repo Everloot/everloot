@@ -48,6 +48,23 @@ test("the query string reads the house, the category path, the filters and the s
   }
 });
 
+test("the default order puts a price older than a week after every current one; a sort by a column does not", () => {
+  const dated = realmBoards(foldMarket(emptyMarket(), [
+    ...scans(0, [[765, 30, 900]]), ...scans(7, [[1364, 900, 12]]), ...scans(8, [[2589, 5000, 400]]),
+  ], now), now)[0]!.rows;
+  const order = (q: AhQuery) => browseRows(dated, q, ctx).map((b) => b.row.value.itemId);
+  expect(order(query({}))).toEqual([765, 1364, 2589]);
+  expect(order(query({ sort: "-market" }))).toEqual([2589, 1364, 765]);
+});
+
+test("every realm is asked for by name, and only by that name", () => {
+  expect(query({}).allRealms).toBeUndefined();
+  const q = query({ realms: "all", house: "horde", sort: "-units" });
+  expect(q.allRealms).toBe(true);
+  expect(ahHref("/tools/auctions", q)).toBe("/tools/auctions?house=horde&realms=all&sort=-units");
+  expect(ahQuery({ realms: "forever" })).toBeNull();
+});
+
 test("the category join reads class, subclass and slot from the game files", () => {
   expect(categoryRow(1366)).toEqual([1366, 4, 2, 7, 0]);
   expect(categoryRow(999_999_999)).toBeUndefined();
@@ -79,13 +96,15 @@ test("filters: name or id, quality, required level and the week's movers", () =>
   expect(ids(query({ quality: "poor" })).sort()).toEqual([1364, 1366]);
   // Required level from the tooltip facts: an item that shows none never matches a level range.
   expect(ids(query({ lvl: "5-10" }))).toEqual([1364]);
-  expect(ids(query({ lvl: "1" }))).toEqual([1366, 25]);
+  expect(ids(query({ lvl: "1" }))).toEqual([25, 1366]);
   const moved = browseRows(rows, query({ moved: "1" }), ctx);
   expect(moved.map((b) => [b.row.value.itemId, Math.round(b.move!.change * 100)])).toEqual([[2589, 20]]);
 });
 
-test("sorting: most units by default, any column either way, and rows without a value last", () => {
-  expect(ids(query({}))).toEqual([765, 2589, 1364, 1366, 25]);
+test("sorting: the most gold on sale by default, any column either way, and rows without a value last", () => {
+  // Market value times units: Linen Cloth's 400 at 120 are worth more than Silverleaf's 900 at 30.
+  expect(ids(query({}))).toEqual([2589, 765, 25, 1364, 1366]);
+  expect(ids(query({ sort: "-units" }))).toEqual([765, 2589, 1364, 1366, 25]);
   expect(ids(query({ sort: "market" }))).toEqual([765, 2589, 1366, 1364, 25]);
   expect(ids(query({ sort: "-min" }))).toEqual([25, 1364, 1366, 2589, 765]);
   expect(ids(query({ sort: "name" }))).toEqual([2589, 765, 25, 1364, 1366]);

@@ -222,12 +222,14 @@ export function withReported<T extends Pick<ItemTipText, "lines" | "why" | "part
   const reported: ReportedLine[] = [];
   for (const f of [...state.shown, ...(state.unconfirmed ?? [])]) {
     const pending = f.reporters < 3;
-    const text = factLine(f.fact, f.value) + (pending ? ` (unconfirmed, seen by ${f.reporters} ${f.reporters === 1 ? "player" : "players"})` : "");
+    const line = factLine(f.fact, f.value);
+    const mark = pending ? ` (unconfirmed, seen by ${f.reporters} ${f.reporters === 1 ? "player" : "players"})` : "";
+    const text = line + mark;
     const at = lines.indexOf(factLine(f.fact, null));
     if (at >= 0) lines[at] = text;
     else lines.splice(slotFor(lines, f.fact), 0, text);
     const seen = f.lastSeen ? f.lastSeen.slice(0, 10) : null;
-    const detail = `${text.replace(/^\((.*)\)$/, "$1")}: reported by ${installs(f.reporters)}, last seen ${seen ?? PLACEHOLDER}, build ${f.build}.`;
+    const detail = `${line.replace(/^\((.*)\)$/, "$1")}${mark}: reported by ${installs(f.reporters)}, last seen ${seen ?? PLACEHOLDER}, build ${f.build}.`;
     evidence.push(detail);
     reported.push({ detail, reporters: f.reporters, lastSeen: seen, pending });
   }

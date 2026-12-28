@@ -85,6 +85,35 @@ export function realmLabel(name: string): string {
 }
 
 /**
+ * "WoW Forever" in front of a realm's label, for a page title: a realm whose own name starts with the word ("Forever US
+ * PvP") reads "WoW Forever US PvP", not "WoW Forever Forever US PvP".
+ */
+export const foreverRealm = (label: string): string => (/^forever\b/i.test(label) ? `WoW ${label}` : `WoW Forever ${label}`);
+
+/** A realm's label in a title that already says "WoW Forever": "Forever US PvP" is "US PvP". */
+export const realmInTitle = (label: string): string => label.replace(/^forever\s+/i, "");
+
+/**
+ * The words that tell `name` from the other realms of one list, or null when its short label already does. "CAMWOW US1
+ * Realm 4 PvP" beside "CAMWOW EU1 Realm 4 PvP" is "US1"; where the server does not tell them apart, the full name does, and a
+ * realm recorded by nothing but its short name stays as it is.
+ */
+export function realmQualifier(name: string, all: readonly string[]): string | null {
+  const server = (n: string) => /^(?:CAMWOW\s+)?([A-Z]{2}\d+)\s/.exec(n.trim())?.[1] ?? null;
+  const same = all.filter((other) => other !== name && realmLabel(other) === realmLabel(name));
+  if (!same.length) return null;
+  const mine = server(name);
+  if (mine && same.every((other) => server(other) !== mine)) return mine;
+  return name.trim() === realmLabel(name) ? null : name.trim();
+}
+
+/** `realmLabel` for one name of a list a reader picks from, with what tells it apart after it: "Realm 4 PvP (US1)". */
+export function realmChoice(name: string, all: readonly string[]): string {
+  const qualifier = realmQualifier(name, all);
+  return qualifier ? `${realmLabel(name)} (${qualifier})` : realmLabel(name);
+}
+
+/**
  * The ruleset a realm's prices are grouped under: the map's, else the one its name ends in, else "forever". Never a
  * guess. Player, guild and character-link addresses do not read this; they stay on "forever" (player-pages
  * `rulesetOf`) until a migration moves the stored rows, so filing a realm never splits a player into two rows.

@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import RecipeShopping from "./recipe-shopping";
+import { moneyText } from "@/test/money";
 
 test("only prices the selected recipe's reagents and copies missing materials", async () => {
   const recipe = {
@@ -34,21 +35,21 @@ test("only prices the selected recipe's reagents and copies missing materials", 
   try {
     await act(async () => root.render(<RecipeShopping recipe={recipe} initialCrafts={2} />));
     expect(fetcher).not.toHaveBeenCalled();
-    expect(host.textContent).toContain("6 × Coarse Thread");
+    expect(moneyText(host)).toContain("6 × Coarse Thread");
     // Each reagent links its item page, so the site's hover card shows on it.
     expect(host.querySelector('a[href="/database/items/2320"]')?.textContent).toBe("Coarse Thread");
     await act(async () => button("Load auction prices").click());
     await choose("Realm", "Forever PvP");
     await choose("Auction house", "Horde");
     expect(fetcher.mock.calls[1][0]).toBe("/api/market/prices?realm=Forever+PvP&house=Horde&items=2320%2C2996&fields=full");
-    expect(host.textContent).toContain("2026-11-21 (stale)");
-    expect(host.textContent).toContain("Known subtotal");
-    expect(host.textContent).toContain("Batch total incomplete");
+    expect(moneyText(host)).toContain("2026-11-21 (stale)");
+    expect(moneyText(host)).toContain("Known subtotal");
+    expect(moneyText(host)).toContain("Batch total incomplete");
     await act(async () => button("Copy recipe shopping list").click());
     expect(copy).toHaveBeenCalledWith(expect.stringContaining("6 × Coarse Thread"));
     await choose("Auction house", "Alliance");
-    expect(host.textContent).toContain("2026-11-24");
-    expect(host.textContent).not.toContain("2026-11-21");
+    expect(moneyText(host)).toContain("2026-11-24");
+    expect(moneyText(host)).not.toContain("2026-11-21");
   } finally {
     await act(async () => root.unmount());
     if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
@@ -104,8 +105,8 @@ test("a linked recipe requests only its validated matching realm and house befor
     expect(ui.fetcher.mock.calls.map(([url]) => url)).toEqual([
       "/api/market/prices?realm=Forever+PvP&house=Horde&items=2320%2C2996%2C4245&fields=full",
     ]);
-    expect(ui.host.textContent).toContain("Forever PvP, Horde auction house");
-    expect(ui.host.textContent).toContain("Material value: 1s 20c");
+    expect(moneyText(ui.host)).toContain("Forever PvP, Horde auction house");
+    expect(moneyText(ui.host)).toContain("Material value: 1s 20c");
   } finally { await ui.done(); }
 });
 
@@ -113,8 +114,8 @@ test("a below-break-even quote shows its age and shortfall", async () => {
   const ui = await mount({ initial: share() }, async () =>
     ({ ok: true, items: [row(2320, 10), row(2589, 100), row(2996, 500), row(4245, 500, "2026-11-21", 9)] }));
   try {
-    expect(ui.host.textContent).toContain("AH break-even: 6s 64c each before deposit risk");
-    expect(ui.host.textContent).toContain("Stale quote (2026-11-21) is 1s 64c below break-even.");
+    expect(moneyText(ui.host)).toContain("AH break-even: 6s 64c each before deposit risk");
+    expect(moneyText(ui.host)).toContain("Stale quote (2026-11-21) is 1s 64c below break-even.");
   } finally { await ui.done(); }
 });
 
@@ -125,7 +126,7 @@ test("a selected plan prices the plan's items once, follows allowed catalog make
     // One request for every item the plan can need: the materials, the product and the allowed make's inputs.
     expect(ui.fetcher).toHaveBeenCalledTimes(1);
     expect(ui.fetcher.mock.calls[0][0]).toBe("/api/market/prices?realm=Forever+PvP&house=Horde&items=2320%2C2589%2C2996%2C4245&fields=full");
-    const text = () => ui.host.textContent ?? "";
+    const text = () => moneyText(ui.host);
     // Link values that are not in this plan are dropped and said.
     expect(text()).toContain("Recipe 424242 is not a catalog recipe for this plan's materials");
     expect(text()).toContain("Item 777777 is not in this plan");
@@ -185,11 +186,25 @@ test("a selected plan prices the plan's items once, follows allowed catalog make
   } finally { await ui.done(); }
 });
 
+test("a loss keeps its sign and every coin, on the page and in the copied plan", async () => {
+  const ui = await mount({ initial: share({ crafts: 1, strategy: "buy", make: [] }) }, async () =>
+    ({ ok: true, items: [row(2320, 10), row(2996, 100), row(4245, 200)] }));
+  try {
+    // 200 sale, 190 after the 5% cut, less three bolts at 100 and three thread at 10: a loss of 140.
+    const text = moneyText(ui.host);
+    expect(text).toContain("Average per craft: -1s 40c");
+    expect(text).toContain("Buy-all, one craft: -1s 40c");
+    await act(async () => ui.button("Copy recipe shopping list").click());
+    const copied = ui.copy.mock.calls.at(-1)![0] as string;
+    for (const line of ["Profit for 1 crafts", "Average per craft", "Buy-all, one craft"]) expect(copied).toContain(`${line}: \u22121s 40c`);
+  } finally { await ui.done(); }
+});
+
 test("vendor sale and unknown output stay unavailable, a community vendor offer is never a unit price, payback needs a complete profit", async () => {
   const ui = await mount({ initial: share({ destination: "vendor", make: [] }), vendorOffers: [2320], training: 5000 }, async () =>
     ({ ok: true, items: [row(2996, 500), row(4245, 4000)] }));
   try {
-    const text = () => ui.host.textContent ?? "";
+    const text = () => moneyText(ui.host);
     expect(text()).toContain("Profit unavailable: no verified vendor sell price");
     expect(text()).toContain("Vendor offer seen, not a unit price");
     expect(text()).toContain("Training payback unavailable");
@@ -199,7 +214,7 @@ test("vendor sale and unknown output stay unavailable, a community vendor offer 
   const unknown = await mount({ recipe: { ...bag, output: { itemId: 4245, minimum: null, maximum: null } }, initial: share({ make: [] }), training: 5000 }, async () =>
     ({ ok: true, items: [row(2320, 10), row(2996, 500), row(4245, 4000)] }));
   try {
-    const text = unknown.host.textContent ?? "";
+    const text = moneyText(unknown.host);
     expect(text).toContain("Profit unavailable: output count unknown");
     // The materials stay useful: the cost of the requested crafts is still shown.
     expect(text).toContain("Material value: 30s 60c");
@@ -210,7 +225,7 @@ test("vendor sale and unknown output stay unavailable, a community vendor offer 
     ({ ok: true, items: [row(2320, 10), row(2996, 500), row(4245, 4000)] }));
   try {
     // 5,000 training over the buy-all one-craft profit of 2,270 (the addon's trainer basis): three crafts.
-    expect(paid.host.textContent).toContain("pays back after 3 crafts");
+    expect(moneyText(paid.host)).toContain("pays back after 3 crafts");
   } finally { await paid.done(); }
 });
 
@@ -222,7 +237,7 @@ test("a late reply for an earlier realm and house never prices the new selection
     return Promise.resolve({ ok: true, items: [row(2996, 700, "2026-11-28", 0), row(2320, 12, "2026-11-28", 0), row(4245, 5000, "2026-11-28", 0)] });
   });
   try {
-    expect(ui.host.textContent).toContain("Loading prices");
+    expect(moneyText(ui.host)).toContain("Loading prices");
     await act(async () => ui.button("Change realm or house").click());
     const choose = async (label: string, value: string) => {
       const input = ui.host.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
@@ -232,7 +247,7 @@ test("a late reply for an earlier realm and house never prices the new selection
     await choose("Auction house", "Alliance");
     expect(window.location.search).toContain("realm=other-realm&house=alliance");
     await act(async () => release!({ ok: true, items: [row(2996, 1, "2026-11-01", 27)] }));
-    const text = ui.host.textContent ?? "";
+    const text = moneyText(ui.host);
     expect(text).toContain("Other Realm, Alliance auction house");
     expect(text).not.toContain("2026-11-01");
     expect(text).toContain("2026-11-28");
@@ -244,7 +259,7 @@ test("a late reply for an earlier realm and house never prices the new selection
 test("share-link problems from the server are explained beside the plan", async () => {
   const ui = await mount({ issues: ["The owned counts in the link were ignored: an item is listed twice."], market: null, initial: share({ realm: null, house: null }) }, async () => ({}));
   try {
-    expect(ui.host.textContent).toContain("The owned counts in the link were ignored: an item is listed twice.");
+    expect(moneyText(ui.host)).toContain("The owned counts in the link were ignored: an item is listed twice.");
     expect(ui.fetcher).not.toHaveBeenCalled();
   } finally { await ui.done(); }
 });
@@ -275,18 +290,18 @@ test("prices materials at market value, and a missing market value stays unprice
     const input = host.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
     await act(async () => { input.value = value; input.dispatchEvent(new Event("change", { bubbles: true })); });
   };
-  const line = (name: string) => [...host.querySelectorAll("li")].find(li => li.textContent?.includes(name))!.textContent;
+  const line = (name: string) => moneyText([...host.querySelectorAll("li")].find(li => li.textContent?.includes(name))!);
   try {
     await act(async () => root.render(<RecipeShopping recipe={recipe} initialCrafts={2} />));
     await act(async () => button("Load auction prices").click());
     await choose("Realm", "Forever PvP");
     await choose("Auction house", "Horde");
-    expect(line("Bolt of Linen Cloth")).toContain("30s 0c · 5s 0c each · 2026-11-27");
+    expect(line("Bolt of Linen Cloth")).toContain("30s · 5s each · 2026-11-27");
     expect(line("Coarse Thread")).toContain("No quote");
     expect(line("Coarse Thread")).not.toContain("50c");
-    expect(host.textContent).toContain("Known subtotal: 30s 0c");
-    expect(host.textContent).toContain("Batch total incomplete");
-    expect(host.textContent).not.toContain("Estimated material total");
+    expect(moneyText(host)).toContain("Known subtotal: 30s");
+    expect(moneyText(host)).toContain("Batch total incomplete");
+    expect(moneyText(host)).not.toContain("Estimated material total");
     await act(async () => button("Copy recipe shopping list").click());
     expect(copy).toHaveBeenLastCalledWith(expect.stringContaining("6 × Bolt of Linen Cloth — 30s 0c (2026-11-27)"));
     expect(copy).toHaveBeenLastCalledWith(expect.stringContaining("6 × Coarse Thread — no quote"));
@@ -297,10 +312,10 @@ test("prices materials at market value, and a missing market value stays unprice
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(crafts, "3");
       crafts.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    expect(line("Bolt of Linen Cloth")).toContain("45s 0c · 5s 0c each");
+    expect(line("Bolt of Linen Cloth")).toContain("45s · 5s each");
     expect(line("Coarse Thread")).toContain("9 × Coarse Thread");
     expect(line("Coarse Thread")).toContain("No quote");
-    expect(host.textContent).toContain("Known subtotal: 45s 0c");
+    expect(moneyText(host)).toContain("Known subtotal: 45s");
     expect(host.querySelector('a[href="/database/items/2320"]')?.textContent).toBe("Coarse Thread");
   } finally {
     await act(async () => root.unmount());
@@ -315,14 +330,14 @@ test("the controller's QA plan: the headline is the selected route's batch, its 
   const ui = await mount({ initial: share({ make: [2963], have: [[2996, 1]] }) }, async () =>
     ({ ok: true, items: [row(2320, 50), row(2589, 100), row(2996, 1000), row(4245, 12000)] }));
   try {
-    const text = ui.host.textContent ?? "";
-    expect(text).toContain("Material value: 15s 0c");
-    expect(text).toContain("To buy after your counts: 13s 0c");
+    const text = moneyText(ui.host);
+    expect(text).toContain("Material value: 15s");
+    expect(text).toContain("To buy after your counts: 13s");
     // 24,000 sale, 1,200 cut, 22,800 net, less 1,500: 21,300 for the two crafts.
-    expect(text).toContain("Profit for 2 crafts: 2g 13s 0c (sale 2g 40s 0c, cut 12s 0c)");
+    expect(text).toContain("Profit for 2 crafts: 2g 13s (sale 2g 40s, cut 12s)");
     expect(text).toContain("Average per craft: 1g 6s 50c (1420% margin)");
     expect(text).toContain("Buy-all, one craft: 82s 50c (262% margin)");
-    const estimate = ui.host.querySelector("[data-estimate]")!.textContent!;
+    const estimate = moneyText(ui.host.querySelector("[data-estimate]"));
     expect(estimate.indexOf("Profit for 2 crafts")).toBeLessThan(estimate.indexOf("Buy-all, one craft"));
   } finally { await ui.done(); }
 });
@@ -358,7 +373,7 @@ test("a valid realm without a house survives edits and the link, and nothing is 
   const ui = await mount({ market: { realm: "forever-pvp", realmName: "Forever PvP", house: null }, initial: share({ house: null }) }, async () => ({}));
   try {
     expect(ui.fetcher).not.toHaveBeenCalled();
-    expect(ui.host.textContent).toContain("Forever PvP: pick an auction house");
+    expect(moneyText(ui.host)).toContain("Forever PvP: pick an auction house");
     await ui.type(ui.host.querySelector<HTMLInputElement>('input[type="number"]')!, "3");
     expect(window.location.search).toContain("crafts=3&realm=forever-pvp");
     expect(window.location.search).not.toContain("house=");
@@ -375,20 +390,20 @@ test("owned counts stay within 128: an extra one is refused and said, existing o
   try {
     const input = (name: string) => ui.host.querySelector<HTMLInputElement>(`input[aria-label="Have ${name}"]`)!;
     await ui.type(input("Coarse Thread"), "5");
-    expect(ui.host.textContent).toContain("At most 128 owned counts fit in a plan");
+    expect(moneyText(ui.host)).toContain("At most 128 owned counts fit in a plan");
     expect(window.location.search).not.toContain("2320%3A");
     await ui.type(input("Bolt of Linen Cloth"), "0");
     expect(window.location.search).not.toContain("2996%3A");
     await ui.type(input("Coarse Thread"), "5");
     expect(window.location.search).toContain("2320%3A5");
-    expect(ui.host.textContent).not.toContain("At most 128 owned counts fit in a plan");
+    expect(moneyText(ui.host)).not.toContain("At most 128 owned counts fit in a plan");
   } finally { await ui.done(); }
 });
 
 test("a recorded cooldown on the selected recipe is shown as a hypothetical limit, with the materials still planned", async () => {
   const ui = await mount({ rootCooldownMs: 342_000_000, initial: share({ make: [] }) }, async () => ({ ok: true, items: [row(2320, 10), row(2996, 500), row(4245, 4000)] }));
   try {
-    const text = ui.host.textContent ?? "";
+    const text = moneyText(ui.host);
     expect(text).toContain("The game files record a 3 d 23 h cooldown for this recipe");
     expect(text).toContain("not checked against any character");
     expect(text).toContain("6 × Bolt of Linen Cloth");
@@ -398,6 +413,6 @@ test("a recorded cooldown on the selected recipe is shown as a hypothetical limi
 test("a cut catalog is said on the card", async () => {
   const ui = await mount({ catalogTruncated: true, market: null, initial: share({ realm: null, house: null }) }, async () => ({}));
   try {
-    expect(ui.host.textContent).toContain("Only part of the catalog is listed");
+    expect(moneyText(ui.host)).toContain("Only part of the catalog is listed");
   } finally { await ui.done(); }
 });

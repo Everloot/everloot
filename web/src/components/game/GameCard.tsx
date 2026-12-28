@@ -8,6 +8,7 @@ import TooltipLines from "@/components/ui/TooltipLines";
 import { QUALITY_TEXT, qualityOf } from "@/components/ui/quality";
 import { usePopupPosition } from "@/components/ui/usePopupPosition";
 import { PLACEHOLDER } from "@/lib/placeholder";
+import { drawnNote } from "@/lib/tip-line";
 import GameIcon from "./GameIcon";
 
 /** What a hover card shows: the page's own box, as lib/site-card.ts or an item's game file tooltip gives it. */
@@ -78,7 +79,7 @@ export function GameCard({ card, links, label }: { card: CardContent; links?: Re
         )}
         {card.missing && <p data-card-missing className="text-xs text-muted">{card.missing}</p>}
       </TooltipFrame>
-      {notes && <div data-card-notes className="mt-1 space-y-0.5 rounded-control border border-line bg-panel px-2 py-1 text-xs text-muted">{notes.map((note, i) => <p key={i}>{note}</p>)}</div>}
+      {notes && <div data-card-notes className="mt-1 space-y-0.5 sm:max-w-tip rounded-control border border-line bg-panel px-2 py-1 text-xs text-muted">{notes.map((note, i) => <p key={i}>{drawnNote(note)}</p>)}</div>}
     </div>
   );
 }

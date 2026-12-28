@@ -6,8 +6,7 @@ import { savedBuildsOn } from "@/lib/saved-builds";
 /**
  * The character showcase (docs/design/2026-11-01-character-showcase-plan.md): one character's page, published by
  * the player who linked it, from that player's own addon uploads. This file turns plain inputs into what the page
- * and its share card draw; it reads nothing itself. Until the link and sync slices land, only the sample at
- * /showcase/character feeds it (data/showcase.ts).
+ * and its share card draw; it reads nothing itself.
  */
 
 /** The owner's switch for the showcase pages and their cards. Off, every one of them is a 404. */

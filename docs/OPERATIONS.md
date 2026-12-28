@@ -105,7 +105,7 @@ answers 503 in that case and does not write.
 
 | Schedule | Route | What a run writes |
 |---|---|---|
-| `*/10 * * * *` | `/api/cron/snapshot` | The corpus snapshot, then the market, completion and census rollups, then the heartbeat object `cron/last-run.json`. After the heartbeat come the settled list (stamped with the snapshot and the ISO week, so a new week rewrites it with no new upload), the stored views (item view, aggregates, search names, auction history, professions, map pins, database activity), the guild ladder, the Auction House boards, the coverage score and the auction reports. Each of those is rewritten whenever its stamp is not the snapshot's, so an idle run catches up on one a run could not write. A failed snapshot, market or completion step answers 500 and does not move that heartbeat, so the next run retries the same uploads (`web/src/app/api/cron/snapshot/route.ts`, `web/src/lib/upload-store.ts`). |
+| `*/10 * * * *` | `/api/cron/snapshot` | The corpus snapshot, then the market, completion and census rollups, then the heartbeat object `cron/last-run.json`. After the heartbeat come the settled list (stamped with the snapshot and the ISO week, so a new week rewrites it with no new upload), the stored views (item view, aggregates, search names, auction history, professions, map pins, database activity, ranking weeks, census counts), the guild ladder, the Auction House boards, the coverage score and the auction reports. Each of those is rewritten whenever its stamp is not the snapshot's, so an idle run catches up on one a run could not write. A failed snapshot, market or completion step answers 500 and does not move that heartbeat, so the next run retries the same uploads (`web/src/app/api/cron/snapshot/route.ts`, `web/src/lib/upload-store.ts`). |
 | `*/10 * * * *` | `/api/cron/blue` | The objects `changes/blue-posts.json` and `changes/blue-fetch-state.json` (`web/src/lib/blue-store.ts`). New posts revalidate the `blue` cache tag (`web/src/app/api/cron/blue/route.ts`). |
 | `23 * * * *` | `/api/cron/indexnow` | Nothing in storage. When `/changes` has an entry from the last two hours, the run submits `/changes`, `/changes/feed.xml` and `/wow-forever` (`web/src/lib/indexnow.ts`). No `INDEXNOW_KEY` means nothing is sent. An empty list sends nothing (`web/src/app/api/cron/indexnow/route.ts`). |
 | `23 * * * *` | `/api/cron/purge` | Storage retention on its own schedule, not only at the end of a refresh or crawl: `blizzard_auctions_purge()` deletes Blizzard auction price rows and house document times past 30 days, and `armory_purge()` deletes armory details sections, members, characters and guilds past 30 days plus `armory_rank_snapshots` past 7 days. A function whose migration is not applied yet is reported as `null`, not a failure. The Actions `purge` job stays as a backup (`web/src/app/api/cron/purge/route.ts`, `web/src/lib/storage-purge.ts`). |
@@ -291,6 +291,40 @@ aggregates file keeps the sightings and an older stamp, so the next run writes b
 The switch is `NPC_SIGHTINGS_APART` in `web/src/lib/stored-views-run.ts`. Before rolling the site back
 past #1472, turn it off and let one job run write the sightings back: the older site code reads a file
 without them as no file. The job runs main's code as soon as a change merges, before the site deploy.
+
+Two views come from the census rows, not the corpus: `snapshots/ranking-weeks.json`
+(`web/src/lib/ranking-weeks-store.ts`) and `snapshots/census-view.json`
+(`web/src/lib/census-view-store.ts`), the counts `/census` shows. Both are stamped with the census's
+own time, from its index, and the rows are read once for the two, only when one of them is behind.
+**rebuild** rewrites neither while the census has not moved on. No page reads
+`snapshots/census-view.json` yet: `/census` and the MCP census answer move to it once the job has
+written it (#2177). The run's log shows it as `censusView`.
+
+The job's last step writes the public corpus feed's records to files
+(`web/src/lib/corpus-pages-store.ts`, #2237). No page, route or MCP tool reads them yet:
+`/api/corpus/public` still answers from the corpus. Each build puts two data files in a new folder
+under `snapshots/corpus-pages/`: `records.ndjson`, in the feed's order, and `by-kind.ndjson`, the same
+records grouped by kind. The index, `snapshots/corpus-pages.json`, is written last, in one conditional
+write, after the sizes and counts are checked and the snapshot is confirmed to be the one the build
+started from. Right after that write the snapshot and the permissions are checked again; if either moved,
+the index before it is put back. When the write's answer is lost, the index is read back first. A build that stops leaves the old index, and a later run removes its folder.
+- **Private.** The job has no key for the feed's install pseudonyms, so these files hold raw install
+  ids. They stay in the uploads bucket. Never serve, copy or log one as it is.
+- **When a new set is written.** When the snapshot, the sharing permissions or the rules version
+  changed, or the first of those permissions ran out. Raise `CORPUS_PAGES_RULES` when what the feed may
+  publish changes; a test fails if the outcome changes and the number does not.
+- **What is kept.** The current set, and the one before it for about an hour. A full rebuild gives the
+  snapshot a new marker (`epoch`), which ordinary folds carry on. The job reads that marker by itself, before
+  any data. The first run that reads another marker deletes every older set before it builds, because a deleted
+  upload may be in one. It does so even when the snapshot's data or the sharing permissions cannot be read. If
+  that build fails there is no set until a later run writes one; the old index then names files that are gone.
+  A marker that is missing or cannot be read is not a rebuild: the set stays.
+- **When the snapshot is gone.** The step fails and the set stays. It never builds from the raw uploads.
+- **When it fails.** Like any other step: tried once more, logged, named in `failed`. The views, the
+  history and the heartbeat are written all the same. The run's log is public, so
+  `corpusPages` there says only whether a set was written and how many files were removed. The index
+  holds the totals, the sizes, and the build's time and peak memory (`build`). This step's time is not in
+  `timings`, in the log or in the heartbeat.
 
 A snapshot run that folded uploads into the corpus or a rollup also starts the workflow itself,
 right after its heartbeat, through GitHub's `workflow_dispatch` API

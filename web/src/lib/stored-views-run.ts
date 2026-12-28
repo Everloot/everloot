@@ -1,6 +1,6 @@
 import { writeAuctionReports } from "@/lib/auction-report-store";
 import { writeMarketBoards } from "@/lib/market-boards";
-import { sharingStore, uploadStore, type Corpus } from "@/lib/upload-store";
+import { sharingStore, uploadStore, type CensusRead, type Corpus } from "@/lib/upload-store";
 import { writeCoverage } from "@/lib/coverage-store";
 import { currentSettledWeek, writeSettled } from "@/lib/settled-store";
 import { buildItemView, writeItemView } from "@/lib/item-view-store";
@@ -11,6 +11,7 @@ import { writeFarmAreas } from "@/lib/farm-areas-store";
 import { writeInstanceFacts } from "@/lib/instance-facts-store";
 import { writeNpcFacts } from "@/lib/npc-facts-store";
 import { writeRankingWeeks } from "@/lib/ranking-weeks-store";
+import { writeCensusView } from "@/lib/census-view-store";
 import { rankingWeeks } from "@/lib/rankings";
 import { buildAuctionHistory, writeAuctionHistory } from "@/lib/auction-history-store";
 import { buildProfessions, writeProfessions } from "@/lib/profession-store";
@@ -19,7 +20,9 @@ import { writeDatabaseActivity } from "@/lib/database-activity-store";
 import { buildMapPins, writeMapPins } from "@/lib/map-pins-store";
 import { buildMapCellsFile, writeMapCells } from "@/lib/map-cells-store";
 import { buildCreatureHeat, writeCreatureHeat } from "@/lib/creature-heat-store";
+import { buildAgreedMounts, writeAgreedMounts } from "@/lib/agreed-mounts-store";
 import { writeGuildLadder } from "@/lib/guild-ladder-store";
+import { writeCorpusPages, type CorpusPagesResult } from "@/lib/corpus-pages-store";
 import { forgetAllKept } from "@/lib/kept";
 import { writeViewsRun, type ViewsRun } from "@/lib/stored-views-status";
 import { writeDailyHistory } from "@/lib/platform-history";
@@ -47,6 +50,15 @@ export function releaseKept(): void {
   sharingStore.forgetPublished();
   forgetAllKept();
 }
+
+/** The public corpus feed's files (lib/corpus-pages-store.ts, #2237), from the snapshot as the feed itself reads it. */
+const writeFeed = () => writeCorpusPages({
+  stamp: () => uploadStore.loadCorpusStamp(),
+  marker: () => uploadStore.loadCorpusEpoch(),
+  load: (stamp) => uploadStore.loadCorpusTagged(stamp, true),
+  authority: () => sharingStore.authorityMark(),
+  markOf: (records) => sharingStore.markOf(records),
+});
 
 export interface StoredViewsRun {
   /** Uploads the run added: any added (or a rebuild) writes every view; none writes a view only when its stamp is not `dataAsOf`. */
@@ -103,12 +115,15 @@ export interface StoredViewsResult {
   farmAreas: (Written & { bytes?: number }) | null;
   instanceFacts: (Written & { bytes?: number }) | null;
   rankingWeeks: (Written & { weeks?: number; bytes?: number }) | null;
+  censusView: (Written & { bytes?: number }) | null;
   auctionHistory: (Written & { items?: number }) | null;
   professions: (Written & { bytes?: number }) | null;
   mapPins: (Written & { bytes?: number }) | null;
   mapCells: (Written & { bytes?: number }) | null;
   /** Where players met each creature (#1838): the file's size, grids and cells, and `oversize` past its alert size. */
   creatureHeat: (Written & { bytes?: number; grids?: number; cells?: number; oversize?: boolean }) | null;
+  /** The mounts 3 installs report (#2194): what the mount pages read instead of the corpus. */
+  agreedMounts: (Written & { bytes?: number }) | null;
   databaseActivity: (Written & { entries?: number }) | null;
   guildLadder: (Written & { bytes?: number }) | null;
   marketBoards: (Written & { bytes?: number; ms?: number }) | null;
@@ -135,13 +150,15 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   // A retried step reads it again if the shared read failed; the views after it share whatever that retry read.
   let corpusRead: Promise<Corpus> | null = null;
   let aggregatesRead: Promise<AggregateSet> | null = null;
-  const sharedFailed = { corpus: false, aggregates: false };
+  let censusRead: Promise<CensusRead> | null = null;
+  const sharedFailed = { corpus: false, aggregates: false, census: false };
   const { step, failed, timings } = stepRunner({
     retries: run.retries ?? 0,
     beforeRetry: () => {
       if (sharedFailed.corpus) corpusRead = null;
       if (sharedFailed.aggregates) aggregatesRead = null;
-      sharedFailed.corpus = sharedFailed.aggregates = false;
+      if (sharedFailed.census) censusRead = null;
+      sharedFailed.corpus = sharedFailed.aggregates = sharedFailed.census = false;
     },
   });
   const corpus = () => (corpusRead ??= uploadStore.loadCorpus().then((c) => {
@@ -217,6 +234,11 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   const creatureHeat = await step("creatureHeat", "creature heat", () =>
     writeCreatureHeat({ added, rebuild, dataAsOf }, { build: async () => buildCreatureHeat(await corpus()) }));
   releaseKept();
+  // The mounts 3 installs report (lib/agreed-mounts-store.ts, #2194): spell ids only. A failure is logged and the mount
+  // pages say player reports could not be read; they never read the corpus themselves.
+  const agreedMounts = await step("agreedMounts", "agreed mounts", () =>
+    writeAgreedMounts({ added, rebuild, dataAsOf }, { build: async () => buildAgreedMounts(await corpus()) }));
+  releaseKept();
   const databaseActivity = await step("databaseActivity", "database activity", () => writeDatabaseActivity({ added, rebuild, dataAsOf }, {
     build: async (previous) => buildDatabaseActivity(await corpus(), new Date(), previous),
   }));
@@ -225,7 +247,18 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   releaseKept();
   // The weeks the rankings pages draw (lib/ranking-weeks-store.ts), 20 KB from the census rollup, so /rankings never
   // parses every census row on the site Worker. Stamped with the census's own time: rewritten when it moved on.
-  const rankingWeeksView = await step("rankingWeeks", "ranking weeks", () => writeRankingWeeks({ census: () => uploadStore.loadCensus(), weeks: rankingWeeks }));
+  // The census rows are read once for this view and the next, and only when one of the two files is behind the census:
+  // its index alone says when it moved on.
+  const census = () => (censusRead ??= uploadStore.loadCensus().then((read) => {
+    if (read.unreachable) sharedFailed.census = true;
+    return read;
+  }));
+  const time = () => uploadStore.loadCensusTime();
+  const rankingWeeksView = await step("rankingWeeks", "ranking weeks", () => writeRankingWeeks({ census, time, weeks: rankingWeeks }));
+  // The census counts (lib/census-view-store.ts), a few KB from the same rows and under the same rule.
+  const censusView = await step("censusView", "census counts", () => writeCensusView({ census, time }));
+  // Nothing after this reads the census rows.
+  censusRead = null;
   releaseKept();
   // The auction reports and the Auction House boards each read the market rollup, the aggregates and the client's item
   // tables to name items, the run's largest working sets (#1354), so they come after the views. A failure is logged;
@@ -251,7 +284,7 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
   releaseKept();
   const auctionReports = run.reportsDue ? await step("auctionReports", "auction reports", () => writeAuctionReports()) : null;
   releaseKept();
-  return { settled, itemView, npcFacts, aggregates, searchNames, farmAreas, instanceFacts, auctionHistory, professions, mapPins, mapCells, creatureHeat, databaseActivity, rankingWeeks: rankingWeeksView, guildLadder, marketBoards, coverage, auctionReports, failed, timings };
+  return { settled, itemView, npcFacts, aggregates, searchNames, farmAreas, instanceFacts, auctionHistory, professions, mapPins, mapCells, creatureHeat, agreedMounts, databaseActivity, rankingWeeks: rankingWeeksView, censusView, guildLadder, marketBoards, coverage, auctionReports, failed, timings };
 }
 
 /**
@@ -265,7 +298,8 @@ export async function runStoredViews(run: StoredViewsRun): Promise<StoredViewsRe
 export async function runStoredViewsJob(opts: { rebuild?: boolean; failedBefore?: string[] } = {}, deps: {
   heartbeat?: () => ReturnType<typeof uploadStore.readCronRun>; run?: typeof runStoredViews;
   record?: (run: ViewsRun) => Promise<void>; now?: () => number; history?: (now: Date) => Promise<unknown>;
-} = {}): Promise<StoredViewsResult & { dataAsOf: string | null }> {
+  corpusPages?: () => Promise<CorpusPagesResult>; retryWaitMs?: number;
+} = {}): Promise<StoredViewsResult & { dataAsOf: string | null; corpusPages: CorpusPagesResult | null }> {
   const now = deps.now ?? Date.now;
   const started = now();
   const beat = await (deps.heartbeat ?? uploadStore.readCronRun)();
@@ -281,9 +315,15 @@ export async function runStoredViewsJob(opts: { rebuild?: boolean; failedBefore?
     historyFailed.push("history");
   }
   releaseKept();
+  // The corpus feed's files, last because no page reads them: only the job writes them, never the cron Worker, and a
+  // failure is logged and named like any other step's. The printed result is public, so sizes, time and memory are
+  // in the private index only, and this step's time is left out of `timings`.
+  const feed = stepRunner({ retries: 1, waitMs: deps.retryWaitMs, beforeRetry: releaseKept });
+  const corpusPages = await feed.step("corpusPages", "corpus feed files", deps.corpusPages ?? writeFeed);
+  releaseKept();
   // Steps the job ran before the views (its fold, with EVERLOOT_SNAPSHOT at "job") count in the heartbeat too.
-  const failed = [...(opts.failedBefore ?? []), ...views.failed, ...historyFailed];
-  const result = failed.length === views.failed.length ? views : { ...views, failed };
+  const failed = [...(opts.failedBefore ?? []), ...views.failed, ...historyFailed, ...feed.failed];
+  const result = { ...views, corpusPages, failed };
   const finished = now();
   try {
     await (deps.record ?? writeViewsRun)({

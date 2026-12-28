@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 import LevelingGuide from "./leveling-guide";
 import type { ProfessionGuideRecipe } from "@/lib/profession-guide-data";
+import { moneyText } from "@/test/money";
 
 const recipes: ProfessionGuideRecipe[] = [{
   id: 10, name: "Practice Potion", reagents: [{ itemId: 11, count: 2 }],
@@ -65,9 +66,9 @@ test("plans a character route with training and a bag-adjusted shopping list", a
     const route = host.querySelector('[aria-label="Character leveling route"]')!;
     expect(route.closest("details")).toBeNull();
     expect(host.querySelector("#shopping-list")).toBeNull();
-    expect(route.textContent).toContain("Train Journeyman");
-    expect(route.textContent).toContain("1 × Peacebloom");
-    expect(route.textContent).toContain("Estimated purchases 5c");
+    expect(moneyText(route)).toContain("Train Journeyman");
+    expect(moneyText(route)).toContain("1 × Peacebloom");
+    expect(moneyText(route)).toContain("Estimated purchases 5c");
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -103,7 +104,7 @@ test("uses the linked character's rank and cap and shows their own shopping list
     await act(async () => root.render(<LevelingGuide profession="Alchemy" from={2} to={3} recipes={recipes}
       items={{ 11: { name: "Peacebloom" } }} vendor={{ 11: 5 }}
       character={{ name: "Bramble", skill: 2, cap: 75, level: 40, asOf: "2026-11-29", standings: {}, completedQuests: [] }} />));
-    expect(host.textContent).toContain("Bramble");
+    expect(moneyText(host)).toContain("Bramble");
     const personal = host.querySelector('[aria-label="Character leveling route"]');
     expect(personal?.textContent).toContain("Craft 1 × Practice Potion");
     expect(personal?.textContent).toContain("2 × Peacebloom");
@@ -128,11 +129,11 @@ test("updates the route and shareable URL as skill changes while keeping the las
     const material = host.querySelector<HTMLAnchorElement>('#shopping-list a[href="/database/items/11"]')!;
     expect(material.querySelector("img")?.getAttribute("src")).toBe("/peacebloom.webp");
     expect(material.dataset.itemPreview).toBe("Peacebloom");
-    expect(host.textContent).toContain("Practice Potion");
-    expect(host.textContent).toContain("4 × Peacebloom");
-    expect(host.textContent).toContain("Copy shopping list");
-    expect(host.textContent).not.toContain("Copy for Everloot");
-    expect(host.textContent).not.toContain("Plan route");
+    expect(moneyText(host)).toContain("Practice Potion");
+    expect(moneyText(host)).toContain("4 × Peacebloom");
+    expect(moneyText(host)).toContain("Copy shopping list");
+    expect(moneyText(host)).not.toContain("Copy for Everloot");
+    expect(moneyText(host)).not.toContain("Plan route");
     expect(host.querySelector('a[href="/database/npcs/12"]')).toBeNull();
     const details = [...host.querySelectorAll("details")].find(node => node.querySelector("summary")?.textContent?.startsWith("Recipe details"))!;
     expect(details.querySelector("summary")?.textContent).toContain("Trainer");
@@ -151,21 +152,21 @@ test("updates the route and shareable URL as skill changes while keeping the las
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await edit(goal, "");
-    expect(host.textContent).toContain("Skill 1–3");
-    expect(host.textContent).toContain("Enter whole skills");
+    expect(moneyText(host)).toContain("Skill 1–3");
+    expect(moneyText(host)).toContain("Enter whole skills");
     await edit(goal, "5");
     expect(targetSlider.value).toBe("5");
-    expect(host.textContent).toContain("3–5");
-    expect(host.textContent).toContain("Recipe evidence missing");
+    expect(moneyText(host)).toContain("3–5");
+    expect(moneyText(host)).toContain("Recipe evidence missing");
     expect(window.location.search).toBe("?class=mage&from=1&to=5");
     expect(window.location.hash).toBe("#prof-path");
     await edit(currentSlider, "6");
     expect(start.value).toBe("4");
-    expect(host.textContent).toContain("Skill 4–5");
+    expect(moneyText(host)).toContain("Skill 4–5");
     await edit(goal, "");
     await edit(targetSlider, "25");
     expect(goal.value).toBe("25");
-    expect(host.textContent).toContain("Skill 4–25");
+    expect(moneyText(host)).toContain("Skill 4–25");
     await edit(targetSlider, "1");
     expect(targetSlider.value).toBe("5");
     expect(goal.value).toBe("5");
@@ -203,14 +204,14 @@ test("switches faction prices, labels stale quotes, and copies the current mater
   };
   try {
     await act(async () => root.render(<LevelingGuide profession="Alchemy" recipes={recipes} items={{ 11: { name: "Peacebloom" } }} from={1} to={3} />));
-    expect(host.textContent).not.toContain("Load auction prices");
+    expect(moneyText(host)).not.toContain("Load auction prices");
     await change("Realm", "Forever PvP");
     await act(async () => button("Alliance").click());
-    expect(host.textContent).toContain("1s 20c");
-    expect(host.textContent).toContain("2026-11-24, stale");
+    expect(moneyText(host)).toContain("1s 20c");
+    expect(moneyText(host)).toContain("2026-11-24, stale");
     await act(async () => button("Horde").click());
-    expect(host.textContent).toContain("2s 80c");
-    expect(host.textContent).not.toContain("1s 20c");
+    expect(moneyText(host)).toContain("2s 80c");
+    expect(moneyText(host)).not.toContain("1s 20c");
     expect(fetcher.mock.calls.filter(([input]) => input.includes("items=11"))).toHaveLength(2);
     await act(async () => button("Copy shopping list").click());
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("4 × Peacebloom · 2s 80c"));
@@ -238,9 +239,9 @@ test("shows a continuous recipe once while preserving its skill bands, output an
     const craftLinks = host.querySelectorAll('a[href="/database/spells/10"]');
     expect(craftLinks).toHaveLength(1);
     const row = craftLinks[0]!.closest("li")!;
-    expect(row.textContent).toContain("1–5");
-    expect(row.textContent).toContain("6 × Practice Potion");
-    expect(row.textContent).toContain("1s 20c");
+    expect(moneyText(row)).toContain("1–5");
+    expect(moneyText(row)).toContain("6 × Practice Potion");
+    expect(moneyText(row)).toContain("1s 20c");
     expect(row.querySelector('a[href="/database/items/13"] img')?.getAttribute("src")).toBe("/potion.webp");
     expect(host.querySelector("#shopping-list")?.textContent).toContain("12 × Peacebloom");
     const details = row.querySelector("details")!;
@@ -250,6 +251,64 @@ test("shows a continuous recipe once while preserving its skill bands, output an
     expect(details.textContent).toContain("Produces 1 × Practice Potion per craft.");
   } finally {
     await act(async () => root.unmount());
+    window.history.replaceState(null, "", "/");
+    vi.unstubAllGlobals();
+  }
+});
+
+test("asks for the realm above the guide until a market is known, and keeps the controls still while they are used", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let markets: Record<string, string[]> = { "Forever PvP": ["Alliance", "Horde"], "Forever PvE": ["Horde"] };
+  vi.stubGlobal("fetch", vi.fn(async (input: string) => ({ ok: true, json: async () =>
+    new URL(input, "https://test.invalid").searchParams.has("items") ? { ok: true, items: [[11, 100, 30, 100, 12, "2026-11-24", 3, null, 1, null]] } : { houses: markets } })));
+  window.localStorage.clear();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const open = async (key: string, realm = "", house = "") => {
+    window.history.replaceState(null, "", "/tools/professions/alchemy?faction=horde");
+    await act(async () => root.render(<LevelingGuide key={key} profession="Alchemy" recipes={recipes} items={{ 11: { name: "Peacebloom" } }} from={1} to={3} initialRealm={realm} initialHouse={house} />));
+  };
+  const realmSelect = () => [...host.querySelectorAll("label")].find(node => node.textContent?.startsWith("Realm"))?.querySelector("select");
+  const heading = () => host.querySelector("#guide-market")?.textContent;
+  const ASK = "Choose your realm and auction house to see prices";
+  try {
+    await open("first");
+    expect(heading()).toBe(ASK);
+    expect(realmSelect()?.closest("details")).toBeNull();
+    // Above the skill range, the first control of the guide.
+    expect(realmSelect()!.compareDocumentPosition(host.querySelector("[name=from]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(host.textContent).not.toContain("No auction prices");
+    const select = realmSelect()!;
+    select.focus();
+    await act(async () => { select.value = "Forever PvE"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(heading()).toBe("Auction prices");
+    expect(realmSelect()).toBe(select);
+    expect(document.activeElement).toBe(select);
+    // The address names the market itself, never the `faction` it was opened with.
+    expect(window.location.search).toBe("?realm=forever-pve");
+
+    // A link that names a listed market keeps the controls in the box; one that leaves something open asks above.
+    await open("linked", "forever-pvp", "horde");
+    expect(heading()).toBeUndefined();
+    expect(realmSelect()?.closest("details")).not.toBeNull();
+    // Clearing the realm in the box does not move the controls out from under the player.
+    await act(async () => { const box = realmSelect()!; box.value = ""; box.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(realmSelect()?.closest("details")).not.toBeNull();
+    await open("no-house", "forever-pvp");
+    expect(heading()).toBe(ASK);
+    await open("unlisted", "gone", "horde");
+    expect(heading()).toBe(ASK);
+
+    markets = {};
+    window.localStorage.clear();
+    await open("no-markets");
+    expect(heading()).toBe("Auction prices");
+    expect(host.textContent).toContain("No public auction prices are available.");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    window.localStorage.clear();
     window.history.replaceState(null, "", "/");
     vi.unstubAllGlobals();
   }
