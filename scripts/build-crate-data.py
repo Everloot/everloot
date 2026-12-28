@@ -39,6 +39,9 @@ def render(table):
         raise SystemExit("the crate file lists no crate")
     if crates.keys() & skipped.keys():
         raise SystemExit("a crate is both listed and left out")
+    for crate, reason in skipped.items():
+        if not isinstance(reason, str) or not reason.strip():
+            raise SystemExit(f"crate {crate} is left out without a reason")
     for crate, bundles in crates.items():
         if not bundles or not all(len(b) == 2 and whole(b[0]) and whole(b[1]) for b in bundles):
             raise SystemExit(f"crate {crate} has a bundle that is not an item id and a count")

@@ -50,7 +50,7 @@ listed = shipped[shipped.index("  crates = {\n") + len("  crates = {\n"):]
 assert re.fullmatch(r"(?:    \[\d+\] = \{ \{ \d+, \d+ \}(?:, \{ \d+, \d+ \})* \},\n)+  \},\n\}\n", listed)
 
 # --- A new game build, a changed count, a new or a dropped crate each make another file ----------------------------------
-first = next(iter(source["crates"]))
+first, left_out = next(iter(source["crates"])), next(iter(source["skipped"]))
 for change in (lambda t: t["build"].update(version="1.60.1.99999"), lambda t: t["crates"][first]["bundles"][0].__setitem__(1, 21),
                lambda t: t["crates"].update({"999999": {"spell": 1, "bundles": [[1, 1]]}}), lambda t: t["crates"].pop(first),
                lambda t: t["skipped"].clear()):
@@ -62,7 +62,8 @@ for change in (lambda t: t["build"].update(version="1.60.1.99999"), lambda t: t[
 for change in (lambda t: t.update(label="Confirmed"), lambda t: t.update(schema="everloot.client-crates/2"), lambda t: t["crates"].clear(),
                lambda t: t["crates"][first].update(bundles=[]), lambda t: t["crates"][first]["bundles"][0].__setitem__(1, 1.5),
                lambda t: t["crates"][first]["bundles"][0].__setitem__(0, "A name"), lambda t: t["crates"].update({"A name": t["crates"][first]}),
-               lambda t: t["skipped"].update({first: "both"})):
+               lambda t: t["skipped"].update({first: "both"}), lambda t: t["skipped"].update({left_out: ""}),
+               lambda t: t["skipped"].update({left_out: " \t\n"}), lambda t: t["skipped"].update({left_out: None})):
     other = copy.deepcopy(source)
     change(other)
     try:
