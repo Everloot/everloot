@@ -31,7 +31,7 @@ WIDGET_METHODS = {
 # What may be indexed with brackets: the file's own tables. A game table never is, since the name would be hidden.
 INDEXED = {
     "db.spots", "db.groups", "KIND_NAME", "close", "byId", "list", "group.spots", "notes", "lines", "sessions", "rows", "f.rows",
-    "U.COLORS", "UISpecialFrames", "spot.items", "out", "maps", "zones", "here",
+    "U.COLORS", "UISpecialFrames", "spot.items", "out", "maps", "zones", "here", "made",
 }
 CONSTANTS = {"KIND_NAME", "WIDTH", "HEIGHT", "ROW_HEIGHT", "E", "F", "G", "S", "U"}
 # Widget methods an older client may lack: named without a call only to test that they are there.
@@ -66,7 +66,7 @@ def scan(source: str) -> None:
     chains = set(re.findall(r"(?<![\w.:])([A-Z]\w*(?:\.\w+)*)", code))
     used = {c for c in chains if c not in CONSTANTS and c.split(".")[0] not in ("F", "G", "S", "U")}
     assert used - GAME_NAMES - ADDON_NAMES == set(), used - GAME_NAMES - ADDON_NAMES
-    assert {c for c in chains if c.startswith("G.")} <= {"G.OtherOwner", "G.Current", "G.Summary", "G.AtItemLimit", "G.SavedAs"}
+    assert {c for c in chains if c.startswith("G.")} <= {"G.OtherOwner", "G.Current", "G.Summary", "G.AtItemLimit", "G.SavedAs", "G.ZoneRates"}
     assert {c for c in chains if c.startswith("S.")} <= {"S.Lists", "S.View", "S.Rows", "S.Notes"}
     assert {c for c in chains if c.startswith("U.")} <= {"U.Text", "U.COLORS", "U.Backdrop"}
     for owner, method in re.findall(r"([\w.]*|[)\]]):(\w+)", code):
@@ -580,6 +580,139 @@ lua = again(lua, 60)
 lua.execute(r"""
 loot(60001); farm()
 assert(not said('no longer counted') and win().session.text:find('no longer counted'), 'after a reload the window still says it')
+""")
+
+# --- Gold per hour per zone. A new session measures time, items and money in the zone they came from; the parts add up
+# to the session's own totals, and pauses and reloads count for no zone.
+ZONE = "purse = 500; GetMoney = function() return purse end; zone = zone or 'Elwynn Forest'; GetRealZoneText = function() return zone end\n" + r"""
+sellPrice = { [2589] = 10, [765] = 4 }
+GetItemInfo = function(id) if sellPrice[id] then return 'Item', 'item:' .. id, 1, 1, 1, 'Trade Goods', 'Cloth', 20, '', 0, sellPrice[id] end end
+function travel(to) zone = to; fire('ZONE_CHANGED_NEW_AREA') end
+function coins(n) fire('CHAT_MSG_MONEY', 'You loot ' .. n .. ' Copper') end
+function rates()
+  local out = {}
+  for i, r in ipairs(Everloot.Gph.ZoneRates()) do out[i] = r.zone .. '=' .. r.perHour .. '/' .. r.seconds .. (r.ranked and '' or '?') end
+  return table.concat(out, ' ')
+end
+-- A finished session as an older version saved it; `more` adds or replaces fields.
+function old(zones, seconds, total, more)
+  local s = { v = 1, zones = zones, zone = zones[1], seconds = seconds, total = total, perHour = math.floor(total * 3600 / seconds),
+    items = {}, money = { loot = total, quest = 0, vendor = 0 }, itemValue = 0, realm = (Everloot.RealmIdentity()) }
+  for k, v in pairs(more or {}) do s[k] = v end
+  EverlootDB.gph = EverlootDB.gph or {}
+  EverlootDB.gph.sessions = EverlootDB.gph.sessions or {}
+  table.insert(EverlootDB.gph.sessions, s)
+end
+"""
+lua = world(api=ZONE)
+lua.execute(r"""
+gph('start')
+loot(2589); loot(2589); coins(100); now = now + 1200
+travel('Westfall')
+loot(2589); loot(765); coins(30); fire('QUEST_TURNED_IN', 1, 0, 7); now = now + 600
+fire('MERCHANT_SHOW'); purse = purse + 14; fire('PLAYER_MONEY'); fire('MERCHANT_CLOSED')
+SlashCmdList.EVERLOOT('status'); assert(said('gph: ready') and not said('gph: error'), 'the sale is handled without an error')
+gph('pause'); loot(2589); coins(999); travel('Duskwood'); now = now + 5000; travel('Westfall'); gph('start')
+now = now + 300
+-- A border the game has not announced yet: the loot is already the new zone's.
+zone = 'Elwynn Forest'; loot(765); now = now + 100
+""")
+lua = again(lua, 60, "zone = 'Elwynn Forest'\n" + ZONE)
+lua.execute(r"""
+now = now + 200; coins(5); gph('stop')
+local s = EverlootDB.gph.sessions[1]
+local a, b = s.byZone['Elwynn Forest'], s.byZone['Westfall']
+assert(a.seconds == 1500 and b.seconds == 900 and s.seconds == 2400, a.seconds .. ' ' .. b.seconds .. ' ' .. s.seconds)
+assert(a.loot == 105 and a.quest == 0 and b.loot == 30 and b.quest == 7)
+assert(a.items[2589] == 2 and a.items[765] == 1 and b.items[2589] == 1 and b.items[765] == 1)
+assert(a.total == 129 and b.total == 51 and s.total == a.total + b.total, a.total .. ' ' .. b.total .. ' ' .. s.total)
+assert(s.money.vendor == 14 and b.vendor == nil, 'a vendor sale is no zone income, as in the total')
+assert(s.byZone['Duskwood'] == nil, 'a zone passed while paused is not measured')
+assert(rates() == 'Elwynn Forest=309/1500 Westfall=204/900', rates())
+""")
+
+# Ranking: finished sessions on this realm only. Old ones count when they name one zone, and stay as they are.
+lua = world(api=ZONE)
+lua.execute(r"""
+old({ 'Elwynn Forest' }, 1800, 1000); old({ 'Elwynn Forest' }, 1800, 3000)
+old({ 'Westfall' }, 600, 5000)
+old({ 'Duskwood', 'Westfall' }, 3600, 900000)
+old({ 'Redridge Mountains' }, 599, 90000)
+old({}, 3600, 800000)
+old({ 'Stranglethorn Vale' }, 3600, 700000, { realm = 'Another Realm' })
+old({ 'Tanaris' }, 3600, 700000, { realmId = 1 })
+old({ 'Tanaris' }, 3600, 700000, { byZone = {} })
+old({ 'Tanaris' }, 3600, 700000, { byZone = { Tanaris = 5, [3] = { seconds = 9, total = 9 }, Winterspring = { seconds = 'x' } } })
+local before = dump(EverlootDB.gph)
+assert(rates() == 'Westfall=30000/600 Elwynn Forest=4000/3600 Redridge Mountains=540901/599?', rates())
+gph('farm')
+assert(win().heading.text == 'Suggested farms' and win().zones:IsShown())
+press(win().zones)
+assert(win().heading.text == 'Your zones' and win().mode.text == 'Suggested farms' and not win().zones:IsShown() and not win().view:IsShown())
+local text = rowsText()
+local function has(part) assert(text:find(part, 1, true), part .. '\n--- not in\n' .. text) end
+has('1. Westfall, over 0:10:00 ' .. Everloot.Coins(30000) .. ' / hour')
+has('2. Elwynn Forest, over 1:00:00 ' .. Everloot.Coins(4000) .. ' / hour')
+has('   Redridge Mountains, over 0:09:59 ' .. Everloot.Coins(540901) .. ' / hour')
+assert(text:find('Elwynn Forest', 1, true) < text:find('Under 10 minutes measured, not ranked', 1, true))
+assert(not text:find('Duskwood') and not text:find('Tanaris') and not text:find('Stranglethorn'), text)
+assert(win().note.text:find('finished sessions on this realm') and win().note.text:find('several zones are left out'))
+assert(dump(EverlootDB.gph) == before, 'the saved sessions stay as they are')
+-- A running session is not in the list until it is stopped; Stop shows it at once.
+press(win().main); coins(100000); now = now + 700; Everloot.Farm.Refresh(true)
+assert(rowsText() == text, 'finished sessions only')
+press(win().main)
+assert(rowsText():find('Elwynn Forest, over 1:11:40', 1, true), rowsText())
+-- A hidden window reads nothing.
+local reads, real = 0, Everloot.Gph.ZoneRates
+Everloot.Gph.ZoneRates = function() reads = reads + 1; return real() end
+gph('farm'); Everloot.Farm.Refresh(true)
+assert(reads == 0 and not win():IsShown())
+gph('farm')
+assert(reads > 0 and win().heading.text == 'Your zones', 'the window opens on the list it was closed on')
+Everloot.Gph.ZoneRates = function() error('broken') end
+Everloot.Farm.Refresh(true)
+assert(win():IsShown() and win().note.text:find('No zone measured yet'))
+press(win().mode)
+assert(win().heading.text == 'Suggested farms')
+""")
+
+# The item limit ends the measuring, so no zone gets time without its items. An open session of an older version, or one
+# started with the helper off, measures nothing; switching the helper off stops it, and the session's totals go on.
+lua = world(api=ZONE)
+lua.execute(r"""
+gph('start')
+for id = 1, Everloot.Gph.MAX_ITEMS do loot(50000 + id) end
+now = now + 1000; loot(60001); now = now + 1000; coins(50); travel('Westfall'); now = now + 1000; gph('stop')
+local s = EverlootDB.gph.sessions[1]
+assert(s.seconds == 3000 and s.total == 50 and not s.byZone['Westfall'])
+assert(s.byZone['Elwynn Forest'].seconds == 1000 and s.byZone['Elwynn Forest'].loot == 0)
+gph('start'); EverlootDB.gph.current.byZone = nil
+loot(2589); travel('Elwynn Forest'); now = now + 700; gph('stop')
+s = EverlootDB.gph.sessions[2]
+assert(s.byZone == nil and #s.zones == 2 and s.total == 10)
+gph('start'); now = now + 700; EverlootDB.toggles.farm = false
+loot(2589); now = now + 700; loot(2589); gph('stop')
+s = EverlootDB.gph.sessions[3]
+assert(s.byZone['Elwynn Forest'].seconds == 700 and not next(s.byZone['Elwynn Forest'].items) and s.seconds == 1400 and s.total == 20)
+gph('start'); loot(2589); now = now + 700; gph('stop')
+s = EverlootDB.gph.sessions[4]
+assert(s.byZone == nil and s.realmId == nil and s.total == 10, 'helper off: the session as it always was')
+EverlootDB.toggles.farm = true
+gph('start')
+for i = 1, Everloot.Gph.MAX_ZONES + 3 do travel('Zone ' .. i); now = now + 10 end
+travel('Zone 1'); now = now + 10; gph('stop')
+local count = 0
+for _ in pairs(EverlootDB.gph.sessions[5].byZone) do count = count + 1 end
+assert(count == Everloot.Gph.MAX_ZONES, count)
+-- The game closes without a logout: the time since is no zone's.
+gph('start'); now = now + 100
+""")
+lua = again(lua, 9000, "zone = 'Zone 1'\n" + ZONE, logout=False)
+lua.execute(r"""
+gph('start'); now = now + 50; gph('stop')
+local s = EverlootDB.gph.sessions[6]
+assert(s.byZone['Zone 1'].seconds == s.seconds and s.seconds == 50, s.byZone['Zone 1'].seconds .. ' ' .. s.seconds)
 """)
 
 # --- The recorded rows are the same with the helper on, off or failing, and when the store is full.

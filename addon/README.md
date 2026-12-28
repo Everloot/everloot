@@ -407,9 +407,11 @@ and nothing is sent. The last 50 finished sessions are kept in `EverlootDB.gph.s
 | `items` | `{ itemId, count, unit, source }` per item, most valuable first. `unit` is copper per item after the cut; `source` is `market`, `scan`, `vendor` or `none`. At most 200 items. |
 | `itemValue`, `total`, `perHour` | Copper. `total` is `itemValue` + `money.loot` + `money.quest`. |
 | `cut` | The auction cut taken from market and scan values: 0.05, or 0 when off. |
+| `byZone` | What the session measured in each zone, by zone name: `{ seconds, loot, quest, items = { [itemId] = count }, total }`, `total` valued with the units in `items`. Only in sessions started with the farm helper on, from the version that added it. |
+| `realmId` | The realm's server id, when the game gave one. Comes with `byZone`. |
 
 The farm helper (`/everloot gph farm`) is a small window with the same session, one button to start or stop it, and
-one of two lists: suggested farms, or your own ore and herb spots. While the open-world module is on, each vein you mine or herb you pick saves the place
+one of three lists: suggested farms, your own ore and herb spots, or your zones. While the open-world module is on, each vein you mine or herb you pick saves the place
 you stood at. The same kind of node within 10 yards is the same spot; tin beside copper is two. Spots within 60 yards
 of each other form a group, and each spot shows how long ago you last gathered there. It does not say when a node returns: the game does not tell. A group you switch off leaves the list until you
 switch it on again. When a session is open on another character, the window names that character.
@@ -430,11 +432,22 @@ or herb sells for on your own auction house, and the zones where it is found. Sh
 - To bring the zones up to date, save the site's two gathering pages and run
   `python scripts/build-gather-zones.py <mining.html> <herbalism.html>`; it stops when a page does not read as expected.
 
+**Your zones** is your own gold per hour in each zone, best first, with the time each number rests on.
+- It reads your finished sessions on this realm only, all your characters together, at the values each session was saved
+  with. The same number stands below a zone in Suggested farms when you have measured it, and nothing does when you
+  have not.
+- A session measures time, items and money in the zone they came from. Pauses count for no zone, and vendor sales are
+  left out as they are in the total. Measuring ends when the session reaches 200 kinds of items, and an eleventh zone
+  is not measured.
+- A session from before this was added counts when it names one zone. One that names several is left out, because its
+  gold cannot be split. No saved session or total is changed.
+- A zone measured for less than 10 minutes is listed below the others, not ranked.
+
 The spots live in `EverlootDB.farm` (each with the ores or herbs it gave; at most 2,000; the one not visited for the longest time makes room), are
 shown on the realm they were found on (by server id; on a login where the game gives none, nothing is shown or
 saved and the window says so), and never leave your file. The helper only shows things: it never moves you,
 targets, casts or gathers. **Farm helper** on the Helpers settings page switches it off: then it draws nothing and
-saves no new spots.
+saves no new spots and no time per zone.
 
 The running session is `EverlootDB.gph.current` (item counts in `counts`, by item id); `EverlootDB.gph.cut`
 holds the cut setting.

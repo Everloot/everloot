@@ -11,7 +11,8 @@ E.Gph = G
 
 G.HISTORY = 50     -- finished sessions kept
 G.MAX_ITEMS = 200  -- distinct items one session counts
-G.MAX_ZONES = 10   -- zones one session names
+G.MAX_ZONES = 10   -- zones one session names, and measures
+G.RANK_SECONDS = 600  -- a zone measured for less than this shows its number but is not ranked by it
 G.AH_CUT = 0.05    -- the faction houses' cut, as the site's calculator took it
 G.TOP = 5          -- items the window lists
 G.AWAY_SECONDS = 1800  -- away longer than this (or for an unknown time), an open session waits instead of resuming
@@ -19,6 +20,7 @@ G.AWAY_SECONDS = 1800  -- away longer than this (or for an unknown time), an ope
 local panel
 local merchantOpen, lootOpen = false, false
 local lastMoney = nil
+local measured, measuredSince  -- the zone the running session's time, items and money go to now, and since when
 
 local function say(msg) print("Everloot: " .. msg) end
 
@@ -182,6 +184,34 @@ local function addZone(s)
   if #s.zones < G.MAX_ZONES then s.zones[#s.zones + 1] = zone end
 end
 
+-- Ends the time in the zone being measured.
+local function leaveZone(s)
+  local zone = measured and s.byZone and s.byZone[measured]
+  if zone then zone.seconds = zone.seconds + math.max(0, time() - measuredSince) end
+  measured, measuredSince = nil, nil
+end
+
+-- Follows the player's zone while the session runs, so that time, items and money go to the zone they came from. It is
+-- also asked before each loot, for a border the game has not announced yet. While the farm helper is switched off, the
+-- zone has no name or the session has its MAX_ZONES, nothing is measured, neither time nor gold. A session without
+-- `byZone` (started by an older version, or with the helper off) is not measured at all.
+local function followZone(s)
+  if not s or not s.runningSince then return end
+  addZone(s)
+  if not s.byZone then return end
+  local zone = not s.zonesFull and E:IsEnabled("farm") and zoneName() or nil
+  if zone == measured then return end
+  leaveZone(s)
+  if not zone then return end
+  if not s.byZone[zone] then
+    local known = 0
+    for _ in pairs(s.byZone) do known = known + 1 end
+    if known >= G.MAX_ZONES then return end
+    s.byZone[zone] = { seconds = 0, loot = 0, quest = 0, items = {} }
+  end
+  measured, measuredSince = zone, time()
+end
+
 local function newSession()
   local name = UnitName and E.Readable(UnitName("player"))
   local realm = E.CurrentRealm()
@@ -197,7 +227,12 @@ local function newSession()
     money = { loot = 0, quest = 0, vendor = 0 },
     zones = {},
   }
-  addZone(s)
+  if E:IsEnabled("farm") then
+    local _, realmId = E.RealmIdentity()
+    s.byZone, s.realmId = {}, realmId
+  end
+  measured, measuredSince = nil, nil
+  followZone(s)
   return s
 end
 
@@ -214,11 +249,20 @@ end
 local function addItem(itemId, count)
   local s = running()
   if not s or count < 1 then return end
+  followZone(s)
   if s.counts[itemId] then
     s.counts[itemId] = s.counts[itemId] + count
   elseif not G.AtItemLimit(s) then
     s.distinct = s.distinct + 1
     s.counts[itemId] = count
+  elseif s.byZone then
+    -- This item is not counted, so from here on a zone's number would be too low: its time stops with it.
+    leaveZone(s)
+    s.zonesFull = true
+  end
+  if measured then
+    local items = s.byZone[measured].items
+    items[itemId] = (items[itemId] or 0) + count
   end
   if G.AtItemLimit(s) and not s.limitTold then
     s.limitTold = true
@@ -230,10 +274,16 @@ local function addMoney(kind, copper)
   local s = running()
   if s and type(copper) == "number" and copper >= 1 and copper == math.floor(copper) then
     s.money[kind] = s.money[kind] + copper
+    followZone(s)
+    if measured and kind ~= "vendor" then
+      local zone = s.byZone[measured]
+      zone[kind] = zone[kind] + copper
+    end
   end
 end
 
 local function pause(s)
+  leaveZone(s)
   s.elapsed = G.Elapsed(s)
   s.runningSince = nil
 end
@@ -241,6 +291,7 @@ end
 local function resume(s)
   s.waiting, s.leftAt, s.leftUnknown, s.resumeOnLogin = nil, nil, nil, nil
   s.runningSince = time()
+  followZone(s)
   lastMoney = playerMoney()
 end
 
@@ -271,11 +322,25 @@ function G.SavedAs(s)
   return "as of when you left"
 end
 
+-- The session's zones as they are saved: what each was measured at, valued with the units the session's items got.
+local function zonesOf(s, items)
+  if not s.byZone then return nil end
+  local unit, out = {}, {}
+  for _, item in ipairs(items) do unit[item.itemId] = item.unit end
+  for name, zone in pairs(s.byZone) do
+    local total = zone.loot + zone.quest
+    for id, count in pairs(zone.items) do total = total + count * (unit[id] or 0) end
+    out[name] = { seconds = zone.seconds, loot = zone.loot, quest = zone.quest, items = zone.items, total = total }
+  end
+  return out
+end
+
 --- Close the session into the saved history: items frozen with the value and source they had now.
 local function finish()
   local db = data()
   local s = current()
   if not s then return nil end
+  leaveZone(s)
   local sum = G.Summary(s, db.cut)
   local items = {}
   for _, item in ipairs(sum.items) do
@@ -287,11 +352,61 @@ local function finish()
     startedAt = s.startedAt, endedAt = date("!%Y-%m-%dT%H:%M:%SZ", ended), seconds = sum.seconds,
     money = s.money, items = items, itemValue = sum.itemValue, total = sum.total, perHour = sum.perHour,
     cut = db.cut and G.AH_CUT or 0,
+    byZone = zonesOf(s, items), realmId = s.realmId,
   }
   db.sessions[#db.sessions + 1] = saved
   while #db.sessions > G.HISTORY do table.remove(db.sessions, 1) end
   db.current = nil
   return saved
+end
+
+-- Whether a saved session was on the realm the player is on now: by server id where both are known, else by name. One
+-- that never knew its realm counts, so a session is only left out when it is known to be another realm's.
+local function onThisRealm(session, realm, realmId)
+  if session.realmId and realmId then return session.realmId == realmId end
+  return not session.realm or not realm or session.realm == realm
+end
+
+--- The player's own gold per hour in each zone, from the finished sessions on this realm only: a list of { zone,
+--- perHour, seconds, sessions, ranked }, best first. A session with `byZone` counts what it measured in each zone. One
+--- from before that counts when it names one zone; with several zones its gold cannot be told apart, so it is left out.
+--- A zone measured for less than RANK_SECONDS comes after the others, with `ranked` false.
+function G.ZoneRates()
+  local sessions = type(EverlootDB.gph) == "table" and EverlootDB.gph.sessions
+  local realm, realmId = E.RealmIdentity()
+  local byName, list = {}, {}
+  local function add(name, seconds, total)
+    if type(name) ~= "string" or type(seconds) ~= "number" or type(total) ~= "number" or seconds <= 0 then return end
+    local zone = byName[name]
+    if not zone then
+      zone = { zone = name, seconds = 0, total = 0, sessions = 0 }
+      byName[name] = zone
+      list[#list + 1] = zone
+    end
+    zone.seconds, zone.total, zone.sessions = zone.seconds + seconds, zone.total + total, zone.sessions + 1
+  end
+  for _, session in ipairs(type(sessions) == "table" and sessions or {}) do
+    if type(session) == "table" and onThisRealm(session, realm, realmId) then
+      if type(session.byZone) == "table" then
+        for name, zone in pairs(session.byZone) do
+          if type(zone) == "table" then add(name, zone.seconds, zone.total) end
+        end
+      elseif type(session.zones) == "table" and #session.zones == 1 then
+        add(session.zones[1], session.seconds, session.total)
+      end
+    end
+  end
+  for _, zone in ipairs(list) do
+    zone.perHour = math.floor(zone.total * 3600 / zone.seconds)
+    zone.ranked = zone.seconds >= G.RANK_SECONDS
+  end
+  table.sort(list, function(a, b)
+    if a.ranked ~= b.ranked then return a.ranked end
+    if a.perHour ~= b.perHour then return a.perHour > b.perHour end
+    if a.seconds ~= b.seconds then return a.seconds > b.seconds end
+    return a.zone < b.zone
+  end)
+  return list
 end
 
 local function clock(seconds)
@@ -484,12 +599,14 @@ end
 local function resumeSavedSession()
   local s = current()
   if not s then return end
+  measured, measuredSince = nil, nil
   if s.waiting then return end
   local away = s.leftAt and time() - s.leftAt
   if away and away >= 0 and away <= G.AWAY_SECONDS then
     -- A reload or a short break: a running session goes on, a paused one stays paused.
     if s.resumeOnLogin then s.runningSince = time() end
     s.resumeOnLogin, s.leftAt = nil, nil
+    followZone(s)
     return
   end
   -- Away too long, or for an unknown time (the game closed without a logout, or an older version saved the
@@ -509,6 +626,7 @@ local function onEvent(event, ...)
       local s = ownerKey and current()
       if s and s.characterKey then resumeSavedSession() end
     end
+    followZone(running())
     return
   end
   if event == "PLAYER_LOGOUT" then
@@ -547,7 +665,7 @@ local function onEvent(event, ...)
     local _, _, reward = ...
     addMoney("quest", reward)
   elseif event == "ZONE_CHANGED_NEW_AREA" then
-    addZone(s)
+    followZone(s)
   end
 end
 

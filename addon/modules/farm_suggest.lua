@@ -245,18 +245,25 @@ local function reportedLine(zone)
 end
 
 --- The rows as the window draws them: { text, right, map, zone, muted }. `map` is set where the player has own spots to
---- show. Also returns true while a name is still loading.
-function S.Rows(list)
+--- show. `made` holds the player's own gold per hour as text, by zone name. Also returns true while a name is still loading.
+function S.Rows(list, made)
   local rows, loading = {}, false
   local own = list.maps or {}
   local function add(row) rows[#rows + 1] = row end
+  -- The player's own gold per hour in a zone, only where a finished session measured it: once per item, below the
+  -- zone's first row. `told` holds the zones of this item that have it.
+  local function ownRate(name, told)
+    if not made or not made[name] or told[name] then return end
+    told[name] = true
+    add({ text = "      " .. name .. ": " .. made[name], muted = true })
+  end
   local unpriced = list.checking and "checking the price" or "no price yet"
   for _, item in ipairs(list.items) do
     local text, pending = S.ItemText(item.id)
     loading = loading or pending
     add({ text = text, right = item.price and "sells for " .. E.Coins(item.price.net) or unpriced })
     if item.price then add({ text = "   " .. priceLine(item.price), muted = true }) end
-    local mine = {}
+    local mine, told = {}, {}
     for _, zone in ipairs(item.zones) do
       local name = zoneName(zone)
       if zone.spots then
@@ -266,6 +273,7 @@ function S.Rows(list)
         local show = own[zone.map] and not mine[zone.map]
         add({ text = "   " .. name .. ": " .. reportedLine(zone), map = show and zone.map or nil, zone = name })
       end
+      ownRate(name, told)
     end
     if #item.zones == 0 then add({ text = "   No zone known yet", muted = true }) end
   end
@@ -273,6 +281,7 @@ function S.Rows(list)
     local name = zoneName(zone)
     add({ text = name .. ": " .. KIND_WORD[zone.kind] .. ", kind not known yet" })
     add({ text = "   " .. name .. ": " .. reportedLine(zone), map = own[zone.map] and zone.map or nil, zone = name, muted = true })
+    ownRate(name, {})
   end
   return rows, loading
 end

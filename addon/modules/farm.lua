@@ -1,8 +1,9 @@
 -- Farm helper: one small window for a farming session. Above, the gold per hour session (gph.lua) with one button to
--- start or stop it; below, one of two lists. Suggested farms (farm_suggest.lua) is what ore and herbs sell for and the
+-- start or stop it; below, one of three lists. Suggested farms (farm_suggest.lua) is what ore and herbs sell for and the
 -- zones they are found in. Your spots is where the player gathered, grouped when close together, each with the time
 -- since it was last mined or picked. A spot is where the player stood when the loot window opened, not the node itself, and
 -- the age is all it says: the game does not tell when a node returns, so nothing here guesses it.
+-- Your zones is the player's own gold per hour in each zone, from their finished sessions (gph.lua).
 -- Everything stays in EverlootDB.farm. It is not a record: it never goes through E:Store, no uploader reads it and
 -- nothing here is sent or shared. Display only: it moves, targets, casts, uses and gathers nothing. farm_contract.py
 -- lists every game call this file may make. Opened by /everloot gph farm; the switch is EverlootDB.toggles.farm.
@@ -307,13 +308,42 @@ end
 local function mainButton()
   local s = E.Gph.Current()
   if s and s.runningSince then E.Gph.Stop() else E.Gph.Start() end
-  F.Refresh()
+  F.Refresh(true)
 end
 
 local function secondButton()
   local s = E.Gph.Current()
   if s and s.waiting and E.Gph.Stop() then E.Gph.Start() end
-  F.Refresh()
+  F.Refresh(true)
+end
+
+-- What the player made in each zone (gph.lua), best first. Empty when it cannot be read.
+local function zoneRates()
+  local G = E.Gph
+  if not G or not E.gphHooked then return {} end
+  local ok, list = pcall(G.ZoneRates)
+  if ok then return list end
+  E:SetNote("farm", "error: " .. tostring(list))
+  return {}
+end
+
+--- What Your zones says above its rows, and the rows: the player's zones by their own gold per hour, then the ones
+--- measured too briefly to rank.
+function F.ZoneView()
+  local list, rows, brief = zoneRates(), {}, false
+  if #list == 0 then
+    return { "No zone measured yet. Press Start, farm, then press Stop: each zone you farmed is listed here with your own gold per hour." }, rows
+  end
+  for i, zone in ipairs(list) do
+    if not zone.ranked and not brief then
+      brief = true
+      rows[#rows + 1] = { text = "Under 10 minutes measured, not ranked", muted = true }
+    end
+    rows[#rows + 1] = { text = string.format("%s%s, over %s", zone.ranked and i .. ". " or "   ", plain(zone.zone), clock(zone.seconds)),
+      right = E.Coins(zone.perHour) .. " / hour" }
+  end
+  return { "Your own gold per hour in each zone, from your finished sessions on this realm, and the time it rests on.",
+    "Items count at the value they had when you stopped. Older sessions that covered several zones are left out." }, rows
 end
 
 --- What Suggested farms says above its rows, the rows as farm_suggest.lua words them, and whether a
@@ -327,7 +357,11 @@ function F.FarmView()
     E:SetNote("farm", "error: " .. tostring(list))
     return { "Suggested farms could not be read. /everloot status says why." }, {}, false
   end
-  local rows, loading = S.Rows(list)
+  local made = {}
+  for _, zone in ipairs(zoneRates()) do
+    made[zone.zone] = string.format("you made %s / hour over %s", E.Coins(zone.perHour), clock(zone.seconds))
+  end
+  local rows, loading = S.Rows(list, made)
   return S.Notes(list, onlyKind), rows, loading or list.checking
 end
 
@@ -427,9 +461,22 @@ local function drawSpots()
   return notes, rows
 end
 
+local function drawZones()
+  local notes, rows = F.ZoneView()
+  tries = 0
+  offset = math.max(0, math.min(offset, #rows - F.ROWS))
+  panel.heading:SetText("Your zones")
+  panel.mode:SetText("Suggested farms")
+  panel.view:Hide()
+  return notes, rows
+end
+
 local function drawList()
   local notes, rows
-  if mode == "farms" then notes, rows = drawFarms() else notes, rows = drawSpots() end
+  if mode == "farms" then notes, rows = drawFarms()
+  elseif mode == "zones" then notes, rows = drawZones()
+  else notes, rows = drawSpots() end
+  panel.zones:SetShown(mode ~= "zones")
   panel.note:SetText(table.concat(notes, "\n"))
   for i, row in ipairs(panel.rows) do drawRow(row, rows[offset + i]) end
   panel.up:SetShown(offset > 0)
@@ -539,6 +586,9 @@ local function build()
   end
   f.view = button(f, 140, viewButton)
   f.view:SetPoint("BOTTOMLEFT", 16, 14)
+  f.zones = button(f, 100, function() switchMode("zones") end)
+  f.zones:SetPoint("LEFT", f.view, "RIGHT", 6, 0)
+  f.zones:SetText("Your zones")
   f.down = button(f, 60, function() scroll(F.ROWS) end)
   f.down:SetPoint("BOTTOMRIGHT", -16, 14)
   f.down:SetText("Next")

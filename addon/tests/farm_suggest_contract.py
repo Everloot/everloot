@@ -552,6 +552,35 @@ for _ = 1, 600 do tick(win(), 0.1) end
 assert(draws <= 12, draws)
 """)
 
+# --- The player's own gold per hour stands below a zone only where a finished session measured it, with its time.
+lua = world()
+lua.execute(r"""
+open()
+hasNot('you made')
+EverlootDB.gph = { sessions = {
+  { v = 1, zones = { 'Durotar' }, zone = 'Durotar', seconds = 3900, total = 65000, perHour = 60000 },
+  { v = 1, zones = { 'Hillsbrad Foothills', 'The Barrens' }, zone = 'The Barrens', seconds = 3600, total = 990000, perHour = 990000 },
+} }
+Everloot.Farm.Refresh(true)
+order('Copper Ore', '   Durotar: reported by 5 installs >', '      Durotar: you made ' .. Everloot.Coins(60000) .. ' / hour over 1:05:00')
+hasNot('Hillsbrad Foothills: you made'); hasNot('The Barrens: you made')
+Everloot.Gph.ZoneRates = function() error('broken') end
+Everloot.Farm.Refresh(true)
+hasNot('you made'); has('   Durotar: reported by 5 installs >')
+""")
+# Once below the zone's first row, when the same item lists it as the player's own and as reported.
+lua = world()
+lua.execute(r"""
+local list = { house = 'Horde', cut = 0.05, items = { { id = 2770, zones = {
+  { map = 1, zone = 'A', spots = 2 }, { map = 2, zone = 'B', installs = 5 }, { map = 1, zone = 'A', installs = 3 } } } }, unnamed = {} }
+local rows = Everloot.FarmSuggest.Rows(list, { A = 'you made 1' })
+local out = {}
+for i, row in ipairs(rows) do out[i] = row.text end
+local text = table.concat(out, '\n')
+local _, count = text:gsub('you made', '')
+assert(count == 1 and text:find('A: your 2 spots\n      A: you made 1\n   B: reported', 1, true), text)
+""")
+
 # --- A failure stays in this list: the window says so, and the spots and the session go on.
 lua = world()
 lua.execute(r"""
