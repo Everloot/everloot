@@ -232,11 +232,13 @@ function F.Groups(off)
 end
 
 --- Where the player gathered each ore or herb: { [itemId] = { [mapId] = { count = spots, zone = name } } }. This realm
---- only, without the groups switched off. A spot from before the items were kept joins on its next visit.
+--- only, without the groups switched off. A spot from before the items were kept joins on its next visit. Also returns
+--- every zone with a spot, those included: { [mapId] = true }.
 function F.ItemZones()
-  local out = {}
+  local out, maps = {}, {}
   for _, group in ipairs((F.Groups())) do
     for _, spot in ipairs(group.spots) do
+      maps[spot.mapId] = true
       for id in pairs(type(spot.items) == "table" and spot.items or {}) do
         local zones = out[id] or {}
         out[id] = zones
@@ -246,7 +248,7 @@ function F.ItemZones()
       end
     end
   end
-  return out
+  return out, maps
 end
 
 --- "just now", "12 min ago", "3 h 5 min ago", "2 d 4 h ago".

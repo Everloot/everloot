@@ -14,7 +14,7 @@ from window_world import fresh, root
 # and nothing that moves, targets, casts, buys, sells, posts, uses or gathers belongs on it.
 GAME = {"C_Item", "C_Item.GetItemNameByID", "C_Item.GetItemIconByID", "C_Item.RequestLoadItemDataByID", "C_Map", "C_Map.GetMapInfo", "Everloot"}
 ADDON = {
-    "E.FarmSuggest", "E.STALE_DAYS", "E.THIN_UNITS", "E.DayNumber", "E.GATHER_ZONES", "E.CurrentAuctionMarket", "E.AuctionSeen",
+    "E.FarmSuggest", "E.STALE_DAYS", "E.THIN_UNITS", "E.DayNumber", "E.GATHER_ZONES", "E.CurrentAuctionMarket", "E.LiveRealm", "E.ForeverAuctionMarket", "E.AuctionSeen",
     "E.AuctionSeen.revision", "E.SellCheck", "E.SellCheck.Cut", "E.Readable", "E.ShortDay", "E.ListedCount", "E.Coins", "E.GatherSkill",
 }
 METHODS = {"E:MarketHouse", "E:OwnScan", "E:PriceFile", "E:CommunityPrice", "name:gsub"}
@@ -125,6 +125,17 @@ function rowsText()
     press(win().down)
   end
   return table.concat(out, '\n')
+end
+-- Presses the button of the first row whose text starts with `text`.
+function pressRow(text)
+  while win().up:IsShown() do press(win().up) end
+  while true do
+    for _, row in ipairs(win().rows) do
+      if row:IsShown() and row.label.text:sub(1, #text) == text then return press(row.switch) end
+    end
+    assert(win().down:IsShown(), text .. ' is not in the list')
+    press(win().down)
+  end
 end
 function has(text) assert(rowsText():find(text, 1, true), text .. '\n--- not in\n' .. rowsText()) end
 function hasNot(text) assert(not rowsText():find(text, 1, true), text .. '\n--- is in\n' .. rowsText()) end
@@ -270,10 +281,15 @@ for _, rows in pairs(EverlootDB.records) do for _, row in ipairs(rows) do assert
 assert(EverlootDB.records.farm == nil)
 """)
 
-# --- A spot saved before the items were kept joins on the next visit; another realm's spots never do.
+# --- A spot saved before the items were kept: its zone has Show at once, and it joins the item on the next visit.
+# Another realm's spots never do.
 lua = world("{ farm = { nextGroup = 3, groups = { {}, {} }, spots = { { kind = 'ore', name = 'Copper Vein', realmId = '4242', realm = 'Forever', mapId = 1413, zone = 'The Barrens', x = 10, y = 10, wx = 100, wy = 100, instance = 0, last = 5, visits = 1, group = 1 }, { kind = 'ore', name = 'Copper Vein', realmId = '9', mapId = 1411, zone = 'Durotar', x = 10, y = 10, last = 5, visits = 1, group = 2, items = { [2770] = true } } } } }")
 lua.execute(r"""
 open(); hasNot('your')
+has('   The Barrens: reported by 5 installs >  [Show]'); hasNot('Durotar: reported by 5 installs >  [Show]')
+pressRow('   The Barrens: reported by 5 installs')
+assert(win().heading.text == 'Your spots in The Barrens'); has('Copper Vein')
+press(win().mode); assert(win().heading.text == 'Suggested farms')
 at(100, 100); gather(ORE, 'Copper Vein', 1731, 2770)
 has('   The Barrens: your spot >  [Show]'); hasNot('Durotar: your')
 """)
@@ -323,6 +339,47 @@ note('No prices yet'); has('Copper Ore > no price yet')
 """)
 lua = world(api="UnitFactionGroup = function() return nil end\n")
 lua.execute("open(); note('has not said which auction house is yours'); has('Copper Ore > no price yet')")
+
+# --- The game hides the realm name: the prices come from the regional market. While its file is checked nothing answers in
+# its place: a new player is not told to get the file they have, and a scan of the realm remembered from before is not
+# shown or ranked. When the check fails, that scan answers again.
+HIDDEN = """
+GetRealmName = function() return '' end
+WOW_PROJECT_ID, WOW_PROJECT_CAMELOT = 30, 30
+GetCurrentRegion = function() return 1 end
+Enum = Enum or {}; Enum.GameRule = { PvPRuleset = 10, RPRuleset = 20, HardcoreRuleset = 30 }
+C_GameRules = { IsGameRuleActive = function(rule) return rule == 10 end }
+"""
+REGIONAL = r"""
+priceFile('alliance', '2026-12-28', '2770,100,90,100,40,2026-12-28,3;2771,500,390,400,40,2026-12-28,3' .. string.rep(';9,1,1,1,1,2026-12-27,3', 40000))
+EverlootPricesDB.realms = { ['forever us pvp|alliance'] = EverlootPricesDB.realms['forever|alliance'] }
+assert(Everloot.LiveRealm() == nil and Everloot.ForeverAuctionMarket() == 'Forever US PvP')
+"""
+REMEMBERED = "EverlootDB.realmNames = { ['4242'] = 'Forever' }; ownScan('Alliance', 60, { { 2770, 9, 40, 90, 900 }, { 2771, 9, 40, 90, 100 } })\n"
+LOCAL = r"""
+EverlootDB.localAuctionScans = { [Everloot.CharacterKey()] = { Alliance = { full = { at = now - 60, house = 'Alliance',
+  items = { [2770] = { 2770, 9, 40, 90, 900 }, [2771] = { 2771, 9, 40, 90, 100 } } } } } }
+"""
+PASSED = r"""
+order('Tin Ore > sells for ' .. Everloot.Coins(475), 'Price file, Dec 28', 'Copper Ore > sells for ' .. Everloot.Coins(95), 'Price file, Dec 28')
+hasNot('Your scan')
+"""
+OWN = r"""
+order('Copper Ore > sells for ' .. Everloot.Coins(855), 'Your scan, 1 min ago', 'Tin Ore > sells for ' .. Everloot.Coins(95), 'Your scan, 1 min ago')
+hasNot('Price file,')
+"""
+for scan, failed in (("", "note('No prices yet'); has('Copper Ore > no price yet')"), (REMEMBERED, OWN), (LOCAL, OWN)):
+    lua = world(api=HIDDEN)
+    lua.execute(scan + REGIONAL + WAITING + PASSED)
+    lua = world(api=HIDDEN)
+    lua.execute(scan + REGIONAL + "breakFile()" + WAITING + failed)
+# With no realm name and no price file, a full scan kept on the character answers when its house is known, and only then.
+lua = world(api=HIDDEN)
+lua.execute(LOCAL + "assert(Everloot.CurrentAuctionMarket() == nil); open()" + OWN)
+lua = world(api=HIDDEN)
+lua.execute(LOCAL.replace("Alliance = {", "Horde = {").replace("'Alliance'", "'Horde'") + "open(); note('No prices yet'); hasNot('sells for')")
+lua = world(api=HIDDEN)
+lua.execute(LOCAL.replace("Alliance = {", "unknown = {").replace("house = 'Alliance',", "") + "open(); note('No prices yet'); hasNot('sells for')")
 
 # --- The skill: the character's own, only where the game gives it.
 SKILLS = r"""

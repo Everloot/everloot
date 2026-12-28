@@ -144,7 +144,12 @@ local kept, keptKey  -- the last list and what it was made from
 --- `spots` gives F.ItemZones()'s table and `spotsKey` changes whenever it would.
 function S.View(kind, spots, spotsKey)
   local realm, house = E.CurrentAuctionMarket(), E:MarketHouse()
-  local scan = realm and house and E:OwnScan(realm, house) or nil
+  -- With the realm name hidden, the regional market answers only once its price file has passed its check; until then
+  -- CurrentAuctionMarket() gives the realm remembered from before, or none. Wait for the file instead.
+  local market = house and not E.LiveRealm() and E.ForeverAuctionMarket()
+  if market and E:PriceFile(market, house).status == "verifying" then realm = market end
+  -- Without a realm this is the full scan kept on the character, of this house only.
+  local scan = house and E:OwnScan(realm, house) or nil
   local file = E:PriceFile(realm, house)
   local now = time()
   local key = table.concat({ tostring(kind), tostring(spotsKey), tostring(realm), tostring(house),
@@ -157,8 +162,9 @@ function S.View(kind, spots, spotsKey)
       checking = house and file.status == "verifying" or false,
     }
     if file.status == "ready" then from.file = function(id) return E:CommunityPrice(realm, id, house) end end
-    kept = S.Build(kind, spots(), from)
-    kept.house, kept.cut, kept.checking = house, from.cut, from.checking
+    local own, maps = spots()
+    kept = S.Build(kind, own, from)
+    kept.house, kept.cut, kept.checking, kept.maps = house, from.cut, from.checking, maps
     keptKey = key
   end
   return kept
@@ -225,10 +231,7 @@ end
 --- show. Also returns true while a name is still loading.
 function S.Rows(list)
   local rows, loading = {}, false
-  local own = {}
-  for _, item in ipairs(list.items) do
-    for _, zone in ipairs(item.zones) do if zone.spots then own[zone.map] = true end end
-  end
+  local own = list.maps or {}
   local function add(row) rows[#rows + 1] = row end
   local unpriced = list.checking and "checking the price" or "no price yet"
   for _, item in ipairs(list.items) do
@@ -252,7 +255,7 @@ function S.Rows(list)
   for _, zone in ipairs(list.unnamed) do
     local name = zoneName(zone)
     add({ text = name .. ": " .. KIND_WORD[zone.kind] .. ", kind not known yet" })
-    add({ text = "   " .. name .. ": " .. reportedLine(zone), muted = true })
+    add({ text = "   " .. name .. ": " .. reportedLine(zone), map = own[zone.map] and zone.map or nil, zone = name, muted = true })
   end
   return rows, loading
 end
