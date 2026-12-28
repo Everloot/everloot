@@ -41,7 +41,9 @@ function M.History(realm, house, itemId)
       if group.at ~= row.capturedAt or row.parts ~= group.expected or group.seen[row.part] then group.invalid = true end
       group.count, group.seen[row.part] = group.count + 1, true
       for _, item in ipairs(row.items) do
-        if type(item) == "table" and item[1] == itemId and number(item[4]) and item[4] > 0 then group.min = item[4] end
+        if type(item) == "table" and item[1] == itemId and number(item[4]) and item[4] > 0 then
+          group.min, group.quantity, group.value = item[4], number(item[3]), number(item[5])
+        end
       end
     end
   end
@@ -326,7 +328,10 @@ function M.RecordDepth(house, commodity, resultKey)
       local owned = E.Readable(row.containsAccountItem)
       local owner = E.Readable(row.containsOwnerItem)
       if owned == false and owner == false then
-        rows[#rows + 1] = { unit = unit, quantity = quantity }
+        -- How many sellers this row holds, never who they are. An item row is one auction with its own ID, so one
+        -- seller when the client does not say; a commodity row can group several, so nil then.
+        local owners = number(row.totalNumberOfOwners) or (not commodity and 1 or nil)
+        rows[#rows + 1] = { unit = unit, quantity = quantity, owners = owners }
         minimum = math.min(minimum or unit, unit)
       elseif not (owned == true and number(row.totalNumberOfOwners) == 1) then
         -- The client can group a player's stock with other sellers at the same price.
