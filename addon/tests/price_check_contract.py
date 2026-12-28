@@ -74,6 +74,13 @@ function shared(prices, damaged, day)
   timers = {}
   E:ResetPrices()
 end
+function dump(v)
+  if type(v) == 'string' then return string.format('%q', v) end
+  if type(v) ~= 'table' then return tostring(v) end
+  local t = {}
+  for k, x in pairs(v) do t[#t + 1] = '[' .. dump(k) .. ']=' .. dump(x) end
+  return '{' .. table.concat(t, ',') .. '}'
+end
 function checking() return E:PriceFile('Forever', 'Alliance').status == 'verifying' end
 function tick(frame) frame.scripts.OnUpdate(frame, 1.1) end
 function recipe(id, reagents, item, count)
@@ -102,13 +109,25 @@ end
 failures = []
 
 
-def case(name: str, body: str):
-    lua = fresh(api=API, extra=MODULES)
+def world(saved: str = "nil", api: str = ""):
+    lua = fresh(saved, api=API + api, extra=MODULES)
     for file in ("shuffles.lua", "shuffles_window.lua", "crates.lua", "crates_window.lua", "farm.lua"):
         lua.execute((root / "modules" / file).read_text(encoding="utf-8"))
     lua.execute(WORLD)
+    return lua
+
+
+def case(name: str, *bodies: str):
+    """Each further body runs after a logout and a new login `away` seconds later (60 unless the body before set it), in
+    a new Lua world that knows only the saved file and the same shared prices."""
+    lua = world()
     try:
-        lua.execute(body)
+        for i, body in enumerate(bodies):
+            if i:
+                lua.execute("Everloot.frame.onEvent(nil, 'PLAYER_LOGOUT')")
+                lua = world(lua.eval("dump(EverlootDB)"), "said = {}; print = function(...) said[#said + 1] = table.concat({ ... }, ' ') end\n"
+                            f"now = {lua.eval('now + (away or 60)')}; EverlootPricesDB = {lua.eval('dump(EverlootPricesDB)')}")
+            lua.execute(body)
     except Exception as error:  # every case is reported, not only the first
         failures.append(f"{name}: {str(error).splitlines()[0]}")
 
@@ -364,8 +383,79 @@ eq(#EverlootDB.gph.sessions, 2); eq(EverlootDB.gph.current, s); assert(s.running
 shared({ [1] = 100 }); G.Stop(); SlashCmdList.EVERLOOT('gph reset'); session({ [1] = 1 }); drain()
 eq(#EverlootDB.gph.sessions, 2); assert(EverlootDB.gph.current.runningSince, 'the new session runs on')
 -- What follows the save waits for it.
-shared({ [1] = 100 }); s = EverlootDB.gph.current; G.Stop(G.Start); eq(EverlootDB.gph.current, s); drain()
+shared({ [1] = 100 }); s = EverlootDB.gph.current; G.Stop(true); eq(EverlootDB.gph.current, s); drain()
 eq(#EverlootDB.gph.sessions, 3); assert(EverlootDB.gph.current ~= s and EverlootDB.gph.current.runningSince, 'a new session after the save')
+""")
+
+# The saved file, not only this login, knows that the session was stopped: nothing that rests on it is lost with a reload.
+RELOADED = r"""
+G = E.Gph
+E:ResetPrices()
+function iso(t) return date('!%Y-%m-%dT%H:%M:%SZ', t) end
+"""
+STOPPED = GPH + r"""
+EverlootDB.gph = { cut = false, sessions = {} }
+scan({ [1] = 1000 }); shared({ [1] = 100 })
+s = session({ [1] = 5 }); EverlootDB.stopTest = now
+"""
+
+case("gold per hour stopped, then a reload before the check ends", STOPPED + "G.Stop(); now = now + 5", RELOADED + r"""
+eq(#EverlootDB.gph.sessions, 0); eq(EverlootDB.gph.current.runningSince, nil, 'the clock stays stopped')
+has(table.concat(G.Lines(), '\n'), 'Stopped'); has(table.concat(G.Lines(), '\n'), 'saved by itself'); lacks(table.concat(said, '\n'), 'you were away')
+drain()
+eq(EverlootDB.gph.current, nil, 'saved without another Stop'); eq(#EverlootDB.gph.sessions, 1)
+local saved = EverlootDB.gph.sessions[1]
+eq(saved.total, 500, 'the newer shared price'); eq(saved.seconds, 1800); eq(saved.endedAt, iso(EverlootDB.stopTest), 'it ended when it was stopped')
+""")
+
+case("gold per hour stopped, then two reloads and a long break", STOPPED + "G.Stop(); away = 5", "away = 7200", RELOADED + r"""
+lacks(table.concat(said, '\n'), 'you were away'); drain()
+eq(EverlootDB.gph.current, nil); eq(#EverlootDB.gph.sessions, 1); eq(EverlootDB.gph.sessions[1].seconds, 1800)
+eq(EverlootDB.gph.sessions[1].endedAt, iso(EverlootDB.stopTest))
+""")
+
+case("save and start new, then a reload before the check ends", STOPPED + "G.Stop(true)", RELOADED + r"""
+eq(#EverlootDB.gph.sessions, 0); drain()
+eq(#EverlootDB.gph.sessions, 1); eq(EverlootDB.gph.sessions[1].total, 500); eq(EverlootDB.gph.sessions[1].endedAt, iso(EverlootDB.stopTest))
+local new = EverlootDB.gph.current
+assert(new and new.runningSince == now and not new.waiting and next(new.counts) == nil, 'the next session runs')
+""")
+
+case("a stopped session resumed or discarded after a reload", STOPPED + "G.Stop()", RELOADED + r"""
+G.Start(); drain()
+eq(#EverlootDB.gph.sessions, 0); assert(EverlootDB.gph.current.runningSince == now and not EverlootDB.gph.current.waiting)
+G.Stop(); drain(); eq(#EverlootDB.gph.sessions, 1)
+""")
+case("a stopped session discarded after a reload", STOPPED + "G.Stop()", RELOADED + r"""
+SlashCmdList.EVERLOOT('gph reset'); drain()
+eq(#EverlootDB.gph.sessions, 0); eq(EverlootDB.gph.current, nil)
+""")
+
+case("a stopped session whose price file is gone after the reload", STOPPED + "G.Stop(); EverlootPricesDB = nil", RELOADED + r"""
+drain(); eq(#EverlootDB.gph.sessions, 1); eq(EverlootDB.gph.sessions[1].total, 5000); eq(EverlootDB.gph.sessions[1].items[1].source, 'scan')
+""")
+
+# Right after a login the game may not have the item yet: its vendor price is asked for, not saved as "no price".
+case("a stopped session with an item the game still loads", STOPPED + "s.counts = { [5] = 2 }; vendor[5] = 30; G.Stop()", RELOADED + r"""
+vendor[5] = 30
+local info, asked = C_Item.GetItemInfo, 0
+C_Item.GetItemInfo = function(id) if asked > 0 then return info(id) end end
+C_Item.RequestLoadItemDataByID = function(id) eq(id, 5); asked = asked + 1 end
+drain(); eq(#EverlootDB.gph.sessions, 1); eq(EverlootDB.gph.sessions[1].total, 60); assert(asked > 0)
+""")
+case("a stopped session with an item the game never loads", STOPPED + "G.Stop()", RELOADED + r"""
+C_Item.GetItemInfo = function() end
+drain(); eq(#EverlootDB.gph.sessions, 1); eq(EverlootDB.gph.sessions[1].total, 500)
+""")
+
+case("gold per hour: the end is the moment of the stop", STOPPED + r"""
+G.Stop(); now = now + 60; drain()
+eq(EverlootDB.gph.sessions[1].endedAt, date('!%Y-%m-%dT%H:%M:%SZ', EverlootDB.stopTest))
+-- One that waited because the player was away keeps the moment they left.
+shared({ [1] = 100 }); s = session({ [1] = 5 }); s.runningSince, s.elapsed, s.waiting, s.leftAt = nil, 1800, true, now
+local left = now
+now = now + 7200; G.Stop(true); now = now + 60; drain()
+eq(EverlootDB.gph.sessions[2].endedAt, date('!%Y-%m-%dT%H:%M:%SZ', left)); eq(EverlootDB.gph.sessions[2].seconds, 1800)
 """)
 
 case("farm window while checking", GPH + r"""
@@ -375,6 +465,10 @@ session({ [1] = 5 })
 E.gphHooked = true
 has(E.Farm.SessionView()[2], 'still being checked')
 drain(); has(E.Farm.SessionView()[2], '5s 0c')
+-- A stopped session is not one the player left behind: the window says it is saved by itself and offers no second save.
+shared({ [1] = 100 }); G.Stop()
+local lines, main, second = E.Farm.SessionView()
+has(lines[1], 'Stopped'); has(lines[2], 'saved by itself'); lacks(table.concat(lines, ' '), 'away'); eq(main, 'Start'); eq(second, nil)
 """)
 
 assert not failures, "\n" + "\n".join(failures)

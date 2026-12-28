@@ -257,11 +257,12 @@ local function pause(s)
   s.runningSince = nil
 end
 
--- The session to save as soon as the shared prices are checked, and what to do after that.
-local saveLater, afterSave
+-- `waiting` of an open session: true while the player, back after a long break, has not said what to do with it;
+-- "save" or "new" once the player stopped it and only its prices are missing ("new" also begins the next session).
+-- It is in the saved file, so a reload before the prices are checked does not lose the stop.
+local function stopped(s) return s.waiting == "save" or s.waiting == "new" end
 
 local function resume(s)
-  saveLater, afterSave = nil, nil
   s.waiting, s.leftAt, s.leftUnknown, s.resumeOnLogin = nil, nil, nil, nil
   s.runningSince = time()
   lastMoney = playerMoney()
@@ -279,8 +280,8 @@ local function unixTime(iso)
   return days * 86400 + hh * 3600 + mm * 60 + ss
 end
 
--- When a session that waits ended: the moment the player left. Where nothing noted that moment (a crash, or a
--- session saved by an older version), the last moment it is known to have been open.
+-- When a session that waits ended: the moment the player left or stopped it. Where nothing noted that moment (a
+-- crash, or a session saved by an older version), the last moment it is known to have been open.
 local function leftMoment(s)
   if s.leftAt then return s.leftAt end
   local started = unixTime(s.startedAt)
@@ -326,7 +327,12 @@ G.CHECKING = "Prices are still being checked. The total follows by itself."
 G.SAVE_LATER = "Stopped. It is saved by itself when the prices have been checked."
 
 --- What to say in place of the total while it has none.
-function G.CheckingText(s) return saveLater == s and G.SAVE_LATER or G.CHECKING end
+function G.CheckingText(s) return stopped(s) and G.SAVE_LATER or G.CHECKING end
+
+--- "Running", "Paused", "Stopped" (it is saved by itself, see `stopped`) or "Waiting" (the player was away).
+function G.StateText(s)
+  return stopped(s) and "Stopped" or s.waiting and "Waiting" or s.runningSince and "Running" or "Paused"
+end
 
 --- What the window shows (and /everloot gph show prints without a window).
 function G.Lines()
@@ -344,14 +350,14 @@ function G.Lines()
   end
   local sum = G.Summary(s, db.cut)
   local lines = {
-    string.format("%s  %s  %s", s.runningSince and "Running" or "Paused", clock(sum.seconds), zoneName() or s.zone or ""),
+    string.format("%s  %s  %s", G.StateText(s), clock(sum.seconds), zoneName() or s.zone or ""),
     sum.checking and G.CheckingText(s) or string.format("Total %s  |  %s / hour", E.Coins(sum.total), E.Coins(sum.perHour)),
     sum.checking and string.format("Kinds of items: %d", #sum.items)
       or string.format("Items %s (market %d, your scan %d, vendor %d, no price %d)", E.Coins(sum.itemValue),
       sum.sources.market, sum.sources.scan, sum.sources.vendor, sum.sources.none),
     string.format("Money looted %s, quests %s", E.Coins(s.money.loot), E.Coins(s.money.quest)),
   }
-  if s.waiting then
+  if s.waiting == true then
     table.insert(lines, 2, "Waiting since you were away. Resume continues it, Stop saves it " .. G.SavedAs(s) .. ".")
   end
   if G.AtItemLimit(s) then
@@ -460,29 +466,55 @@ function G.Start()
   return true
 end
 
+-- Whether the game can already price the session: right after a login it may not know the player's side or have
+-- loaded the items yet, and a value read then would be saved as "no price".
+local function pricesReadable(s)
+  local ready = E:MarketHouse() ~= nil
+  for id in pairs(s.counts or {}) do
+    if itemName(id) == "item " .. id then
+      ready = false
+      if type(C_Item) == "table" and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    end
+  end
+  return ready
+end
+
+-- Saves a stopped session once the prices can be read. After LOAD_TRIES seconds it goes on without the items the game
+-- did not load.
+local LOAD_TRIES = 10
+local function saveStopped(s, tries)
+  if s ~= current() or not stopped(s) then return end
+  if tries > 0 and not pricesReadable(s) and C_Timer and C_Timer.After then
+    C_Timer.After(1, function() saveStopped(s, tries - 1) end)
+    return
+  end
+  G.Stop(s.waiting == "new")
+end
+
 --- Saves the open session and opens no window. Returns the saved session, or nil when there was none to save. While the
 --- shared prices are still being checked its values are not known: the clock stops now and the session is saved by
---- itself when the check ends, unless the player resumes or discards it first. `after` runs once it is saved.
-function G.Stop(after)
+--- itself when the check ends, also after a reload, unless the player resumes or discards it first. With `startNew`
+--- the next session begins once it is saved.
+function G.Stop(startNew)
   if data().current and not current() then otherOwnerText(); return nil end
   local s = current()
   if s and G.Summary(s).checking then
     if s.runningSince then pause(s) end
-    if saveLater ~= s then say("your session has stopped. The prices are still being checked; it is saved by itself when that is done.") end
-    saveLater, afterSave = s, after
-    E.AfterPriceCheck("gph", function()
-      if saveLater and saveLater == current() then G.Stop(afterSave) end
-    end)
+    if not stopped(s) then
+      if not s.waiting then s.leftAt = time() end -- it ends now, not when the check does
+      say("your session has stopped. The prices are still being checked; it is saved by itself when that is done.")
+    end
+    s.waiting = startNew and "new" or "save"
+    E.AfterPriceCheck("gph", function() saveStopped(s, LOAD_TRIES) end)
     refresh()
     return nil
   end
-  saveLater, afterSave = nil, nil
   local saved = finish()
   if saved then
     say(string.format("session saved: %s in %s, %s/hour over %s. Your sessions stay in this file; nothing is uploaded.",
       E.Coins(saved.total), saved.zone or "?", E.Coins(saved.perHour), clock(saved.seconds)))
   else say("no session to stop.") end
-  if saved and after then after() end
+  if saved and startNew then G.Start() end
   refresh()
   return saved
 end
@@ -529,6 +561,7 @@ end
 local function resumeSavedSession()
   local s = current()
   if not s then return end
+  if stopped(s) then saveStopped(s, LOAD_TRIES) end
   if s.waiting then return end
   local away = s.leftAt and time() - s.leftAt
   if away and away >= 0 and away <= G.AWAY_SECONDS then

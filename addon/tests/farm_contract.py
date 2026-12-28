@@ -65,7 +65,7 @@ def scan(source: str) -> None:
     chains = set(re.findall(r"(?<![\w.:])([A-Z]\w*(?:\.\w+)*)", code))
     used = {c for c in chains if c not in CONSTANTS and c.split(".")[0] not in ("F", "G", "U")}
     assert used - GAME_NAMES - ADDON_NAMES == set(), used - GAME_NAMES - ADDON_NAMES
-    assert {c for c in chains if c.startswith("G.")} <= {"G.OtherOwner", "G.Current", "G.Summary", "G.AtItemLimit", "G.SavedAs", "G.CheckingText"}
+    assert {c for c in chains if c.startswith("G.")} <= {"G.OtherOwner", "G.Current", "G.Summary", "G.AtItemLimit", "G.SavedAs", "G.CheckingText", "G.StateText"}
     assert {c for c in chains if c.startswith("U.")} <= {"U.Text", "U.COLORS", "U.Backdrop"}
     for owner, method in re.findall(r"([\w.]*|[)\]]):(\w+)", code):
         allowed = f"{owner}:{method}" in ADDON_METHODS if owner == "E" else method in WIDGET_METHODS | {"sub", "gsub"}
