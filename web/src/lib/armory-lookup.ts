@@ -1,6 +1,6 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { ApiError, ForeverApi, type Region } from "@kb/armory/api";
-import { parseCharacter } from "@kb/armory/parse";
+import { gearGiven, parseCharacter } from "@kb/armory/parse";
 import { armoryOn, characterSlugOf } from "./armory";
 import { armoryStore, type ArmoryHit, type ArmoryStore } from "./armory-store";
 
@@ -100,6 +100,8 @@ export async function lookupCharacter(text: string, deps: LookupDeps): Promise<A
       if (profile.status !== 200) return null;
       const [equipment, pvp] = await Promise.all([api.get(`${path}/equipment`, "profile"), api.get(`${path}/pvp-summary`, "profile")]);
       if (equipment.status !== 200 || pvp.status !== 200) return null;
+      // No gear list from Blizzard: nothing to store, and not an error (kb/src/armory/parse.ts).
+      if (!gearGiven(equipment.body)) return null;
       const ids = equippedIds(equipment.body);
       const levels = ids.length && deps.fileLevels ? await deps.fileLevels(ids).catch(() => new Map<number, number>()) : new Map<number, number>();
       const row = parseCharacter(profile.body, equipment.body, pvp.body, profile.lastModified, slug, { fileLevel: (id) => levels.get(id) ?? null });

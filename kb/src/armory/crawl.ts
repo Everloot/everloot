@@ -2,6 +2,7 @@ import { ApiError, type ForeverApi, type Region } from "./api.js";
 import { ZodError } from "zod";
 import { ArmoryDetails, DETAIL_KEYS, detailPath, normalizeDetails, type DetailKey } from "./details.js";
 import {
+  gearGiven,
   parseCharacter,
   parseGuild,
   SkippedRow,
@@ -35,6 +36,8 @@ export interface Summary {
     rows: { no_surname: number; invalid_slug: number; slug_mismatch: number };
     members: { no_surname: number; invalid_slug: number };
   };
+  /** Characters Blizzard gave no gear list for: left as stored and asked again in a day. Not a row failure. */
+  no_gear: number;
   invalid: number;
   rejected: number;
   /** Row failures by reason (which field of which response, never the character), so a changed API is diagnosable. */
@@ -56,9 +59,20 @@ export const ZERO_RUN_LIMIT = 6;
  */
 export const ROW_FAILURE_FLOOR = 3;
 export const rowFailureLimit = (rowsRead: number) => Math.max(ROW_FAILURE_FLOOR, Math.ceil(rowsRead * 0.01));
+/**
+ * A few characters without a gear list are normal. More than half of the characters read, once there are this many to
+ * judge by, means Blizzard's answer has changed, and the job fails.
+ */
+export const NO_GEAR_MIN_READ = 20;
+class NoGearList extends Error {}
 /** "equipment.equipped_items.3.level" becomes "equipped_items.#.level": one reason per field, not per item. */
 const issuePath = (path: readonly PropertyKey[]) =>
   path.map((p) => (typeof p === "number" ? "#" : String(p))).join(".") || "(root)";
+/** The type zod says arrived, as ", received string"; only a known type name, so never a value. */
+const receivedType = (message: string) => {
+  const type = /, received (undefined|null|string|number|boolean|array|object)$/.exec(message)?.[1];
+  return type ? `, received ${type}` : "";
+};
 const MIGRATION = "supabase/migrations/20261117160000_armory_discovery.sql";
 /** PostgREST answers 404 for a function that does not exist yet. */
 const missingFunction = (error: unknown) => error instanceof StoreError && error.status === 404;
@@ -88,7 +102,8 @@ export async function runCrawl(cfg: {
   api: Pick<ForeverApi, "get">;
   store: CrawlStore;
   now?: () => number;
-  /** Lines for the job's log, which anyone can read: what went wrong and why, never counts, limits or names. */
+  /** Lines for the job's log, which anyone can read: what went wrong and why, never limits or names, and no
+   * count but that of characters without a gear list. */
   log?: (line: string) => void;
   /** The run's counts, also when the run then fails. Not for a public log. */
   report?: (summary: Summary) => void;
@@ -113,6 +128,7 @@ export async function runCrawl(cfg: {
       rows: { no_surname: 0, invalid_slug: 0, slug_mismatch: 0 },
       members: { no_surname: 0, invalid_slug: 0 },
     },
+    no_gear: 0,
     invalid: 0,
     rejected: 0,
     failures: {},
@@ -124,13 +140,15 @@ export async function runCrawl(cfg: {
   let fatal: Error | undefined;
   let unmigrated = false;
   let nonTransientFailures = 0;
+  /** Characters whose equipment Blizzard answered for, with or without a gear list. */
+  let gearAnswers = 0;
   const logged = new Set<string>();
   function reason(error: unknown): string {
     if (error instanceof ZodError) {
       // The first issue's field and code only: no value, so no name or other character data reaches the log.
       const issue = error.issues[0];
       return issue
-        ? `Armory response schema validation failure at ${issuePath(issue.path)} (${issue.code})`
+        ? `Armory response schema validation failure at ${issuePath(issue.path)} (${issue.code}${receivedType(issue.message)})`
         : "Armory response schema validation failure";
     }
     return error instanceof ApiError || error instanceof StoreError
@@ -216,6 +234,11 @@ export async function runCrawl(cfg: {
   async function retry(kind: Kind, slug: string) {
     if (!dryRun) await store.retry(region, kind, slug, "1 hour");
     summary[kind === "guild" ? "guilds" : "characters"].retried++;
+  }
+  /** Nothing is written over the stored character, and it is neither a failure nor a missing row. */
+  async function noGear(slug: string) {
+    summary.no_gear++;
+    if (!dryRun) await store.retry(region, "character", slug, "1 day");
   }
   /**
    * Count one try against a row. When the answer is lost the count may be saved already, so nothing else is written
@@ -374,6 +397,9 @@ export async function runCrawl(cfg: {
         }
         if (equipment.status !== 200)
           throw Error("unexpected equipment status");
+        gearAnswers++;
+        // Before the PvP read, whose 404 would remove the stored character.
+        if (!gearGiven(equipment.body)) throw new NoGearList();
         const pvp = await read(`${base}/pvp-summary`);
         if (pvp.status === 404) {
           await missing(kind, q.slug);
@@ -449,7 +475,8 @@ export async function runCrawl(cfg: {
     } catch (error) {
       if (error === fatal) return; // A worker cancelled by authentication failure is not a bad row.
       try {
-        if (error instanceof SkippedRow) await skip(kind, q.slug, error.reason);
+        if (error instanceof NoGearList) await noGear(q.slug);
+        else if (error instanceof SkippedRow) await skip(kind, q.slug, error.reason);
         else if (authenticationFailure(error)) fail(error);
         else if (transient(error)) await retry(kind, q.slug);
         else await defer(kind, q.slug, error, error instanceof StoreError);
@@ -532,10 +559,18 @@ export async function runCrawl(cfg: {
     cfg.log?.(
       `::warning::armory ${region}: some rows could not be read and wait for a later run (${Object.keys(summary.failures).join("; ")})`,
     );
+  if (summary.no_gear)
+    cfg.log?.(
+      `::warning::armory ${region}: Blizzard gave no gear list for ${summary.no_gear} character(s); they stay as stored and are asked again in a day`,
+    );
   cfg.report?.(summary);
   if (fatal) throw fatal;
   if (unmigrated)
     throw Error(`Armory discovery functions are missing: apply ${MIGRATION}`);
+  if (gearAnswers >= NO_GEAR_MIN_READ && summary.no_gear * 2 > gearAnswers)
+    throw Error(
+      `Armory ${region}: more than half of the characters read had no gear list; Blizzard's equipment answer may have changed`,
+    );
   if (rowFailuresFail)
     throw Error("Too many armory row failures; those rows wait for a later run");
   const failedTouches =

@@ -109,3 +109,17 @@ test("armory_snapshot_ranks does nothing twice in one day, and saves a second da
   await db.exec("update public.armory_rank_snapshots set captured_on = captured_on - 1; select public.armory_snapshot_ranks('us')");
   expect((await rows()).armory_rank_snapshots).toHaveLength(2 * once.armory_rank_snapshots.length);
 });
+
+test("asking again in a day leaves the stored character as it was, and takes it again only after that day", async () => {
+  const stored = async () => (await db.query("select * from public.armory_characters where region='us' and slug='stored'")).rows;
+  const taken = async () => (await db.query<{ slug: string }>("select slug from public.armory_take('us', 'character', 100)")).rows.map((r) => r.slug);
+  await db.exec("update public.armory_characters set fetched_at=now()-interval '10 days' where slug='stored'; delete from public.armory_queue where slug='stored'");
+  const before = await stored();
+  expect(before).toHaveLength(1);
+  expect(await taken()).toContain("stored");
+  await db.exec("select public.armory_retry('us', 'character', 'stored', '1 day')");
+  expect(await stored()).toEqual(before);
+  expect(await taken()).not.toContain("stored");
+  await db.exec("update public.armory_queue set next_at=next_at-interval '1 day' where slug='stored'");
+  expect(await taken()).toContain("stored");
+});
