@@ -437,8 +437,8 @@ or herb sells for on your own auction house, and the zones where it is found. Sh
   with. The same number stands below a zone in Suggested farms when you have measured it, and nothing does when you
   have not.
 - A session measures time, items and money in the zone they came from. Pauses count for no zone, and vendor sales are
-  left out as they are in the total. Measuring ends when the session reaches 200 kinds of items, and an eleventh zone
-  is not measured.
+  left out as they are in the total. Measuring ends at the first item the session no longer counts (over 200 kinds)
+  that is picked up while a zone is measured, and an eleventh zone is not measured.
 - A session from before this was added counts when it names one zone. One that names several is left out, because its
   gold cannot be split. No saved session or total is changed.
 - A zone measured for less than 10 minutes is listed below the others, not ranked.

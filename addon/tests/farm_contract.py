@@ -777,9 +777,37 @@ old({ 'Westfall' }, 3600, 900000, { realm = 'Another Realm' })
 old({ 'Tanaris' }, 3600, 900000, { realmId = 1 })
 old({ 'Duskwood' }, 3600, 900000).realm = nil
 GetRealmName = function() return '' end; GetNormalizedRealmName = GetRealmName; EverlootDB.realmNames = nil
-assert(Everloot.RealmIdentity() == nil, 'the name is hidden')
+EverlootDB.roster = nil
+assert(Everloot.RealmIdentity() == nil and Everloot.CurrentRealm() == nil, 'the name is hidden')
 assert(rates() == 'Elwynn Forest=1000/3600', rates())
 assert(#EverlootDB.gph.sessions == 4)
+-- This character's own saved row names the realm: an older session is matched by that name, and by no other one. The
+-- server id comes first where a session has it, whatever its name says.
+local here = EverlootDB.gph.sessions[1].realm
+EverlootDB.roster = { [Everloot.CharacterKey()] = { realm = here } }
+assert(Everloot.RealmIdentity() == nil and Everloot.CurrentRealm() == here)
+old({ 'Redridge Mountains' }, 1200, 2000, { realm = here })
+old({ 'Badlands' }, 3600, 900000, { realm = here, realmId = '1' })
+assert(rates() == 'Redridge Mountains=6000/1200 Elwynn Forest=1000/3600', rates())
+-- Another character's row names nothing.
+EverlootDB.roster = { other = { realm = here } }
+assert(rates() == 'Elwynn Forest=1000/3600', rates())
+""")
+
+# An item over the limit ends the measuring only when it was picked up while a zone was measured.
+lua = world(api=SWITCH)
+lua.execute(r"""
+local MAX = Everloot.Gph.MAX_ITEMS
+switch(false); gph('start')
+for id = 1, MAX + 1 do loot(50000 + id) end
+travel('Westfall'); switch(true); coins(100); now = now + 600
+local s = EverlootDB.gph.current
+assert(s.distinct == MAX and s.counts[50000 + MAX + 1] == nil and not s.zonesFull)
+loot(50000 + MAX + 2); coins(500); now = now + 600
+switch(false); switch(true); travel('Elwynn Forest'); coins(500); now = now + 600; gph('stop')
+assert(rates() == 'Westfall=600/600', rates())
+s = EverlootDB.gph.sessions[1]
+assert(s.total == 1100 and s.seconds == 1800, s.total .. ' ' .. s.seconds)
 """)
 
 # --- The recorded rows are the same with the helper on, off or failing, and when the store is full.

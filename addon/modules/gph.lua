@@ -260,8 +260,9 @@ local function addItem(itemId, count)
   elseif not G.AtItemLimit(s) then
     s.distinct = s.distinct + 1
     s.counts[itemId] = count
-  elseif s.byZone then
-    -- This item is not counted, so from here on a zone's number would be too low: its time stops with it.
+  elseif measured then
+    -- This item is not counted, so from here on a zone's number would be too low: its time stops with it. One picked up
+    -- while nothing is measured, as with the helper off, is missing from no zone.
     leaveZone(s)
     s.zonesFull = true
   end
@@ -365,8 +366,8 @@ local function finish()
   return saved
 end
 
--- Whether a saved session was on the realm the player is on now: by server id where both are known, else by name. One
--- that cannot be matched, because it or the game gives no realm, does not count.
+-- Whether a saved session was on the realm the player is on now: by server id where both are known, else by name, which
+-- can be the one saved for this character (E.CurrentRealm). One that cannot be matched does not count.
 local function onThisRealm(session, realm, realmId)
   if session.realmId and realmId then return session.realmId == realmId end
   return realm ~= nil and session.realm == realm
@@ -378,7 +379,8 @@ end
 --- A zone measured for less than RANK_SECONDS comes after the others, with `ranked` false.
 function G.ZoneRates()
   local sessions = type(EverlootDB.gph) == "table" and EverlootDB.gph.sessions
-  local realm, realmId = E.RealmIdentity()
+  local _, realmId = E.RealmIdentity()
+  local realm = E.CurrentRealm()
   local byName, list = {}, {}
   local function add(name, seconds, total)
     if type(name) ~= "string" or type(seconds) ~= "number" or type(total) ~= "number" or seconds <= 0 then return end
