@@ -33,11 +33,11 @@ export const ORIGINAL_CACHE_CONTROL = "x-everloot-browser-cache-control";
 
 /**
  * The routes that sign a visitor in, read or change the session, or sit behind a purchase: auth, the signed-in
- * visitor's own data, sign-in, sign-up and password reset, and a cart. Matched by route, before any lookup, so no
- * header a handler sets can put one of them in the shared cache. `/cart` and `/api/cart` have no route today; they
- * are listed so a later one is private from its first deploy.
+ * visitor's own data and home page, the chat answers, sign-in, sign-up and password reset, and a cart. Matched by
+ * route, before any lookup, so no header a handler sets can put one of them in the shared cache. `/cart` and
+ * `/api/cart` have no route today; they are listed so a later one is private from its first deploy.
  */
-const SESSION_PATHS: readonly string[] = ["/api/auth", "/api/assistant-oauth", "/mcp/character", "/api/me", "/me", "/tools/gold-ledger", "/sign-in", "/sign-up", "/reset-password", "/cart", "/api/cart"];
+const SESSION_PATHS: readonly string[] = ["/api/auth", "/api/assistant-oauth", "/mcp/character", "/api/me", "/me", "/home", "/api/chat", "/tools/gold-ledger", "/sign-in", "/sign-up", "/reset-password", "/cart", "/api/cart"];
 
 /**
  * The pages that hold a session or the account, and the ad-free pages (data/ad-free-paths.json): the Blizzard
@@ -144,9 +144,8 @@ export function withoutCredentials(req: Request): Request {
   // the cache); any other cookie, such as cf_clearance after a challenge, is dropped.
   if (armory?.kind === "guild" && (req.headers.has("authorization") || hasSessionCookie(req.headers.get("cookie")))) return req;
   // A lore list, a population ranking, the rankings hub, the player directory, the signed-out home page or the empty
-  // chat page reads neither (a test guards it), but a
-  // signed-in visitor still skips the shared copy: a session cookie or an Authorization header stays on the request. A
-  // query that is never stored, such as a name search, keeps what it was sent with. /changes is a public catalog page
+  // chat page reads neither (a test guards it), but a signed-in visitor still skips the shared copy: a session cookie or
+  // an Authorization header stays on the request. A query that is never stored, such as a name search, keeps what it was sent with. /changes is a public catalog page
   // (PUBLIC_CATALOG_PATH): it is the same for everyone, so a signed-in visitor shares its copy, as before.
   const list = listKeyQuery(url);
   if (list === "invalid") return req;

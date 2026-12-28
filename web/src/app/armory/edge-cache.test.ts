@@ -93,7 +93,7 @@ test("the cached Armory pages reach no request reader but the session module, an
 test("the cached lists and the layout reach no request reader but the session module, and never ask it who is asking", () => {
   const app = join(__dirname, "..");
   for (const entry of [
-    ["lore", "browse", "[type]", "page.tsx"], ["rankings", "page.tsx"], ["rankings", "[slug]", "page.tsx"], ["players", "page.tsx"], ["changes", "page.tsx"], ["layout.tsx"],
+    ["lore", "browse", "[type]", "page.tsx"], ["rankings", "page.tsx"], ["rankings", "[slug]", "page.tsx"], ["players", "page.tsx"], ["changes", "page.tsx"], ["page.tsx"], ["chat", "page.tsx"], ["layout.tsx"],
   ]) {
     const files = reachable(join(app, ...entry));
     expect(files.size, entry.join("/")).toBeGreaterThan(5);

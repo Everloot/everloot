@@ -259,3 +259,15 @@ test("round 5 copy: the panel notes say what each counts, the week names its win
   expect(week).toContain("The census page counts the last 7 days, so its shares can differ.");
   expect(html).not.toContain("Live-client verification is pending.");
 });
+
+test("#2340 AC-5: the page names the hide counter its guild ladder was read under", async () => {
+  const stamp = async () => /<meta name="everloot-hide-revision" content="([^"]*)"/.exec(await render())?.[1];
+  live.ladder = { ...live.ladder!, hideRevision: "41" } as typeof live.ladder;
+  expect(await stamp()).toBe("41");
+  live.ladder = { ...live.ladder!, hideRevision: null } as typeof live.ladder;
+  expect(await stamp()).toBe("unknown");
+  live.ladder = null;
+  expect(await stamp()).toBe("unknown");
+  live.ladder = undefined;
+  expect(await stamp()).toBe("none");
+});

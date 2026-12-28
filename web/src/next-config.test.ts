@@ -133,7 +133,8 @@ test("the public pages rendered on every request are kept at the CDN; the pages 
   }
   // The boards that moved to /armory are permanent redirects, and the player and guild pages beside the shared lists stay private.
   // The public corpus feed sends its own no-store: every call is admitted and answered under that moment's authority (#1919).
-  for (const path of ["/chat", "/account", "/settings", "/sign-in", "/api/tools/search_knowledge", "/api/corpus/public", "/changes/feed.xml", "/tools/profession-planner", "/tools/collections", "/rankings/gear-score", "/rankings/item-level", "/players/opt-out", "/players/pvp/x/y", "/guilds"]) {
+  // The empty chat page is shared at its own address only (#2340); everything under it stays private.
+  for (const path of ["/chat/abc", "/home", "/account", "/settings", "/sign-in", "/api/tools/search_knowledge", "/api/corpus/public", "/changes/feed.xml", "/tools/profession-planner", "/tools/collections", "/rankings/gear-score", "/rankings/item-level", "/players/opt-out", "/players/pvp/x/y", "/guilds"]) {
     expect(await headersFor(path), path).not.toHaveProperty("CDN-Cache-Control");
   }
 });
@@ -172,6 +173,9 @@ test("only the public pages rendered per request are marked for the shared CDN c
     "/armory/:region(us|eu)/guilds/:slug",
     "/census",
     "/changes",
+    // The empty chat page and the signed-out home page (#2340): the Worker skips the shared copy for a session.
+    "/",
+    "/chat",
     "/database",
     "/database/achievements/:path*",
     "/database/coverage/:path*",
@@ -209,11 +213,12 @@ test("only the public pages rendered per request are marked for the shared CDN c
   const sample = (source: string) => source.replace("/:region(us|eu)/", "/us/").replace(/:slug$/, "ember-vale")
     .replace(/:(?:type|slug)\((\w+)[^)]*\)$/, "$1");
   for (const source of marked) {
-    expect(isProtectedPath(sample(source).replace(/:path\*$/, "")), source).toBe(false);
+    // The empty chat page keeps the strict policy a protected page has; its HTML holds no chat and no account.
+    expect(isProtectedPath(sample(source).replace(/:path\*$/, "")), source).toBe(source === "/chat");
     // Nor a session route the edge cache refuses by route: the two lists must never overlap.
     expect(isPrivatePath(sample(source).replace(/\/:path\*$/, "") || "/"), source).toBe(false);
-    // The directory's own address is the one page of the player tree on the list.
-    if (source !== "/players") expect(source, source).not.toMatch(/^\/(?:guilds?|players?|u|account|settings|chat|tools\/collections)(?:\/|$)/);
+    // The directory's own address is the one page of the player tree on the list, and /chat the one page of the chat tree.
+    if (source !== "/players" && source !== "/chat") expect(source, source).not.toMatch(/^\/(?:guilds?|players?|u|account|settings|chat|tools\/collections)(?:\/|$)/);
   }
 });
 
@@ -265,11 +270,14 @@ const PROTECTED = ["/chat", "/account", "/settings", "/chat/anything", ...underS
 const PUBLIC = ["/", "/database/items/2589", "/chatter", "/accounts", "/settings-help", "/beta", "/beta/wiki", ...underOthers("/chat"), "/sign-in"];
 
 test("the pages that hold chat keys and the account enforce the strict policy; every other page keeps the public one", async () => {
-  const site = await headersFor("/");
+  // Home and the empty chat page are the only two here with a shared lifetime (#2340); every other header is compared.
+  const { "CDN-Cache-Control": home, ...site } = await headersFor("/");
+  expect(home).toBe("max-age=300");
   expect(site["Content-Security-Policy"]).toBe("object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
   for (const path of PROTECTED) {
     expect(isProtectedPath(path), path).toBe(true);
-    const got = await headersFor(path);
+    const { "CDN-Cache-Control": shared, ...got } = await headersFor(path);
+    expect(shared, path).toBe(path === "/chat" ? "max-age=3600" : undefined);
     expect(directives(got["Content-Security-Policy"]!)["script-src"], path).toEqual(["'self'", "'unsafe-inline'"]);
     // Every other header the site sends stays as it is (Chat's microphone rule is checked below).
     expect({ ...got, "Content-Security-Policy": "", "Permissions-Policy": "" }, path).toEqual({ ...site, "Content-Security-Policy": "", "Permissions-Policy": "" });
@@ -314,7 +322,8 @@ test("Chat may ask for the microphone (dictation); every other page, the account
 });
 
 test("the sitemaps and private routes set their own CDN policy; none gets a static one that would keep a 503", async () => {
-  for (const path of ["/", "/sitemap.xml", "/database-sitemap.xml", "/database-sitemap/3.xml", "/auctions-sitemap.xml", "/auctions-sitemap/0.xml", "/lore-sitemap.xml", "/lore-sitemap/0.xml", ...PROTECTED, "/sign-in", "/api/auth/session", "/api/me"]) {
+  // The home page and the empty chat page have a row of their own (#2340); the Worker stores only their 200s.
+  for (const path of ["/sitemap.xml", "/database-sitemap.xml", "/database-sitemap/3.xml", "/auctions-sitemap.xml", "/auctions-sitemap/0.xml", "/lore-sitemap.xml", "/lore-sitemap/0.xml", ...PROTECTED.filter((p) => p !== "/chat"), "/home", "/sign-in", "/api/auth/session", "/api/me"]) {
     const h = await headersFor(path);
     expect(h["CDN-Cache-Control"], path).toBeUndefined();
   }
@@ -346,4 +355,11 @@ test("the lore lists, the rankings and the player directory are kept no longer t
   expect(cdnCacheControl(CACHE_POLICY.loreBrowse)).toBe("max-age=3600");
   expect(cdnCacheControl(CACHE_POLICY.rankings)).toBe("max-age=900");
   expect(cdnCacheControl(CACHE_POLICY.players)).toBe("max-age=600");
+});
+
+test("#2340: the home page is kept five minutes and the empty chat page an hour, each at its own address", () => {
+  expect(CACHE_POLICY.home.sources).toEqual(["/"]);
+  expect(CACHE_POLICY.chat.sources).toEqual(["/chat"]);
+  expect(cdnCacheControl(CACHE_POLICY.home)).toBe("max-age=300");
+  expect(cdnCacheControl(CACHE_POLICY.chat)).toBe("max-age=3600");
 });
