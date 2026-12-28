@@ -1018,8 +1018,8 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - **Sessions left open**: a gold per hour session left for more than 30 minutes waits, paused, until you continue it or save it as of when you left. It also says when it reaches its limit of 200 kinds of items.
 - **Sell tab warning**: the check under Post warns when your price is at least 40% below this house's normal price. It never changes your price or blocks Post.
 - **Older prices, a fix for 0.3.47**: disenchant values, Sell Check and the auction estimate at a merchant could use your older scan although a newer shared price was there. They now use the newer one.
-- **Prices still being checked**: for a moment after a login or reload, Crates, Shuffles, disenchant values, Sell Check and the merchant estimate show no price or advice, then fill in by themselves.
-- **Gold per hour fix**: items count at the newer of your own scan and the shared price; before, an older shared price came first. A session you stop while prices are being checked is saved by itself afterwards, also after a reload.
+- **Prices still being checked**: for a moment after a login or reload, Crates, Shuffles, disenchant values, Sell Check and the merchant estimate show no price or advice, then fill in by themselves. Crafting costs show no profit or ranking until then.
+- **Gold per hour fix**: items count at the newer of your own scan and the shared price; before, an older shared price came first. A session you stop while prices are being checked is saved by itself afterwards, also after a reload, at the prices of the auction house where you stopped it.
 - **Safer scans**: an unclear search result no longer replaces your prices with "none listed". Buy prices, Deals and crafting costs use only this house's scans.
 
 Known limit: in Deals "Under market", Sell Check, tooltips, the Buy page and crafting costs, a weapon or armor price is kept per item, so it can belong to another version of it.
