@@ -19,7 +19,7 @@ GAME_NAMES = {
 }
 LUA_NAMES = {"print", "type", "pcall", "ipairs", "pairs", "tostring", "time", "math", "string", "table"}
 ADDON_NAMES = {
-    "E.Farm", "E.Gph", "E.Window", "E.Readable", "E.CurrentRealm", "E.Coins", "E.gphHooked", "E.Gph.Current", "E.Gph.Start", "E.Gph.Stop",
+    "E.Farm", "E.Gph", "E.Window", "E.Readable", "E.RealmIdentity", "E.Coins", "E.gphHooked", "E.Gph.Current", "E.Gph.Start", "E.Gph.Stop",
 }
 ADDON_METHODS = {"E:IsEnabled", "E:SetNote", "E:RegisterModule"}
 WIDGET_METHODS = {
@@ -27,27 +27,71 @@ WIDGET_METHODS = {
     "SetWordWrap", "SetScript", "CreateFontString", "SetMovable", "EnableMouse", "EnableMouseWheel", "SetClampedToScreen",
     "RegisterForDrag", "StartMoving", "StopMovingOrSizing", "SetBackdrop", "SetBackdropColor",
 }
+# What may be indexed with brackets: the file's own tables. A game table never is, since the name would be hidden.
+INDEXED = {
+    "db.spots", "db.groups", "KIND_NAME", "close", "byId", "list", "group.spots", "notes", "lines", "sessions", "rows", "f.rows",
+    "U.COLORS", "UISpecialFrames",
+}
+CONSTANTS = {"KIND_NAME", "WIDTH", "HEIGHT", "ROW_HEIGHT", "E", "F", "G", "U"}
+# Tables whose members the lists above name. Alone they may only be tested, so no other name can stand for one.
+TABLES = {
+    "C_Map": r" and C_Map\.| and read\(C_Map\.", "G": r" or not E\.gphHooked", "U": r" and U\.",
+    "E.Gph": r"\n", "E.Window": r"\n", "E": r":", "Everloot": r"\n",
+}
+
+
+def scan(source: str) -> None:
+    """Fails on any call or read of the game in `source` that is not on the lists above."""
+    code = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', source)
+    code = re.sub(r"--[^\n]*", "", code)
+    assert "'" not in code and "[[" not in code and "[=" not in code, "the scan reads double-quoted strings only"
+    for escape in ["_G", "getfenv", "setfenv", "loadstring", "RunScript", "getglobal", "Secure", "hooksecurefunc", "rawget", "getmetatable"]:
+        assert escape not in source, f"farm.lua uses {escape}, which the scan cannot follow"
+    # Members are read as "table.member", with no space and not off a bracket (the saved groups and spots aside).
+    joined = re.sub(r"\s*\.{2,3}\s*", ",", code)
+    spaced = re.search(r"[\w)\]]\s+[.:]\s*\w|[\w)\]][.:]\s+\w|[)\]]\.(?!last\b|off\b)\w", joined)
+    assert not spaced, f"farm.lua reads a member in a way the scan cannot follow: {spaced and spaced.group()!r}"
+    indexed = set(re.findall(r"([\w.]+|[)\]\"])\s*\[", code))
+    assert indexed <= INDEXED, f"farm.lua indexes {indexed - INDEXED}"
+    for table, after in TABLES.items():
+        for use in re.finditer(rf"(?<![\w.]){re.escape(table)}(?![\w.])", code):
+            defines = re.search(r"local $", code[:use.start()]) and code[use.end():].startswith(" = ")
+            assert defines or re.match(after, code[use.end():]), f"farm.lua uses {table} itself: {code[use.start() - 30:use.end() + 30]!r}"
+    chains = set(re.findall(r"(?<![\w.:])([A-Z]\w*(?:\.\w+)*)", code))
+    used = {c for c in chains if c not in CONSTANTS and c.split(".")[0] not in ("F", "G", "U")}
+    assert used - GAME_NAMES - ADDON_NAMES == set(), used - GAME_NAMES - ADDON_NAMES
+    assert {c for c in chains if c.startswith("G.")} <= {"G.OtherOwner", "G.Current", "G.Summary", "G.AtItemLimit", "G.SavedAs"}
+    assert {c for c in chains if c.startswith("U.")} <= {"U.Text", "U.COLORS", "U.Backdrop"}
+    for owner, method in re.findall(r"([\w.]*|[)\]]):(\w+)", code):
+        allowed = f"{owner}:{method}" in ADDON_METHODS if owner == "E" else method in WIDGET_METHODS | {"sub", "gsub"}
+        assert allowed, f"farm.lua calls {owner}:{method}, which is not on its list"
+    # A call through a lower-case table is Lua's own library.
+    dotted = set(re.findall(r"(?<![\w.:])([a-z]\w*)(?:\.\w+)+\s*[({\"]", code))
+    assert dotted <= {"math", "string", "table"}, dotted
+    # A bare lower-case call is Lua's own or one of the file's own functions.
+    own = set(re.findall(r"local function (\w+)", code)) | {"fn", "function"}
+    keywords = {"if", "and", "or", "not", "return", "while", "until", "elseif", "in"}
+    bare = set(re.findall(r"(?<![\w.:])([a-z]\w*)\s*\(", code)) - own - keywords
+    assert bare <= LUA_NAMES, bare - LUA_NAMES
+
+
 source = (root / "modules" / "farm.lua").read_text(encoding="utf-8")
-code = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', source)
-code = re.sub(r"--[^\n]*", "", code)
-assert "'" not in code and "[[" not in code, "the scan reads double-quoted strings only"
-for escape in ["_G", "getfenv", "setfenv", "loadstring", "RunScript", "getglobal", "Secure", "hooksecurefunc"]:
-    assert escape not in source, f"farm.lua uses {escape}, which the scan cannot follow"
-chains = set(re.findall(r"(?<![\w.:])([A-Z]\w*(?:\.\w+)*)", code))
-constants = {"KIND_NAME", "WIDTH", "HEIGHT", "ROW_HEIGHT", "E", "F", "G", "U"}
-used = {c for c in chains if c not in constants and c.split(".")[0] not in ("F", "G", "U")}
-assert used - GAME_NAMES - ADDON_NAMES == set(), used - GAME_NAMES - ADDON_NAMES
-assert {c for c in chains if c.startswith("G.")} == {"G.OtherOwner", "G.Current", "G.Summary", "G.AtItemLimit"}
-assert {c for c in chains if c.startswith("U.")} == {"U.Text", "U.COLORS", "U.Backdrop"}
-methods = set(re.findall(r"([\w.]+):(\w+)\(", code)) | {("", m) for m in re.findall(r"\):(\w+)\(", code)}
-for owner, method in methods:
-    allowed = f"{owner}:{method}" in ADDON_METHODS if owner == "E" else method in WIDGET_METHODS | {"sub", "gsub"}
-    assert allowed, f"farm.lua calls {owner}:{method}, which is not on its list"
-# A bare lower-case call is Lua's own or one of the file's own functions.
-own = set(re.findall(r"local function (\w+)", code)) | {"fn", "function"}
-keywords = {"if", "and", "or", "not", "return", "while", "until", "elseif", "in"}
-bare = set(re.findall(r"(?<![\w.:])([a-z]\w*)\s*\(", code)) - own - keywords
-assert bare <= LUA_NAMES, bare - LUA_NAMES
+scan(source)
+# The scan itself: the same file with one read or call that is not on the lists, however it is written, fails.
+READ = 'read(C_Map.GetBestMapForUnit, "player")\n  if type(mapId)'
+assert source.count(READ) == 1
+for bad in [
+    'read(C_Map["GetMapChildren"], "player")', "read(C_Map[name], 1)", "read(C_Map.GetMapChildren, 1)", "read(C_Map . GetMapChildren, 1)",
+    "read(C_Map .GetMapChildren, 1)", "read((C_Map).GetMapChildren, 1)", "C_Map\n  mapId = mapId.GetMapChildren(1)",
+    "C_Map and C_Map\n  mapId = read(mapId.GetMapChildren, 1)", 'E["Store"](E, "loot", {})', 'E:Store("loot", {})', 'E\n  mapId:Store("loot", {})',
+    'E.Gph["Reset"]()', "E.Gph.Reset()", 'CastSpellByName("Mining")', 'panel:Click()', 'panel.Click(panel)', 'panel["Click"](panel)',
+    'UIParent["GetParent"](UIParent)', 'EverlootDB["records"]', "EverlootDB.records", '_G["C_Map"]',
+]:
+    try:
+        scan(source.replace(READ, bad + "\n  if type(mapId)"))
+    except AssertionError:
+        continue
+    raise SystemExit(f"the call scan accepts: {bad}")
 # No file that uploads or shares reads the saved spots.
 for file in (root / "modules").glob("*.lua"):
     if file.name != "farm.lua":
@@ -78,10 +122,11 @@ GetLootSourceInfo = function(i) return slots[i].guid, 1 end
 nodes = 0
 -- One node: the cast, then its loot window. ORE and HERB are the Classic spells.
 ORE, HERB = 2575, 2366
+OBJECT = { ['Tin Vein'] = 1732, ['Iron Deposit'] = 1735, Peacebloom = 1618, Silverleaf = 1617 }
 function gather(spell, name, node)
   nodes = nodes + 1
   fire('UNIT_SPELLCAST_SENT', 'player', name, 'Cast-' .. nodes, spell)
-  slots = { { link = 'item:2770', guid = 'GameObject-0-1-2-3-1731-' .. string.format('%010d', node or nodes) } }
+  slots = { { link = 'item:2770', guid = 'GameObject-0-1-2-3-' .. (OBJECT[name] or 1731) .. '-' .. string.format('%010d', node or nodes) } }
   fire('LOOT_OPENED'); fire('LOOT_CLOSED')
 end
 function at(x, y) px, py = x / 1000, y / 1000 end
@@ -201,12 +246,66 @@ assert(#spots() == before and win().note.text:find('gave no position'))
 at(500, 500); gather(ORE, 'Copper Vein')
 assert(win().note.text == '')
 -- Another realm's spots are not listed here, and not mixed with these.
-GetRealmName = function() return 'Elsewhere' end
+guid = 'Player-5252-0000000A'
 F.Refresh(true)
 assert(rowsText() == '' and win().note.text:find('No spots yet'), rowsText())
 before = #spots(); gather(ORE, 'Copper Vein')
 assert(#spots() == before + 1 and #F.Groups() == 1 and #F.Groups()[1].spots == 1)
 for i = 1, before do assert(spots()[i].group ~= spots()[#spots()].group, 'a group holds one realm') end
+""")
+
+# --- Two kinds of ore a few yards apart are two spots, each with its own time, in one group. Loot windows of one node
+# still make one spot, whatever name the cast gave.
+lua = world()
+lua.execute(r"""
+gph('farm')
+at(100, 100); gather(ORE, 'Copper Vein', 1)
+local copper = now
+now = now + 300; at(108, 100); gather(ORE, 'Tin Vein', 2); gather(ORE, 'Tin Vein', 2)
+assert(#spots() == 2 and #Everloot.Farm.Groups() == 1)
+assert(spots()[1].name == 'Copper Vein' and spots()[1].last == copper and spots()[1].visits == 1 and spots()[1].x == 10)
+assert(spots()[2].name == 'Tin Vein' and spots()[2].last == now and spots()[2].visits == 1)
+assert(rowsText():find('Copper Vein.*5 min ago') and rowsText():find('Tin Vein.*just now'), rowsText())
+now = now + 300; at(104, 100); gather(ORE, 'Copper Vein', 3)
+assert(#spots() == 2 and spots()[1].visits == 2 and spots()[1].last == now and spots()[2].last == now - 300, 'the nearer tin is not touched')
+gather(ORE, '', 3)
+assert(#spots() == 2 and spots()[1].name == 'Copper Vein' and spots()[1].visits == 2)
+""")
+
+# --- Realms: the server id decides, so a blank realm name neither hides a realm's spots nor mixes two realms.
+BLANK = "GetRealmName = function() return '' end\n"
+SECOND = "guid = 'Player-5252-0000000B'; UnitName = function() return 'Secondchar' end\n"
+lua = world(api=BLANK)
+lua.execute("at(100, 100); gather(ORE, 'Copper Vein'); assert(#spots() == 1 and spots()[1].realm == nil and spots()[1].realmId == '4242')")
+lua = again(lua, 600, BLANK + SECOND)
+lua.execute(r"""
+gph('farm'); assert(rowsText() == '' and win().note.text:find('No spots yet'))
+at(100, 100); gather(ORE, 'Copper Vein')
+assert(#spots() == 2 and spots()[1].last == now - 600 and spots()[1].group ~= spots()[2].group and #Everloot.Farm.Groups()[1].spots == 1)
+""")
+# The first realm again, now with a name, then blank once more: its own spot each time.
+lua = again(lua, 600)
+lua.execute("at(100, 100); gather(ORE, 'Copper Vein'); assert(#spots() == 2 and spots()[1].visits == 2 and spots()[1].realm == 'Forever')")
+lua.execute("EverlootDB.realmNames = nil")
+lua = again(lua, 600, BLANK)
+lua.execute("assert(#Everloot.Farm.Groups() == 1 and Everloot.Farm.Groups()[1].spots[1] == spots()[1])")
+# Two servers that give the same name are still two. With no id on one side the name decides.
+lua = again(lua, 600, SECOND)
+lua.execute("assert(#Everloot.Farm.Groups() == 1 and Everloot.Farm.Groups()[1].spots[1] == spots()[2])")
+lua = world(api="guid = nil\n")
+lua.execute("at(100, 100); gather(ORE, 'Copper Vein'); assert(#spots() == 1 and spots()[1].realmId == nil and spots()[1].realm == 'Forever')")
+lua = again(lua, 600)
+lua.execute("at(100, 100); gather(ORE, 'Copper Vein'); assert(#spots() == 1 and spots()[1].visits == 2 and spots()[1].realmId == '4242')")
+# Neither a name nor an id: nothing is saved or shown, and the window says so. It clears when the game answers.
+lua = again(lua, 600, BLANK + "guid = nil\n")
+lua.execute(r"""
+gph('farm')
+assert(rowsText() == '' and win().note.text:find('not said which realm you are on'), win().note.text)
+at(300, 300); gather(ORE, 'Copper Vein')
+assert(#spots() == 1 and win().note.text:find('not said which realm') and not win().note.text:find('No spots yet'))
+guid = 'Player-4242-0000000A'; Everloot.Farm.Refresh(true)
+assert(rowsText():find('Copper Vein') and win().note.text:find('last node was not saved'))
+gather(ORE, 'Copper Vein'); assert(#spots() == 2 and win().note.text == '')
 """)
 
 # --- Without a world position the map's own percentages are used.
@@ -354,6 +453,7 @@ for away, waits in ((1800, False), (1801, True)):
 # The last world waits. It counts nothing and a second reload does not wake it or move its end.
 lua.execute(r"""
 assert(win().session.text:find('Waiting  0:10:00') and win().session.text:find('You were away'))
+assert(win().session.text:find('as of when you left') and said('as of when you left') and not said('estimated'))
 assert(win().main.text == 'Continue' and win().second.text == 'Save, start new' and win().second:IsShown())
 fire('CHAT_MSG_MONEY', 'You loot 9 Gold')
 assert(Everloot.Gph.Summary(EverlootDB.gph.current).total == 500)
@@ -394,6 +494,9 @@ lua = again(lua, 60, logout=False)
 lua.execute(f"started = {started}")
 lua.execute(r"""
 assert(EverlootDB.gph.current.waiting and EverlootDB.farm == nil)
+gph('farm')
+assert(win().session.text:find('estimated end time') and said('estimated end time') and not win().session.text:find('when you left'))
+assert(table.concat(Everloot.Gph.Lines(), ' '):find('estimated end time'))
 gph('stop')
 assert(EverlootDB.gph.sessions[1].endedAt == os.date('!%Y-%m-%dT%H:%M:%SZ', started + 900), EverlootDB.gph.sessions[1].endedAt)
 """)
@@ -453,6 +556,11 @@ FAILING = {
     "map fails": "C_Map.GetWorldPosFromMapPos = function() error('broken') end; EverlootDB.farm = { spots = { 5 } }",
     "missing": "Everloot.Farm = nil",
 }
+# The clock moves on a second each time the helper looks at the map or fails, as it can in the middle of a window.
+SLOW = """
+local map, observe = C_Map.GetWorldPosFromMapPos, Everloot.Farm and Everloot.Farm.Gathered
+C_Map.GetWorldPosFromMapPos = function(...) now = now + 1; return map(...) end
+"""
 # Six object rows and one creature row, or at a cap of 3 each: three objects and the creature.
 for cap, kept in ((None, 7), (3, 4)):
     results = {}
@@ -463,6 +571,7 @@ for cap, kept in ((None, 7), (3, 4)):
         lua.execute(before)
         lua.execute(PLAY)
         results[name] = lua.eval("result")
+        assert not lua.eval("said('openworld hit an error')"), "a failing helper is not an error of the recording"
         assert lua.eval("#EverlootDB.records.loot") == kept, (name, cap)
         assert lua.eval("EverlootDB.records.farm == nil")
         if cap:
@@ -471,5 +580,16 @@ for cap, kept in ((None, 7), (3, 4)):
             check_all(lua)
             assert lua.eval("#spots()") == 6, "a full store does not stop the player's own spots"
     assert len(set(results.values())) == 1, (cap, [n for n, r in results.items() if r != results["on"]])
+
+# The same when the helper takes time: the first row's time and event id are those of the window, not of the helper.
+rows = {}
+for name, before in {**FAILING, "raises": "Everloot.Farm.Gathered = function(...) observe(...); error('broken') end"}.items():
+    lua = world(api="math.random = function(low) return low end\n")
+    lua.execute(SLOW + before)
+    lua.execute("opened = now; at(100, 100); gather(ORE, 'Copper Vein', 101)")
+    rows[name] = lua.eval("EverlootDB.records.loot[1].capturedAt .. ' ' .. EverlootDB.records.loot[1].eventId")
+    assert lua.eval("EverlootDB.records.loot[1].capturedAt == os.date('!%Y-%m-%dT%H:%M:%SZ', opened)"), name
+    assert lua.eval("now - opened") == (1 if name in ("on", "raises") else 0), "the helper did cross the second"
+assert len(set(rows.values())) == 1, rows
 
 print("farm helper contract ok")

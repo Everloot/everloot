@@ -239,7 +239,7 @@ local function pause(s)
 end
 
 local function resume(s)
-  s.waiting, s.leftAt, s.resumeOnLogin = nil, nil, nil
+  s.waiting, s.leftAt, s.leftUnknown, s.resumeOnLogin = nil, nil, nil, nil
   s.runningSince = time()
   lastMoney = playerMoney()
 end
@@ -262,6 +262,13 @@ local function leftMoment(s)
   if s.leftAt then return s.leftAt end
   local started = unixTime(s.startedAt)
   return started and started + (s.elapsed or 0) or nil
+end
+
+--- How a session that waits is saved, for the texts that offer it: with the moment the player left, or, where that
+--- is not known, with leftMoment's estimate.
+function G.SavedAs(s)
+  if s.leftUnknown then return "with an estimated end time" end
+  return "as of when you left"
 end
 
 --- Close the session into the saved history: items frozen with the value and source they had now.
@@ -316,7 +323,7 @@ function G.Lines()
     string.format("Money looted %s, quests %s", E.Coins(s.money.loot), E.Coins(s.money.quest)),
   }
   if s.waiting then
-    table.insert(lines, 2, "Waiting since you were away. Resume continues it, Stop saves it as of when you left.")
+    table.insert(lines, 2, "Waiting since you were away. Resume continues it, Stop saves it " .. G.SavedAs(s) .. ".")
   end
   if G.AtItemLimit(s) then
     lines[#lines + 1] = "New kinds of items are no longer counted; the total may be too low."
@@ -488,10 +495,11 @@ local function resumeSavedSession()
   -- Away too long, or for an unknown time (the game closed without a logout, or an older version saved the
   -- session): it waits, paused, until the player continues or saves it.
   local crashed = s.runningSince ~= nil
+  s.leftUnknown = s.leftAt == nil or nil
   s.leftAt = s.leftAt or s.runningSince
   s.runningSince, s.resumeOnLogin, s.waiting = nil, nil, true
   say((crashed and "your gold per hour session was paused when the game closed." or "your gold per hour session waits, because you were away.")
-    .. " /everloot gph start resumes it, /everloot gph stop saves it as of when you left.")
+    .. " /everloot gph start resumes it, /everloot gph stop saves it " .. G.SavedAs(s) .. ".")
 end
 
 local function onEvent(event, ...)

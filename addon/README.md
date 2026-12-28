@@ -382,7 +382,8 @@ open and close the window, `gph history` prints the last five, `gph cut on|off` 
   quest rewards, purchases and crafts are left out), money you loot or get as your share of group loot,
   quest money (`QUEST_TURNED_IN`), and what you sell at a vendor. A reload or logout pauses the clock and
   the session resumes when you are back within 30 minutes. After a longer or unknown time away (a crash) it
-  waits, paused: continue it, or save it as of when you left.
+  waits, paused: continue it, or save it as of when you left (an estimated end
+  time, and the window says so, when the game did not note that moment).
 - A session counts at most 200 kinds of items. At that limit the chat says once, and the window says for as long
   as the session is open, that new kinds are no longer counted and the total may be too low.
 - Each item is valued from the Everloot market value on your realm (the file the Everloot Desktop App
@@ -409,12 +410,13 @@ and nothing is sent. The last 50 finished sessions are kept in `EverlootDB.gph.s
 
 The farm helper (`/everloot gph farm`) is a small window with the same session, one button to start or stop it, and
 your own ore and herb spots. While the open-world module is on, each vein you mine or herb you pick saves the place
-you stood at. Spots within 60 yards of each other form a group, and each spot shows how long ago you last gathered
-there. It does not say when a node returns: the game does not tell. A group you switch off leaves the list until you
+you stood at. The same kind of node within 10 yards is the same spot; tin beside copper is two. Spots within 60 yards
+of each other form a group, and each spot shows how long ago you last gathered there. It does not say when a node returns: the game does not tell. A group you switch off leaves the list until you
 switch it on again. When a session is open on another character, the window names that character.
 
 The spots live in `EverlootDB.farm` (at most 2,000; the one not visited for the longest time makes room), are
-shown on the realm they were found on, and never leave your file. The helper only shows things: it never moves you,
+shown on the realm they were found on (by server id, so also on a login where the game gives no realm name), and
+never leave your file. The helper only shows things: it never moves you,
 targets, casts or gathers. **Farm helper** on the Helpers settings page switches it off: then it draws nothing and
 saves no new spots.
 

@@ -12,7 +12,7 @@ E.Farm = F
 
 F.MAX_SPOTS = 2000       -- spots kept; past that the one not visited for the longest time makes room
 F.GROUP_YARDS = 60       -- a spot this close to another one is in its group
-F.SAME_SPOT_YARDS = 10   -- the same node, mined while standing a few yards apart
+F.SAME_SPOT_YARDS = 10   -- the same kind of node this close is the same spot, mined from a few yards apart
 F.VISIT_SECONDS = 120    -- loot windows on one spot within this time are one visit
 -- Used only when the client gives no world position: about how many yards 1% of a zone map is. Rough on purpose.
 F.YARDS_PER_PERCENT = 40
@@ -25,7 +25,7 @@ local WIDTH, HEIGHT, ROW_HEIGHT = 380, 478, 18
 
 local panel
 local offset, showOff = 0, false
-local noPosition = false  -- the last node gave no position, so it was not saved
+local notSaved  -- why the last node was not saved, as the window says it; nil when it was
 
 local function say(msg) print("Everloot: " .. msg) end
 
@@ -84,10 +84,18 @@ local function yards(a, b)
   return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) * F.YARDS_PER_PERCENT
 end
 
--- A node is where it is on one realm only, so spots of another realm are neither matched nor listed.
-local function realmName()
-  local realm = E.CurrentRealm()
-  return type(realm) == "string" and realm or nil
+-- A node is where it is on one realm only, so spots of another realm are neither matched nor listed. The server id
+-- says which realm it is, also on a login where the client gives a blank name; the name counts only when one side
+-- has no id. Nil when the game gives neither: then nothing is saved or listed, since it could be any realm's.
+local function thisRealm()
+  local name, id = E.RealmIdentity()
+  if not id and not name then return nil end
+  return { id = id, name = name }
+end
+
+local function onRealm(spot, realm)
+  if spot.realmId and realm.id then return spot.realmId == realm.id end
+  return spot.realm ~= nil and spot.realm == realm.name
 end
 
 local function dropOldest(db)
@@ -106,7 +114,7 @@ local function groupFor(db, here, realm)
   local nearest, distance
   local close = {}
   for _, spot in ipairs(db.spots) do
-    if spot.realm == realm then
+    if onRealm(spot, realm) then
       local d = yards(spot, here)
       if d and d <= F.GROUP_YARDS then
         close[spot.group] = true
@@ -130,16 +138,18 @@ local function groupFor(db, here, realm)
   return nearest
 end
 
-local function save(kind, name)
-  local here = place()
-  noPosition = here == nil
-  if not here then return end
-  local db, realm, now = data(true), realmName(), time()
+local function save(kind, name, objectId)
+  local here, realm = place(), thisRealm()
+  notSaved = not here and "The game gave no position for your last node, so it was not saved."
+    or not realm and "The game did not say which realm you are on, so your last node was not saved." or nil
+  if notSaved then return end
+  local db, now = data(true), time()
   name = E.Readable(name)
   name = type(name) == "string" and name ~= "" and name:sub(1, 80) or nil
   local found, distance
   for _, spot in ipairs(db.spots) do
-    if spot.kind == kind and spot.realm == realm then
+    -- Another kind of node beside this one (tin next to copper) is a spot of its own, with its own time.
+    if spot.kind == kind and spot.objectId == objectId and onRealm(spot, realm) then
       local d = yards(spot, here)
       if d and d <= F.SAME_SPOT_YARDS and (not distance or d < distance) then found, distance = spot, d end
     end
@@ -148,10 +158,12 @@ local function save(kind, name)
     if math.abs(now - found.last) > F.VISIT_SECONDS then found.visits = found.visits + 1 end
     found.last = now
     found.name = name or found.name
+    found.realm, found.realmId = realm.name or found.realm, realm.id or found.realmId
     return
   end
   while #db.spots >= F.MAX_SPOTS do dropOldest(db) end
-  here.kind, here.name, here.realm, here.last, here.visits = kind, name, realm, now, 1
+  here.kind, here.objectId, here.name, here.last, here.visits = kind, objectId, name, now, 1
+  here.realm, here.realmId = realm.name, realm.id
   here.group = groupFor(db, here, realm)
   db.spots[#db.spots + 1] = here
 end
@@ -167,11 +179,11 @@ end
 --- The groups on this realm with their spots, the zone the player is in first, then the last visited. `off` gives the
 --- switched-off ones. Also returns how many groups are switched off.
 function F.Groups(off)
-  local db, realm = data(), realmName()
-  if not db then return {}, 0 end
+  local db, realm = data(), thisRealm()
+  if not db or not realm then return {}, 0 end
   local byId, list, offCount = {}, {}, 0
   for _, spot in ipairs(db.spots) do
-    if spot.realm == realm then
+    if onRealm(spot, realm) then
       local group = byId[spot.group]
       if not group then
         local isOff = db.groups[spot.group] ~= nil and db.groups[spot.group].off == true
@@ -245,7 +257,7 @@ function F.SessionView()
     string.format("Total %s  |  %s / hour", E.Coins(sum.total), E.Coins(sum.perHour)),
   }
   if s.waiting then
-    lines[#lines + 1] = "You were away, so this session waits. Continue it, or save it as of when you left and start a new one?"
+    lines[#lines + 1] = "You were away, so this session waits. Continue it, or save it " .. G.SavedAs(s) .. " and start a new one?"
   end
   if G.AtItemLimit(s) then
     lines[#lines + 1] = "New kinds of items are no longer counted in this session, so the total may be too low."
@@ -272,15 +284,17 @@ function F.ListView()
   local rows, notes = {}, {}
   if not E:IsEnabled("openworld") then
     notes[1] = "No new spots are saved: the open-world module is off. Turn on World in /everloot options, page Data Sharing, then /reload."
-  elseif noPosition then
-    notes[1] = "The game gave no position for your last node, so it was not saved."
+  elseif notSaved then
+    notes[1] = notSaved
   end
   for _, group in ipairs(groups) do
     rows[#rows + 1] = { group = group }
     for _, spot in ipairs(group.spots) do rows[#rows + 1] = { spot = spot } end
   end
   if #rows == 0 then
-    if showOff then notes[#notes + 1] = "No group is switched off."
+    if not thisRealm() then
+      notes[1] = "The game has not said which realm you are on, so your spots cannot be shown or saved."
+    elseif showOff then notes[#notes + 1] = "No group is switched off."
     elseif offCount > 0 then notes[#notes + 1] = "All your groups are switched off."
     else notes[#notes + 1] = "No spots yet. Mine ore or pick herbs and each place is added here. This list only ever holds places you gathered at." end
   end
@@ -454,10 +468,11 @@ function F.Toggle()
   F.Refresh(true)
 end
 
---- Called by openworld.lua when a loot window opens on an ore vein or herb the player gathered.
-function F.Gathered(kind, name)
+--- Called by openworld.lua after it recorded a loot window on an ore vein or herb the player gathered. `objectId` is
+--- the kind of node (every Copper Vein has the same one).
+function F.Gathered(kind, name, objectId)
   if not E:IsEnabled("farm") or not E:IsEnabled("openworld") then return end
-  local ok, err = pcall(save, kind, name)
+  local ok, err = pcall(save, kind, name, objectId)
   if not ok then E:SetNote("farm", "error: " .. tostring(err)) end
   F.Refresh(true)
 end
