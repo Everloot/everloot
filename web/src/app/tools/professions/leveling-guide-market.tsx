@@ -263,7 +263,7 @@ export function GuideMarketControls({ state, factionIcons }: {
       </div>
       {pending && <p role="status" className="text-meta text-fg-2">Loading auction prices…</p>}
       {markets === null && <p role="status" className="text-meta text-fg-2">
-        Auction prices are unavailable. <button className="underline underline-offset-4" type="button" onClick={load}>Retry prices</button>
+        Auction prices are unavailable. <button className="underline decoration-edge underline-offset-4 hover:decoration-fg" type="button" onClick={load}>Retry prices</button>
       </p>}
       {markets && !availableRealms.length && <p role="status" className="text-meta text-fg-2">No public auction prices are available.</p>}
       {markets && realm && !matchedRealm && <p role="status" className="text-meta text-fg-2">
@@ -273,7 +273,7 @@ export function GuideMarketControls({ state, factionIcons }: {
       {market && <p role="status" className="text-meta text-fg-2">
         {market.quotes.size ? `${realmLabel(market.realm)} · ${market.house} · Everloot listing estimates` : "No public prices for these items on this house."}
         {market.recipes === "loading" && <> Checking recipes sold at the auction house…</>}
-        {market.missingBatches > 0 && <> Some prices could not load. <button className="underline underline-offset-4" type="button" onClick={load}>Retry prices</button></>}
+        {market.missingBatches > 0 && <> Some prices could not load. <button className="underline decoration-edge underline-offset-4 hover:decoration-fg" type="button" onClick={load}>Retry prices</button></>}
       </p>}
     </div>
   );

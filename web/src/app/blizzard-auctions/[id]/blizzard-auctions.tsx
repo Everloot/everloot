@@ -39,7 +39,7 @@ export function BlizzardAuctions({ read, itemId }: { read: BlizzardRead; itemId?
   }
   const asOf = rows.reduce((oldest, r) => (r.snapshotAt < oldest ? r.snapshotAt : oldest), rows[0].snapshotAt);
   const house = (r: BlizzardPrice) => itemId && BLIZZARD_HOUSES.has(r.houseId)
-    ? <a className="underline underline-offset-4" href={`/blizzard-auctions/${itemId}?${blizzardMarketQuery({ region: r.region, house: r.houseId })}`}>{houseLabel(r.houseId, r.houseName)}</a>
+    ? <a className="underline decoration-edge underline-offset-4 hover:decoration-fg" href={`/blizzard-auctions/${itemId}?${blizzardMarketQuery({ region: r.region, house: r.houseId })}`}>{houseLabel(r.houseId, r.houseName)}</a>
     : houseLabel(r.houseId, r.houseName);
   const columns: Column<BlizzardPrice>[] = [
     // On a phone the region alone names no row, so the house joins it there.

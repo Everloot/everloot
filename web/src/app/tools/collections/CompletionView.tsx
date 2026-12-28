@@ -20,7 +20,7 @@ function Stat({ title, done, total, unit, note }: { title: string; done: number;
     <div className="space-y-2">
       <div className="flex items-baseline justify-between gap-3">
         <h4 className="text-sm text-fg">{title}</h4>
-        <p className="font-mono text-xs tabular-nums text-fg-2">{done} of {total} {unit}</p>
+        <p className="text-xs tabular-nums text-fg-2">{done} of {total} {unit}</p>
       </div>
       <Bar done={done} total={total} label={title} />
       {note && <p className="text-xs text-muted">{note}</p>}
