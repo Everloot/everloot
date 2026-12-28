@@ -272,6 +272,7 @@ describe("player directory", () => {
     expect(recent).toContain("Nov 9, 2026");
     expect(recent).not.toContain("2026-11-09<");
     const best = html.slice(html.indexOf('id="players-best"'));
+    expect(best).toContain("the game files&#x27; level may count");
     expect(best).toContain('href="/armory/eu/arla-quill"');
     expect(best).not.toContain("/armory/eu/brin-mire");
     expect(best).toContain('href="/armory/rankings/item-level?class=mage"');

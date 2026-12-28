@@ -104,7 +104,7 @@ function CommunityLeaderboard({ view, now }: { view: EcosystemView; now: Date })
                         <span className="[overflow-wrap:anywhere]">{project.name}</span>
                       </Link>
                       <div className="col-start-2 space-y-1.5">
-                        <p className="font-mono text-xs tabular-nums text-fg-2">{display}</p>
+                        <p className="text-xs tabular-nums text-fg-2">{display}</p>
                         {comparable && <ComparisonBar value={value(project)} highest={highest} />}
                       </div>
                     </li>
@@ -186,7 +186,7 @@ function AddonCard({ row, showChange, showInstalls }: { row: BoardRow; showChang
         {facts.map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dt className="text-cell-2 text-muted">{label}</dt>
-            <dd className="font-mono text-cell tabular-nums text-fg [overflow-wrap:anywhere]">{value}</dd>
+            <dd className="text-cell tabular-nums text-fg [overflow-wrap:anywhere]">{value}</dd>
           </div>
         ))}
       </dl>
@@ -225,7 +225,7 @@ export default async function AddonsPage(props: { searchParams?: Promise<Search>
           trail={trailFor("/addons")!}
           title="Addons"
           lede="Find addons and open-source tools built for WoW: Forever. See what players run and what maintainers are working on."
-          meta={<span className="font-mono text-xs">{plural(all.length, "project", "projects")}{view.refreshedAt && ` · updated ${utcStamp(view.refreshedAt)}`}{stale && ` · ${stale}`}</span>}
+          meta={<span className="tabular-nums text-xs">{plural(all.length, "project", "projects")}{view.refreshedAt && ` · updated ${utcStamp(view.refreshedAt)}`}{stale && ` · ${stale}`}</span>}
         />
 
         {q.view === "leaderboard" && !q.kind && q.sort === "stars" && q.desc && <CommunityLeaderboard view={view} now={now} />}

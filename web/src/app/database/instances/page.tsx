@@ -170,11 +170,12 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
     const confirmed = r.record?.bosses.length ?? 0;
     if (confirmed && confirmed < listed) return `${confirmed} of ${listed} bosses confirmed`;
     if (confirmed) return `${confirmed} ${confirmed === 1 ? "boss" : "bosses"} confirmed`;
-    if (listed) return `${listed} ${listed === 1 ? "boss" : "bosses"} in game files`;
+    // The same mark the Bosses column has, since a phone folds that column and still shows the line that explains it.
+    if (listed) return <span className="inline-flex items-baseline gap-1.5"><Badge tone="files" />{`${listed} ${listed === 1 ? "boss" : "bosses"} in game files`}</span>;
     return seen.unreachable ? "Boss reports unavailable" : "Bosses unrecorded";
   };
   const someEntrance = rows.some((r) => r.record?.confirmed.length);
-  const fromFiles = shown.some(({ record: r }) => r && (r.statisticBoss || (!r.bosses.length && bossRows(r).length > 0)));
+  const fromFiles = ({ record: r }: Listing) => Boolean(r && (r.statisticBoss || (!r.bosses.length && bossRows(r).length > 0)));
   const columns: Column<Listing>[] = [
     { key: "name", header: "Name", sortable: true, cell: ({ record: r, announcement }) => {
       if (!r) return (
@@ -320,8 +321,8 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
           label="Instance filters"
           search={{ action: META.path, value: q.q, placeholder: "Name or id", label: "Filter by name or id", keep }}
           controls={controls}
-          active={activeFilters(q) - Number(Boolean(q.newOnly))}
-          clearHref={here({ q: undefined, level: undefined, zone: undefined, type: undefined })}
+          active={activeFilters(q)}
+          clearHref={clearHref}
         />
         {respelled && rows.length > 0 && <Respelled q={respelled} />}
         <div className="mt-2">
@@ -330,6 +331,7 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
             caption={q.newOnly ? "New in Forever" : "Dungeons and raids"}
             columns={columns}
             rows={shown}
+            fromFiles={fromFiles}
             rowKey={(r) => r.record ? String(r.record.instanceMapId) : r.announcement.name}
             sort={{ key: sort.key, direction: sort.desc ? "desc" : "asc" }}
             sortHref={(k, dir) => here({ sort: nextSort(k, dir, DEFAULT_SORT) })}
@@ -356,7 +358,6 @@ export default async function InstancesPage(props: { searchParams?: Promise<Sear
             {q.newOnly && <>Announced ranges and zones come from <a href={ANNOUNCEMENT} className={link}>Blizzard’s dungeon overview</a>. </>}
             Game-file levels are shown where available. Entrances and bosses are confirmed when three installs agree.
             {!seen.unreachable && !q.newOnly && !someEntrance && rows.length > 0 && " No entrance listed here is confirmed yet."}
-            {fromFiles && <>{" "}<Badge tone="files" /> marks a name or a count from the game files that players have not confirmed yet.</>}
             {!seen.unreachable && " Bosses reads 7 of 8 when 3 installs confirm 7 of the 8 bosses the instance's page lists."}
             {!q.newOnly && countNote && <span data-instance-count-note>{` Of the ${all.length} instances, ${countNote}`}</span>}
           </ListNote>

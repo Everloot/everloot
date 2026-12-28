@@ -709,7 +709,7 @@ export default function TalentCalculator({ catalog, treeIcons, classIcon = null,
         {!assets && selectedNode && (
           <section aria-label="Selected talent" className="mx-4 mb-4 space-y-1 rounded-control border border-line bg-canvas p-4 text-sm text-fg-2">
             <p className="font-semibold text-fg">{selectedNode.entries.map((e) => e.name).join(selectedNode.kind === "choice" ? " or " : ", then ")}</p>
-            <p className="font-mono text-xs tabular-nums text-muted">
+            <p className="text-xs tabular-nums text-muted">
               Row {selectedNode.row}, max rank {selectedNode.maxRanks}
               {selectedNode.entries.map((e) => e.spellId).filter(Boolean).length > 0 && ` · spell id ${selectedNode.entries.map((e) => e.spellId).filter(Boolean).join(", ")}`}
             </p>
@@ -783,7 +783,7 @@ export default function TalentCalculator({ catalog, treeIcons, classIcon = null,
               <p className="font-semibold text-fg">
                 {report.problems.length === 0 ? "Loaded as made." : `Loaded, with ${report.problems.length} ${report.problems.length === 1 ? "change" : "changes"}.`}
               </p>
-              <p className="font-mono text-xs text-muted">Made on build {report.codeBuild} · this tree is build {report.treeBuild}</p>
+              <p className="tabular-nums text-xs text-muted">Made on build {report.codeBuild} · this tree is build {report.treeBuild}</p>
               {report.problems.length > 0 && (
                 <ul className="list-disc space-y-1 pl-5">
                   {report.problems.map((p, i) => <li key={i}>{p}</li>)}

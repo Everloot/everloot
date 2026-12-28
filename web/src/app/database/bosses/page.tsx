@@ -95,6 +95,7 @@ export default async function BossListPage(props: { searchParams?: Promise<Searc
             caption={`Bosses, ${list.length} found in game files or reported by players`}
             columns={columns}
             rows={shown}
+            fromFiles={(b) => b.filesName && !allFiles}
             rowKey={(b) => String(b.id)}
             sort={{ key: sort.key, direction: sort.desc ? "desc" : "asc" }}
             sortHref={(k, dir) => here({ sort: nextSort(k, dir, DEFAULT_SORT) })}
