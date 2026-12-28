@@ -1,6 +1,7 @@
 """Waylaid Crates (crates.lua, crates_window.lua): made-up crate texts read into bundles, matched to items, priced and
 shown. Every crate, material and price here is invented for the test; only the two items named "Dark Iron Ore" are real.
 """
+import json
 import re
 
 from window_world import fresh, root
@@ -20,13 +21,29 @@ for name, source in code.items():
         f"{name} makes no item-use, quest, buying, selling, posting or moving call"
     assert "EverlootDB." not in source.replace("EverlootDB.scanNames", "").replace("EverlootDB.vendorUnitPrices[E.CharacterKey()]", ""), f"{name} keeps nothing in the saved file"
     assert "E:Store" not in source, name
+# Every name from outside the module: a game call this list does not have fails here, whatever it does.
+OUTSIDE = {
+    "crates.lua": {"Everloot", "EverlootDB", "C_Item", "C_Spell", "GetLocale"},
+    "crates_window.lua": {"Everloot", "CreateFrame", "UIParent", "UISpecialFrames"},
+}
+for name, source in code.items():
+    bare = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', "''", source)
+    own = {word for names in re.findall(r"\blocal (\w+(?:, *\w+)*)", bare) for word in re.findall(r"\w+", names)} | {"_"}
+    keys = set(re.findall(r"[{,]\s*([A-Z_]\w*) *= *", bare))  # field names in a table
+    assert set(re.findall(r"(?<![\w.:])[A-Z_]\w*", bare)) - own - keys == OUTSIDE[name], name
+    assert not re.search(r"\b(?:getfenv|setfenv|loadstring|getglobal)\b", bare), name
 assert set(re.findall(r"(?:item|spell|C_Item|C_Spell)\.(\w+)", code["crates.lua"])) == {
     "GetItemSpell", "IsItemDataCachedByID", "RequestLoadItemDataByID", "GetSpellDescription", "RequestLoadSpellData"}
 assert set(re.findall(r"\b\d{4,}\b", code["crates.lua"])) == {"2147483647", "11099", "11370"}, "no crate, bundle or price list in the code"
-for path in root.rglob("*"):
-    if path.suffix in {".lua", ".toc", ".json"} and "tests" not in path.parts:
-        text = path.read_text(encoding="utf-8")
-        assert "client-crates" not in text and "248697" not in text, f"no crate data in {path.name}"
+# One generated file may hold the crate list, labelled and stamped with its build (docs/DATA_POLICY.md); no other file may.
+table = json.loads((root.parent / "web" / "src" / "data" / "game-data" / "client-crates.json").read_text(encoding="utf-8"))
+crate_ids = re.compile(r"\b(?:" + "|".join([*table["crates"], *table["skipped"]]) + r")\b")
+holders = [path.relative_to(root).as_posix() for path in sorted(root.rglob("*"))
+           if path.suffix in {".lua", ".toc", ".json"} and "tests" not in path.parts
+           and ("client-crates" in (text := path.read_text(encoding="utf-8")) or crate_ids.search(text))]
+assert holders == ["modules/crate_data.lua"], f"the crate list is in crate_data.lua and nowhere else: {holders}"
+crate_data = (root / "modules" / "crate_data.lua").read_text(encoding="utf-8")
+assert 'label = "Found in game files, unconfirmed"' in crate_data and f'build = "{table["build"]["version"]}"' in crate_data
 
 API = """
 UnitGUID = function() return 'Player-1-0000EV1D' end
