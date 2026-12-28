@@ -213,6 +213,10 @@
           "label": "Waylaid Crates"
         },
         {
+          "slug": "shuffles",
+          "label": "Shuffles"
+        },
+        {
           "slug": "target-range",
           "label": "Target Range"
         },
