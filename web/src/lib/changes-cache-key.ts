@@ -22,17 +22,20 @@ export type ChangesDays = keyof typeof CHANGE_DAYS;
 
 export interface ChangesQuery extends Omit<ListQuery<ChangesSort>, "per"> { show: ChangeFilter; game: ChangesGame; region?: ChangesRegion; author?: string; days?: ChangesDays }
 
+/** A fixed option in lower case, so `?show=HOTFIXES` is the hotfixes view and shares its copy. Repeated names stay absent. */
+const option = (search: Search, k: string) => one(search, k)?.toLowerCase();
+
 /**
  * The filters from the URL: `q`, `show=posts|hotfixes|builds`, `game=classic|retail|all` (Forever when absent),
  * `region=us|eu`, `author=`, `days=7|30|90|365`, `sort`, `page`. An unknown filter value is ignored, as the old
  * links did; a malformed sort or page is a 404 (null), as on the database lists. The default sort written out is no
- * sort, so each view has one query.
+ * sort, so each view has one query. The fixed options are read in any letter case; `q` and `author` stay as written.
  */
 export function changesQuery(search: Search): ChangesQuery | null {
-  const base = listQuery(search, SORTS);
+  const base = listQuery({ ...search, sort: option(search, "sort") }, SORTS);
   if (!base) return null;
-  const show = one(search, "show") as ChangeFilter | undefined;
-  const game = one(search, "game"), region = one(search, "region"), days = Number(one(search, "days"));
+  const show = option(search, "show") as ChangeFilter | undefined;
+  const game = option(search, "game"), region = option(search, "region"), days = Number(one(search, "days"));
   const author = one(search, "author")?.trim().slice(0, 100);
   const sort = base.sort && (base.sort.key !== DEFAULT_CHANGES_SORT.key || base.sort.desc !== DEFAULT_CHANGES_SORT.desc) ? base.sort : undefined;
   return {

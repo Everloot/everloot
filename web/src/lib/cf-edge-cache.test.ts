@@ -1948,7 +1948,7 @@ test("#1920 AC-1: a repeated anonymous view of /changes is a HIT without calling
 test("#1920 AC-1: junk, order and the default view written out share one /changes key; other views do not", () => {
   const same: [string, string[]][] = [
     ["/changes", ["?utm_source=x&zz=1", "?show=all", "?show=nope", "?game=forever", "?game=nope", "?region=kr", "?days=31", "?author=%20", "?q=", "?q=%20", "?sort=-date", "?page=1", "?show=posts&show=builds"]],
-    ["/changes?show=hotfixes", ["?show=hotfixes&zz=1&utm_source=x", "?fbclid=1&show=hotfixes&game=forever&page=1"]],
+    ["/changes?show=hotfixes", ["?show=HOTFIXES", "?show=HotFixes&sort=-DATE", "?show=hotfixes&zz=1&utm_source=x", "?fbclid=1&show=hotfixes&game=forever&page=1"]],
     ["/changes?show=posts&game=classic&region=us&days=7&sort=title&page=2", ["?page=2&sort=title&days=7&region=us&game=classic&show=posts", "?sort=title&zz=1&show=posts&page=2&region=us&days=7&game=classic"]],
     ["/changes?author=Kaivax", ["?author=%20Kaivax%20"]],
   ];

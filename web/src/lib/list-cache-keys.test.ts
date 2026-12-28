@@ -75,3 +75,16 @@ test("a /changes key names exactly the view the page renders, and rendering it a
   }
   expect(changesKeyQuery("/changes/some-post", new URLSearchParams())).toBeNull();
 });
+
+test("the feed's fixed options are read in any letter case, by the page and by the key; an author stays as written", () => {
+  const key = (query: string) => changesKeyQuery("/changes", new URLSearchParams(query));
+  for (const [mixed, plain] of [
+    ["show=HOTFIXES", "show=hotfixes"], ["game=Retail&region=EU", "game=retail&region=eu"], ["sort=Title", "sort=title"], ["sort=-DATE&show=All", ""],
+  ] as const) {
+    expect(key(mixed), mixed).toEqual(key(plain));
+    expect(changesQuery(record(new URLSearchParams(mixed))), mixed).toEqual(changesQuery(record(new URLSearchParams(plain))));
+  }
+  expect(changesQuery({ show: "HOTFIXES" })?.show).toBe("hotfixes");
+  expect(key("author=Kaivax")).not.toEqual(key("author=kaivax"));
+  expect(key("sort=NOPE")).toBe("invalid");
+});

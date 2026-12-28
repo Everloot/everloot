@@ -1,5 +1,5 @@
 import { AwsClient } from "aws4fetch";
-import { defaultEdgeStore, edgeGeneration, logGameDataRead, readEdgeFile, writeEdgeFile, type GameDataOutcome } from "@/lib/game-data-edge-cache";
+import { defaultEdgeStore, edgeGeneration, logGameDataRead, readEdgeFile, writeEdgeFile, type GameDataCaller, type GameDataOutcome } from "@/lib/game-data-edge-cache";
 import type { EdgeCacheStore } from "@/lib/cf-edge-cache";
 import { z } from "zod";
 import { CLASSES } from "@/design/tokens";
@@ -229,13 +229,14 @@ export const siteAssetsFailed = (assets: SiteAssets | null, base: string | null 
  * when the bucket could not be read (an error, a timeout, an answer other than 200 or 404).
  */
 export interface PrivateStore {
-  read(path: string): Promise<unknown | null>;
+  /** `caller` names the reader of an item file, for the sampled read count only. */
+  read(path: string, caller?: GameDataCaller): Promise<unknown | null>;
   /**
    * `read` through `parse`, for a file every reader parses the same way (a names file): the store keeps what `parse`
    * returned instead of the file, so an instance does not hold a names file beside the Map built from it. `parse` runs
    * once per read of the file, on the file as read. Optional: a store without it is read with `read` (`readParsed`).
    */
-  readParsed?<T>(path: string, parse: (raw: unknown) => T): Promise<T | null | typeof PRIVATE_UNREACHABLE>;
+  readParsed?<T>(path: string, parse: (raw: unknown) => T, caller?: GameDataCaller): Promise<T | null | typeof PRIVATE_UNREACHABLE>;
   /**
    * For a reader that found a broken record in a file it got from this store: the file is asked for again a minute after
    * it was read, here and on every instance that shares the copy, instead of within the hour. Until then the shared copy
@@ -301,7 +302,7 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
   if (!endpoint || !bucket || !accessKeyId || !secretAccessKey || !/^https?:\/\//.test(endpoint)) return null;
   const client = new AwsClient({ accessKeyId, secretAccessKey, service: "s3", region: env.GAME_DATA_REGION?.trim() || "auto" });
   const root = `${endpoint.replace(/\/+$/, "")}/${encodeURIComponent(bucket)}`;
-  async function get(path: string, parse?: (raw: unknown) => unknown): Promise<unknown | null> {
+  async function get(path: string, parse?: (raw: unknown) => unknown, caller?: GameDataCaller): Promise<unknown | null> {
     const url = `${root}/${path}`;
     const key = parse ? `${url}${PARSED}` : url;
     const hit = kept.get(key);
@@ -357,7 +358,7 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
         }
       }
       // Only where a shared cache exists, so a build or a local run stays quiet.
-      if (edge) logGameDataRead(path, outcome);
+      if (edge) logGameDataRead(path, outcome, caller);
       kept.set(key, brokenAt === undefined ? { at: Date.now(), value } : { at: brokenAt, value, distrusted: true });
       return value;
     })().finally(() => { if (reading.get(key) === read) reading.delete(key); });
@@ -365,8 +366,8 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
     return read;
   }
   return {
-    read: (path) => get(path),
-    readParsed: <T>(path: string, parse: (raw: unknown) => T) => get(path, parse) as Promise<T | null | typeof PRIVATE_UNREACHABLE>,
+    read: (path, caller) => get(path, undefined, caller),
+    readParsed: <T>(path: string, parse: (raw: unknown) => T, caller?: GameDataCaller) => get(path, parse, caller) as Promise<T | null | typeof PRIVATE_UNREACHABLE>,
     distrust: async (path) => {
       const hits = [kept.get(`${root}/${path}`), kept.get(`${root}/${path}${PARSED}`)].filter((hit) => hit && !hit.distrusted);
       for (const hit of hits) hit!.distrusted = true;
@@ -381,9 +382,9 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
 }
 
 /** A file through `parse`: kept parsed by a store that can (privateStoreFromEnv), else parsed here on every read. */
-function readParsed<T>(store: PrivateStore, path: string, parse: (raw: unknown) => T): Promise<T | null | typeof PRIVATE_UNREACHABLE> {
-  if (store.readParsed) return store.readParsed(path, parse);
-  return store.read(path).then((raw) => (raw === null || raw === PRIVATE_UNREACHABLE ? raw : parse(raw)));
+export function readParsed<T>(store: PrivateStore, path: string, parse: (raw: unknown) => T, caller?: GameDataCaller): Promise<T | null | typeof PRIVATE_UNREACHABLE> {
+  if (store.readParsed) return store.readParsed(path, parse, caller);
+  return (caller ? store.read(path, caller) : store.read(path)).then((raw) => (raw === null || raw === PRIVATE_UNREACHABLE ? raw : parse(raw)));
 }
 
 const ItemIndexSchema = z.object({
@@ -468,7 +469,7 @@ export async function loadItemTips(assets: SiteAssets | null, ids: readonly numb
 export async function readItemTips(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<{ tips: Map<number, ItemTip>; icons: Map<number, string>; unreachable: boolean; degraded: boolean; indexed: boolean; malformed: boolean }> {
   const out = new Map<number, ItemTip>();
   const result = { tips: out, icons: new Map<number, string>(), unreachable: false, degraded: false, indexed: false, malformed: false };
-  const read = await readItemShards(assets, ids, store);
+  const read = await readItemShards(assets, ids, store, "tooltip");
   if (!assets || !read) return result;
   Object.assign(result, read.flags);
   for (const { path, body, ids } of read.shards) {
@@ -518,14 +519,14 @@ const itemShardOf = (raw: unknown) => checkedOnce(checkedShards, raw, (r) => { c
  * is there but is not an index `malformed`. `unread` is the items whose shard, or the index itself, could not be read or
  * used. Null when there is nothing to read.
  */
-async function readItemShards(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null): Promise<{
+async function readItemShards(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null, caller: GameDataCaller): Promise<{
   flags: { unreachable: boolean; degraded: boolean; indexed: boolean; malformed: boolean }; shards: { path: string; body: Record<string, unknown>; ids: number[] }[]; unread: number[];
 } | null> {
   const wanted = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
   const folder = assets ? buildFolder(assets.base) : null;
   if (!assets || !store || !folder || !wanted.length) return null;
   const flags = { unreachable: false, degraded: false, indexed: false, malformed: false };
-  const index = await readParsed(store, `${folder}/items.json`, (raw) => itemIndexOf(raw) ?? PRIVATE_MALFORMED);
+  const index = await readParsed(store, `${folder}/items.json`, (raw) => itemIndexOf(raw) ?? PRIVATE_MALFORMED, caller);
   if (index === PRIVATE_UNREACHABLE) return { flags: { ...flags, unreachable: true }, shards: [], unread: wanted };
   if (index === PRIVATE_MALFORMED) return { flags: { ...flags, malformed: true }, shards: [], unread: wanted };
   if (!index || index.build.version !== assets.version) return { flags, shards: [], unread: wanted };
@@ -542,7 +543,7 @@ async function readItemShards(assets: SiteAssets | null, ids: readonly number[],
     const file = index.shards[String(shard)]?.file;
     if (!file) return null;
     const path = `${folder}/${file}`;
-    const body = await readParsed(store, path, (raw) => itemShardOf(raw) ?? PRIVATE_MALFORMED);
+    const body = await readParsed(store, path, (raw) => itemShardOf(raw) ?? PRIVATE_MALFORMED, caller);
     if (body === PRIVATE_UNREACHABLE) { flags.unreachable = true; unread.push(...ids); return null; }
     if (!body || body === PRIVATE_MALFORMED) { flags.degraded = true; unread.push(...ids); return null; }
     return { path, body, ids };
@@ -594,7 +595,7 @@ export async function readItemLevels(assets: SiteAssets | null, ids: readonly nu
   if (memo && Date.now() - memo.at >= REVALIDATE_SECONDS * 1000) { itemLevelMemo.delete(key); memo = undefined; }
   const missing = memo ? wanted.filter((id) => !memo!.levels.has(id)) : wanted;
   if (missing.length) {
-    const read = await readItemShards(assets, missing, store);
+    const read = await readItemShards(assets, missing, store, "level");
     const found = new Map<number, ItemTipLevels | null>();
     const broken = new Set<number>();
     for (const id of read?.unread ?? []) unread.add(id);
@@ -813,9 +814,9 @@ export async function loadLegacyEffects(build: LegacyPerkCatalog["build"], store
   if (!store) return {};
   const file = await readParsed(store, `${legacyEffectsFolder(build)}/${LEGACY_EFFECTS_FILE}`, (raw) => {
     const parsed = LegacyEffectsFile.safeParse(raw);
-    return parsed.success ? parsed.data : null;
+    return parsed.success ? parsed.data : PRIVATE_MALFORMED;
   });
-  return file && file !== PRIVATE_UNREACHABLE && file.build.version === build.version && file.build.buildConfig === build.buildConfig
+  return file && file !== PRIVATE_UNREACHABLE && file !== PRIVATE_MALFORMED && file.build.version === build.version && file.build.buildConfig === build.buildConfig
     ? file.spells : {};
 }
 

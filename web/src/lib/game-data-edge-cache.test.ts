@@ -318,7 +318,7 @@ const FILES: Record<string, unknown> = {
   "spell-names.json": named("everloot.spell-names/1", { 6673: "Test Shout" }),
   "wiki-npc-names.json": named("everloot.wiki-npc-names/2", { "Test Guard": { n: "Test Guard", w: "Test_Guard" } }, true),
   "legacy-perk-effects.json": { schema: "everloot.legacy-perk-effects/1", build: LEGACY_BUILD, spells: { 5: { spellId: 5, description: { text: "Test effect", unresolved: [] } } } },
-  "coverage-expected.json": { any: "answer the bucket gives" },
+  "coverage-expected.json": { version: 1, zones: [{ zone: "1436", types: { npc: 4 }, fields: { npc: { name: 2, level: 2 } } }] },
 };
 const READERS: [string, (store: PrivateStore) => Promise<unknown>][] = [
   ["item tips", (s) => readItemTips(parseSiteManifest(siteManifest, BASE)!, [25], s)],
@@ -350,6 +350,8 @@ describe("every reader of the private bucket", () => {
     const first = await read(here.isolate());
     const asked = here.bucket.mock.calls.length;
     expect(asked).toBeGreaterThan(0);
+    // A fixture the reader refuses would pass the comparison below with nothing read.
+    expect(first).not.toBeNull();
     expect(await read(here.isolate())).toEqual(first);
     expect(here.bucket).toHaveBeenCalledTimes(asked);
   }));
@@ -376,11 +378,57 @@ describe("every reader of the private bucket", () => {
   }));
 });
 
+test("coverage counts of the wrong shape are never shared, so a new isolate reads the corrected file", () => atFivePast(async () => {
+  let file: unknown = { any: "other shape" };
+  const here = location(() => Response.json(file));
+  expect(await loadCoverageExpected(BASE, here.isolate())).toBeNull();
+  expect(here.entries.size).toBe(0);
+  file = FILES["coverage-expected.json"];
+  expect(await loadCoverageExpected(BASE, here.isolate())).toMatchObject({ zones: [{ zone: "1436", types: { npc: 4 } }] });
+  expect(here.bucket).toHaveBeenCalledTimes(2);
+  expect(await loadCoverageExpected(BASE, here.isolate())).not.toBeNull();
+  expect(here.bucket).toHaveBeenCalledTimes(2);
+}));
+
+test("a legacy effects file of the wrong shape is not shared either", () => atFivePast(async () => {
+  const here = location(() => Response.json({ schema: "other" }));
+  expect(await loadLegacyEffects(LEGACY_BUILD, here.isolate())).toEqual({});
+  expect(here.entries.size).toBe(0);
+}));
+
 describe("the sampled read count", () => {
-  test("a line names the kind of file and how the read ended, never a path, a build or a bucket", () => {
+  test("every reader has its own label, from the bucket and from the shared copy", () => atFivePast(async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
+    const lines = () => log.mock.calls.splice(0).map(([line]) => String(line));
+    const of = (outcome: string, ...labels: string[]) => labels.map((label) => `game-data ${outcome} ${label} 1/100`);
+    const LABELS: Record<string, string[]> = {
+      "item tips": ["item-index:tooltip", "item-shard:tooltip"], "item levels": ["item-index:level", "item-shard:level"],
+      "item names": ["item-names"], "quest names": ["quest-names"], "item set names": ["item-set-names"], "spell names": ["spell-names"],
+      "wiki names": ["wiki-npc-names"], "legacy effects": ["legacy-effects"], coverage: ["coverage"],
+    };
+    expect(Object.keys(LABELS)).toEqual(READERS.map(([name]) => name));
+    expect(new Set(Object.values(LABELS).flat()).size).toBe(Object.values(LABELS).flat().length);
+    try {
+      for (const [name, read] of READERS) {
+        const here = location();
+        await read(here.isolate());
+        expect(lines(), name).toEqual(of("BUCKET", ...LABELS[name]!));
+        await read(here.isolate());
+        expect(lines(), name).toEqual(of("SHARED", ...LABELS[name]!));
+      }
+    } finally {
+      random.mockRestore();
+      log.mockRestore();
+    }
+  }));
+
+  test("a line names the reader and how the read ended, never a path, a build or a bucket", () => {
+    expect(gameDataReadLine("wowf-1/items/12.json", "BUCKET", "level")).toBe("game-data BUCKET item-shard:level 1/100");
     expect(gameDataReadLine("wowf-1/items/12.json", "BUCKET")).toBe("game-data BUCKET item-shard 1/100");
     expect(gameDataReadLine("wowf-1/items.json", "SHARED")).toBe("game-data SHARED item-index 1/100");
-    expect(gameDataReadLine("wowf-1/wiki-npc-names.json", "MISSING")).toBe("game-data MISSING names 1/100");
+    expect(gameDataReadLine("wowf-1/wiki-spell-names.json", "MISSING")).toBe("game-data MISSING wiki-spell-names 1/100");
+    expect(gameDataReadLine("wowf-1/secret-names.json", "FAILED")).toBe("game-data FAILED other 1/100");
     expect(gameDataReadLine("wowf-1/secret-plan.json", "FAILED")).toBe("game-data FAILED other 1/100");
   });
 
@@ -388,7 +436,7 @@ describe("the sampled read count", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const random = vi.spyOn(Math, "random").mockReturnValue(0);
     try {
-      logGameDataRead("a/items.json", "BUCKET", 1 / READ_LOG_SAMPLE);
+      logGameDataRead("a/items.json", "BUCKET", undefined, 1 / READ_LOG_SAMPLE);
       expect(log).not.toHaveBeenCalled();
       forgetPrivateReads();
       const ok = (async () => Response.json({ n: 1 })) as unknown as typeof fetch;
