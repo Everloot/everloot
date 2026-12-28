@@ -299,10 +299,16 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
   if (!endpoint || !bucket || !accessKeyId || !secretAccessKey || !/^https?:\/\//.test(endpoint)) return null;
   const client = new AwsClient({ accessKeyId, secretAccessKey, service: "s3", region: env.GAME_DATA_REGION?.trim() || "auto" });
   const root = `${endpoint.replace(/\/+$/, "")}/${encodeURIComponent(bucket)}`;
-  /** Shares a file with a broken record as BROKEN, and leaves no copy of it that a reader accepts for the hour. */
-  async function shareBroken(path: string, at: number, text: string, generation: number): Promise<void> {
-    await writeEdgeFile(edge, bucket, `${path}${BROKEN}`, JSON.stringify({ at, text }), generation);
+  /**
+   * Withdraws the shared copy of `entry`'s file. A file with a broken record is shared as BROKEN instead; one that a later
+   * read replaced under `key`, also while this writes, is not shared at all, so the next instance asks the bucket.
+   */
+  async function withdraw(path: string, key: string, entry: PrivateKept, text: string, generation: number): Promise<void> {
+    const replaced = () => { const now = kept.get(key); return now !== undefined && now !== entry; };
+    const share = (copy: string) => writeEdgeFile(edge, bucket, `${path}${BROKEN}`, copy, generation);
+    await share(replaced() ? "null" : JSON.stringify({ at: entry.at, text }));
     await writeEdgeFile(edge, bucket, path, "null", generation);
+    if (replaced()) await share("null");
   }
   async function get(path: string, parse?: (raw: unknown) => unknown, caller?: GameDataCaller): Promise<unknown | null> {
     const url = `${root}/${path}`;
@@ -361,8 +367,7 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
               // During the write, a reader may have found a broken record in this copy (`distrust` then saw no shared
               // copy to replace), or a later read may have kept a newer file. Neither may leave this copy shared.
               const now = kept.get(key);
-              if (entry.distrusted) await shareBroken(path, entry.at, text, generation);
-              else if (now && now !== entry) await writeEdgeFile(edge, bucket, path, "null", generation);
+              if (entry.distrusted || (now && now !== entry)) await withdraw(path, key, entry, text, generation);
             }
           } else {
             value = res.status === 404 ? null : PRIVATE_UNREACHABLE;
@@ -385,13 +390,15 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
     read: (path, caller) => get(path, undefined, caller),
     readParsed: <T>(path: string, parse: (raw: unknown) => T, caller?: GameDataCaller) => get(path, parse, caller) as Promise<T | null | typeof PRIVATE_UNREACHABLE>,
     distrust: async (path) => {
-      const hits = [kept.get(`${root}/${path}`), kept.get(`${root}/${path}${PARSED}`)].filter((hit) => hit && !hit.distrusted);
-      for (const hit of hits) hit!.distrusted = true;
-      const hit = hits[0], generation = edgeGeneration();
+      const key = [`${root}/${path}`, `${root}/${path}${PARSED}`].filter((k) => {
+        const hit = kept.get(k);
+        return hit && !hit.distrusted && (hit.distrusted = true);
+      })[0];
+      const hit = key ? kept.get(key) : undefined, generation = edgeGeneration();
       const text = hit ? await readEdgeFile(edge, bucket, path, generation) : null;
       // Only the copy this reader saw: another instance may have shared a corrected file since.
-      if (!hit || !text || text === "null" || !sameJson(text, hit.value)) return;
-      await shareBroken(path, hit.at, text, generation);
+      if (!key || !hit || !text || text === "null" || !sameJson(text, hit.value)) return;
+      await withdraw(path, key, hit, text, generation);
     },
   };
 }

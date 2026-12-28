@@ -1014,6 +1014,34 @@ describe("the private store's reads, when others wait on them", () => {
     expect(await slow.copy()).toBe("null");
   });
 
+  test.each(["the file", "the broken copy"])("a broken shard that a later read replaced while %s was being written is not shared", async (during) => {
+    const shard = `${FOLDER}/items/0.json`, broken = { 9: { malformed: true } }, corrected = { 9: { i: 42 } };
+    const slow = slowEdge(during === "the file" ? "/items/0.json" : "/items/0.json%23broken");
+    const first = held(slow.edge), second = held(slow.edge);
+    const old = first.store.read(shard);
+    await called(first.fetcher);
+    const next = second.store.read(shard);
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS / 2 + 1);
+    await called(second.fetcher);
+    first.finish(broken);
+    if (during === "the broken copy") await old;
+    else await vi.waitFor(() => expect(slow.writes).toHaveLength(1));
+    const marked = first.store.distrust!(shard);
+    if (during === "the broken copy") await vi.waitFor(() => expect(slow.writes).toHaveLength(1));
+    else await marked;
+    second.finish(corrected);
+    expect(await next).toEqual(corrected);
+    slow.release();
+    expect(await old).toEqual(broken);
+    await marked;
+    // Another instance: the same shared cache, and nothing kept.
+    forgetPrivateReads();
+    const fresh = held(slow.edge), read = fresh.store.read(shard);
+    await called(fresh.fetcher);
+    fresh.finish(corrected);
+    expect(await read).toEqual(corrected);
+  });
+
   test("a later read that finds a file of the wrong shape does not replace a good names file, and answers with it", async () => {
     const good = held(), wrong = held();
     const names = { schema: "everloot.item-names/1", build: { version: "1.60.1.70450" }, wiki: { name: "Warcraft Wiki", url: "https://warcraft.wiki.gg", licence: "CC-BY-SA-4.0" }, names: { "9": { n: "Fixture", q: 1 } } };
