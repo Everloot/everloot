@@ -145,7 +145,7 @@ test("the phone's Filters button counts New in Forever with the other filters, a
   expect(count(await page({ new: "1" }))).toBe("Filters (1)");
   const both = await page({ type: "raid", new: "1", per: "25" });
   expect(count(both)).toBe("Filters (2)");
-  const clear = [...both.matchAll(/<a[^>]*href="([^"]*)"[^>]*>Clear filters<\/a>/g)].map((m) => m[1]);
+  const clear = [...both.matchAll(/<a[^>]*href="([^"]*)"[^>]*>Clear 2 filters<\/a>/g)].map((m) => m[1]);
   expect(clear.length).toBeGreaterThan(0);
   for (const href of clear) expect(href).toBe("/database/instances?per=25");
 });
