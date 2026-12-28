@@ -32,7 +32,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Gold Overview | Window tab Gold, Overview | `view_gold.lua`, `ledger.lua`, `gold.lua`; switch "Your gold" | 0.3.22 | no | Gold & farming |
 | Gold ledger | Window tab Gold, Ledger | `ledger.lua`, `gold.lua` | 0.2.2 | no | Gold & farming |
 | Sales | Window tab Gold, Sales; a paid sale's receipt and tooltip compare it with the market low your scans saw that day | `ledger.lua`, `view_gold.lua`, `sales_history.lua` | 0.3.22 | no | Gold & farming |
-| Gold per hour | `/everloot gph start`, `pause`, `stop`, `reset`, `show`, `hide`, `cut on`, `cut off`, `history`; window tab Gold, Session; farm helper window with your own ore and herb spots: `/everloot gph farm`, switch "Farm helper" (Unreleased) | `gph.lua`, `farm.lua` | 0.3.4 | for community data (item values) | Gold & farming |
+| Gold per hour | `/everloot gph start`, `pause`, `stop`, `reset`, `show`, `hide`, `cut on`, `cut off`, `history`; window tab Gold, Session; farm helper window with your own ore and herb spots: `/everloot gph farm`, switch "Farm helper" (0.3.48) | `gph.lua`, `farm.lua` | 0.3.4 | for community data (item values) | Gold & farming |
 | Lifetime gold statistics | Recorded with switch "Your gold" | `wealth.lua` | 0.3.30 | yes (private sync is the only way it leaves) | Gold & farming |
 | Everloot tab | Auction house, Everloot tab (after the other addons' tabs, on the next row only past the screen's edge) or the **Everloot** button beside the window's close button, with or without scans; `/everloot scan`; `/everloot auctions on`, `off`; switch "Auction scans" holds back scanning only, the tab stays | `auctiontab.lua`, `auctions.lua` | 0.3.6 | no | Auction house |
 | Prices from your searches | Auction house, any complete search in the Buy tab; rides the switch "Auction scans" | `auction_seen.lua`, `prices.lua` | 0.3.39 | no (local only, never uploaded) | Auction house |
@@ -45,7 +45,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Lowest buyout | Price card beside the selected item in Blizzard's Buy tab | `auctiontab.lua`, `auctionmarket.lua` | 0.3.35 | no | Auction house |
 | Price lookup | Everloot tab, Price lookup; `/everloot price <item>` | `auctiontab.lua`, `prices.lua` | 0.3.4 (chat), 0.3.25 (tab) | for community data | Auction house |
 | Shopping lists | Everloot tab, Shopping list; Open in Buy | `shopping.lua`, `auctiontab.lua` | 0.3.23 | no | Auction house |
-| Vendor check when you sell | Blizzard Sell tab, under Post, with a warning when your price is far below normal (Unreleased); switch "Vendor check when you sell" | `sellcheck.lua` | 0.3.25 | for community data | Auction house |
+| Vendor check when you sell | Blizzard Sell tab, under Post, with a warning when your price is far below normal (0.3.48); switch "Vendor check when you sell" | `sellcheck.lua` | 0.3.25 | for community data | Auction house |
 | Posting presets | Blizzard Sell tab, Presets beside Post | `sell_presets.lua`, `sellcheck.lua` | Unreleased | for shared price comparisons | Auction house |
 | Suggested Sell price | Blizzard Sell tab, the price box when the house lists none of the item, by its own answer or by a search you made here in the last ten minutes; switch "Suggested price when nothing is listed" | `sellcheck.lua` | 0.3.38 | for community data | Auction house |
 | Vendor these | Auction house, Everloot tab, Vendor these; a button under the merchant window; switch "Sell low-value items at merchants" | `sellcheck.lua`, `auctiontab.lua` | 0.3.38 | for community data | Auction house |
@@ -70,8 +70,8 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | /everloot vendor | `/everloot vendor on`, `off`; switch "Sell greys and repair at merchants" | `conveniences.lua` | unconfirmed | no | Planners & everyday helpers |
 | Collect all | `/everloot mail on`, `off`; switch "Collect all at the mailbox" | `conveniences.lua` | unconfirmed | no | Planners & everyday helpers |
 | Disenchant Review | `/everloot disenchant`, or Settings, Actions: **Open review** | `disenchant_review.lua`, `disenchant.lua` | 0.3.36 | for community data | Planners & everyday helpers |
-| Waylaid Crates | `/everloot crates`, or Settings, Actions: **Open crates** | `crates_window.lua`, `crates.lua` | Unreleased | for community data | Planners & everyday helpers |
-| Shuffles | `/everloot shuffles`, or Settings, Actions: **Open shuffles** | `shuffles_window.lua`, `shuffles.lua` | Unreleased | for community data | Planners & everyday helpers |
+| Waylaid Crates | `/everloot crates`, or Settings, Actions: **Open crates** | `crates_window.lua`, `crates.lua` | 0.3.48 | for community data | Planners & everyday helpers |
+| Shuffles | `/everloot shuffles`, or Settings, Actions: **Open shuffles** | `shuffles_window.lua`, `shuffles.lua` | 0.3.48 | for community data | Planners & everyday helpers |
 | Target Range | `/everloot range on`, `off`, `move`, `reset`, `check [attack]`, `spell <name, link, ID or clear>`, `side left|right|top`; switch "Target Range", choices "Range dot on the nameplate" and "Range badge placement" | `target_range.lua` | 0.3.36 | no | Planners & everyday helpers |
 | Dungeon recording | Switch "Dungeon recording"; the run prompt and minimap indicator open recording controls | `dungeon_recording.lua`, `window.lua`, `minimap.lua` | Unreleased | no | Planners & everyday helpers |
 | World PvP history | Switch "World PvP history"; Characters, PvP | `world_pvp.lua`, `view_characters.lua` | Unreleased | no | See what you've collected |
