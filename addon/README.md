@@ -93,7 +93,11 @@ estimates, not live listings or guaranteed sale prices. Your own latest scan of 
 In the auction house's Sell tab, a line under Post compares what the listing brings in after the house's cut with
 what a vendor pays now: red when the vendor pays as much or more, amber when the gain is no larger than the deposit
 lost on an unsold auction, or when this house's current market value after the cut is below the vendor price, and a
-note when the disenchant estimate's materials beat both. Stale, thin or incomplete prices say nothing. It reads
+note when the disenchant estimate's materials beat both. Stale, thin or incomplete prices say nothing. It also warns
+when your price is at least 40% below this house's normal price, as it is after matching one very cheap listing. The
+normal price is the other listings without the cheap ones, or an earlier day's shared price or scan of yours, and the
+line names it with its age. When much of the stock is near your price it says nothing; when there is no normal price
+it says "No normal price to compare" beside the lowest competing ask. It reads
 Blizzard's own sell window and never changes a price or posts; Esc > Options > AddOns > Everloot > Auction House
 turns it off.
 The Everloot tab's **Vendor these** button lists the bag items this house pays less for than a vendor, by its current

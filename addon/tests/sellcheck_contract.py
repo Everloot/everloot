@@ -161,6 +161,300 @@ assert(panel.name:GetText() == "Edited" and panel.price:GetText() == "26s", "sav
 """)
 
 
+def check_far_below():
+    """A price far below this house's normal price (S.FAR_BELOW): what the normal price is, when nothing is said, and
+    that the box and Post stay as they were."""
+    lua = fresh("{ installId = 'far-below-contract', toggles = {}, records = {} }", api, extra=(
+        "modules/auctionmarket.lua", "modules/sellcheck.lua",
+    ))
+    lua.execute(r"""
+local E, S = Everloot, Everloot.SellCheck
+assert(S.FAR_BELOW == 0.40 and S.BULK_SHARE == 0.25, 'the numbers the cases below stand on')
+local WARN, NONE = "far below this house's normal price", 'No normal price to compare.'
+
+-- The other listings alone. Rows are { unit, quantity, sellers }, in the order the house answers.
+local function normal(unit, ...)
+  local rows = {}
+  for _, r in ipairs({ ... }) do rows[#rows + 1] = { unit = r[1], quantity = r[2], owners = r[3] } end
+  return S.ListedNormal(rows, unit)
+end
+local function expect(name, value, going, wantValue, wantGoing)
+  assert(value == wantValue and going == wantGoing, name .. ': ' .. tostring(value) .. ', ' .. tostring(going))
+end
+local v, g = normal(100, { 1000, 200 }, { 100, 3 }); expect('large stock, small cheap listing', v, g, 1000, false)
+v, g = normal(100, { 100, 2 }, { 1000, 8 }); expect('small stock, cheap listing left out', v, g, 1000, false)
+v, g = normal(95, { 100, 2 }, { 300, 3 }, { 1000, 95 }); expect('a second cheap listing is left out too', v, g, 1000, false)
+v, g = normal(100, { 100, 25 }, { 1000, 75 }); expect('a quarter of the stock is the going price', v, g, nil, true)
+v, g = normal(100, { 100, 24 }, { 1000, 76 }); expect('just under a quarter is not', v, g, 1000, false)
+v, g = normal(100, { 100, 5 }, { 1000, 6 }); expect('five units never set the going price', v, g, 1000, false)
+v, g = normal(100, { 100, 6 }, { 1000, 6 }); expect('six of twelve do', v, g, nil, true)
+v, g = normal(100, { 100, 3 }, { 1000, 5 }); expect('five units left are too few', v, g, nil, false)
+v, g = normal(100, { 100, 40, 1 }); expect('one seller alone shows no drop and no normal price', v, g, nil, false)
+v, g = normal(100, { 100, 40, 4 }); expect('four sellers in one row are the going price', v, g, nil, true)
+v, g = normal(100, { 100, 40 }); expect('one row with an unknown number of sellers is not taken for one', v, g, nil, true)
+v, g = normal(600, { 1000, 100 }); expect('exactly 40% under', v, g, 1000, false)
+v, g = normal(601, { 1000, 100 }, { 1001, 100 }); expect('a copper nearer', v, g, nil, true)
+
+-- The sell windows, with a stubbed live book, shared prices and the player's own scans.
+local goods, gear = sellFrame(), sellFrame()
+AuctionHouseFrame = { CommoditiesSellFrame = goods, ItemSellFrame = gear }
+C_AuctionHouse = {
+  GetItemKeyFromItem = function(location)
+    return { itemID = location.id, itemLevel = location.level or 0, itemSuffix = location.suffix or 0, battlePetSpeciesID = 0 }
+  end,
+  GetItemKeyInfo = function(key) return { isCommodity = key.itemID ~= 100 } end,
+}
+assert(S.Attach())
+local house = 'Alliance'
+E.MarketHouse = function() return house end
+local book
+local postingDepth = E.AuctionMarket.PostingDepth
+E.AuctionMarket.PostingDepth = function() return book end
+local function list(...)
+  local rows, minimum = {}, nil
+  for _, r in ipairs({ ... }) do
+    rows[#rows + 1] = { unit = r[1], quantity = r[2], owners = r[3] }
+    minimum = math.min(minimum or r[1], r[1])
+  end
+  book = { at = now, rows = rows, minimum = minimum }
+end
+local function shared(row, asOf)
+  EverlootPricesDB = { realms = {} }
+  if row then
+    EverlootPricesDB.realms['forever|alliance'] = { data = row, sum = E.Adler32(row), dataAsOf = asOf or '2026-11-17' }
+    EverlootPricesDB.realms['forever|neutral'] = EverlootPricesDB.realms['forever|alliance']
+  end
+  E:ResetPrices()
+end
+-- { day, quantity, min, value } of item 300 (or `id`) in one complete scan each.
+local realm = E.CurrentAuctionMarket()
+local function scanned(id, ...)
+  local rows = {}
+  for i, s in ipairs({ ... }) do
+    rows[i] = { realm = realm, house = house, scanId = 'scan' .. i, capturedAt = s[1] .. 'T12:00:00Z', parts = 1, part = 1,
+      items = { { id, 1, s[2], s[3], s[4] } } }
+  end
+  EverlootDB.records.auction_snapshot = rows
+end
+local function post(frame, item, unit, quantity)
+  frame.item, frame.unit, frame.quantity, frame.deposit = item, unit, quantity, 0
+  frame:UpdatePostState()
+  assert(frame.unit == unit and frame.quantity == quantity and posted == 0, 'the box and Post are left alone')
+  return S.notes[frame].shown and S.notes[frame].text or ''
+end
+local function has(text, part) return text:find(part, 1, true) ~= nil end
+local function each(copper) return E.PriceCoinIcons(copper) .. ' each' end
+local herb = { id = 500 } -- a commodity a vendor pays 5c for
+shared(nil)
+
+-- Large stock, a small cheap listing: the price, the normal price, its source and age, and the units.
+list({ 100, 3 }, { 1000, 200 })
+local text = post(goods, herb, 100, 20)
+assert(has(text, WARN) and S.last.low, text)
+assert(has(text, 'Your price is ' .. each(100) .. '. The normal price here is ' .. each(1000) .. ', from the other listings, read just now.'), text)
+assert(has(text, '3 of the 203 other units listed here are priced this far below it.'), text)
+assert(not has(text, NONE) and has(text, 'Your price matches the lowest competing ask'), 'the present lines stay')
+assert(text:find('lowest competing ask', 1, true) < text:find(WARN, 1, true), 'and come first')
+list({ 100, 1 }, { 1000, 200 })
+assert(has(post(goods, herb, 100, 20), '1 of the 201 other units listed here is priced this far below it.'))
+list({ 1000, 200 })
+assert(has(post(goods, herb, 100, 20), 'None of the 200 other units listed here is priced this far below it.'))
+
+-- Both sides of the cut-off, to the copper, for a stack and for one unit.
+list({ 1000, 100 }, { 1001, 100 })
+assert(has(post(goods, herb, 600, 20), WARN) and not has(post(goods, herb, 601, 20), WARN))
+assert(has(post(goods, herb, 600, 1), WARN) and not has(post(goods, herb, 601, 1), WARN))
+assert(not has(post(goods, herb, 601, 20), NONE), 'a normal price is known, so nothing more is said')
+
+-- Small stock: the cheap listing would set the market value of a ten-unit market, and is left out of it.
+list({ 100, 2 }, { 1000, 8 })
+text = post(goods, herb, 100, 5)
+assert(has(text, WARN) and has(text, 'normal price here is ' .. each(1000)) and has(text, '2 of the 10 other units'), text)
+
+-- A real drop: much of the stock is near the price. Nothing is said, even with a high price from yesterday.
+shared('500,1000,900,1000,200,2026-11-16,3')
+list({ 100, 60 }, { 110, 40 }, { 1000, 100 })
+text = post(goods, herb, 100, 20)
+assert(not has(text, WARN) and not has(text, NONE), text)
+-- Ordinary undercutting of a normal market.
+list({ 980, 10 }, { 1000, 200 })
+text = post(goods, herb, 931, 20)
+assert(not has(text, WARN) and not has(text, NONE), text)
+
+-- The cheap listing is the only one: yesterday's shared price, dated, or a plain statement that there is none.
+list({ 100, 20, 1 })
+text = post(goods, herb, 100, 20)
+assert(has(text, WARN) and has(text, each(1000) .. ', from the shared price of Nov 16 (yesterday).'), text)
+assert(has(text, '20 of the 20 other units listed here are priced this far below it.'), text)
+shared(nil)
+text = post(goods, herb, 100, 20)
+assert(not has(text, WARN) and has(text, NONE), text)
+
+-- With no listings known the count is left out, and without a normal price nothing is said.
+book = nil
+assert(post(goods, herb, 100, 20) == '')
+shared('500,1000,900,1000,200,2026-11-16,3')
+text = post(goods, herb, 100, 20)
+assert(has(text, WARN) and not has(text, 'units listed'), text)
+
+-- Prices that do not count: thin, stale, an old file, and today's, which can hold the cheap listing itself.
+list({ 100, 3 })
+for name, case in pairs({
+  thin = { '500,1000,900,1000,5,2026-11-16,3' }, stale = { '500,1000,900,1000,200,2026-11-14,3' },
+  file = { '500,1000,900,1000,200,2026-11-16,3', '2026-11-14' }, today = { '500,1000,900,1000,200,2026-11-17,3' },
+  other = { '501,1000,900,1000,200,2026-11-16,3' },
+}) do
+  shared(case[1], case[2])
+  text = post(goods, herb, 100, 20)
+  assert(has(text, NONE) and not has(text, WARN), name .. ': ' .. text)
+end
+shared('500,1000,900,1000,6,2026-11-15,3')
+text = post(goods, herb, 100, 20)
+assert(has(text, WARN) and has(text, 'Nov 15 (2 days ago)') and not has(text, NONE), 'six units, two days old: ' .. text)
+
+-- When both are known the lower one counts: leftovers at a dear price do not make a normal price look far below.
+shared('500,1000,900,1000,200,2026-11-16,3')
+list({ 900, 3 }, { 5000, 50 })
+text = post(goods, herb, 900, 20)
+assert(not has(text, WARN) and not has(text, NONE), text)
+list({ 100, 3 }, { 800, 50 })
+assert(has(post(goods, herb, 100, 20), 'normal price here is ' .. each(800) .. ', from the other listings'))
+
+-- The player's own full scan of an earlier day: the newer source wins; today's and one a cheap ask was in do not count.
+shared(nil)
+list({ 100, 3 })
+scanned(500, { '2026-11-15', 80, 900, 950 }, { '2026-11-16', 80, 1100, 1200 }, { '2026-11-17', 80, 90, 95 })
+text = post(goods, herb, 100, 20)
+assert(has(text, WARN) and has(text, each(1200) .. ', from your scan of Nov 16 (yesterday).'), text)
+shared('500,1000,900,1000,200,2026-11-15,3')
+assert(has(post(goods, herb, 100, 20), 'from your scan of Nov 16'))
+scanned(500, { '2026-11-15', 80, 900, 950 })
+shared('500,1000,900,1000,200,2026-11-16,3')
+assert(has(post(goods, herb, 100, 20), 'from the shared price of Nov 16'))
+shared(nil)
+for name, scan in pairs({ thin = { '2026-11-16', 5, 1000, 1000 }, stale = { '2026-11-14', 80, 1000, 1000 },
+  today = { '2026-11-17', 80, 1000, 1000 }, cheap = { '2026-11-16', 80, 600, 1000 } }) do
+  scanned(500, scan)
+  assert(has(post(goods, herb, 100, 20), NONE), 'own scan, ' .. name)
+end
+scanned(500, { '2026-11-16', 80, 601, 1000 })
+assert(has(post(goods, herb, 100, 20), WARN), 'a scan with an ordinary low ask counts')
+
+-- Gear: live listings are always of this version. A price kept by item id counts only for the plain version (item 100
+-- is level 10), and otherwise there is no normal price.
+EverlootDB.records.auction_snapshot = {}
+shared('100,100000,90000,100000,20,2026-11-16,3')
+list({ 10000, 1 })
+assert(has(post(gear, { id = 100, level = 10 }, 10000, 1), 'from the shared price of Nov 16'))
+for name, item in pairs({ suffix = { id = 100, level = 10, suffix = -6 }, level = { id = 100, level = 13 } }) do
+  text = post(gear, item, 10000, 1)
+  assert(has(text, NONE) and not has(text, WARN), name .. ': ' .. text)
+end
+list({ 10000, 1 }, { 100000, 1 }, { 110000, 5 })
+assert(has(post(gear, { id = 100, level = 10, suffix = -6 }, 10000, 1), 'from the other listings'))
+
+-- The neutral house's larger cut changes the proceeds, not the comparison of prices.
+house = 'Neutral'
+shared(nil)
+list({ 1000, 200 })
+assert(has(post(goods, herb, 600, 20), WARN) and not has(post(goods, herb, 601, 20), WARN))
+text = post(goods, herb, 950, 20)
+assert(not has(text, WARN) and has(text, E.PriceCoinIcons(16150) .. ' after the cut if sold'), text)
+house = 'Alliance'
+
+-- A vendor pays more and the price is far below normal: the vendor warning keeps its place, its words and its level.
+list({ 100, 3 }, { 1000, 200 })
+text = post(goods, { id = 300 }, 100, 20)
+assert(S.last.level == 'vendor' and S.last.low and S.last.lines[1].text == 'Everloot: a vendor pays more', text)
+assert(has(text, WARN) and S.last.lines[1].color[2] == 0.4, text)
+for _, line in ipairs(S.last.lines) do
+  if has(line.text, WARN) then assert(line.color[1] == 1 and line.color[2] == 0.67, 'the new heading is amber') end
+end
+
+-- A failure in the new part never costs the player the other lines.
+local listedNormal = S.ListedNormal
+S.ListedNormal = function() error('broken') end
+text = post(goods, { id = 300 }, 100, 20)
+assert(has(text, 'a vendor pays more') and has(text, 'lowest competing ask') and not has(text, WARN))
+S.ListedNormal = listedNormal
+
+-- The same through the real live book: the game's complete commodity result, read by RecordDepth and PostingDepth.
+-- One row can hold several sellers at one price.
+E.AuctionMarket.PostingDepth = postingDepth
+AuctionHouseFrameDisplayMode = { CommoditiesBuy = 'commodities' }
+AuctionHouseFrame.GetDisplayMode = function() return 'commodities' end
+AuctionHouseFrame.CommoditiesBuyFrame = { GetItemID = function() return 500 end }
+E.auctionHouseOpen = true
+E.Scanning = function() return false end
+local result
+C_AuctionHouse.HasFullCommoditySearchResults = function() return true end
+C_AuctionHouse.GetNumCommoditySearchResults = function() return #result end
+C_AuctionHouse.GetCommoditySearchResultInfo = function(_, i) return result[i] end
+-- Rows are { unit, quantity, sellers }.
+local function answered(...)
+  result = {}
+  for i, r in ipairs({ ... }) do
+    result[i] = { itemID = 500, unitPrice = r[1], quantity = r[2], totalNumberOfOwners = r[3],
+      containsAccountItem = false, containsOwnerItem = false }
+  end
+  E.AuctionMarket.RecordDepth(AuctionHouseFrame, true, 500)
+  local live = E.AuctionMarket.PostingDepth(herb)
+  assert(live and #live.rows == #result, 'the live book is read')
+end
+shared('500,1000,900,1000,200,2026-11-16,3')
+answered({ 100, 40, 4 })
+text = post(goods, herb, 100, 20)
+assert(has(text, 'matches the lowest competing ask') and not has(text, WARN) and not has(text, NONE), 'four sellers: ' .. text)
+answered({ 100, 40, 1 })
+text = post(goods, herb, 100, 20)
+assert(has(text, WARN) and has(text, 'from the shared price of Nov 16') and has(text, '40 of the 40 other units'), 'one seller: ' .. text)
+answered({ 100, 40 })
+assert(not has(post(goods, herb, 100, 20), WARN), 'an unknown number of sellers')
+answered({ 100, 3, 2 }, { 1000, 200, 5 })
+text = post(goods, herb, 100, 20)
+assert(has(text, WARN) and has(text, 'from the other listings') and has(text, '3 of the 203 other units'), 'a few cheap units: ' .. text)
+
+-- An item auction is a fixed stack with its own auction ID: one seller, also when the game gives no number.
+local sword = { id = 100, level = 10 }
+local key = C_AuctionHouse.GetItemKeyFromItem(sword)
+AuctionHouseFrameDisplayMode.ItemBuy = 'items'
+AuctionHouseFrame.GetDisplayMode = function() return 'items' end
+AuctionHouseFrame.ItemBuyFrame = { itemKey = key }
+C_AuctionHouse.HasFullItemSearchResults = function() return true end
+C_AuctionHouse.GetNumItemSearchResults = function() return #result end
+C_AuctionHouse.GetItemSearchResultInfo = function(_, i) return result[i] end
+-- Rows are { unit, quantity, sellers }.
+local function auctioned(...)
+  result = {}
+  for i, r in ipairs({ ... }) do
+    result[i] = { itemKey = key, auctionID = i, buyoutAmount = r[1] * r[2], quantity = r[2], totalNumberOfOwners = r[3],
+      containsAccountItem = false, containsOwnerItem = false }
+  end
+  E.AuctionMarket.RecordDepth(AuctionHouseFrame, false, key)
+  local live = E.AuctionMarket.PostingDepth(sword)
+  assert(live and #live.rows == #result, 'the live book is read')
+end
+shared('100,1000,900,1000,200,2026-11-16,3')
+for name, sellers in pairs({ missing = false, one = 1 }) do
+  auctioned({ 100, 20, sellers or nil })
+  text = post(gear, sword, 100, 1)
+  assert(has(text, WARN) and has(text, 'from the shared price of Nov 16') and has(text, '20 of the 20 other units'),
+    'one auction, number of sellers ' .. name .. ': ' .. text)
+end
+auctioned({ 100, 20, 4 })
+assert(not has(post(gear, sword, 100, 1), WARN), 'a number the game gives is used')
+auctioned({ 100, 10 }, { 100, 10 })
+text = post(gear, sword, 100, 1)
+assert(not has(text, WARN) and not has(text, NONE), 'two auctions near the price are the going price: ' .. text)
+
+-- The Sell check's own switch covers it, and nothing is recorded.
+EverlootDB.sellCheck = false
+assert(post(goods, herb, 100, 20) == '')
+EverlootDB.sellCheck = nil
+assert(has(post(goods, herb, 100, 20), WARN) and #EverlootDB.records.auction_snapshot == 0)
+""")
+
+
 api = """
 now = 1794873600 + 3600
 -- Today is the test's own day, not the machine's, so the price ages below never go stale.
@@ -209,6 +503,7 @@ function setSell(f, id, unit, quantity, deposit)
 end
 """
 check_posting_presets()
+check_far_below()
 lua = fresh(api=api, extra=("modules/disenchant_data.lua", "modules/disenchant.lua", "modules/sellcheck.lua"))
 
 # The verdict alone, from plain numbers.
