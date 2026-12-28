@@ -243,7 +243,7 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
             <span>Show on the world map <span className="tabular-nums text-muted">· {firstPin.x}, {firstPin.y}</span></span>
           </Link>}
           {showCommunity && <a href="#npc-community" className={`inline-flex min-h-10 items-center ${LINK}`}>Community</a>}
-          <a href={reportHref} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-10 items-center ${LINK}`}>Report a correction</a>
+          <a href={reportHref} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-10 items-center ${LINK}`}>Report wrong data</a>
         </div>,
         // What it is, from the traits 3 installs agree on: level, rank (a badge unless normal), type, reaction, zone.
         meta: [
@@ -301,6 +301,7 @@ export default async function NpcPage(props: { params: Promise<{ id: string }>; 
                   title={title}
                   dataAsOf={loot.dataAsOf}
                   item={item}
+                  itemFromFiles={(itemId) => look?.(itemId)?.name?.source === "files"}
                   sort={{ key: drops.key, direction: drops.desc ? "desc" : "asc" }}
                   sortHref={dropHref}
                   pages={{ page: dropPage, href: dropPageHref }}

@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { FEED, IMAGE, TWITTER_IMAGE } from "@/lib/seo";
 import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
-import { Card, Explainer, Facts, PageHeader, Prose, ReadingLayout, SectionHeading, type TocItem } from "@/components/ui";
+import { Card, Disclosure, Explainer, Facts, PageHeader, Prose, ReadingLayout, SectionHeading, type TocItem } from "@/components/ui";
 import LoreSource from "@/components/LoreSource";
+import { foldBody } from "@/lib/lore-parts";
+import OpenLinkedPart from "./OpenLinkedPart";
 import { trailFor } from "@/lib/breadcrumbs";
 import { agreedKind, databaseHref, KIND_LABEL, loreStandingFor, type LoreStanding } from "@/lib/lore-links";
-import { BROWSE_HEADINGS, BROWSE_TYPES, CONVERSION_NOTE, FACET_KEYS, firstSentence, loreByExtId, loreSlug, parseLoreSlug, renderBody, UNAVAILABLE, UNAVAILABLE_COPY, type BrowseSlug, type LorePage as Lore } from "@/lib/lore";
+import { BROWSE_HEADINGS, BROWSE_TYPES, CONVERSION_NOTE, FACET_KEYS, firstSentence, loreByExtId, loreSlug, parseLoreSlug, renderBody, UNAVAILABLE, UNAVAILABLE_COPY, type BodyBlock, type BrowseSlug, type LorePage as Lore } from "@/lib/lore";
 
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 
@@ -43,7 +45,23 @@ async function standing(page: Lore): Promise<LoreStanding> {
 }
 
 function label(page: Lore): string {
-  return page.sourceId === "warcraft-wiki-2023" ? "Lore archive · Warcraft Wiki, 2023 dump" : `Lore archive · ${page.sourceId} · ${page.gameVersion}`;
+  return page.sourceId === "warcraft-wiki-2023" ? "Background lore from the Warcraft Wiki, as it was in November 2023" : `Lore archive · ${page.sourceId} · ${page.gameVersion}`;
+}
+
+function Blocks({ blocks }: { blocks: readonly BodyBlock[] }) {
+  return (
+    <Prose>
+      {blocks.map((block, i) =>
+        block.type === "p" ? (
+          <p key={i}>{block.text}</p>
+        ) : (
+          <ul key={i}>
+            {block.items.map((item, j) => <li key={j}>{item}</li>)}
+          </ul>
+        ),
+      )}
+    </Prose>
+  );
 }
 
 async function lookup(slug: string): Promise<Lore | null | typeof UNAVAILABLE> {
@@ -80,7 +98,7 @@ export default async function LorePage(props: { params: Promise<{ slug: string }
   if (!page) notFound();
   if (slug !== loreSlug(page)) permanentRedirect(`/lore/${loreSlug(page)}`);
 
-  const blocks = renderBody(page.body);
+  const { intro, parts } = foldBody(renderBody(page.body));
   const wiki = page.sourceId === "warcraft-wiki-2023";
   const revised = page.revisionTimestamp ? page.revisionTimestamp.slice(0, 10) : null;
   const typeSlug = browseSlug(page.type);
@@ -91,10 +109,11 @@ export default async function LorePage(props: { params: Promise<{ slug: string }
   const trail = [...(typeSlug ? trailFor(`/lore/${typeSlug}`)! : trailFor("/lore")!), { name: page.name, path: `/lore/${loreSlug(page)}` }];
   // The database page for the same thing (lib/lore-links.ts): the one page whose name is exactly this page's.
   const db = (await standing(page)).link;
-  // The archive has no source headings; link to its text and the metadata sections without inventing story sections.
+  // The archive has no source headings: a long article's parts go by their own opening words, never an invented title.
   const sections: TocItem[] = [
-    { id: "lore-text", label: "Article text" },
-    ...(db ? [{ id: "in-database", label: "In the database" }] : []),
+    ...(db ? [{ id: "in-database", label: "In WoW: Forever" }] : []),
+    { id: "lore-text", label: parts.length > 0 ? "Introduction" : "Article text" },
+    ...parts.map(({ id, label }) => ({ id, label })),
     ...(infoboxEntries.length > 0 ? [{ id: "infobox", label: "Wiki infobox" }] : []),
     ...(typeSlug || page.categories.length > 0 ? [{ id: "categories", label: "Categories" }] : []),
   ];
@@ -110,7 +129,7 @@ export default async function LorePage(props: { params: Promise<{ slug: string }
           meta={
             <>
               <span>{label(page)}</span>
-              {revised && <span>Last wiki revision <span className="font-mono tabular-nums">{revised}</span></span>}
+              {revised && <span>Wiki page last edited <span className="font-mono tabular-nums">{revised}</span></span>}
             </>
           }
         />
@@ -126,29 +145,30 @@ export default async function LorePage(props: { params: Promise<{ slug: string }
           </details>
         )}
 
-        <section id="lore-text" aria-label="Article text" tabIndex={-1} className="scroll-mt-24">
-          <Prose>
-            {blocks.map((block, i) =>
-              block.type === "p" ? (
-                <p key={i}>{block.text}</p>
-              ) : (
-                <ul key={i}>
-                  {block.items.map((item, j) => <li key={j}>{item}</li>)}
-                </ul>
-              ),
-            )}
-          </Prose>
-        </section>
-
         {db && (
-          <Card as="section" aria-labelledby="in-database" className="mt-12">
-            <SectionHeading id="in-database">In the Forever database</SectionHeading>
+          <Card as="section" aria-labelledby="in-database" className="mb-8">
+            <SectionHeading id="in-database">In WoW: Forever</SectionHeading>
             <p className="text-sm text-fg-2">
               {agreedKind(db.kind) ? `Players have recorded ${page.name} in WoW: Forever.` : `WoW: Forever has a database page for ${page.name}.`}{" "}
               <Link href={databaseHref(db)} className={link}>See the {KIND_LABEL[db.kind]} page</Link>
             </p>
           </Card>
         )}
+
+        <section id="lore-text" aria-label="Article text" tabIndex={-1} className="scroll-mt-24">
+          <Blocks blocks={intro} />
+          {parts.length > 0 && (
+            <div className="mt-8 border-b border-line [&>details]:scroll-mt-24">
+              <p className="mb-3 text-meta text-muted">The rest of the article, in {parts.length} {parts.length === 1 ? "part" : "parts"}. The copy has no headings, so each part goes by its first words.</p>
+              {parts.map((part) => (
+                <Disclosure key={part.id} id={part.id} as="h2" summary={part.label}>
+                  <Blocks blocks={part.blocks} />
+                </Disclosure>
+              ))}
+              <OpenLinkedPart />
+            </div>
+          )}
+        </section>
 
         {infoboxEntries.length > 0 && (
           <section aria-labelledby="infobox" className="mt-12">

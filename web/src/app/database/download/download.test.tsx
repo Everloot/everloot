@@ -39,8 +39,8 @@ beforeEach(() => loader.loadOpenData.mockReset());
 
 test("with an export, the page prints what its manifest says: dates, counts with their denominators, sizes and hashes", async () => {
   const page = await html({ state: "ok", manifest, stamp: "2026-10-22T04-57-00-000Z", base: "https://data.example.test/open-data/2026-10-22T04-57-00-000Z" });
-  expect(page).toContain("Made 2026-10-22 04:57 UTC");
-  expect(page).toContain("data as of 2026-10-22 01:30 UTC");
+  expect(page).toContain("Made Oct 22, 2026, 04:57 UTC");
+  expect(page).toContain("data as of Oct 22, 2026, 01:30 UTC");
   expect(page).toContain("5,120 public records from 41 installs");
   expect(page).toContain("1.60.1.70450");
   expect(page).toContain('href="https://data.example.test/open-data/2026-10-22T04-57-00-000Z/observed/npcs.ndjson"');

@@ -236,32 +236,57 @@ export interface PrivateStore {
    * once per read of the file, on the file as read. Optional: a store without it is read with `read` (`readParsed`).
    */
   readParsed?<T>(path: string, parse: (raw: unknown) => T): Promise<T | null | typeof PRIVATE_UNREACHABLE>;
+  /**
+   * For a reader that found a broken record in a file it got from this store: the file is asked for again a minute after
+   * it was read, here and on every instance that shares the copy, instead of within the hour. Until then the shared copy
+   * still answers, so a record that stays broken costs one download a minute, not one per instance.
+   */
+  distrust?(path: string): Promise<void>;
 }
 /** A private read that failed, as opposed to a file that is not there. Readers that only want the file see a non-object. */
 export const PRIVATE_UNREACHABLE: unique symbol = Symbol("private bucket unreachable");
-/** A present names file that does not match its schema. */
-export const PRIVATE_MALFORMED: unique symbol = Symbol("private names malformed");
+/** A present file that does not match its schema. */
+export const PRIVATE_MALFORMED: unique symbol = Symbol("private file malformed");
 
 // Signed requests differ every time, so the fetch cache cannot keep them; this does, per server instance.
-const kept = new Map<string, { at: number; value: unknown | null }>();
+// `distrusted`: a reader found a broken record in it (`PrivateStore.distrust`), so it is kept RETRY_MS, not the hour.
+const kept = new Map<string, { at: number; value: unknown | null; distrusted?: boolean }>();
 // The read of each file in progress. Pages that ask for a file while it is being read wait on that read, so a burst of
 // item pages on a new instance downloads and parses the 1.3 MB names file once instead of once per page (20 copies at
 // once ran the isolate out of memory). The value is then the same object, and a names file is parsed once.
 // A file read through `readParsed` is kept, and read, under its URL with PARSED after it.
 const reading = new Map<string, Promise<unknown | null>>();
 const PARSED = "#parsed";
+const RETRY_MS = 60_000;
+// The shared copy of a file with a broken record is under its path with BROKEN after it, with the time it was read. The
+// file's own shared copy is then `null`, which no reader accepts as a file.
+const BROKEN = "#broken";
 /** For tests: forget what the private bucket returned. */
 export const forgetPrivateReads = () => { kept.clear(); reading.clear(); forgetItemLevels(); };
 
-const WAITED_TOO_LONG = Symbol("waited too long");
+export const WAITED_TOO_LONG: unique symbol = Symbol("waited too long");
 /**
  * Another page's read, or WAITED_TOO_LONG after `ms`: a Worker drops the work of a request that was canceled, so a read
  * that page started may never settle, and the waiting page then reads the file itself.
  */
-async function waitAtMost<T>(read: Promise<T>, ms: number): Promise<T | typeof WAITED_TOO_LONG> {
+export async function waitAtMost<T>(read: Promise<T>, ms: number): Promise<T | typeof WAITED_TOO_LONG> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([read, new Promise<typeof WAITED_TOO_LONG>((resolve) => { timer = setTimeout(() => resolve(WAITED_TOO_LONG), ms); })])
     .finally(() => clearTimeout(timer));
+}
+
+/** A shared copy under BROKEN: the file's text and when it was read. Null when there is none. */
+function brokenCopy(copy: string | null): { at: number; text: string } | null {
+  try {
+    const { at, text } = JSON.parse(copy ?? "null") as { at: unknown; text: unknown };
+    return typeof at === "number" && typeof text === "string" ? { at, text } : null;
+  } catch {
+    return null;
+  }
+}
+/** Whether a file's text holds `value`. */
+function sameJson(text: string, value: unknown): boolean {
+  try { return JSON.stringify(JSON.parse(text)) === JSON.stringify(value); } catch { return false; }
 }
 
 /**
@@ -280,25 +305,34 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
     const url = `${root}/${path}`;
     const key = parse ? `${url}${PARSED}` : url;
     const hit = kept.get(key);
-    // A miss or a failed read is kept a minute, so a missing file is not asked for on every page view.
-    const short = hit?.value === null || hit?.value === PRIVATE_UNREACHABLE;
-    if (hit && Date.now() - hit.at < (short ? 60_000 : REVALIDATE_SECONDS * 1000)) return hit.value;
+    // A miss, a failed read or a file of the wrong shape is kept a minute, so it is not asked for on every page view.
+    const short = hit?.value === null || hit?.value === PRIVATE_UNREACHABLE || hit?.value === PRIVATE_MALFORMED || hit?.distrusted;
+    if (hit && Date.now() - hit.at < (short ? RETRY_MS : REVALIDATE_SECONDS * 1000)) return hit.value;
     const other = reading.get(key);
     if (other) {
       const value = await waitAtMost(other, FETCH_TIMEOUT_MS);
       if (value !== WAITED_TOO_LONG) return value;
     }
+    // A file that holds only `null` is there, so it goes through `parse` too: null is kept for a file that is not.
+    const parsed = (value: unknown) => (parse ? parse(value) : value);
     const read: Promise<unknown | null> = (async () => {
       let value: unknown | null = null;
       // The location's shared copy first (game-data-edge-cache.ts): another isolate here may already have read the file.
       const generation = edgeGeneration();
-      const shared = await readEdgeFile(edge, bucket, path, generation);
+      let shared = await readEdgeFile(edge, bucket, path, generation);
+      let brokenAt: number | undefined;
+      if (shared === "null") {
+        const copy = brokenCopy(await readEdgeFile(edge, bucket, `${path}${BROKEN}`, generation));
+        if (copy && Date.now() - copy.at < RETRY_MS) { shared = copy.text; brokenAt = copy.at; }
+      }
       if (shared !== null) {
         // Through Response.json, as a bucket answer is read, so both paths give the same kind of object.
-        try { value = await new Response(shared).json(); } catch { value = null; }
+        try { value = parsed(await new Response(shared).json()); } catch { value = null; }
       }
-      if (shared === null || value === null) {
+      // A shared copy of the wrong shape is not used: the bucket may hold the corrected file by now.
+      if (shared === null || value === null || value === PRIVATE_MALFORMED) {
         value = null;
+        brokenAt = undefined;
         try {
           const signed = await client.sign(url, { method: "GET", headers: { accept: "application/json" } });
           // No `cache: "no-store"`: in Next that option turns a prerendered route dynamic the moment it reads the bucket
@@ -309,8 +343,8 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
           if (res.ok) {
             // The body as stored, so the shared copy is the same bytes; then read as before, with res.json().
             const text = await res.clone().text();
-            value = await res.json();
-            if (text) await writeEdgeFile(edge, bucket, path, text, generation);
+            value = parsed(await res.json());
+            if (text && value !== PRIVATE_MALFORMED) await writeEdgeFile(edge, bucket, path, text, generation);
           } else {
             value = res.status === 404 ? null : PRIVATE_UNREACHABLE;
           }
@@ -318,8 +352,7 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
           value = PRIVATE_UNREACHABLE;
         }
       }
-      if (parse && value !== null && value !== PRIVATE_UNREACHABLE) value = parse(value);
-      kept.set(key, { at: Date.now(), value });
+      kept.set(key, brokenAt === undefined ? { at: Date.now(), value } : { at: brokenAt, value, distrusted: true });
       return value;
     })().finally(() => { if (reading.get(key) === read) reading.delete(key); });
     reading.set(key, read);
@@ -328,6 +361,16 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
   return {
     read: (path) => get(path),
     readParsed: <T>(path: string, parse: (raw: unknown) => T) => get(path, parse) as Promise<T | null | typeof PRIVATE_UNREACHABLE>,
+    distrust: async (path) => {
+      const hits = [kept.get(`${root}/${path}`), kept.get(`${root}/${path}${PARSED}`)].filter((hit) => hit && !hit.distrusted);
+      for (const hit of hits) hit!.distrusted = true;
+      const hit = hits[0], generation = edgeGeneration();
+      const text = hit ? await readEdgeFile(edge, bucket, path, generation) : null;
+      // Only the copy this reader saw: another instance may have shared a corrected file since.
+      if (!hit || !text || text === "null" || !sameJson(text, hit.value)) return;
+      await writeEdgeFile(edge, bucket, `${path}${BROKEN}`, JSON.stringify({ at: hit.at, text }), generation);
+      await writeEdgeFile(edge, bucket, path, "null", generation);
+    },
   };
 }
 
@@ -412,16 +455,18 @@ export async function loadItemTips(assets: SiteAssets | null, ids: readonly numb
  * shard, or a record for an asked-for item that is not a record. An item its shard does not hold is neither.
  * `icons` is every asked-for item's icon the files give: a tooltip's, and the icon of an item the files give nothing
  * else for (no name, so no tooltip). Which items a page may draw it for is the caller's rule, as with the tips.
+ * `malformed` is an item index that is there but is not one; an index that is not there is not.
  * `indexed` is whether this build's item index was read: only then does an item with no tooltip, and no failed or
  * broken read, mean the files carry nothing for it.
  */
-export async function readItemTips(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<{ tips: Map<number, ItemTip>; icons: Map<number, string>; unreachable: boolean; degraded: boolean; indexed: boolean }> {
+export async function readItemTips(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<{ tips: Map<number, ItemTip>; icons: Map<number, string>; unreachable: boolean; degraded: boolean; indexed: boolean; malformed: boolean }> {
   const out = new Map<number, ItemTip>();
-  const result = { tips: out, icons: new Map<number, string>(), unreachable: false, degraded: false, indexed: false };
+  const result = { tips: out, icons: new Map<number, string>(), unreachable: false, degraded: false, indexed: false, malformed: false };
   const read = await readItemShards(assets, ids, store);
   if (!assets || !read) return result;
   Object.assign(result, read.flags);
-  for (const { body, ids } of read.shards) {
+  for (const { path, body, ids } of read.shards) {
+    let broken = false;
     for (const id of ids) {
       const raw = body[String(id)];
       if (raw === undefined) continue;
@@ -434,8 +479,11 @@ export async function readItemTips(assets: SiteAssets | null, ids: readonly numb
       }
       const iconOnly = IconOnlySchema.safeParse(raw);
       if (iconOnly.success) result.icons.set(id, itemIconUrl(assets.base, iconOnly.data.i));
-      else result.degraded = true;
+      else broken = true;
     }
+    if (!broken) continue;
+    result.degraded = true;
+    await store?.distrust?.(path);
   }
   return result;
 }
@@ -460,21 +508,22 @@ const itemShardOf = (raw: unknown) => checkedOnce(checkedShards, raw, (r) => { c
 
 /**
  * The shards holding the given items, read as readItemTips reads them: nothing without the manifest, the private store
- * and this build's index; a failed read marks `unreachable`, a listed shard that is not a shard `degraded`. Null when
- * there is nothing to read. `failed` is the items whose shard, or the index itself, could not be read or used.
+ * and this build's index; a failed read marks `unreachable`, a listed shard that is not a shard `degraded`, an index that
+ * is there but is not an index `malformed`. `unread` is the items whose shard, or the index itself, could not be read or
+ * used. Null when there is nothing to read.
  */
 async function readItemShards(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null): Promise<{
-  flags: { unreachable: boolean; degraded: boolean; indexed: boolean }; shards: { body: Record<string, unknown>; ids: number[] }[]; failed: number[];
+  flags: { unreachable: boolean; degraded: boolean; indexed: boolean; malformed: boolean }; shards: { path: string; body: Record<string, unknown>; ids: number[] }[]; unread: number[];
 } | null> {
   const wanted = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
   const folder = assets ? buildFolder(assets.base) : null;
   if (!assets || !store || !folder || !wanted.length) return null;
-  const flags = { unreachable: false, degraded: false, indexed: false };
-  const read = await store.read(`${folder}/items.json`);
-  if (read === PRIVATE_UNREACHABLE) return { flags: { ...flags, unreachable: true }, shards: [], failed: wanted };
-  const index = itemIndexOf(read);
-  if (!index || index.build.version !== assets.version) return { flags, shards: [], failed: wanted };
-  const failed: number[] = [];
+  const flags = { unreachable: false, degraded: false, indexed: false, malformed: false };
+  const index = await readParsed(store, `${folder}/items.json`, (raw) => itemIndexOf(raw) ?? PRIVATE_MALFORMED);
+  if (index === PRIVATE_UNREACHABLE) return { flags: { ...flags, unreachable: true }, shards: [], unread: wanted };
+  if (index === PRIVATE_MALFORMED) return { flags: { ...flags, malformed: true }, shards: [], unread: wanted };
+  if (!index || index.build.version !== assets.version) return { flags, shards: [], unread: wanted };
+  const unread: number[] = [];
   flags.indexed = true;
   const byShard = new Map<number, number[]>();
   for (const id of wanted) {
@@ -486,39 +535,50 @@ async function readItemShards(assets: SiteAssets | null, ids: readonly number[],
   const shards = await Promise.all([...byShard].map(async ([shard, ids]) => {
     const file = index.shards[String(shard)]?.file;
     if (!file) return null;
-    const shardRead = await store.read(`${folder}/${file}`);
-    if (shardRead === PRIVATE_UNREACHABLE) { flags.unreachable = true; failed.push(...ids); return null; }
-    const body = itemShardOf(shardRead);
-    if (!body) { flags.degraded = true; failed.push(...ids); return null; }
-    return { body, ids };
+    const path = `${folder}/${file}`;
+    const body = await readParsed(store, path, (raw) => itemShardOf(raw) ?? PRIVATE_MALFORMED);
+    if (body === PRIVATE_UNREACHABLE) { flags.unreachable = true; unread.push(...ids); return null; }
+    if (!body || body === PRIVATE_MALFORMED) { flags.degraded = true; unread.push(...ids); return null; }
+    return { path, body, ids };
   }));
-  return { flags, shards: shards.filter((s) => s !== null), failed };
+  return { flags, shards: shards.filter((s) => s !== null), unread };
 }
 
-/** An item's level, required level (0 for both: none) and bonding enum, as its tooltip gives them. */
-export interface ItemTipLevels { level: number; required: number; binding: number }
-// Each checked record's numbers (null: no tooltip), kept beside its checked shard, so a record is checked once per read.
-const shardLevels = new WeakMap<object, Map<number, ItemTipLevels | null | "broken">>();
+/** An item's level, required level (0 for both: none), bonding enum and name, as its tooltip gives them. */
+export interface ItemTipLevels { level: number; required: number; binding: number; name?: string }
+// Each checked record's numbers (null: no tooltip; "broken": a record neither the tooltip nor the icon rules accept), kept
+// beside its checked shard, so a record is checked once per read.
+const shardLevels = new WeakMap<object, Map<number, ItemTipLevels | "broken" | null>>();
 
 /**
- * For the item lists' level and binding filters and sorts: the numbers `loadItemTips` gives for each of `ids` that has
- * a tooltip, read the same way (the same shards, the same record check), without building the tooltips, and with each
- * record checked once per read of its shard. Same caller rule as loadItemTips. Never throws.
+ * For the item lists' level and binding filters and sorts, and a search by the name a tooltip gives: the facts
+ * `loadItemTips` gives for each of `ids` that has a tooltip, read the same way (the same shards, the same record check),
+ * without building the tooltips, and with each record checked once per read of its shard. Same caller rule as
+ * loadItemTips. Never throws.
  */
 export async function loadItemLevels(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<Map<number, ItemTipLevels>> {
   return (await readItemLevels(assets, ids, store)).levels;
 }
 
 /**
- * `loadItemLevels`, and what of `ids` was not read. `complete`: every file those items need was read; with it false, an
- * item left out may still be one the files know. `unread`: the items that could not be read (no store, a failed or
- * broken index or shard, a record that is not one), so a page can tell those from an item the files give no numbers for.
- * Never throws.
+ * `loadItemLevels`, and three answers about the read behind it.
+ *
+ * `failed`: a file or a record it needed could not be read, so a search can tell "no such item" from "not every name was
+ * read". False where there is nothing to read: no asset URL, no private store, no item files for this build, or an item
+ * the files give no tooltip for.
+ *
+ * `complete`: every file those items need was read. With it false, an item left out may still be one the files know, so
+ * it is false where there is nothing to read too.
+ *
+ * `unread`: the items that could not be read (no store, a failed or broken index or shard, a record that is not one), so
+ * a page can tell those from an item the files give no numbers for. Never throws.
  */
-export async function readItemLevels(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<{ levels: Map<number, ItemTipLevels>; complete: boolean; unread: Set<number> }> {
+export async function readItemLevels(assets: SiteAssets | null, ids: readonly number[], store: PrivateStore | null = privateStoreFromEnv()): Promise<{ levels: Map<number, ItemTipLevels>; failed: boolean; complete: boolean; unread: Set<number> }> {
   const out = new Map<number, ItemTipLevels>();
+  let failed = false;
   const folder = assets ? buildFolder(assets.base) : null;
-  if (!assets || !store || !folder) return { levels: out, complete: false, unread: new Set(ids) };
+  const wanted = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
+  if (!assets || !store || !folder) return { levels: out, failed: wanted.length > 0 && siteAssetsFailed(assets), complete: false, unread: new Set(ids) };
   let complete = true;
   const unread = new Set<number>();
   // Each item's numbers, kept per build for this instance (#1923): a level filter on an item list asks for every item a
@@ -526,13 +586,14 @@ export async function readItemLevels(assets: SiteAssets | null, ids: readonly nu
   const key = `${folder}@${assets.version}`;
   let memo = itemLevelMemo.get(key);
   if (memo && Date.now() - memo.at >= REVALIDATE_SECONDS * 1000) { itemLevelMemo.delete(key); memo = undefined; }
-  const wanted = [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0);
   const missing = memo ? wanted.filter((id) => !memo!.levels.has(id)) : wanted;
   if (missing.length) {
     const read = await readItemShards(assets, missing, store);
-    const found = new Map<number, ItemTipLevels | null | "broken">();
-    for (const id of read?.failed ?? []) unread.add(id);
-    for (const { body, ids } of read?.shards ?? []) {
+    const found = new Map<number, ItemTipLevels | null>();
+    const broken = new Set<number>();
+    for (const id of read?.unread ?? []) unread.add(id);
+    for (const { path, body, ids } of read?.shards ?? []) {
+      let brokenHere = false;
       let known = shardLevels.get(body);
       if (!known) shardLevels.set(body, known = new Map());
       for (const id of ids) {
@@ -541,32 +602,34 @@ export async function readItemLevels(assets: SiteAssets | null, ids: readonly nu
           const raw = body[String(id)];
           const r = raw === undefined ? null : ItemRecordSchema.safeParse(raw);
           // A record of neither shape is one the files hold and this read could not use, not an item they do not know.
-          levels = r?.success ? { level: r.data.l, required: r.data.r, binding: r.data.b }
-            : raw === undefined || IconOnlySchema.safeParse(raw).success ? null : "broken";
+          levels = r?.success ? { level: r.data.l, required: r.data.r, binding: r.data.b, name: r.data.n }
+            : r === null || IconOnlySchema.safeParse(raw).success ? null : "broken";
           known.set(id, levels);
         }
-        found.set(id, levels);
+        if (levels === "broken") { broken.add(id); unread.add(id); brokenHere = true; }
+        else found.set(id, levels);
       }
+      if (brokenHere) await store.distrust?.(path);
     }
-    // Only a whole read of this build's index is kept: a failed or broken read is asked again next time, as before.
+    failed = Boolean(read && (read.flags.unreachable || read.flags.degraded || read.flags.malformed || broken.size > 0));
+    if (broken.size > 0) complete = false;
+    // Only a whole read of this build's index is kept: a failed or broken read is asked again next time, as before,
+    // and so is a broken record, on its own.
     const whole = read !== null && read.flags.indexed && !read.flags.unreachable && !read.flags.degraded;
     if (whole) {
       if (!memo) itemLevelMemo.set(key, memo = { at: Date.now(), levels: new Map() });
-      for (const id of missing) memo.levels.set(id, found.get(id) ?? null);
+      for (const id of missing) if (!broken.has(id)) memo.levels.set(id, found.get(id) ?? null);
     } else {
       complete = false;
-      for (const [id, levels] of found) if (levels === "broken") unread.add(id); else if (levels) out.set(id, levels);
+      for (const [id, levels] of found) if (levels) out.set(id, levels);
     }
   }
-  if (memo) for (const id of wanted) {
-    const levels = memo.levels.get(id);
-    if (levels === "broken") { complete = false; unread.add(id); } else if (levels) out.set(id, levels);
-  }
-  return { levels: out, complete, unread };
+  if (memo) for (const id of wanted) { const levels = memo.levels.get(id); if (levels) out.set(id, levels); }
+  return { levels: out, failed, complete, unread };
 }
 
-// loadItemLevels' numbers per build ("folder@version"), each item's (null: no tooltip; "broken": a record of another shape), kept REVALIDATE_SECONDS.
-const itemLevelMemo = new Map<string, { at: number; levels: Map<number, ItemTipLevels | null | "broken"> }>();
+// loadItemLevels' numbers per build ("folder@version"), each item's (null: no tooltip), kept REVALIDATE_SECONDS.
+const itemLevelMemo = new Map<string, { at: number; levels: Map<number, ItemTipLevels | null> }>();
 /** For tests: forget the item levels kept per build. */
 export const forgetItemLevels = () => { itemLevelMemo.clear(); };
 
@@ -632,11 +695,17 @@ export interface ItemNames {
  * a page can mark that render degraded. Never throws.
  */
 export async function loadItemNames(version: string, base: string | null = assetsBaseUrl(), store: PrivateStore | null = privateStoreFromEnv()): Promise<ItemNames | null | typeof PRIVATE_UNREACHABLE> {
+  const names = await readItemNames(version, base, store);
+  return names === PRIVATE_MALFORMED ? null : names;
+}
+
+/** `loadItemNames`, with PRIVATE_MALFORMED for a file that is there but is not a names file. */
+export async function readItemNames(version: string, base: string | null = assetsBaseUrl(), store: PrivateStore | null = privateStoreFromEnv()): Promise<ItemNames | null | typeof PRIVATE_UNREACHABLE | typeof PRIVATE_MALFORMED> {
   const folder = base ? buildFolder(base) : null;
   if (!folder || !store) return null;
   const names = await readParsed(store, `${folder}/item-names.json`, parseItemNames);
-  if (names === PRIVATE_UNREACHABLE) return names;
-  return names && names !== PRIVATE_MALFORMED && names.version === version ? names : null;
+  if (names === null || names === PRIVATE_UNREACHABLE || names === PRIVATE_MALFORMED) return names;
+  return names.version === version ? names : null;
 }
 
 /** The item names file as the pages use it; PRIVATE_MALFORMED for a file of another shape (the pages then show none). */

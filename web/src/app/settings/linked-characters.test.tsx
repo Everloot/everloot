@@ -52,7 +52,7 @@ test("it lists the account's links with their status, and a frozen one says why 
   const text = container.textContent!;
   expect(text).toContain("Thrallina · Level 24 Undead Shaman · Forever Pioneer");
   expect(text).toContain("Jainara · Level 24 Night Elf Priest");
-  expect(text).toContain("Linked 2026-10-21, last sent 2026-10-30.");
+  expect(text).toContain("Linked Oct 21, 2026, last sent Oct 30, 2026.");
   expect(text).toContain(FROZEN_TEXT);
   expect(FROZEN_TEXT).toContain("write to hello@everloot.app; we reply within 7 days.");
   expect(text.match(/Frozen:/g)).toHaveLength(1);

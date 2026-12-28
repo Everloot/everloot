@@ -177,7 +177,7 @@ export function AccountSwitcher({ accounts, failed }: { accounts: DeviceAccount[
 
   return (
     <div id="account-switcher" className="border-t border-line pt-2">
-      <p className="px-3 pb-1 font-mono text-xs text-muted">Switch account</p>
+      <p className="px-3 pb-1 text-xs text-muted">Switch account</p>
       {error && <p role="alert" className="px-3 py-2 text-sm text-fg">{error}</p>}
       {!accounts && !error && <p className="px-3 py-2 text-sm text-muted">Loading accounts</p>}
       {accounts && (

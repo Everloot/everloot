@@ -79,7 +79,7 @@ test("the list shows each key's name, purpose, prefix, permissions, dates and da
   api(ready({ keys: [{ ...KEY, scopes: ["read:own", "read:public"], last_used_at: "2026-10-20T08:00:00Z" }] }));
   await act(async () => root.render(<ApiKeys />));
   const item = container.querySelector('ul[aria-label="Your API keys"] li')!.textContent!;
-  for (const part of ["bot", "Active", "Drop rates", "evl_…beef", "Read my saved builds", "Read public data", "2026-10-19", "in 10 days", "2026-10-20"]) {
+  for (const part of ["bot", "Active", "Drop rates", "evl_…beef", "Read my saved builds", "Read public data", "Oct 19, 2026", "in 10 days", "Oct 20, 2026"]) {
     expect(item).toContain(part);
   }
   expect(container.textContent).toContain("1 of 5 active keys");
@@ -88,7 +88,7 @@ test("the list shows each key's name, purpose, prefix, permissions, dates and da
 test("an expired key says so, does not count as active, and offers Roll and Delete instead of Revoke", async () => {
   api(ready({ keys: [{ ...KEY, expires_at: "2026-10-01T00:00:00Z" }] }));
   await act(async () => root.render(<ApiKeys />));
-  expect(container.textContent).toContain("Expired 2026-10-01");
+  expect(container.textContent).toContain("Expired Oct 1, 2026");
   expect(container.textContent).toContain("0 of 5 active keys");
   expect(buttonNamed("Revoke bot")).toBeUndefined();
   expect(buttonNamed("Roll bot")).toBeDefined();
@@ -141,7 +141,7 @@ test("creating a key sends name, purpose, permissions and 90 days by default, th
   });
   expect(container.textContent).toContain(TOKEN);
   expect(container.textContent).toContain("It won't be shown again.");
-  expect(container.textContent).toContain("expires on 2027-01-18");
+  expect(container.textContent).toContain("expires on Jan 18, 2027");
   // The copy button keeps all its labels in the DOM and shows one: "Copy key" first.
   const copy = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.startsWith("Copy key"))!;
   const written: string[] = [];
@@ -189,7 +189,7 @@ test("after a revoke, focus stays on the key's row once its buttons are gone", a
   await click("Revoke bot");
   await click("Revoke key");
   const row = container.querySelector<HTMLElement>(`li[data-key="${KEY.id}"]`)!;
-  expect(row.textContent).toContain("Revoked 2026-10-20");
+  expect(row.textContent).toContain("Revoked Oct 20, 2026");
   expect(buttonNamed("Revoke bot")).toBeUndefined();
   expect(document.activeElement).toBe(row);
 });
@@ -263,7 +263,7 @@ test("the list reads the keys again when something else on the page changes them
   revoked = "2026-10-20T00:00:00Z";
   await act(async () => { window.dispatchEvent(new Event(KEYS_CHANGED_EVENT)); });
   expect(reads).toHaveBeenCalledTimes(2);
-  expect(container.textContent).toContain("Revoked 2026-10-20");
+  expect(container.textContent).toContain("Revoked Oct 20, 2026");
   expect(buttonNamed("Revoke bot")).toBeUndefined();
 });
 
@@ -337,7 +337,7 @@ test("a question left open in the list closes once Disconnect revokes its key, a
   await click("Disconnect bot (evl_…beef)");
   const [, card] = buttonsNamed("Revoke key");
   await act(async () => card.click());
-  expect(row().textContent).toContain("Revoked 2026-10-27");
+  expect(row().textContent).toContain("Revoked Oct 27, 2026");
   expect(Array.from(row().querySelectorAll("button"), (b) => b.textContent)).toEqual(["Delete"]);
   expect(deletes).toHaveLength(1);
   expect(container.querySelector('[role="alert"]')).toBeNull();
@@ -355,7 +355,7 @@ test("the list and Disconnect revoking one key at the same time send one request
   expect(deletes).toEqual([`/api/keys?id=${KEY.id}`]);
   expect(container.querySelector('[role="alert"]')).toBeNull();
   expect(buttonsNamed("Revoke key")).toEqual([]);
-  expect(row().textContent).toContain("Revoked 2026-10-27");
+  expect(row().textContent).toContain("Revoked Oct 27, 2026");
 });
 
 test("Disconnect asks with the card's pill buttons, and the list's question keeps the list's own buttons", async () => {
@@ -388,7 +388,7 @@ test("revoking a key that is already revoked (404) reads the keys again instead 
   expect(container.querySelector('[role="alert"]')).toBeNull();
   expect(reads).toBe(2);
   expect(buttonNamed("Revoke key")).toBeUndefined();
-  expect(row().textContent).toContain("Revoked 2026-10-27");
+  expect(row().textContent).toContain("Revoked Oct 27, 2026");
 });
 
 test("Disconnect on a key that is already revoked (404) has the page read its keys again instead of asking to retry", async () => {
@@ -556,7 +556,7 @@ test("a revoke that succeeds elsewhere clears the error the list kept from its o
   await click("Disconnect bot (evl_…beef)");
   await act(async () => buttonsNamed("Revoke key")[1]!.click());
   expect(deletes).toBe(2);
-  expect(row().textContent).toContain("Revoked 2026-10-27");
+  expect(row().textContent).toContain("Revoked Oct 27, 2026");
   expect(said()).toBe("Disconnected bot (evl_…beef).");
   expect(container.querySelector('[role="alert"]')).toBeNull();
 });
@@ -590,7 +590,7 @@ test("a failed revoke keeps its error and its open question while another key's 
   await act(async () => buttonsNamed("Revoke key")[1]!.click());
   expect(reads.count).toBe(2);
   expect(said()).toBe("Disconnected other (evl_…d00d).");
-  expect(otherRow().textContent).toContain("Revoked 2026-10-27");
+  expect(otherRow().textContent).toContain("Revoked Oct 27, 2026");
   expect(row().textContent).toContain("Active");
   expect(row().querySelector('[role="group"]')).not.toBeNull();
   expect(row().querySelector('[role="alert"]')?.textContent).toBe("Keys are temporarily unavailable.");
@@ -603,7 +603,7 @@ test("a failed revoke keeps its error while the list revokes another key", async
   await click("Revoke key");
   await click("Revoke other");
   await click("Revoke key");
-  expect(otherRow().textContent).toContain("Revoked 2026-10-27");
+  expect(otherRow().textContent).toContain("Revoked Oct 27, 2026");
   expect(otherRow().querySelector('[role="alert"]')).toBeNull();
   expect(row().querySelector('[role="alert"]')?.textContent).toBe("Keys are temporarily unavailable.");
 });
@@ -623,7 +623,7 @@ test("a failed revoke's error goes when its own retry from the list succeeds", a
   expect(container.querySelector('[role="alert"]')?.textContent).toBe("Keys are temporarily unavailable.");
   await click("Revoke key");
   expect(deletes).toBe(2);
-  expect(row().textContent).toContain("Revoked 2026-10-27");
+  expect(row().textContent).toContain("Revoked Oct 27, 2026");
   expect(container.querySelector('[role="alert"]')).toBeNull();
 });
 

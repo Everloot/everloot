@@ -18,8 +18,10 @@ import { summarize } from "./summary.js";
  * function is not applied yet, every document is read in full as before.
  *
  * A house that fails on a recoverable error (Blizzard or storage answering 429/5xx, a network failure, a lock
- * timeout) is counted and skipped; the other houses and the purge still run, and the pass then exits non-zero.
- * Anything else (bad credentials, the functions missing) stops the pass, after the purge.
+ * timeout) is counted and skipped; the other houses and the purge still run. One such house alone is a warning and
+ * the pass succeeds, since the next pass usually reads it. The pass fails when two or more houses fail, or when the
+ * one failed house looks stuck (see REPEATED_FAILURE_MS). Anything else (bad credentials, the functions missing)
+ * stops the pass, after the purge.
  */
 export interface AuctionJob {
   region: Region;
@@ -57,7 +59,20 @@ export class PartialFailure extends Error {
   }
 }
 
-const recoverable = (error: unknown) => (error instanceof ApiError || error instanceof StoreError) && error.transient;
+/**
+ * A freshness rule: a lone failed house fails the pass when its newest stored document is older than this. It stands
+ * in for "failed about three hourly passes in a row" without a stored failure counter, and it is only that close
+ * when passes run about an hour apart. The stored time is Blizzard's Last-Modified, not our fetch time, so it trails
+ * the last successful pass by Blizzard's publish lag: observed in December 2026, about 59 minutes for US houses and
+ * about 28 for EU. With hourly passes, the newest time is at most about 2h59m old after two failed passes and at
+ * least about 3h28m after three, so 3h15m usually trips on the third. Uneven timing moves that: a delayed pass or a
+ * skipped Blizzard publish can trip it on the first or second failure, and failed passes run close together (an
+ * extra manual run beside the hourly one) can stay under it on the third. It also lines up with the site, which
+ * marks prices over 3 hours old.
+ */
+export const REPEATED_FAILURE_MS = (3 * 60 + 15) * 60_000;
+
+const recoverable =(error: unknown) => (error instanceof ApiError || error instanceof StoreError) && error.transient;
 
 const DOCUMENTS: [DocumentKind, string][] = [["items", ""], ["commodities", "/commodities"]];
 
@@ -71,6 +86,9 @@ export async function runAuctions(job: AuctionJob): Promise<JobResult> {
     return job.api.get(path, "dynamic", ifModifiedSince ? { ifModifiedSince } : undefined);
   };
   let fatal: unknown = null;
+  let stampsRead = false;
+  let stamps = new Map<number, Stamps>();
+  const failures: { houseId: number; name: string; message: string }[] = [];
   try {
     const index = await get("/data/wow/ruleset/index");
     const rulesets = ((index.body as { rulesets?: { id?: unknown }[] } | null)?.rulesets ?? [])
@@ -84,9 +102,9 @@ export async function runAuctions(job: AuctionJob): Promise<JobResult> {
         if (Number.isSafeInteger(h.id) && !houses.has(h.id as number))
           houses.set(h.id as number, { ruleset, name: typeof h.name === "string" ? h.name : "Auction House" });
     }
-    let stamps = new Map<number, Stamps>();
     try {
       stamps = await job.store.stamps(job.region);
+      stampsRead = true;
     } catch (error) {
       job.log(`stored document times unavailable (${(error as Error).message}); reading every document in full`);
     }
@@ -131,6 +149,7 @@ export async function runAuctions(job: AuctionJob): Promise<JobResult> {
       } catch (error) {
         if (!recoverable(error)) throw error;
         result.failed++;
+        failures.push({ houseId, name, message: (error as Error).message });
         job.log(`house ${houseId}: ${(error as Error).message}, skipped this pass`);
       }
     }
@@ -149,6 +168,27 @@ export async function runAuctions(job: AuctionJob): Promise<JobResult> {
       `${result.unchanged} unchanged, ${result.failed} failed; ${result.purged} rows past 30 days purged`,
   );
   if (fatal) throw fatal;
-  if (result.failed) throw new PartialFailure(result);
+  if (failures.length > 1) throw new PartialFailure(result);
+  if (failures.length === 1) {
+    const { houseId, name, message } = failures[0]!;
+    if (!stampsRead) {
+      job.log(`::warning::house ${houseId} (${name}) skipped this pass: ${message}. Stored document times were unavailable, so repeated failures cannot be checked; warning only`);
+      return result;
+    }
+    const held = stamps.get(houseId);
+    // Either document's time can be missing on its own; the newest one that is there counts.
+    const times = [held?.items, held?.commodities].map((t) => Date.parse(t ?? "")).filter(Number.isFinite);
+    const newest = times.length ? Math.max(...times) : NaN;
+    if (!Number.isFinite(newest)) {
+      job.log(`house ${houseId} (${name}) has no stored document in the last 30 days`);
+      throw new PartialFailure(result);
+    }
+    const age = now().getTime() - newest;
+    if (age > REPEATED_FAILURE_MS) {
+      job.log(`house ${houseId} (${name}) newest stored document is ${Math.round(age / 60_000)} minutes old, past the repeated-failure limit of ${REPEATED_FAILURE_MS / 60_000}`);
+      throw new PartialFailure(result);
+    }
+    job.log(`::warning::house ${houseId} (${name}) skipped this pass: ${message}`);
+  }
   return result;
 }

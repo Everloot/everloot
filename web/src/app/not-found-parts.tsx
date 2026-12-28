@@ -49,7 +49,7 @@ export default function NotFoundBody({ database = false }: { database?: boolean 
     <div className="max-w-xl mx-auto text-center py-16 space-y-4">
       {/* Sad Glint: an empty satchel. */}
       <Glint size={144} pose="sad" className="mx-auto block" />
-      <p className="font-mono text-xs text-muted">No drop here</p>
+      <p className="text-xs text-muted">No drop here</p>
       <h1 className="text-4xl font-bold text-fg">Nothing looted on this page.</h1>
       {unreported ? (
         <p className="text-fg-2">
