@@ -1007,7 +1007,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the census adds headline tiles, faction and class colours, race and level bars, a race-by-class heatmap, and a daily chart with hover counts; every table stays, hidden counts stay hidden, and class and race icons load from Blizzard when available.
 - Site: Armory character updates and character and guild submissions move ahead of background discovery. Character pages point to Last read so you can see when Blizzard data was fetched.
 
-## [0.3.47] - 2026-12-24
+## [0.3.47] - 2026-12-28
 
 - **Your auctions in Desktop Chat**: Everloot keeps a complete snapshot of your own active auctions on your computer, so Everloot Desktop 0.1.26 can answer what you have listed.
 - **Live gold**: `/everloot live-gold on` writes your character's gold to the game's local log every 10 seconds, so Desktop Chat can answer how much gold you have with a fresher figure. It stays off until you turn it on, and ends with `/everloot live-gold off`, a log out or a reload.
