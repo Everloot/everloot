@@ -15,7 +15,7 @@ import { pageMetadata } from "@/lib/seo";
 import { loadShownNames, type ShownNames } from "@/lib/shown-item-names";
 import { loadEdges } from "@/lib/edges";
 import { loadItemSeen } from "@/lib/item-seen";
-import { loadItemLevels, loadItemTips, loadSiteAssets, type ItemTip } from "@/lib/game-assets";
+import { loadItemTips, loadSiteAssets, readItemLevels, type ItemTip } from "@/lib/game-assets";
 import { loadReportedItemFacts } from "@/lib/rollup-compute";
 import { CLIENT_TAXONOMY, shownItemName } from "@/lib/items";
 import { FACT_WORD, withReported } from "@/lib/item-names";
@@ -186,7 +186,7 @@ export default async function ItemComparePage(props: { searchParams: Promise<Sea
   if (!pilot && ia !== null && ib !== null && (rawA !== String(ia) || rawB !== String(ib))) redirect(pairHref(String(ia), String(ib)));
   const shown = ia !== null && (pilot || ib !== null) ? await loadShownNames() : null;
   const gear = pilot && shown && ia !== null
-    ? await gearAlternatives("mage", "head", ia, ib, first(s.q).slice(0, 60), shown, async (ids) => loadItemLevels(await loadSiteAssets(), ids))
+    ? await gearAlternatives("mage", "head", ia, ib, first(s.q).slice(0, 60), shown, async (ids) => readItemLevels(await loadSiteAssets(), ids))
     : null;
   const compareB = pilot ? gear?.chosen?.id ?? null : ib;
   const fieldText = (raw: string, picked: PickedItem) => (picked.state === "item" ? itemText(picked.id, picked.name) : raw);
@@ -200,7 +200,8 @@ export default async function ItemComparePage(props: { searchParams: Promise<Sea
         {gear
           ? <GearPicker gear={gear} search={s} />
           : <p className="text-sm text-fg-2">This headpiece is unavailable for the Mage pilot. <Link href={ia === null ? PATH : `${PATH}?a=${ia}`} className="underline">Open item compare</Link></p>}
-        {gear && rawB && !gear.chosen && <p className="text-sm text-fg-2">Choose an eligible Mage headpiece from the results.</p>}
+        {gear && rawB && !gear.chosen && <p className="text-sm text-fg-2">{gear.chosenUnread
+          ? "The requirements of the picked item could not be read. Try again later." : "Choose an eligible Mage headpiece from the results."}</p>}
       </> : <>
         <Picker values={{ a: fieldText(rawA, pickedA), b: fieldText(rawB, pickedB) }} />
         {(!a || !b) && <div className="space-y-4">
