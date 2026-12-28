@@ -15,8 +15,6 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
-- Addon: the Deals page has two more lists from your latest scan. Disenchant shows gear whose materials are worth at least 10s more than the buyout on average, after the auction house's cut; Vendor shows items a merchant buys for at least 1s more than the buyout. Items the game has not loaded, or whose materials have no current price, are left out and counted.
-- Addon: the Sell tab check now warns when your price is at least 40% below this house's normal price, as it is after matching one very cheap listing. It shows the normal price, where it comes from and how old it is, and how many listed units are that cheap. It never changes your price or blocks Post.
 - Site: connecting ChatGPT or Claude from an account with no linked character now lists the in-game steps to link one and explains that the request ends after 15 minutes, so the player connects again from the assistant once the character is linked.
 - Site: the Connect AI window and Settings show the ways to get AI answers side by side: Everloot's free AI or your own API key, in English and Spanish. When free AI reaches a limit, a line above the question box says why, and Everloot search keeps answering. An API key typed into the question box is not sent.
 - Desktop App: the local stdio MCP connector can now read the character sheet, gold and craft-or-sell answers with `--allow-character`, and the full bags and bank plus ranked sell advice with `--allow-inventory`. Craft-or-sell compares the product with its materials after the house cut and adds the character's own sales. Material counts on hand appear only when bags and bank are also approved.
@@ -27,11 +25,9 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: an opt-in hosted character connector lets ChatGPT and Claude sign in to Everloot and read dated bag and bank counts for one item on one approved character. Revoke connections from Account settings.
 - Desktop App: look up saved stock by exact item name, check active owned auctions, see the saved hearthstone and zone, and open a known active quest's attunement route. Local raid answers cover Onyxia, the Barrow Deeps and Hyjal Summit.
 - Desktop App: a local stdio MCP connector exposes one item's dated bag and bank counts for one approved character. Combat Reports include the selected player's longest recorded interval between successful casts.
-- Addon: Shuffles (`/everloot shuffles`) takes a material in your bags and shows what your learned recipes could turn it into, step by step, with extra materials, left-over units, the auction cut and the best place to stop and sell. Steps with a missing or old price or an unconfirmed cooldown stay blank with the reason.
 - Desktop App: select a character in Chat to check saved stock and capture times, see gold and paid auction receipts, rank craft margins using actual sales, or compare recorded farming zones. These answers stay on this computer. Onyxia readiness includes a dated fire-resistance check when available.
 - Desktop App: Combat Reports can hide player names in the local view.
 - Site: Chat and the Desktop guide link to no-account sample answers for crafting and Onyxia. Authorized character MCP tools can return a single item's dated bag and bank counts.
-- Addon: Waylaid Crates (`/everloot crates`) shows what each material bundle of the crates in your bags costs at your auction house, what you already hold, what is missing and which bundle is cheapest. The bundles are read from the crate itself. Unknown or old prices stay blank with the reason. English client only for now.
 - Site: the guild board's unfiltered page reads only the snapshot's timestamp instead of the whole corpus, so opening a cold board no longer waits on every upload; the form now asks for a guild and realm there instead of showing the pending empty-state.
 - Site: the Barrow Deeps and Hyjal Summit show Blizzard’s entry facts on the raids card and on their database pages: level, raid size, location, no named attunement (unverified until players enter) and the weekly reset, each linked to its source.
 - Addon: Characters has Details and Progression views with all 20 equipment slots, durability, local stock, quests and saved lockout encounters. Confirmed empty lockout captures replace the previous list.
@@ -475,7 +471,6 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
-- Addon: a search whose listings the game does not mark as yours or not no longer replaces your prices with "none listed", and tooltips show a newer full scan the addon could not match to an auction house, marked "house not recorded". Buy prices, Deals and crafting costs use only this house's own scans.
 - Site: Glint shows the checked game build on flight follow-ups and returns the sourced flight facts if the AI answer names a conflicting build.
 - Site: Glint's label on a flight follow-up names the place it looked up, for example "Lakeshire flight point: game files, unconfirmed."
 - Site: when Blizzard leaves out the level of a worn item, the armory refresh now takes it from the game files, so item level and Gear Score can still be shown. An item the files do not know stays without a level.
@@ -1011,6 +1006,16 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: describe the in-game Everloot window, feature chooser, local data and how to reopen it or report a window error.
 - Site: the census adds headline tiles, faction and class colours, race and level bars, a race-by-class heatmap, and a daily chart with hover counts; every table stays, hidden counts stay hidden, and class and race icons load from Blizzard when available.
 - Site: Armory character updates and character and guild submissions move ahead of background discovery. Character pages point to Last read so you can see when Blizzard data was fetched.
+
+## [0.3.48] - 2026-12-28
+
+- **Waylaid Crates**: `/everloot crates` lists the material bundles of the crates in your bags, with what you hold, what is missing, what each bundle costs at your auction house and which is cheapest. A bundle that cannot be priced stays blank with the reason. English client only for now.
+- **Shuffles**: `/everloot shuffles` takes a material in your bags and shows what your learned recipes could turn it into, step by step, with extra materials, left-over units and the auction cut, and the best place to stop and sell. A step with a missing or old price or an unconfirmed cooldown stays blank with the reason.
+- **Deals**: two more lists from your latest scan. Disenchant shows gear whose materials are worth at least 10s more than the buyout on average, after the auction house's cut. Vendor shows items a merchant buys for at least 1s more than the buyout. Items the game has not loaded, or whose materials have no current price, are left out and counted.
+- **Sell tab warning**: the check under Post now warns when your price is at least 40% below this house's normal price, as it is after matching one very cheap listing. It shows the normal price, where it comes from and how old it is, and how many listed units are that cheap. It never changes your price or blocks Post.
+- **Safer scan prices**: a search whose listings the game does not mark as yours or not no longer replaces your prices with "none listed", and tooltips show a newer full scan the addon could not match to an auction house, marked "house not recorded". Buy prices, Deals and crafting costs use only this house's own scans.
+
+Built for WoW: Forever 1.60.1. These changes passed the addon's automated tests but have not been checked in the live game, on this archive or any other.
 
 ## [0.3.47] - 2026-12-28
 

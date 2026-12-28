@@ -7,9 +7,10 @@ Everloot Desktop App, and adds auction prices to item tooltips. It uses only the
 plays the character. Records match the upload contract (`packages/protocol`, see its `schema/records/`) field for
 field.
 
-**Status:** 0.3.47. The addon keeps a snapshot of your own active auctions and, with `/everloot live-gold on`, a
-session-only gold log for Desktop Chat. New farming sessions belong to the character who started them, the
-roster records a dated fire-resistance value, and built-in data follows game build 71619. These changes passed
+**Status:** 0.3.48. Two new windows: `/everloot crates` prices the material bundles of the Waylaid Crates in your bags,
+and `/everloot shuffles` shows what your learned recipes could turn a held material into and where selling pays most.
+The Deals page has Disenchant and Vendor lists, and the Sell tab check warns when your price is far below this
+house's normal price. A search with unreadable owners no longer saves a wrong "none listed". These changes passed
 the automated tests only; live WoW: Forever verification of the exact release archive is pending.
 
 Optional crafting prices can use Auctionator or TSM, with Everloot remaining the default. Only the source choice and explicit fallback setting are saved; external prices stay in memory and never enter observations, scan history or uploads. Their age and realm/house scope are unknown.
