@@ -45,7 +45,7 @@ test("an addon three installs report is listed with its rank, counts, last day s
   expect(page).toContain("<table");
   expect(page).toContain("Deadly Boss Mods");
   expect(page).toContain('data-rank="1"');
-  expect(page).toContain("2026-10-16");
+  expect(page).toContain("Oct 16, 2026");
   // Three of the four installs that reported their addons run it.
   expect(page).toContain("75%");
   expect(page).toContain("3 of 4");
@@ -83,7 +83,7 @@ test("one install cannot set the dates: a row from the future never shows", asyn
     seen("install-aaa", "Questie", "Questie", "2099-12-31T00:00:00.000Z"),
   ]));
   const page = await html();
-  expect(page).toContain("2026-10-15");
+  expect(page).toContain("Oct 15, 2026");
   expect(page).not.toContain("2099");
 });
 
@@ -92,8 +92,8 @@ test("dates show the UTC day, whatever offset the client wrote", async () => {
     ["install-aaa", "install-bbb", "install-ccc"].map((id) => seen(id, "Questie", "Questie", "2026-10-16T22:00:00-05:00")),
   ));
   const page = await html();
-  expect(page).not.toContain("2026-10-16");
-  expect(page).toMatch(/2026-10-17<\/td>/);
+  expect(page).not.toContain("Oct 16, 2026");
+  expect(page).toMatch(/Oct 17, 2026<\/td>/);
 });
 
 test("the CurseForge link is a full-size tap target", async () => {
@@ -161,7 +161,7 @@ test("before launch, an empty board says the game is not out yet", async () => {
   vi.setSystemTime(new Date("2026-11-02T12:00:00Z"));
   store.loadCorpus.mockResolvedValue(corpus([]));
   const page = await html();
-  expect(page).toContain("WoW: Forever opens on November 4, 2026, so nobody runs an addon in it yet");
+  expect(page).toContain("WoW: Forever opens on Nov 4, 2026, so nobody runs an addon in it yet");
   expect(page).not.toContain("<table");
 });
 

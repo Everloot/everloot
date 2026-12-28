@@ -11,6 +11,7 @@ import TrackedDownload from "@/components/TrackedDownload";
 import DesktopDownload from "./DesktopDownload";
 import { softwareApplicationJsonLd } from "@/lib/jsonld";
 import { Badge, Card, Container, Disclosure, PageHeader, SectionHeading } from "@/components/ui";
+import { utcDay } from "@/lib/time";
 
 export const metadata: Metadata = {
   ...pageMetadata({ title: "WoW Forever Addon and Desktop App Downloads", description: "Download the Everloot addon for WoW: Forever and the optional Desktop App for Windows, macOS and Linux, with versions, file sizes and SHA-256 checksums.", path: "/addon" }),
@@ -88,7 +89,7 @@ export default async function AddonPage() {
           <Card as="section" aria-labelledby="addon" className="space-y-6">
             <SectionHeading
               id="addon"
-              note={addon ? `Version ${addon.version}${addonRelease ? `, released ${addonRelease.date}` : ""}. For the WoW: Forever client.` : undefined}
+              note={addon ? `Version ${addon.version}${addonRelease ? `, released ${utcDay(addonRelease.date)}` : ""}. For the WoW: Forever client.` : undefined}
             >
               The addon
             </SectionHeading>
@@ -160,7 +161,7 @@ export default async function AddonPage() {
           </Card>
 
           <Card as="section" aria-labelledby="desktop" className="space-y-6">
-            <SectionHeading id="desktop" note={desktop ? `Version ${desktop.version}, released ${desktop.date}. Optional.` : undefined}>
+            <SectionHeading id="desktop" note={desktop ? `Version ${desktop.version}, released ${utcDay(desktop.date)}. Optional.` : undefined}>
               Everloot Desktop App
             </SectionHeading>
             <p className="text-sm text-fg-2">

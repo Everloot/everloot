@@ -42,14 +42,14 @@ test("only prices the selected recipe's reagents and copies missing materials", 
     await choose("Realm", "Forever PvP");
     await choose("Auction house", "Horde");
     expect(fetcher.mock.calls[1][0]).toBe("/api/market/prices?realm=Forever+PvP&house=Horde&items=2320%2C2996&fields=full");
-    expect(moneyText(host)).toContain("2026-11-21 (stale)");
+    expect(moneyText(host)).toContain("Nov 21, 2026 (stale)");
     expect(moneyText(host)).toContain("Known subtotal");
     expect(moneyText(host)).toContain("Batch total incomplete");
     await act(async () => button("Copy recipe shopping list").click());
     expect(copy).toHaveBeenCalledWith(expect.stringContaining("6 × Coarse Thread"));
     await choose("Auction house", "Alliance");
-    expect(moneyText(host)).toContain("2026-11-24");
-    expect(moneyText(host)).not.toContain("2026-11-21");
+    expect(moneyText(host)).toContain("Nov 24, 2026");
+    expect(moneyText(host)).not.toContain("Nov 21, 2026");
   } finally {
     await act(async () => root.unmount());
     if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
@@ -115,7 +115,7 @@ test("a below-break-even quote shows its age and shortfall", async () => {
     ({ ok: true, items: [row(2320, 10), row(2589, 100), row(2996, 500), row(4245, 500, "2026-11-21", 9)] }));
   try {
     expect(moneyText(ui.host)).toContain("AH break-even: 6s 64c each before deposit risk");
-    expect(moneyText(ui.host)).toContain("Stale quote (2026-11-21) is 1s 64c below break-even.");
+    expect(moneyText(ui.host)).toContain("Stale quote (Nov 21, 2026) is 1s 64c below break-even.");
   } finally { await ui.done(); }
 });
 
@@ -249,8 +249,8 @@ test("a late reply for an earlier realm and house never prices the new selection
     await act(async () => release!({ ok: true, items: [row(2996, 1, "2026-11-01", 27)] }));
     const text = moneyText(ui.host);
     expect(text).toContain("Other Realm, Alliance auction house");
-    expect(text).not.toContain("2026-11-01");
-    expect(text).toContain("2026-11-28");
+    expect(text).not.toContain("Nov 1, 2026");
+    expect(text).toContain("Nov 28, 2026");
     // The whole-profession ranking is the server's: a link reloads the page for the new market.
     expect(ui.host.querySelector('a[href*="#profit-ranking"]')?.getAttribute("href")).toContain("realm=other-realm&house=alliance");
   } finally { await ui.done(); }
@@ -296,14 +296,14 @@ test("prices materials at market value, and a missing market value stays unprice
     await act(async () => button("Load auction prices").click());
     await choose("Realm", "Forever PvP");
     await choose("Auction house", "Horde");
-    expect(line("Bolt of Linen Cloth")).toContain("30s · 5s each · 2026-11-27");
+    expect(line("Bolt of Linen Cloth")).toContain("30s · 5s each · Nov 27, 2026");
     expect(line("Coarse Thread")).toContain("No quote");
     expect(line("Coarse Thread")).not.toContain("50c");
     expect(moneyText(host)).toContain("Known subtotal: 30s");
     expect(moneyText(host)).toContain("Batch total incomplete");
     expect(moneyText(host)).not.toContain("Estimated material total");
     await act(async () => button("Copy recipe shopping list").click());
-    expect(copy).toHaveBeenLastCalledWith(expect.stringContaining("6 × Bolt of Linen Cloth — 30s 0c (2026-11-27)"));
+    expect(copy).toHaveBeenLastCalledWith(expect.stringContaining("6 × Bolt of Linen Cloth — 30s 0c (Nov 27, 2026)"));
     expect(copy).toHaveBeenLastCalledWith(expect.stringContaining("6 × Coarse Thread — no quote"));
     expect(copy).toHaveBeenLastCalledWith(expect.stringContaining("Known subtotal (incomplete): 30s 0c"));
     // Changing the craft count rescales on the same market basis.

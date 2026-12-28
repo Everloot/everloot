@@ -7,8 +7,9 @@ import { BLIZZARD_HOUSES, blizzardMarket, blizzardMarketQuery, houseLabel } from
 import { shownItemName } from "@/lib/items";
 import { loadShownNames } from "@/lib/shown-item-names";
 import { formatCopper } from "@kb/market";
-import { BlizzardAuctions, blizzardTime } from "./blizzard-auctions";
+import { BlizzardAuctions } from "./blizzard-auctions";
 import { BlizzardHistory } from "./history";
+import { utcStamp } from "@/lib/time";
 
 /**
  * One item's Blizzard API auction prices (issue #1122), on a page of their own. Blizzard's Developer API Terms allow
@@ -68,7 +69,7 @@ export default async function BlizzardAuctionPage(props: Props) {
             <div><dt className="text-meta text-fg-2">Typical ask</dt><dd><CoinText text={formatCopper(picked.typicalUnit)} /></dd></div>
             <div><dt className="text-meta text-fg-2">Units listed</dt><dd>{picked.quantity.toLocaleString("en-US")}</dd></div>
           </dl>
-          <p className="text-meta text-fg-2">Blizzard snapshot <time dateTime={picked.snapshotAt}>{blizzardTime(picked.snapshotAt)}</time>
+          <p className="text-meta text-fg-2">Blizzard snapshot <time dateTime={picked.snapshotAt}>{utcStamp(picked.snapshotAt)}</time>
             {Date.now() - Date.parse(picked.snapshotAt) > 3 * 3_600_000 && <span className="text-warning"> · Over 3 hours old</span>}
           </p>
         </> : <p role="status">{read.ok ? "No Blizzard quote for this item in the selected market." : "The selected market could not be read."}</p>}

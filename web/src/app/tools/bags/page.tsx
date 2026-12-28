@@ -17,6 +17,7 @@ import { auctionNames, itemArt, type ItemTip } from "../auctions/art";
 import { Contribute, ItemLink, RealmName } from "../auctions/parts";
 import { realmDisplayName } from "../auctions/RealmName";
 import { RealmHousePicker, realmHouseHref, realmHouseParams } from "../auctions/RealmHousePicker";
+import { utcDay } from "@/lib/time";
 
 // The choices live in the query string, so the page is rendered for each request (the rollup is cached by the store).
 export const dynamic = "force-dynamic";
@@ -73,7 +74,7 @@ export default async function BagsPage(props: { searchParams: Promise<Search> })
     { key: "bag", header: "Cheapest bag", cell: (s) => (s.row ? bagLink(s.row) : <span className="text-fg-2">{NO_PRICE}</span>) },
     { key: "min", header: "Min buyout", numeric: true, cell: (s) => (s.row ? <CoinText text={formatCopper(s.row.value.min)} /> : <span className="text-muted">—</span>) },
     { key: "market", header: "Market value", numeric: true, cell: (s) => (s.row ? <span className={s.row.value.market === null ? "text-muted" : undefined}><CoinText text={money(s.row.value.market)} /></span> : <span className="text-muted">—</span>) },
-    { key: "day", header: "Price day", numeric: true, nowrap: true, cell: (s) => (s.row ? <>{s.row.value.day} <span className="text-muted">({days(s.row.value.ageDays)})</span></> : <span className="text-muted">—</span>) },
+    { key: "day", header: "Price day", numeric: true, nowrap: true, cell: (s) => (s.row ? <>{utcDay(s.row.value.day)} <span className="text-muted">({days(s.row.value.ageDays)})</span></> : <span className="text-muted">—</span>) },
   ];
   const sizeFacts = phoneFacts(sizeColumns);
   const swapColumns: Column<Upgrade>[] = [

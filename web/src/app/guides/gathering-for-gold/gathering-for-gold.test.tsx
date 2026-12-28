@@ -20,7 +20,7 @@ test("the reviewed page names its reviewer and asks to be indexed", () => {
 test("the page links each gathering page and lists every herb, with no price of its own", async () => {
   const html = renderToStaticMarkup(await GatheringForGold());
   const text = visible(html);
-  expect(text).toContain("Reviewed by Everloot on 2026-12-04.");
+  expect(text).toContain("Reviewed by Everloot on Dec 4, 2026.");
   expect(text).toContain("Fishing reports carry no skill.");
   for (const slug of ["herbalism", "mining", "skinning", "fishing"]) expect(html).toContain(`href="/tools/professions/${slug}/gathering"`);
   for (const id of HERB_IDS) expect(html).toContain(`data-herb="${id}"`);

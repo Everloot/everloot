@@ -2,7 +2,7 @@ import Link from "@/components/Link";
 import { SOCIAL_PROFILES } from "@/lib/social";
 import { CONTACT_EMAIL, DISCORD_INVITE, OPERATOR, SITE_BLURB } from "@/lib/jsonld";
 import { deployedSha, REPO_URL, sourceUrl } from "@/lib/source";
-import { BETA, LAUNCH, longDate } from "@/data/wow-forever";
+import { BETA, LAUNCH } from "@/data/wow-forever";
 import { hasLaunched } from "@/data/wow-forever-launch";
 import { BugReportButton } from "./BugReport";
 import { CookiePreferencesButton } from "./CookieConsent";
@@ -10,6 +10,7 @@ import GameVersionLabel from "./GameVersionLabel";
 import FooterGlint from "./glint/FooterGlint";
 import LaunchTense from "./LaunchTense";
 import Icon from "./ui/Icon";
+import { utcDay } from "@/lib/time";
 
 /** `plain` marks a same-origin file the router should not prefetch, such as a feed. */
 type Item = { label: string; href: string; external?: boolean; plain?: boolean };
@@ -149,7 +150,7 @@ export default function Footer() {
         <div className="space-y-0.5 pb-3 text-xs leading-relaxed text-muted">
           {/* The site's own clock: the beta the data comes from, and the launch it is for. */}
           <p data-site-dates>
-            The beta {betaOver ? "ran" : "runs"} until {longDate(BETA.endsOn)}, and the game <LaunchTense launchedAtRender={hasLaunched(now)} /> {longDate(LAUNCH.date)}.
+            The beta {betaOver ? "ran" : "runs"} until {utcDay(BETA.endsOn)}, and the game <LaunchTense launchedAtRender={hasLaunched(now)} /> {utcDay(LAUNCH.date)}.
           </p>
           <SiteCredit />
           {/* The header shows the builds only from 1536 px; here they are at every width. */}

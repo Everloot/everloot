@@ -50,7 +50,7 @@ test("the canonical address renders the post: blue title and author, date, sourc
   expect(html).toMatch(/<h1 class="[^"]*text-blue-post[^"]*">Claim Your World of Warcraft: Forever Character Names<\/h1>/);
   expect(html).toMatch(/data-author="true" class="[^"]*text-blue-post[^"]*">Blizzard Entertainment</);
   expect(html).toContain(", Blizzard News");
-  expect(html).toContain('<time dateTime="2026-10-20T21:00:12.897Z" title="2026-10-20 21:00 UTC">October 20, 2026</time>');
+  expect(html).toContain('<time dateTime="2026-10-20T21:00:12.897Z" title="Oct 20, 2026, 21:00 UTC">Oct 20, 2026</time>');
   expect(html).toContain("US forum");
   expect(html).toContain("WoW: Forever General Discussion");
   expect(html).toMatch(/<figure data-excerpt="true" class="[^"]*border-blue-post[^"]*"><blockquote cite="https:\/\/us\.forums[^"]*" class="text-fg"><p>Get ready to make your mark in Azeroth! Name reservations open soon\.<\/p><\/blockquote><figcaption[^>]*>Blizzard(&#x27;|')s words, an excerpt\.<\/figcaption>/);
@@ -114,7 +114,7 @@ test("with a reviewed write-up: our notes with lists and links, the page is inde
   expect(html).toContain('<h2 id="notes"');
   expect(html).toContain("<p>Name reservations are a week long. Three names per account.</p>");
   expect(html).toMatch(/<li>See <a href="\/changes" class="[^"]*">every change<\/a>\.<\/li>/);
-  expect(html).toContain('Reviewed <time dateTime="2026-10-21">October 21, 2026</time>');
+  expect(html).toContain('Reviewed <time dateTime="2026-10-21">Oct 21, 2026</time>');
   const ld = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((x) => JSON.parse(x[1]));
   const article = ld.find((d) => d["@type"] === "Article");
   expect(article).toMatchObject({
@@ -156,7 +156,7 @@ test("the related lists sit in a column beside the post, after it on a phone, wi
   const aside = html.slice(html.indexOf('<aside aria-label="More Blizzard posts"'));
   expect(aside).toContain('id="more-from"');
   expect(aside).toContain('id="same-day"');
-  expect(aside).toContain('<time dateTime="2026-10-12T10:00:00.000Z" class="whitespace-nowrap">October 12, 2026</time>');
+  expect(aside).toContain('<time dateTime="2026-10-12T10:00:00.000Z" class="whitespace-nowrap">Oct 12, 2026</time>');
   // The post comes first: its original, then newer and older, then the lists.
   expect(html.indexOf("data-original")).toBeLessThan(html.indexOf("data-nearby"));
   expect(html.indexOf("data-nearby")).toBeLessThan(html.indexOf("<aside"));
@@ -303,11 +303,11 @@ test("a reply posted after midnight UTC is dated by the day its title names, in 
   data.entries = thread;
   try {
     expect(await page("us-30863849-wow-forever-hotfixes-november-11-2026"))
-      .toMatch(/<time dateTime="2026-11-12T00:48:47.076Z" title="2026-11-12 00:48 UTC">November 11, 2026<\/time>/);
+      .toMatch(/<time dateTime="2026-11-12T00:48:47.076Z" title="Nov 12, 2026, 00:48 UTC">Nov 11, 2026<\/time>/);
     // From November 12's page, the older card and the lists date November 11's replies the 11th.
     const html = await page(NOV12_PAGE);
     const nearby = html.slice(html.indexOf("data-nearby"), html.indexOf("<aside"));
-    expect(nearby).toMatch(new RegExp(`${NOV11}</span><time dateTime="2026-11-12T00:48:47.076Z"[^>]*>November 11, 2026</time>`));
+    expect(nearby).toMatch(new RegExp(`${NOV11}</span><time dateTime="2026-11-12T00:48:47.076Z"[^>]*>Nov 11, 2026</time>`));
     expect(html.slice(html.indexOf("<aside"))).not.toContain(NOV11);
   } finally {
     data.entries = [sky, eu, post, build, older, euOnly];
