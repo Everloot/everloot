@@ -142,12 +142,15 @@ export function withoutCredentials(req: Request): Request {
   // The character page reads no cookie and no header. The guild page reads the session only to show a signed-in
   // visitor the claim/edit link, so a session cookie or an Authorization header keeps its credentials (and bypasses
   // the cache); any other cookie, such as cf_clearance after a challenge, is dropped.
-  // The home page is another page for a signed-in visitor (middleware.ts), and the chat page is treated the same way.
-  if ((armory?.kind === "guild" || signedOutPage(pathname)) && (req.headers.has("authorization") || hasSessionCookie(req.headers.get("cookie")))) return req;
-  // A lore list, a population ranking, the rankings hub or the player directory reads neither (a test guards it). A
-  // query that is never stored, such as a name search, keeps what it was sent with.
+  if (armory?.kind === "guild" && (req.headers.has("authorization") || hasSessionCookie(req.headers.get("cookie")))) return req;
+  // A lore list, a population ranking, the rankings hub, the player directory, the signed-out home page or the empty
+  // chat page reads neither (a test guards it), but a
+  // signed-in visitor still skips the shared copy: a session cookie or an Authorization header stays on the request. A
+  // query that is never stored, such as a name search, keeps what it was sent with. /changes is a public catalog page
+  // (PUBLIC_CATALOG_PATH): it is the same for everyone, so a signed-in visitor shares its copy, as before.
   const list = listKeyQuery(url);
   if (list === "invalid") return req;
+  if (list !== null && !changesPath(pathname) && (req.headers.has("authorization") || hasSessionCookie(req.headers.get("cookie")))) return req;
   if (list === null && !armory && !CREDENTIAL_FREE_PATH.test(pathname) && !SCREENSHOT_FILE_PATH.test(pathname) && !PUBLIC_CATALOG_PATH.test(pathname)
     && !PUBLIC_SEARCH_PATH.test(pathname) && !credentialFreeAuctionPath(pathname)) return req;
   const headers = new Headers(req.headers);

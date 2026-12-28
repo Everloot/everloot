@@ -1,5 +1,5 @@
 import { parseCoverageExpected, type CoverageExpected, type CoverageInput } from "@kb/coverage";
-import { buildFolder, privateStoreFromEnv, type PrivateStore } from "./game-assets";
+import { buildFolder, PRIVATE_MALFORMED, PRIVATE_UNREACHABLE, privateStoreFromEnv, readParsed, type PrivateStore } from "./game-assets";
 import { CLIENT_LAYER } from "@kb/client-layer-file";
 import { assetsBaseUrl } from "./talents/assets";
 import type { Corpus } from "./upload-store";
@@ -21,7 +21,9 @@ export const COVERAGE_BUILD = CLIENT_LAYER.build.version;
 export async function loadCoverageExpected(base: string | null = assetsBaseUrl(), store: PrivateStore | null = privateStoreFromEnv()): Promise<CoverageExpected | null> {
   const folder = base ? buildFolder(base) : null;
   if (!folder || !store) return null;
-  return parseCoverageExpected(await store.read(`${folder}/coverage-expected.json`));
+  // Checked inside the read, so a file of another shape is never shared and a corrected one is found within a minute.
+  const expected = await readParsed(store, `${folder}/coverage-expected.json`, (raw) => parseCoverageExpected(raw) ?? PRIVATE_MALFORMED);
+  return expected === PRIVATE_UNREACHABLE || expected === PRIVATE_MALFORMED ? null : expected;
 }
 
 /**

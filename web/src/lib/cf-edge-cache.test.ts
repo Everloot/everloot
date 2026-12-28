@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { classContextParams } from "./class-context";
+import { ARMORY_SESSION_COOKIES } from "./armory-cache-key";
 import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, edgeKeyForLog, edgeOutcomeLine, edgePathClass, edgeStoreLine, shortHash, type EdgeStoreOutcome, itemListMoveResponse, type EdgeOutcome, canonicalArmoryRequest, canonicalListRequest, canonicalDatabaseRequest, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
 import { itemIdParam, slugParam } from "./auction-house";
 import { ahHref } from "../app/tools/auctions/browse";
@@ -1815,14 +1816,30 @@ test("#1833 AC-4: a data fetch or a prefetch from an open page reaches middlewar
   }
 });
 
-test("#1833 AC-5: a visitor with a cookie or a sign-in shares the same copy, and the page never sees either", async () => {
+test("#1833 AC-5: a visitor with only a clearance cookie shares the same copy, and the page never sees the cookie", async () => {
   for (const path of ["/lore/npcs", "/rankings", "/rankings/classes", "/players"]) {
     const h = armoryHarness();
-    await h.get(path, { headers: { cookie: "cf_clearance=abc; everloot.session_token=x", authorization: "Bearer x" } });
+    await h.get(path, { headers: { cookie: "cf_clearance=abc" } });
     expect(h.seen[0]!.headers.has("cookie"), path).toBe(false);
-    expect(h.seen[0]!.headers.has("authorization"), path).toBe(false);
     expect(hit(await h.get(path)), path).toBe(true);
     expect(hit(await h.get(path, { headers: { cookie: "cf_clearance=abc" } })), path).toBe(true);
+  }
+});
+
+test("#1833 AC-5: a signed-in visitor is never answered from the shared copy and never leaves one", async () => {
+  const signedIn: Record<string, string>[] = [
+    ...ARMORY_SESSION_COOKIES.map((name) => ({ cookie: `cf_clearance=abc; ${name}=x` })), { authorization: "Bearer x" },
+  ];
+  for (const path of ["/lore/npcs", "/rankings", "/rankings/classes", "/players"]) for (const headers of signedIn) {
+    const label = `${path} ${JSON.stringify(headers)}`;
+    const h = armoryHarness();
+    expect(hit(await h.get(path, { headers })), `cold ${label}`).toBe(false);
+    expect(h.store.entries.size, label).toBe(0);
+    await h.get(path);
+    expect(h.store.entries.size, label).toBe(1);
+    expect(hit(await h.get(path, { headers })), `warm ${label}`).toBe(false);
+    expect(h.seen, label).toHaveLength(3);
+    expect(hit(await h.get(path, { headers: { cookie: "cf_clearance=abc" } })), label).toBe(true);
   }
 });
 
@@ -1931,7 +1948,7 @@ test("#1920 AC-1: a repeated anonymous view of /changes is a HIT without calling
 test("#1920 AC-1: junk, order and the default view written out share one /changes key; other views do not", () => {
   const same: [string, string[]][] = [
     ["/changes", ["?utm_source=x&zz=1", "?show=all", "?show=nope", "?game=forever", "?game=nope", "?region=kr", "?days=31", "?author=%20", "?q=", "?q=%20", "?sort=-date", "?page=1", "?show=posts&show=builds"]],
-    ["/changes?show=hotfixes", ["?show=hotfixes&zz=1&utm_source=x", "?fbclid=1&show=hotfixes&game=forever&page=1"]],
+    ["/changes?show=hotfixes", ["?show=HOTFIXES", "?show=HotFixes&sort=-DATE", "?show=hotfixes&zz=1&utm_source=x", "?fbclid=1&show=hotfixes&game=forever&page=1"]],
     ["/changes?show=posts&game=classic&region=us&days=7&sort=title&page=2", ["?page=2&sort=title&days=7&region=us&game=classic&show=posts", "?sort=title&zz=1&show=posts&page=2&region=us&days=7&game=classic"]],
     ["/changes?author=Kaivax", ["?author=%20Kaivax%20"]],
   ];
