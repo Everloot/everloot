@@ -459,7 +459,8 @@ for api, market, prices in (
     (HIDDEN, "Forever US PvP", REGIONAL + WAITING),
 ):
     for search, result in ((searched(45, market), SEARCHED + TIN), (searched(90, market), OWN),
-                           (searched(45, market, "Horde"), OWN), ("", OWN)):
+                           (searched(45, market, "Horde"), OWN), (searched(45, "Elsewhere"), OWN),
+                           ("", OWN)):
         lua = world(api=api)
         lua.execute(kept(NEW) + search + unrecorded(30, market) + prices + result)
     # The search is this house's own also without a full scan of this house.
@@ -470,6 +471,14 @@ for api, market, prices in (
 # A scan made while the list is open changes it at once.
 lua = world(api=HIDDEN)
 lua.execute(REGIONAL + WAITING + PASSED + kept(NEW) + "Everloot.Farm.Refresh(true)" + OWN)
+# So does a search made while the list is open, with the unrecorded scan still there.
+lua = world()
+lua.execute(kept(NEW) + unrecorded(30, "Forever") + "open()\n" + OWN + r"""
+Everloot.auctionHouseOpen, C_AuctionHouse = true, C_AuctionHouse or {}
+assert(Everloot.AuctionSeen.FoldBrowse(2770, { { 300, 40 } }))
+for _ = 1, 110 do win().scripts.OnUpdate(win(), 0.1) end
+has('Copper Ore > sells for ' .. Everloot.Coins(285))
+""" + TIN)
 
 # The exception: a scan saved under a realm name remembered from before. That name is another market key, and nothing says
 # the regional market is the same one, so the two are never mixed, however new the scan is. Once the file is ready it
