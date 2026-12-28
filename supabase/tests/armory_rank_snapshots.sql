@@ -33,6 +33,13 @@ do $$ begin
   if exists(select 1 from public.armory_rank_history('us','ember-vale')) then raise exception 'rank history mixed rulesets'; end if;
   perform public.armory_hide('us','ember-vale');
   if exists(select 1 from public.armory_rank_snapshots where slug='ember-vale') then raise exception 'hide left rank history'; end if;
+  if (select count(*) from public.armory_rank_days where region='us') <> 1 then raise exception 'finished rank day not noted once'; end if;
+  if has_table_privilege('anon','public.armory_rank_days','select,insert,update,delete')
+      or has_table_privilege('authenticated','public.armory_rank_days','select,insert,update,delete')
+      or has_table_privilege('service_role','public.armory_rank_days','select,insert,update,delete') then
+    raise exception 'an API role can touch armory_rank_days';
+  end if;
+  if not (select relrowsecurity from pg_class where oid='public.armory_rank_days'::regclass) then raise exception 'armory_rank_days without row level security'; end if;
   if has_function_privilege('anon','public.armory_rank_history(text,text)','execute') then raise exception 'public history RPC bypass'; end if;
 end $$;
 

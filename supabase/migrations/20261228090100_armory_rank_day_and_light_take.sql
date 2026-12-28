@@ -7,6 +7,9 @@
 --    - It waits for a copy of the same region that is still running (up to lock_timeout, then an error the refresh
 --      retries). It used to answer 0 at once, which a retry could not tell from "already saved".
 --    - Rows are saved in one transaction as before, so a failed copy leaves nothing behind.
+--    - armory_rank_days notes each finished copy in that same transaction. A copy that found nobody to rank saves no
+--      rows, so without the note its repeat could save ranks that the first call did not have. Days copied before this
+--      migration have rows but no note, so saved rows count as finished too.
 --    - The call without a day stays, with today as the day, so the refresh that runs now keeps working.
 -- 2. armory_take picks the same profiles in the same order, but finds them through one index per reason.
 --
@@ -27,6 +30,24 @@ begin
   end if;
 end $$;
 
+-- The days whose rank copy finished, one row per region and day. No profile data. Only armory_snapshot_ranks writes
+-- here; it keeps the same 7 days as the ranks. Closed to every API role, readable by the nightly backup.
+create table if not exists public.armory_rank_days (
+  region text not null check (region in ('us', 'eu')),
+  captured_on date not null,
+  primary key (region, captured_on)
+);
+alter table public.armory_rank_days enable row level security;
+revoke all on public.armory_rank_days from public, anon, authenticated, service_role;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'backup_exporter') then
+    grant select on public.armory_rank_days to backup_exporter;
+    drop policy if exists backup_exporter_select on public.armory_rank_days;
+    create policy backup_exporter_select on public.armory_rank_days
+      for select to backup_exporter using (true);
+  end if;
+end $$;
+
 create or replace function public.armory_snapshot_ranks(p_region text, p_day date)
 returns integer
 language plpgsql security definer set search_path = '' set lock_timeout = '3s'
@@ -44,7 +65,12 @@ begin
   perform pg_advisory_xact_lock(42037, case when p_region = 'us' then 1 else 2 end);
   delete from public.armory_rank_snapshots s
   where s.region = p_region and s.captured_on < p_day - 7;
-  if exists (select 1 from public.armory_rank_snapshots s where s.region = p_region and s.captured_on = p_day) then
+  delete from public.armory_rank_days d
+  where d.region = p_region and d.captured_on < p_day - 7;
+  insert into public.armory_rank_days (region, captured_on) values (p_region, p_day) on conflict do nothing;
+  if not found or exists (
+    select 1 from public.armory_rank_snapshots s where s.region = p_region and s.captured_on = p_day
+  ) then
     return 0;
   end if;
 
@@ -174,5 +200,8 @@ $$;
 
 revoke all on function public.armory_take(text, text, integer) from public, anon, authenticated;
 grant execute on function public.armory_take(text, text, integer) to service_role;
+
+-- The API must learn the new signature before any code sends p_day.
+notify pgrst, 'reload schema';
 
 commit;

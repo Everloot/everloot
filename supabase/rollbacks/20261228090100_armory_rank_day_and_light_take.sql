@@ -1,9 +1,11 @@
 -- Undo of supabase/migrations/20261228090100_armory_rank_day_and_light_take.sql. Run it only with the owner's OK, and
--- only after the code that sends p_day is out of use. Saved ranks stay. The functions below are the earlier ones,
--- word for word: 20261203104500_armory_rank_snapshots.sql and 20261203090000_armory_request_priority.sql.
+-- only after the code that sends p_day is out of use. Saved ranks stay, and
+-- the notes of finished days go with their table. The functions below are the earlier ones, word for word:
+-- 20261203104500_armory_rank_snapshots.sql and 20261203090000_armory_request_priority.sql.
 begin;
 
 drop function if exists public.armory_snapshot_ranks(text, date);
+drop table if exists public.armory_rank_days;
 
 create or replace function public.armory_snapshot_ranks(p_region text)
 returns integer
@@ -107,5 +109,7 @@ with recursive rulesets(id) as (
   )
   select c.slug,c.tries,c.stored from candidates c order by c.priority,c.tier,c.at,c.slug limit greatest(coalesce(p_limit,0),0);
 $$;
+
+notify pgrst, 'reload schema';
 
 commit;
