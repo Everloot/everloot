@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { keepRead, type KeptRead, readShared, type SharedReads } from "@/lib/shared-read";
 import { assetsBaseUrl } from "@/lib/talents/assets";
 
 // Model pictures on the item and NPC pages (docs/ASSETS.md, "Model pictures"; docs/DATA_POLICY.md, "Fourth
@@ -14,7 +15,7 @@ const REVALIDATE_SECONDS = 3600;
 /** A missing or unreadable renders.json is asked for again after this, not on every page view. */
 const MISS_SECONDS = 60;
 /** A slow bucket must not hold a page up. */
-const FETCH_TIMEOUT_MS = 2500;
+export const FETCH_TIMEOUT_MS = 2500;
 
 const Picture = z.string().regex(/^renders\/[0-9a-f]{32}\.webp$/);
 const Id = z.string().regex(/^[1-9]\d*$/);
@@ -67,31 +68,31 @@ export function parseRenders(json: unknown, base: string): Renders | null {
   return { npcs: link(m.npcs, m.creatureDisplays), items: link(m.items, m.itemDisplays) };
 }
 
-const kept = new Map<string, { at: number; value: Renders | null }>();
-const pending = new Map<string, Promise<Renders | null>>();
+const kept = new Map<string, KeptRead<Renders | null>>();
+/** renders.json reads in progress. Exported for tests, which put a dead one in. */
+export const pendingRenders: SharedReads<Renders | null> = new Map();
 /** For tests: forget renders.json reads. */
-export const forgetRenders = () => { kept.clear(); pending.clear(); };
+export const forgetRenders = () => { kept.clear(); pendingRenders.clear(); };
 
 /** Fetches and reads renders.json once per build URL and hour (a miss, once a minute). Never throws. */
 export async function loadRenders(base: string | null = assetsBaseUrl(), fetcher: typeof fetch = fetch): Promise<Renders | null> {
   if (!base) return null;
-  const hit = kept.get(base);
-  if (hit && Date.now() - hit.at < (hit.value ? REVALIDATE_SECONDS : MISS_SECONDS) * 1000) return hit.value;
-  const inFlight = pending.get(base);
-  if (inFlight) return inFlight;
-  const read = (async () => {
+  const reusable = () => {
+    const hit = kept.get(base);
+    return hit && Date.now() - hit.at < (hit.value ? REVALIDATE_SECONDS : MISS_SECONDS) * 1000 ? hit : undefined;
+  };
+  return readShared(pendingRenders, base, FETCH_TIMEOUT_MS, null, () => reusable()?.value, async (timeoutMs, order) => {
     let value: Renders | null = null;
     try {
       const res = await fetcher(`${base}/renders.json`, {
-        headers: { accept: "application/json" }, next: { revalidate: REVALIDATE_SECONDS }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        headers: { accept: "application/json" }, next: { revalidate: REVALIDATE_SECONDS }, signal: AbortSignal.timeout(timeoutMs),
       });
       if (res.ok) value = parseRenders(await res.json(), base);
     } catch {
       value = null;
     }
-    kept.set(base, { at: Date.now(), value });
-    return value;
-  })().finally(() => { pending.delete(base); });
-  pending.set(base, read);
-  return read;
+    keepRead(kept, base, { at: Date.now(), value, order }, reusable(), (v) => v === null);
+    // Another page's read may have found the pictures while this one failed.
+    return value ?? reusable()?.value ?? null;
+  });
 }

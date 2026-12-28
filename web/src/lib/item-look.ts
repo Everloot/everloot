@@ -1,7 +1,8 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import gameBuild from "@/data/game-data/build-version.json";
 import { qualityNamed, qualityOf, type Quality } from "@/components/ui/quality";
-import { PRIVATE_MALFORMED, readItemNames, readItemTips, waitAtMost, WAITED_TOO_LONG, type ItemTip, type SiteAssets } from "./game-assets";
+import { PRIVATE_MALFORMED, readItemNames, readItemTips, type ItemTip, type SiteAssets } from "./game-assets";
+import { waitAtMost, WAITED_TOO_LONG } from "./shared-read";
 import { loadListNames, type ListNames } from "./item-view";
 import { CLIENT_TAXONOMY, shownItemName, type ShownItemName } from "./items";
 
