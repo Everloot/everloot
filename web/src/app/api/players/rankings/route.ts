@@ -1,4 +1,4 @@
-import { ARMORY_BOARDS, BLIZZARD_CREDIT, armoryCharacterPath, armoryGuildPath, armoryOn, boardRanks, isArmoryMetric, isArmoryRegion, rankable, regionLabel } from "@/lib/armory";
+import { ARMORY_BOARDS, BLIZZARD_CREDIT, GEAR_VALUES_NOTE, armoryCharacterPath, armoryGuildPath, armoryOn, boardRanks, isArmoryMetric, isArmoryRegion, rankable, regionLabel } from "@/lib/armory";
 import { armoryStore } from "@/lib/armory-store";
 import { loadGuildDirectory } from "@/lib/armory-guilds";
 import { GUILD_GEAR_MIN_READ } from "@/lib/leaderboards";
@@ -36,14 +36,14 @@ export async function GET(request: Request) {
       if (directory.state !== "ready") return fail(503, "Guild gear rankings are temporarily unavailable.");
       const guilds = directory.rows.filter((g) => g.region === region && g.membersRead >= GUILD_GEAR_MIN_READ && rankable(g.averageItemLevel));
       const ranks = boardRanks(guilds, (g) => g.averageItemLevel);
-      return Response.json({ metric, region, armory: { credit: BLIZZARD_CREDIT, rows: guilds.map((g, index) => ({
+      return Response.json({ metric, region, armory: { credit: BLIZZARD_CREDIT, note: GEAR_VALUES_NOTE, rows: guilds.map((g, index) => ({
         rank: ranks[index]!.rank, href: armoryGuildPath(g.region, g.slug), name: g.name, value: g.averageItemLevel,
         meta: `${g.ruleset} · ${g.membersRead} members read`, fetchedAt: g.fetchedAt,
       })) } }, { headers: HEADERS });
     }
     const rows = (await armoryStore().board(ARMORY_BOARDS[metric].key, region, null, LIMIT)).filter((row) => rankable(row.value));
     const ranks = boardRanks(rows, (row) => row.value, (row) => row.rank);
-    return Response.json({ metric, region, armory: { credit: BLIZZARD_CREDIT, rows: rows.map((row, index) => ({
+    return Response.json({ metric, region, armory: { credit: BLIZZARD_CREDIT, ...(metric === "item-level" || metric === "gear-score" ? { note: GEAR_VALUES_NOTE } : {}), rows: rows.map((row, index) => ({
       rank: ranks[index]!.rank,
       name: `${row.name} ${row.surname}`,
       href: armoryCharacterPath(row.region, row.slug),

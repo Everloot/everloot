@@ -101,7 +101,7 @@ test("an object players named links its lore page, and the lore page links back"
   expect(page).toContain('href="/lore/300-copper-vein"');
   expect(page).toContain(READ("Copper Vein"));
   const back = await lore("300-copper-vein");
-  expect(back).toContain("In the Forever database");
+  expect(back).toContain("In WoW: Forever");
   expect(back).toContain('href="/database/objects/1731"');
   expect(back).toContain("See the object page");
 });
@@ -110,20 +110,20 @@ test("an object whose name the archive lacks, or that two archive pages share, l
   store.loadCorpus.mockResolvedValue(corpus(object(1731, "Tin Vein"), object(1732, "Twin Vein")));
   for (const id of ["1731", "1732"]) expect(await database("objects/[id]", "id", id), id).not.toContain('id="lore"');
   // The archive has Twin Vein twice: neither copy says which it is, so no copy links the object.
-  expect(await lore("305-twin-vein")).not.toContain("In the Forever database");
-  expect(await lore("306-twin-vein")).not.toContain("In the Forever database");
+  expect(await lore("305-twin-vein")).not.toContain("In WoW: Forever");
+  expect(await lore("306-twin-vein")).not.toContain("In WoW: Forever");
 });
 
 test("a name two objects share links nothing from either object, and the lore page links neither", async () => {
   store.loadCorpus.mockResolvedValue(corpus(object(1731, "Copper Vein"), object(1742, "Copper Vein")));
   expect(await database("objects/[id]", "id", "1731")).not.toContain('id="lore"');
   expect(await database("objects/[id]", "id", "1742")).not.toContain('id="lore"');
-  expect(await lore("300-copper-vein")).not.toContain("In the Forever database");
+  expect(await lore("300-copper-vein")).not.toContain("In WoW: Forever");
 });
 
 test("a name two kinds could claim under one archive type links nothing: an object and a faction both called Argent Dawn", async () => {
   store.loadCorpus.mockResolvedValue(corpus(object(1750, "Argent Dawn")));
-  expect(await lore("301-argent-dawn")).not.toContain("In the Forever database");
+  expect(await lore("301-argent-dawn")).not.toContain("In WoW: Forever");
   expect(await database("objects/[id]", "id", "1750")).not.toContain('id="lore"');
   expect(await database("factions/[id]", "id", "529-argent-dawn")).not.toContain('id="lore"');
 });
@@ -136,7 +136,7 @@ test("a vendor's lore page is its NPC's, under the same rule", async () => {
   // Two NPCs called Hogger: no vendor page and no NPC page links the lore page, and it links neither.
   expect(await database("vendors/[id]", "id", "90")).not.toContain('id="lore"');
   expect(await database("npcs/[id]", "id", "90")).not.toContain('id="lore"');
-  expect(await lore("310-hogger")).not.toContain("In the Forever database");
+  expect(await lore("310-hogger")).not.toContain("In WoW: Forever");
 });
 
 test("an instance links its lore page by the game files' name, and the lore page links back", async () => {
@@ -160,14 +160,14 @@ test("a zone links its lore page under the same rule, and the lore page links ba
 
 test("a zone whose name the archive has twice links nothing, and neither copy links it", async () => {
   expect(await database("zones/[zone]", "zone", "1429-elwynn-forest")).not.toContain('id="lore"');
-  for (const slug of ["312-elwynn-forest", "313-elwynn-forest"]) expect(await lore(slug), slug).not.toContain("In the Forever database");
+  for (const slug of ["312-elwynn-forest", "313-elwynn-forest"]) expect(await lore(slug), slug).not.toContain("In WoW: Forever");
 });
 
 test("a zone and an instance of one name: neither links the lore page, and it links neither", async () => {
   extra.instanceNamed = "Westfall";
   expect(await database("zones/[zone]", "zone", "1436-westfall")).not.toContain('id="lore"');
   expect(await database("instances/[instance]", "instance", "9999-westfall")).not.toContain('id="lore"');
-  expect(await lore("303-westfall")).not.toContain("In the Forever database");
+  expect(await lore("303-westfall")).not.toContain("In WoW: Forever");
   expect((await loreRobots("303-westfall")).index).toBe(false);
 });
 
@@ -181,7 +181,7 @@ test("a lore page links back, is indexed and is in the lore sitemap together, or
     "305-twin-vein", "306-twin-vein", "310-hogger", "312-elwynn-forest", "313-elwynn-forest", "314-twin-guard", "315-twin-guard",
     "309-shared-name", "4-return-to-sender", "100-zone-1",
   ]) {
-    const backlink = (await lore(slug)).includes("In the Forever database");
+    const backlink = (await lore(slug)).includes("In WoW: Forever");
     expect({ slug, indexed: (await loreRobots(slug)).index, listed: listed.has(`/lore/${slug}`) }).toEqual({ slug, indexed: backlink, listed: backlink });
     if (backlink) linked.push(slug);
   }
@@ -192,11 +192,11 @@ test("a lore page links back, is indexed and is in the lore sitemap together, or
 
 test("a zone's lore page links back to the zone page", async () => {
   const back = await lore("303-westfall");
-  expect(back).toContain("In the Forever database");
+  expect(back).toContain("In WoW: Forever");
   expect(back).toContain('href="/database/zones/1436-westfall"');
   expect(back).toContain("See the zone page");
   // A zone-typed page named for no zone has no link.
-  expect(await lore("100-zone-1")).not.toContain("In the Forever database");
+  expect(await lore("100-zone-1")).not.toContain("In WoW: Forever");
 });
 
 test("a faction links its lore page, and the lore page links back", async () => {
@@ -240,7 +240,7 @@ test("an item shown by its Warcraft Wiki name links its lore page; the lore page
   expect(page).toContain(READ("Worn Shortsword"));
   // No archive page of that name under the item type (Copper Ore is only in the real archive).
   expect(await database("items/[id]", "id", "2770")).not.toContain('id="lore"');
-  expect(await lore("304-worn-shortsword")).not.toContain("In the Forever database");
+  expect(await lore("304-worn-shortsword")).not.toContain("In WoW: Forever");
   // Once three installs name item 25 the same, both directions link.
   store.loadCorpus.mockResolvedValue(corpus(installs.map((installId) => ({ kind: "item_seen", installId, itemId: 25, name: "Worn Shortsword" }))));
   expect(await database("items/[id]", "id", "25")).toContain('href="/lore/304-worn-shortsword"');

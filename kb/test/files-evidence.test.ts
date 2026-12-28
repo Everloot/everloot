@@ -64,6 +64,8 @@ test("buildFilesIndex: one fact per thing, ids and facts only, the build stamped
     { kind: "talent", name: "Synthetic Blast", claim: "Synthetic Blast: a Priest talent in the Holy tree, up to 2 ranks, in the game files.", url: "https://everloot.app/tools/talents/priest" },
   ]);
   expect(buildFilesIndex({})).toEqual({ build: "", extractedAt: null, facts: [], zones: {}, instances: [] });
+  // Every boss name once, the repeat per difficulty folded: the question eval resolves boss names against it.
+  expect(index.bosses).toEqual(["Synthetic Warden", "Synthetic Stockade"]);
 });
 
 test("filesEvidence: whole-word mentions, longest names first, one per thing, labelled and credited; nothing for an empty index", () => {
