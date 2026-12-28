@@ -63,6 +63,7 @@ modules\sales_history.lua
 modules\sell_presets.lua
 modules\auctiontab.lua
 modules\gph.lua
+modules\farm.lua
 modules\conveniences.lua
 modules\target_range.lua
 modules\dungeon_recording.lua

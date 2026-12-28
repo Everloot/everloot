@@ -139,11 +139,18 @@ SlashCmdList.EVERLOOT('gph start')
 assert(said('resumed') and s.runningSince == now)
 now = now + 60
 
--- A reload pauses the clock and resumes the session; the time away is not counted.
+-- A reload pauses the clock and resumes the session within 30 minutes; the time away is not counted.
 fire('PLAYER_LOGOUT')
-now = now + 3600
+now = now + G.AWAY_SECONDS
 Everloot:InitModules()
 assert(EverlootDB.gph.current.runningSince == now and G.Elapsed(EverlootDB.gph.current) == 1860, 'logout time is not counted')
+-- Away longer: the session waits, paused, until the player resumes it (farm_contract.py has the rest).
+fire('PLAYER_LOGOUT')
+now = now + G.AWAY_SECONDS + 1
+Everloot:InitModules()
+assert(EverlootDB.gph.current.waiting and EverlootDB.gph.current.runningSince == nil and said('waits, because you were away'))
+SlashCmdList.EVERLOOT('gph start')
+assert(EverlootDB.gph.current.runningSince == now and EverlootDB.gph.current.waiting == nil)
 -- A crash (no logout) leaves the session paused, never counting unknown time.
 EverlootDB.gph.current.runningSince = now - 999
 EverlootDB.gph.current.elapsed = 1860

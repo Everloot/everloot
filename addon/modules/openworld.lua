@@ -820,6 +820,11 @@ local function lootCapture(_, isFromItem)
   local okContext, inMapId, inEncounterId = pcall(instanceContext)
   if not okContext then inMapId, inEncounterId = nil, nil end
   for guid, group in pairs(groups) do
+    -- The farm helper keeps its own list of the player's ore and herb spots. It gets two values and never the row, so
+    -- what is recorded below is the same with it on, off or failing.
+    if group.sourceObjectId and cast and (cast.gatherKind == "ore" or cast.gatherKind == "herb") and E.Farm then
+      pcall(E.Farm.Gathered, cast.gatherKind, cast.name)
+    end
     local lootType = lootTypeOf(group, cast)
     -- Windows from before the type existed were keyed by the GUID alone, and were kill or gathering windows.
     local skip = EverlootDB.lootSources[guid .. ":" .. lootType]

@@ -242,6 +242,7 @@ local defaults = {
   records = {},
 }
 defaults.toggles.worldpvp = true
+defaults.toggles.farm = true
 
 -- Kinds this addon no longer records, because Blizzard's character API supplies them to everloot.app
 -- (docs/design/specs/2026-11-17-blizzard-api-first.md). Any left in the saved file are deleted at load, with the

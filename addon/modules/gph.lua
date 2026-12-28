@@ -14,6 +14,7 @@ G.MAX_ITEMS = 200  -- distinct items one session counts
 G.MAX_ZONES = 10   -- zones one session names
 G.AH_CUT = 0.05    -- the faction houses' cut, as the site's calculator took it
 G.TOP = 5          -- items the window lists
+G.AWAY_SECONDS = 1800  -- away longer than this (or for an unknown time), an open session waits instead of resuming
 
 local panel
 local merchantOpen, lootOpen = false, false
@@ -40,6 +41,15 @@ local function current()
   return session
 end
 G.Current = current
+
+--- The open session that belongs to another character, as { character, realm }, or nil. `unknown` is true while the
+--- game has not said yet who this character is.
+function G.OtherOwner()
+  local db = EverlootDB and EverlootDB.gph
+  local session = type(db) == "table" and db.current or nil
+  if not session or current() then return nil end
+  return { character = session.character, realm = session.realm, unknown = ownerKey == nil }
+end
 
 local function playerMoney()
   if not GetMoney then return nil end
@@ -196,15 +206,24 @@ local function running()
   return s and s.runningSince and s or nil
 end
 
+--- True once the session holds as many kinds of items as it can count: a new kind is left out of the total.
+function G.AtItemLimit(s)
+  return (s.distinct or 0) >= G.MAX_ITEMS
+end
+
 local function addItem(itemId, count)
   local s = running()
   if not s or count < 1 then return end
-  if not s.counts[itemId] then
-    if s.distinct >= G.MAX_ITEMS then return end
+  if s.counts[itemId] then
+    s.counts[itemId] = s.counts[itemId] + count
+  elseif not G.AtItemLimit(s) then
     s.distinct = s.distinct + 1
-    s.counts[itemId] = 0
+    s.counts[itemId] = count
   end
-  s.counts[itemId] = s.counts[itemId] + count
+  if G.AtItemLimit(s) and not s.limitTold then
+    s.limitTold = true
+    say(string.format("this session holds %d kinds of items, the most it can count. New kinds are no longer counted, so the total may be too low.", G.MAX_ITEMS))
+  end
 end
 
 local function addMoney(kind, copper)
@@ -220,8 +239,29 @@ local function pause(s)
 end
 
 local function resume(s)
+  s.waiting, s.leftAt, s.resumeOnLogin = nil, nil, nil
   s.runningSince = time()
   lastMoney = playerMoney()
+end
+
+-- Unix time of a "2026-10-20T10:00:00Z" text, or nil.
+local function unixTime(iso)
+  if type(iso) ~= "string" then return nil end
+  local y, m, d, hh, mm, ss = iso:match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)Z$")
+  if not y then return nil end
+  y, m, d = tonumber(y), tonumber(m), tonumber(d)
+  -- Days since 1970-01-01, counting years from March so a leap day ends one.
+  if m <= 2 then y, m = y - 1, m + 12 end
+  local days = 365 * y + math.floor(y / 4) - math.floor(y / 100) + math.floor(y / 400) + math.floor((153 * (m - 3) + 2) / 5) + d - 719469
+  return days * 86400 + hh * 3600 + mm * 60 + ss
+end
+
+-- When a session that waits ended: the moment the player left. Where nothing noted that moment (a crash, or a
+-- session saved by an older version), the last moment it is known to have been open.
+local function leftMoment(s)
+  if s.leftAt then return s.leftAt end
+  local started = unixTime(s.startedAt)
+  return started and started + (s.elapsed or 0) or nil
 end
 
 --- Close the session into the saved history: items frozen with the value and source they had now.
@@ -234,9 +274,10 @@ local function finish()
   for _, item in ipairs(sum.items) do
     items[#items + 1] = { itemId = item[1], count = item[2], unit = item[3], source = item[4] }
   end
+  local ended = s.waiting and leftMoment(s) or nil
   local saved = {
     v = 1, characterKey = s.characterKey, character = s.character, realm = s.realm, zone = s.zone, zones = s.zones,
-    startedAt = s.startedAt, endedAt = date("!%Y-%m-%dT%H:%M:%SZ"), seconds = sum.seconds,
+    startedAt = s.startedAt, endedAt = date("!%Y-%m-%dT%H:%M:%SZ", ended), seconds = sum.seconds,
     money = s.money, items = items, itemValue = sum.itemValue, total = sum.total, perHour = sum.perHour,
     cut = db.cut and G.AH_CUT or 0,
   }
@@ -274,6 +315,12 @@ function G.Lines()
       sum.sources.market, sum.sources.scan, sum.sources.vendor, sum.sources.none),
     string.format("Money looted %s, quests %s", E.Coins(s.money.loot), E.Coins(s.money.quest)),
   }
+  if s.waiting then
+    table.insert(lines, 2, "Waiting since you were away. Resume continues it, Stop saves it as of when you left.")
+  end
+  if G.AtItemLimit(s) then
+    lines[#lines + 1] = "New kinds of items are no longer counted; the total may be too low."
+  end
   if s.money.vendor > 0 then
     lines[#lines + 1] = "Sold to vendors " .. E.Coins(s.money.vendor) .. " (already in the item values)"
   end
@@ -300,7 +347,7 @@ local function buildPanel()
   if not ok or not frame then ok, frame = pcall(CreateFrame, "Frame", "EverlootGphFrame", UIParent) end
   if not ok or not frame then return nil end
   local built = pcall(function()
-    frame:SetSize(320, 230)
+    frame:SetSize(320, 270)
     frame:SetPoint("CENTER")
     frame:SetMovable(true)
     frame:EnableMouse(true)
@@ -357,36 +404,57 @@ local function show()
   refresh()
 end
 
---- /everloot gph [start | pause | stop | reset | show | hide | cut on|off | history]
+local function otherOwnerText()
+  say("switch to the character that started the farming session to manage it.")
+end
+
+--- Begins a session, or resumes the open one, and opens no window. False when the open one is another character's.
+function G.Start()
+  local db, s = data(), current()
+  if db.current and not s then otherOwnerText(); return false end
+  if s and s.runningSince then say("gold per hour is already running.")
+  elseif s then resume(s); say("gold per hour resumed.")
+  else
+    db.current = newSession()
+    lastMoney = playerMoney()
+    say("gold per hour started. /everloot gph pause, stop or reset.")
+  end
+  refresh()
+  return true
+end
+
+--- Saves the open session and opens no window. Returns the saved session, or nil when there was none to save.
+function G.Stop()
+  if data().current and not current() then otherOwnerText(); return nil end
+  local saved = finish()
+  if saved then
+    say(string.format("session saved: %s in %s, %s/hour over %s. Your sessions stay in this file; nothing is uploaded.",
+      E.Coins(saved.total), saved.zone or "?", E.Coins(saved.perHour), clock(saved.seconds)))
+  else say("no session to stop.") end
+  refresh()
+  return saved
+end
+
+--- /everloot gph [start | pause | stop | reset | show | hide | cut on|off | history | farm]
 function E.GphCommand(arg)
   local word = (arg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   local db = data()
   local s = current()
   if word == "" or word == "show" then return show() end
   if word == "hide" then if panel then panel:Hide() end return end
+  if word == "farm" and E.Farm then return E.Farm.Toggle() end
   if db.current and not s and (word == "start" or word == "resume" or word == "stop" or word == "reset" or word == "pause") then
-    return say("switch to the character that started the farming session to manage it.")
+    return otherOwnerText()
   end
   if word == "start" or word == "resume" then
-    if s and s.runningSince then say("gold per hour is already running.")
-    elseif s then resume(s); say("gold per hour resumed.")
-    else
-      db.current = newSession()
-      lastMoney = playerMoney()
-      say("gold per hour started. /everloot gph pause, stop or reset.")
-    end
+    G.Start()
     show()
   elseif word == "pause" then
     if s and s.runningSince then pause(s); say("gold per hour paused. /everloot gph start resumes.")
     else say("no running session to pause.") end
     refresh()
   elseif word == "stop" then
-    local saved = finish()
-    if saved then
-      say(string.format("session saved: %s in %s, %s/hour over %s. Your sessions stay in this file; nothing is uploaded.",
-        E.Coins(saved.total), saved.zone or "?", E.Coins(saved.perHour), clock(saved.seconds)))
-    else say("no session to stop.") end
-    refresh()
+    G.Stop()
   elseif word == "reset" then
     db.current = nil
     say("session discarded, nothing saved.")
@@ -402,21 +470,28 @@ function E.GphCommand(arg)
       print(string.format("  %s  %s  %s  %s/hour  %s", h.startedAt:sub(1, 10), h.zone or "?", clock(h.seconds), E.Coins(h.perHour), E.Coins(h.total)))
     end
   else
-    say("gold per hour: /everloot gph start | pause | stop | reset | show | hide | cut on|off | history")
+    say("gold per hour: /everloot gph start | pause | stop | reset | show | hide | cut on|off | history | farm")
   end
 end
 
 local function resumeSavedSession()
   local s = current()
   if not s then return end
-  if s.resumeOnLogin then
-    s.resumeOnLogin = nil
-    s.runningSince = time()
-  elseif s.runningSince then
-    -- The game closed without a logout: the time since is unknown, so the session waits, paused.
-    s.runningSince = nil
-    say("your gold per hour session was paused when the game closed. /everloot gph start resumes it.")
+  if s.waiting then return end
+  local away = s.leftAt and time() - s.leftAt
+  if away and away >= 0 and away <= G.AWAY_SECONDS then
+    -- A reload or a short break: a running session goes on, a paused one stays paused.
+    if s.resumeOnLogin then s.runningSince = time() end
+    s.resumeOnLogin, s.leftAt = nil, nil
+    return
   end
+  -- Away too long, or for an unknown time (the game closed without a logout, or an older version saved the
+  -- session): it waits, paused, until the player continues or saves it.
+  local crashed = s.runningSince ~= nil
+  s.leftAt = s.leftAt or s.runningSince
+  s.runningSince, s.resumeOnLogin, s.waiting = nil, nil, true
+  say((crashed and "your gold per hour session was paused when the game closed." or "your gold per hour session waits, because you were away.")
+    .. " /everloot gph start resumes it, /everloot gph stop saves it as of when you left.")
 end
 
 local function onEvent(event, ...)
@@ -429,9 +504,12 @@ local function onEvent(event, ...)
     return
   end
   if event == "PLAYER_LOGOUT" then
-    -- A reload or logout pauses the clock; the session resumes when the player is back.
+    -- A reload or logout pauses the clock and notes the time; resumeSavedSession decides when the player is back.
     local s = current()
-    if s and s.runningSince then pause(s); s.resumeOnLogin = true end
+    if s and not s.waiting then
+      if s.runningSince then pause(s); s.resumeOnLogin = true end
+      s.leftAt = time()
+    end
     return
   end
   if event == "MERCHANT_SHOW" then merchantOpen = true; return end
