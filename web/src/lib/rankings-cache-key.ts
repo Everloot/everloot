@@ -17,7 +17,10 @@ export const rankingsPath = (pathname: string): boolean => pathname === "/rankin
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-/** A calendar day written YYYY-MM-DD, the way a census week's start is. */
+/**
+ * A calendar day written YYYY-MM-DD, the way a census week's start is. Which weeks are stored is not known here: for a
+ * day that is none, the page marks its answer and the Worker does not store it (app/rankings/[slug]/page.tsx).
+ */
 function isDay(v: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
   const t = Date.parse(`${v}T00:00:00Z`);
