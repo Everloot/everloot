@@ -136,8 +136,11 @@ local function match(view, wanted, held)
   for _, names in pairs(EverlootDB and type(EverlootDB.scanNames) == "table" and EverlootDB.scanNames or {}) do
     if type(names) == "table" then for id, name in pairs(names) do try(id, name) end end
   end
-  local scan = E:OwnScan(view.realm, nil, true)
-  for id, name in pairs(scan and type(scan.names) == "table" and scan.names or {}) do try(id, name) end
+  -- An item's name is the same in every house, so a scan with no recorded house counts here too. It gives no price.
+  for _, labelled in ipairs({ false, true }) do
+    local scan = E:OwnScan(view.realm, nil, true, labelled)
+    for id, name in pairs(scan and type(scan.names) == "table" and scan.names or {}) do try(id, name) end
+  end
   for id in pairs(held or {}) do check(id) end
   return found
 end

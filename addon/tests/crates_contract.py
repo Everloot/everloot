@@ -212,6 +212,14 @@ eq(first().bundles[1].id, 1)
 local own = E.OwnScan
 E.OwnScan = function() return { at = 1, names = { [5] = 'Test Root' }, prices = {} } end
 eq(first().bundles[1].why, 'More than one item has this name', "this character's scan names another item"); E.OwnScan = own
+-- The real reader: a scan kept on this character whose auction house was not recorded still names the second item.
+do
+  local kept, live, current = E.LocalAuctionScan, E.LiveRealm, E.CurrentRealm
+  E.LiveRealm, E.CurrentRealm = function() return nil end, function() return 'Forever' end
+  E.LocalAuctionScan = function() return { at = 1, names = { [5] = 'Test Root' }, items = {} } end
+  eq(first().bundles[1].why, 'More than one item has this name', 'a scan with no recorded house names another item')
+  E.LocalAuctionScan, E.LiveRealm, E.CurrentRealm = kept, live, current
+end
 eq(first().bundles[1].id, 1)
 -- Only one of the two Dark Iron Ores has been seen, either one: still no price.
 for _, id in ipairs({ 11099, 11370 }) do
