@@ -26,8 +26,10 @@ end
 
 -- The player's own scan row for an item: { id, auctions, quantity, min, value, seenAt }.
 local function ownPrice(id, from)
-  local scan = from.scan
+  local scan, mine = from.scan, from.mine
   local row = scan and scan.items and scan.items[id]
+  -- The character's own newer full scan takes the place of the older one; a search made since then stays.
+  if mine and not (row and row[6] and row[6] > mine.at) then scan, row = mine, mine.items[id] end
   -- Only this house's own prices: a scan whose house was not recorded could be another one's.
   if not row or not (row[6] or scan.house == from.house) then return nil end
   local value, partial = whole(row[5]) and row[5], scan.partial and not row[6]
@@ -58,7 +60,7 @@ end
 --- answers, as in the rest of the addon: the file is dated to the day, so an own price counts from that day on, and an
 --- older own price never takes the place of a newer one that is thin or old. A lowest price only answers when neither
 --- has more. None at all while the file is still being checked, as nothing says yet which of the two is newer.
---- `from` is { house, cut, now, today, scan, file, asOf, checking }.
+--- `from` is { house, cut, now, today, scan, mine, file, asOf, checking }.
 function S.Price(id, from)
   if not from.house or from.checking then return nil end
   local own, public = ownPrice(id, from), filePrice(id, from)
@@ -138,6 +140,17 @@ function S.Build(kind, own, from)
   return list
 end
 
+-- The full scan kept on this character, when it is of this house and newer than the full scan in `scan`, else nil. A scan
+-- is kept there when the game did not name its market. Its key is made from the character's GUID, which holds the server
+-- id, so it is this character's own auction house whatever name the market goes by now.
+local function newerOwnScan(house, scan)
+  local mine = E:LocalAuctionScan(house)
+  if not mine or mine.house ~= house then return nil end
+  local at = scan and scan.house == house and not scan.seenOnly and (scan.scanAt or scan.at)
+  if at and at >= mine.at then return nil end
+  return mine
+end
+
 local kept, keptKey  -- the last list and what it was made from
 
 --- The list for now, made again only when a price, the player's own spots or `kind` changed, or an hour passed.
@@ -148,18 +161,19 @@ function S.View(kind, spots, spotsKey)
   -- CurrentAuctionMarket() gives the realm remembered from before, or none. Wait for the file instead.
   local market = house and not E.LiveRealm() and E.ForeverAuctionMarket()
   if market and E:PriceFile(market, house).status == "verifying" then realm = market end
-  -- Without a realm this is the full scan kept on the character, of this house only. It was kept there because the game
-  -- did not say which market it was, so once the regional market answers it is left out, however new it is.
+  -- The scan saved under this market's own name. One saved under another name, such as a realm remembered from before,
+  -- is never mixed in.
   local scan = house and E:OwnScan(realm, house) or nil
+  local mine = house and newerOwnScan(house, scan) or nil
   local file = E:PriceFile(realm, house)
   local now = time()
   local key = table.concat({ tostring(kind), tostring(spotsKey), tostring(realm), tostring(house),
-    tostring(scan and scan.scanId), tostring(scan and scan.at), tostring(scan and scan.partial),
+    tostring(scan and scan.scanId), tostring(scan and scan.at), tostring(scan and scan.partial), tostring(mine and mine.at),
     tostring(E.AuctionSeen and E.AuctionSeen.revision), tostring(file.status), tostring(file.asOf), math.floor(now / 3600) }, "|")
   if key ~= keptKey then
     local from = {
       house = house, cut = E.SellCheck and E.SellCheck.Cut(house) or 0.05, now = now,
-      today = E.DayNumber(date("!%Y-%m-%d")), scan = scan, asOf = file.asOf,
+      today = E.DayNumber(date("!%Y-%m-%d")), scan = scan, mine = mine, asOf = file.asOf,
       checking = house and file.status == "verifying" or false,
     }
     if file.status == "ready" then from.file = function(id) return E:CommunityPrice(realm, id, house) end end

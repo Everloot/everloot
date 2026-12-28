@@ -18,7 +18,7 @@ ADDON = {
     "E.LiveRealm", "E.ForeverAuctionMarket", "E.AuctionSeen",
     "E.AuctionSeen.revision", "E.SellCheck", "E.SellCheck.Cut", "E.Readable", "E.ShortDay", "E.ListedCount", "E.Coins", "E.GatherSkill",
 }
-METHODS = {"E:MarketHouse", "E:OwnScan", "E:PriceFile", "E:CommunityPrice", "name:gsub"}
+METHODS = {"E:MarketHouse", "E:OwnScan", "E:LocalAuctionScan", "E:PriceFile", "E:CommunityPrice", "name:gsub"}
 LUA = {"type", "pcall", "ipairs", "pairs", "tostring", "time", "date"}
 
 
@@ -151,7 +151,7 @@ function order(...)
   end
 end
 """ % timegm((2026, 12, 28, 10, 0, 0))
-EXTRA = ("modules/gather_zones.lua", "modules/farm_suggest.lua", "modules/farm.lua", "modules/openworld.lua")
+EXTRA = ("modules/auction_seen.lua", "modules/gather_zones.lua", "modules/farm_suggest.lua", "modules/farm.lua", "modules/openworld.lua")
 
 
 def world(saved: str = "nil", api: str = ""):
@@ -362,10 +362,6 @@ EverlootPricesDB.realms = { ['forever us pvp|alliance'] = EverlootPricesDB.realm
 assert(Everloot.LiveRealm() == nil and Everloot.ForeverAuctionMarket() == 'Forever US PvP')
 """
 REMEMBERED = "EverlootDB.realmNames = { ['4242'] = 'Forever' }; ownScan('Alliance', 60, { { 2770, 9, 40, 90, 900 }, { 2771, 9, 40, 90, 100 } })\n"
-LOCAL = r"""
-EverlootDB.localAuctionScans = { [Everloot.CharacterKey()] = { Alliance = { full = { at = now - 60, house = 'Alliance',
-  items = { [2770] = { 2770, 9, 40, 90, 900 }, [2771] = { 2771, 9, 40, 90, 100 } } } } } }
-"""
 PASSED = r"""
 order('Tin Ore > sells for ' .. Everloot.Coins(475), 'Price file, Dec 28', 'Copper Ore > sells for ' .. Everloot.Coins(95), 'Price file, Dec 28')
 hasNot('Your scan')
@@ -379,35 +375,100 @@ lua.execute(REGIONAL + WAITING + PASSED)
 lua = world(api=HIDDEN)
 lua.execute(REGIONAL + "breakFile()" + WAITING + "note('No prices yet'); has('Copper Ore > no price yet')")
 
-# A scan saved under that same market and house is compared with the file by day, in both directions: a newer file wins
-# over an older scan, and a scan of the same or a later day wins over the file. The other house's scan never answers.
-SCANNED = "ownScan('%s', %d, { { 2770, 9, 40, 90, 900 }, { 2771, 9, 40, 90, 100 } }, 'Forever US PvP')\n"
-LATER = REGIONAL.replace("2026-12-28", "2026-12-27")
-for scan, prices, answer in (
-    (SCANNED % ("Alliance", 86400 + 60), REGIONAL, PASSED),
-    (SCANNED % ("Alliance", 60), REGIONAL, OWN),
-    (SCANNED % ("Alliance", 60), LATER, OWN),
-    (SCANNED % ("Horde", 60), REGIONAL, PASSED),
-):
-    lua = world(api=HIDDEN)
-    lua.execute(scan + prices + WAITING + answer)
+# Every way the market's name can change, with the newer of the own scan and the file answering in both directions. An own
+# scan is saved under the market's name, or on the character when the game did not name the market. The character's key is
+# made from its GUID, which holds the server id, so that scan is always of its own market. The other house, a scan with no
+# house and another character's scan never answer.
+def kept(age, house="Alliance", key="Everloot.CharacterKey()", copper=900, tin=100):
+    named = f"house = '{house}'," if house != "unknown" else ""
+    return f"""
+EverlootDB.localAuctionScans = {{ [{key}] = {{ {house} = {{ full = {{ at = now - {age}, {named}
+  items = {{ [2770] = {{ 2770, 9, 40, {copper}, {copper} }}, [2771] = {{ 2771, 9, 40, {tin}, {tin} }} }} }} }} }} }}
+"""
 
-# The exception: a scan that cannot be matched to that market. One kept on the character was saved because the game did
-# not say which market it was, and one under a realm name remembered from before belongs to that name. Neither is mixed
-# with the regional market, however new it is (prices.lua keeps the same rule for every price in the addon), so the
-# checked file answers. Without a usable file no market is chosen, and the scan answers for its own house.
-for scan in (REMEMBERED, LOCAL):
+
+def saved(age, house="Alliance", market="Forever US PvP", copper=900, tin=100):
+    return f"ownScan('{house}', {age}, {{ {{ 2770, 9, 40, {copper}, {copper} }}, {{ 2771, 9, 40, {tin}, {tin} }} }}, '{market}')\n"
+
+
+NEW, OLD, OTHER = 60, 86400 + 60, dict(copper=7, tin=8)
+LATER = REGIONAL.replace("2026-12-28", "2026-12-27")
+for scans, newest in (
+    (saved(NEW), True), (saved(OLD), False), (saved(NEW, "Horde"), False),
+    (kept(NEW), True), (kept(OLD), False), (kept(NEW, "Horde"), False), (kept(NEW, "unknown"), False),
+    (kept(NEW, key="'0badc0de'"), False),
+    # Both kinds of scan: the newer one is the own scan.
+    (saved(OLD, **OTHER) + kept(NEW), True), (saved(NEW) + kept(120, **OTHER), True),
+):
+    # The regional file becomes ready, on the scan's day and a day before it.
     lua = world(api=HIDDEN)
-    lua.execute(scan + REGIONAL + WAITING + PASSED)
+    lua.execute(scans + REGIONAL + WAITING + (OWN if newest else PASSED))
+    if newest:
+        lua = world(api=HIDDEN)
+        lua.execute(scans + LATER + WAITING + OWN)
+        # The file fails its check, or there is none.
+        lua = world(api=HIDDEN)
+        lua.execute(scans + REGIONAL + "breakFile()" + WAITING + OWN)
+        lua = world(api=HIDDEN)
+        lua.execute(scans + "open()" + OWN)
+
+# The game names the realm: from the start, and between two looks at the list. The realm's own file and scans count then.
+NAMED = r"""
+priceFile('alliance', '2026-12-28', '2770,100,90,100,40,2026-12-28,3;2771,500,390,400,40,2026-12-28,3' .. string.rep(';9,1,1,1,1,2026-12-27,3', 40000))
+"""
+for scans, newest in ((kept(NEW), True), (kept(OLD), False), (kept(NEW, "Horde"), False),
+                      (saved(OLD, market="Forever", **OTHER) + kept(NEW), True)):
+    lua = world()
+    lua.execute(scans + NAMED + WAITING + (OWN if newest else PASSED))
+    lua = world(api="NAMED_REALM = GetRealmName\n" + HIDDEN)
+    lua.execute(scans + REGIONAL + WAITING + (OWN if newest else PASSED) + r"""
+GetRealmName = NAMED_REALM; assert(Everloot.LiveRealm() == 'Forever')
+EverlootPricesDB.realms['forever|alliance'] = EverlootPricesDB.realms['forever us pvp|alliance']; Everloot:ResetPrices()
+Everloot.Farm.Refresh(true)
+""" + WAITING.replace("open()", "") + (OWN if newest else PASSED))
+
+# A search made after the kept scan stays for its item; an older one gives way to the scan.
+for age, copper in ((30, 285), (90, 855)):
     lua = world(api=HIDDEN)
-    lua.execute(scan + REGIONAL + "breakFile()" + WAITING + OWN)
+    lua.execute(kept(NEW) + REGIONAL + f"""
+EverlootDB.seenAuctions = {{ ['Forever US PvP'] = {{ Alliance = {{ [2770] = {{ 2770, 9, 40, 300, 300, now - {age} }} }} }} }}
+""" + WAITING + f"has('Copper Ore > sells for ' .. Everloot.Coins({copper})); has('Tin Ore > sells for ' .. Everloot.Coins(95))")
+
+# A newer scan that recorded no house gives no price, and does not hide this house's own scan either.
+lua = world(api=HIDDEN)
+lua.execute(kept(NEW) + saved(30, **OTHER) + r"""
+EverlootDB.lastScans = EverlootDB.lastScans or {}
+EverlootDB.lastScans['Forever US PvP'] = EverlootDB.houseScans['Forever US PvP'].Alliance; EverlootDB.houseScans = nil
+for _, row in ipairs(EverlootDB.records.auction_snapshot) do row.house = nil end
+""" + REGIONAL + WAITING + OWN)
+
+# A scan made while the list is open changes it at once.
+lua = world(api=HIDDEN)
+lua.execute(REGIONAL + WAITING + PASSED + kept(NEW) + "Everloot.Farm.Refresh(true)" + OWN)
+
+# The exception: a scan saved under a realm name remembered from before. That name is another market key, and nothing says
+# the regional market is the same one, so the two are never mixed, however new the scan is. Once the file is ready it
+# answers; without a usable file the remembered realm is the market again and its scan answers.
+lua = world(api=HIDDEN)
+lua.execute(REMEMBERED + REGIONAL + WAITING + PASSED)
+lua = world(api=HIDDEN)
+lua.execute(REMEMBERED + REGIONAL + "breakFile()" + WAITING + OWN)
+lua = world(api=HIDDEN)
+lua.execute(REMEMBERED + "open()" + OWN)
+# The same the other way round: a scan saved under the regional market does not answer for a realm the game names.
+lua = world()
+lua.execute(saved(NEW) + NAMED + WAITING + PASSED)
+# The character's own newer scan still answers beside it.
+lua = world(api=HIDDEN)
+lua.execute(REMEMBERED.replace("60,", "120,").replace("900", "7") + kept(NEW) + REGIONAL + WAITING + OWN)
+
 # With no realm name and no price file, a full scan kept on the character answers when its house is known, and only then.
 lua = world(api=HIDDEN)
-lua.execute(LOCAL + "assert(Everloot.CurrentAuctionMarket() == nil); open()" + OWN)
+lua.execute(kept(NEW) + "assert(Everloot.CurrentAuctionMarket() == nil); open()" + OWN)
 lua = world(api=HIDDEN)
-lua.execute(LOCAL.replace("Alliance = {", "Horde = {").replace("'Alliance'", "'Horde'") + "open(); note('No prices yet'); hasNot('sells for')")
+lua.execute(kept(NEW, "Horde") + "open(); note('No prices yet'); hasNot('sells for')")
 lua = world(api=HIDDEN)
-lua.execute(LOCAL.replace("Alliance = {", "unknown = {").replace("house = 'Alliance',", "") + "open(); note('No prices yet'); hasNot('sells for')")
+lua.execute(kept(NEW, "unknown") + "open(); note('No prices yet'); hasNot('sells for')")
 
 # --- The skill: the character's own, only where the game gives it.
 SKILLS = r"""
