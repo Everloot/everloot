@@ -189,11 +189,11 @@ test("a card ranks US and EU together, each row wearing its region chip; an old 
 test("one progression rule: no raid board from agreed kills, and the ladders' start said once before December 9", async () => {
   vi.stubEnv("EVERLOOT_GUILDS", "1");
   const before = section(await hub(), "guilds");
-  expect(before.split("Progression ladders start December 9.")).toHaveLength(2);
+  expect(before.split("Progression ladders start Dec 9.")).toHaveLength(2);
   ladder.open = true;
   ladder.rows = [kill("Danish Vanguard", "Nightslayer", 3)];
   const guilds = section(await hub(), "guilds");
-  expect(guilds).not.toContain("Progression ladders start December 9.");
+  expect(guilds).not.toContain("Progression ladders start Dec 9.");
   // The two-install ladder is no board of its own any more.
   expect(guilds).not.toContain(`href="${guildPath("Nightslayer", "Danish Vanguard")}"`);
   expect(guilds).not.toContain("board-raids");

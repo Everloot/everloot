@@ -6,6 +6,7 @@ import { pageMetadata } from "@/lib/seo";
 import { REPO_URL } from "@/lib/source";
 import { trailFor } from "@/lib/breadcrumbs";
 import { Card, Container, EmptyState, Entry, EntryList, Explainer, PageHeader, SectionHeading } from "@/components/ui";
+import { utcDay, utcStamp } from "@/lib/time";
 
 export const metadata: Metadata = pageMetadata({
   title: "WoW Forever Addons and Open-Source Projects",
@@ -17,9 +18,9 @@ export const dynamic = "force-dynamic";
 const EXT = "noopener noreferrer nofollow";
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const day = (iso: string) => iso.slice(0, 10);
+const day = (iso: string) => utcDay(iso) ?? iso;
 const refreshed = (iso: string | null) =>
-  iso ? `GitHub facts refreshed ${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : "GitHub facts not refreshed yet";
+  iso ? `GitHub facts refreshed ${utcStamp(iso)}` : "GitHub facts not refreshed yet";
 
 const BADGE_LABEL: Record<BadgeId, string> = {
   "forever-ready": "Forever-ready",

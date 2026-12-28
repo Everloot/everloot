@@ -205,7 +205,7 @@ test("/wow-forever quotes only the source, shows the checked-on date and links t
   const { LAUNCH } = await import("@/data/wow-forever");
   const html = renderToStaticMarkup(await Page());
   expect(visible(html)).toContain(`“${LAUNCH.quote}”`);
-  expect(visible(html)).toContain("Checked on October 17, 2026");
+  expect(visible(html)).toContain("Checked on Oct 17, 2026");
   expect(html).toContain(`href="${LAUNCH.sourceUrl}"`);
   expect(visible(html)).toContain("What is WoW: Forever?");
   expect(visible(html)).toContain("When did WoW: Forever launch?");
@@ -215,7 +215,9 @@ test("/wow-forever quotes only the source, shows the checked-on date and links t
 
 test("the launch source and date agree with the curated lore row", () => {
   const yaml = readFileSync(new URL("../../../kb/curated/forever.yaml", import.meta.url), "utf8");
-  return import("@/data/wow-forever").then(({ LAUNCH, longDate }) => {
+  return import("@/data/wow-forever").then(({ LAUNCH }) => {
+    // The sources spell the month out; the site does not.
+    const longDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
     expect(yaml).toContain(`source_url: ${LAUNCH.sourceUrl}`);
     expect(yaml).toContain(longDate(LAUNCH.date));
     expect(LAUNCH.quote).toContain(longDate(LAUNCH.date));
@@ -228,7 +230,7 @@ test("/wow-forever shows Blizzard's race and class tables with the new combinati
   const html = renderToStaticMarkup(await Page());
   expect(visible(html)).toContain("Which races and classes can you play?");
   expect(html).toContain(`href="${RACES.sourceUrl}"`);
-  expect(visible(html)).toContain("published September 22, 2026");
+  expect(visible(html)).toContain("published Sep 22, 2026");
   const races = html.slice(html.indexOf('aria-labelledby="races"'), html.indexOf('aria-labelledby="latest"'));
   // Per faction: who can be what, then the racial traits.
   expect(races.match(/<table/g)).toHaveLength(4);

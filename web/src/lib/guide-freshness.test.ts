@@ -71,8 +71,8 @@ describe("guideFreshness", () => {
     expect(guideFreshness(guide(), tree("1.0.0.1"), changes([]), "2026-12-18")).toMatchObject({ state: "current", reasons: [] });
     const due = guideFreshness(guide(), tree("1.0.0.1"), changes([]), "2026-12-19");
     expect(due.state).toBe("review-due");
-    expect(due.reasons).toEqual(["Last reviewed 60 days ago, on 2026-10-20; a guide is due for another review after 60 days."]);
-    expect(guideFreshness(guide(), tree("1.0.0.1"), changes([]), "2027-03-01").reasons).toEqual(["Last reviewed 132 days ago, on 2026-10-20; a guide is due for another review after 60 days."]);
+    expect(due.reasons).toEqual(["Last reviewed 60 days ago, on Oct 20, 2026; a guide is due for another review after 60 days."]);
+    expect(guideFreshness(guide(), tree("1.0.0.1"), changes([]), "2027-03-01").reasons).toEqual(["Last reviewed 132 days ago, on Oct 20, 2026; a guide is due for another review after 60 days."]);
   });
 
   test("a newer readable live build makes a guide due for review; a spoiler alone does not, and an unreadable record leaves history unknown", () => {
@@ -243,7 +243,7 @@ describe("guideFreshness", () => {
       "1 talent in the code is not in this tree and was left out: node 21 (1 point).",
       "Not every point in the code placed on this tree, so the plan's spend order is unknown.",
     ]);
-    expect(f.reasons).toEqual([...f.sets[0].problems, "Last reviewed 102 days ago, on 2026-10-20; a guide is due for another review after 60 days."]);
+    expect(f.reasons).toEqual([...f.sets[0].problems, "Last reviewed 102 days ago, on Oct 20, 2026; a guide is due for another review after 60 days."]);
     // The plan as the calculator opens it: what placed, with no order.
     expect(f.sets[0].plan).toEqual({ ranks: { 11: { rank: 5 }, 12: { rank: 5 } }, order: null, orderOrigin: null });
 

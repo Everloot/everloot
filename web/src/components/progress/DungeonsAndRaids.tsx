@@ -2,6 +2,7 @@ import Link from "@/components/Link";
 import { PROGRESSION_GROUPS } from "@kb/progression";
 import { Badge } from "@/components/ui";
 import type { DungeonsAndRaidsData, InstanceClear } from "@/lib/dungeon-clears";
+import { utcDay } from "@/lib/time";
 
 export interface DungeonsAndRaidsProps {
   /** `loadCharacterProgression(...).dungeons`: public synced kills only, nothing owner-only. */
@@ -11,7 +12,7 @@ export interface DungeonsAndRaidsProps {
 }
 
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
-const Day = ({ value }: { value: string }) => <time dateTime={value} className="font-mono tabular-nums">{value}</time>;
+const Day = ({ value }: { value: string }) => <time dateTime={value} className="font-mono tabular-nums">{utcDay(value)}</time>;
 const GROUP_LABEL: Record<InstanceClear["group"], string> = { Dungeons: "Dungeon", Raids: "Raid", "World bosses": "World boss" };
 
 function Instance({ row }: { row: InstanceClear }) {
@@ -36,8 +37,8 @@ function Instance({ row }: { row: InstanceClear }) {
                 {/* Each fact keeps its words together, so a phone wraps between facts, never inside a date. */}
                 <span className="font-mono text-meta tabular-nums text-fg-2">{boss.killed ? [
                   boss.kills !== null ? `${boss.kills} ${boss.kills === 1 ? "kill" : "kills"}` : null,
-                  boss.firstKillDay ? `first ${boss.firstKillDay}` : null,
-                  boss.lastKillDay ? `last ${boss.lastKillDay}` : null,
+                  boss.firstKillDay ? `first ${utcDay(boss.firstKillDay)}` : null,
+                  boss.lastKillDay ? `last ${utcDay(boss.lastKillDay)}` : null,
                 ].filter(Boolean).map((fact, i) => <span key={i}>{i > 0 && " · "}<span className="whitespace-nowrap">{fact}</span></span>) : "Not killed"}</span>
               </li>
             ))}

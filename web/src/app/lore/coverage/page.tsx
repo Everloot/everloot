@@ -8,6 +8,7 @@ import { getRelease } from "@/lib/release";
 import { trailFor } from "@/lib/breadcrumbs";
 import { Card, Container, DataTable, Facts, PageHeader, SectionHeading } from "@/components/ui";
 import LoreSource from "@/components/LoreSource";
+import { utcDay } from "@/lib/time";
 
 // Cached for a day (fixed release). The unavailable answer calls noStore() so it is never cached.
 export const revalidate = 86400;
@@ -73,7 +74,7 @@ export default async function CoveragePage() {
                 { label: "Wiki pages", value: num(wikiPages), numeric: true },
                 { label: "Full pages", value: num(summary.indexable), numeric: true },
                 { label: "Damaged pages", value: summary.damaged === null ? "not measured" : num(summary.damaged), numeric: summary.damaged !== null },
-                { label: "Release", value: summary.createdAt.slice(0, 10), numeric: true },
+                { label: "Release", value: utcDay(summary.createdAt), numeric: true },
               ]}
             />
           </section>

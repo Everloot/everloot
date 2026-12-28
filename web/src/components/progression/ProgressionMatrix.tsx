@@ -4,6 +4,7 @@ import { PROGRESSION_BUILD, PROGRESSION_GROUPS, trackedDungeons, type CharacterP
 import type { ReactNode } from "react";
 import { Badge, Disclosure } from "@/components/ui";
 import { SPACE } from "@/design/tokens";
+import { utcDay } from "@/lib/time";
 
 /** "1 boss", "8 bosses". */
 const bosses = (n: number) => `${n} ${n === 1 ? "boss" : "bosses"}`;
@@ -67,7 +68,7 @@ export default function ProgressionMatrix({ instances, links = {}, guild = false
             {"threshold" in r ? <p className="text-fg"><span className="text-muted">Guild clear:</span> {r.state}</p> : <span className="text-fg">{r.state}</span>}
             {"threshold" in r && <p className="text-muted">{r.threshold === null ? "Group size unknown, so no boss counts here yet" : `A boss counts once ${r.threshold} of the roster hold its kill`}</p>}
             {r.state === "no data" && <p className="text-muted">no data from this character</p>}
-            {r.newestKillDay && <p className="text-muted">Newest kill <time dateTime={r.newestKillDay} className="font-mono tabular-nums">{r.newestKillDay}</time> UTC</p>}
+            {r.newestKillDay && <p className="text-muted">Newest kill <time dateTime={r.newestKillDay} className="font-mono tabular-nums">{utcDay(r.newestKillDay)}</time> UTC</p>}
           </div>
         </li>)}
       </ul>

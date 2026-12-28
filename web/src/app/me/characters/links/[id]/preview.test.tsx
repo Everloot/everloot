@@ -122,7 +122,7 @@ test("the owner sees every synced section, switched on or not, each kept categor
   expect(html).toContain('data-section="raids"');
   expect(html).toContain("Molten Core");
   expect(html).toContain("6/10 encounters defeated");
-  expect(html).toContain("2026-11-03 15:00 UTC");
+  expect(html).toContain("Nov 3, 2026, 15:00 UTC");
   // Nothing synced yet: said so, never a zero.
   expect(html).toContain("Nothing synced for this yet.");
   // The settings list: sync, public and capture per kept category. Retired categories, stored until the migration, never show.
@@ -213,7 +213,7 @@ test("with the armory on, a connected character shows every part of Blizzard's d
   const html = await render();
   expect(armory.character).toHaveBeenCalledWith("eu", "thrallina-vale", { includeOwnerProgress: true });
   expect(html).toContain('data-part="armory"');
-  expect(html).toContain("From Blizzard&#x27;s API, 2026-10-31");
+  expect(html).toContain("From Blizzard&#x27;s API, Oct 31, 2026");
   expect(html).toContain("Data from Blizzard Entertainment");
   expect(html).toContain(`href="/tools/professions/leatherworking?character=${LINK_ID}"`);
   expect(html).not.toContain(`href="/tools/professions/mining?character=${LINK_ID}"`);

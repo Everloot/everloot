@@ -9,6 +9,7 @@ import { keepBrieflyIf } from "@/lib/degraded-render";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import { pageMetadata } from "@/lib/seo";
 import { LINK } from "../entity";
+import { utcStamp } from "@/lib/time";
 
 export const metadata: Metadata = pageMetadata({
   title: "Download the WoW Forever data",
@@ -20,7 +21,7 @@ export const metadata: Metadata = pageMetadata({
 export const revalidate = 300;
 
 const n = (x: number) => x.toLocaleString("en-US");
-const day = (iso: string | null) => (iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : "[?]");
+const day = (iso: string | null) => utcStamp(iso) ?? "[?]";
 const size = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 const H2 = "mt-8 mb-2 text-cell font-semibold text-fg";

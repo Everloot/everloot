@@ -5,6 +5,7 @@ import DocsIcon from "@/components/docs/DocsIcon";
 import Coins from "@/components/ui/Coins";
 import Segmented from "@/components/ui/Segmented";
 import { readSaleLedger, SALE_CYCLES, saleCycles, type SaleCycle, type SaleLedger } from "@/lib/sale-cycles";
+import { utcStamp } from "@/lib/time";
 
 const MAX_FILE_BYTES = 20_000_000;
 export const hourLabel = (hour: number) => `${String(hour % 24).padStart(2, "0")}:00`;
@@ -115,7 +116,7 @@ export default function SaleReport({ initialName }: { initialName?: string }) {
           <h3 id="products-title" className="font-semibold">Your top-selling products</h3>
           <Segmented label="Sales cycle" value={cycle} onChange={setCycle} options={SALE_CYCLES.map(([value, label]) => ({ value, label }))} />
           {start == null ? <p className="text-sm text-fg-2">This file has no current weekly reset time. Open Everloot in game and reload before reading a fresh copy.</p> : <>
-            <p className="text-sm text-fg-2">Payouts collected since {new Date(start * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.</p>
+            <p className="text-sm text-fg-2">Payouts collected since {utcStamp(new Date(start * 1000).toISOString())}.</p>
             {rows.length ? <table className="w-full text-sm">
               <thead><tr className="border-b border-line text-left"><th scope="col" className="py-2">Product</th>
                 <th scope="col" className="px-2 text-right">Paid auctions</th><th scope="col" className="text-right">Net proceeds</th></tr></thead>
