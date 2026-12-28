@@ -94,6 +94,16 @@ const CACHE_POLICY = {
     reason: "The player directory without a name or guild search. Ten minutes, no stale-while-revalidate; the Worker keys it on the site's hide counter, so a hide applies to the next request (src/lib/people-cache-key.ts). A player's page and the opt-out form stay private.",
     sources: ["/players"],
   },
+  home: {
+    maxAge: 300,
+    reason: "The signed-out home page. Five minutes, as the page itself is rebuilt, no stale-while-revalidate. It names guilds, so the Worker keys it on the site's hide counter and stores it only when its guild list was read under that number; a session cookie skips the shared copy (src/lib/cf-edge-cache.ts).",
+    sources: ["/"],
+  },
+  chat: {
+    maxAge: 3600,
+    reason: "The empty chat page: the same HTML for every visitor, with no chat, key or account in it; the browser reads those. An hour, no stale-while-revalidate; a session cookie skips the shared copy, and everything under /chat/ stays private.",
+    sources: ["/chat"],
+  },
   // Last: for the same header the later rule wins, and the detail sources sit inside the lists' `:path*` sources.
   entity: {
     maxAge: 3600,

@@ -11,6 +11,9 @@
  * API route keeps the public pages it did not change. A content change starts those pages on a new key, so an
  * old page is never served after its data changed and never outlives its lifetime. Browsers get the response's
  * own headers either way.
+ *
+ * The signed-out home page (`/`) and the empty chat page (`/chat`) are shared too, at exactly those two addresses
+ * (#2340). A session cookie or an Authorization header skips the cache for both.
  */
 import PROTECTED_PATHS from "../data/protected-paths.json";
 import AD_FREE_PATHS from "../data/ad-free-paths.json";
@@ -42,6 +45,11 @@ const SESSION_PATHS: readonly string[] = ["/api/auth", "/api/assistant-oauth", "
  * in, or stored in, the shared cache.
  */
 const PRIVATE_PATHS: readonly string[] = [...PROTECTED_PATHS, ...AD_FREE_PATHS, ...SESSION_PATHS];
+/** The two pages every signed-out visitor gets alike (#2340), each matched exactly as sent. */
+const HOME_PAGE = "/";
+const CHAT_PAGE = "/chat";
+const signedOutPage = (pathname: string): boolean => pathname === HOME_PAGE || pathname === CHAT_PAGE;
+
 export function isPrivatePath(pathname: string): boolean {
   // The exceptions inside an ad-free tree, each matched exactly as sent. First, an Armory guild or character page
   // (armory-cache-key.ts). Its shared copy lives at most an hour, well inside the 30 days Blizzard data may be kept.
@@ -49,6 +57,8 @@ export function isPrivatePath(pathname: string): boolean {
   // Second, the /rankings hub, its three population rankings and the player directory (rankings-cache-key.ts,
   // people-cache-key.ts), kept at most 15 minutes. Every other path in an ad-free tree stays private.
   if (rankingsPath(pathname) || playersPath(pathname)) return false;
+  // Third, the empty chat page itself: its HTML holds no chat and no account. Everything under /chat/ stays private.
+  if (pathname === CHAT_PAGE) return false;
   // The router reads the decoded path, so `/%6De` is `/me`: match what it will serve. An undecodable path is refused.
   let route: string;
   try {
@@ -107,17 +117,19 @@ const PUBLIC_SEARCH_PATH = /^\/search(?:\/suggest)?\/?$/;
 
 /**
  * The query of a lore browse list, a /rankings page, the player directory or /changes, written one way: the key and the render
- * both use it. "invalid" is rendered as sent and never stored; null is any other route.
+ * both use it. The home and chat pages read no query on the server, so theirs is empty. "invalid" is rendered as sent
+ * and never stored; null is any other route.
  */
 function listKeyQuery(url: URL): [string, string][] | "invalid" | null {
+  if (signedOutPage(url.pathname)) return [];
   return loreBrowseKeyQuery(url.pathname, url.searchParams)
     ?? rankingsKeyQuery(url.pathname, url.searchParams)
     ?? playersKeyQuery(url.pathname, url.searchParams)
     ?? changesKeyQuery(url.pathname, url.searchParams);
 }
 
-/** The lists that name characters or guilds: their key carries the site's hide counter, so a hide shows at once. */
-const namesPlayers = (pathname: string): boolean => pathname === "/rankings" || playersPath(pathname);
+/** The pages that name characters or guilds: their key carries the site's hide counter, so a hide shows at once. */
+const namesPlayers = (pathname: string): boolean => pathname === HOME_PAGE || pathname === "/rankings" || playersPath(pathname);
 
 /** The request without its Cookie and Authorization headers on a route that reads neither; any other request as it is. */
 export function withoutCredentials(req: Request): Request {
@@ -130,7 +142,8 @@ export function withoutCredentials(req: Request): Request {
   // The character page reads no cookie and no header. The guild page reads the session only to show a signed-in
   // visitor the claim/edit link, so a session cookie or an Authorization header keeps its credentials (and bypasses
   // the cache); any other cookie, such as cf_clearance after a challenge, is dropped.
-  if (armory?.kind === "guild" && (req.headers.has("authorization") || hasSessionCookie(req.headers.get("cookie")))) return req;
+  // The home page is another page for a signed-in visitor (middleware.ts), and the chat page is treated the same way.
+  if ((armory?.kind === "guild" || signedOutPage(pathname)) && (req.headers.has("authorization") || hasSessionCookie(req.headers.get("cookie")))) return req;
   // A lore list, a population ranking, the rankings hub or the player directory reads neither (a test guards it). A
   // query that is never stored, such as a name search, keeps what it was sent with.
   const list = listKeyQuery(url);
@@ -173,7 +186,9 @@ export function edgeCacheable(req: Request): boolean {
   if (databaseKeyQuery(url.pathname, url.searchParams) === "invalid") return false;
   if (armoryCachedPage(url.pathname) && !armoryPageLoad(req, url)) return false;
   if (listKeyQuery(url) === "invalid") return false;
-  if ((rankingsPath(url.pathname) || playersPath(url.pathname)) && !documentLoad(req)) return false;
+  if ((rankingsPath(url.pathname) || playersPath(url.pathname) || signedOutPage(url.pathname)) && !documentLoad(req)) return false;
+  // Next refreshes a stored page with a request of its own; a shared copy would answer it and the page would never renew.
+  if (signedOutPage(url.pathname) && REVALIDATION_HEADERS.some((h) => req.headers.has(h))) return false;
   return true;
 }
 
@@ -258,7 +273,7 @@ const KNOWLEDGE_PATH = /^\/(?:changes(?:\/|$)|guides(?:\/|$)|lore(?:\/|$)|news(?
 
 /**
  * The version a route's cached copy belongs to. The home page reads the game files, the knowledge timeline and
- * the addon release, and the sitemap lists data, knowledge and addon pages, so both follow all three. Data pages
+ * the addon release, the chat page the game files' icons and the knowledge files, and the sitemap lists data, knowledge and addon pages, so both follow all three. Data pages
  * follow the game files and the knowledge files they join; changes, guides, lore, news, search and wiki follow
  * the knowledge release; addon pages follow the zips and the ecosystem snapshot they join. Every page follows the
  * template version, so a markup change refreshes all of them. A route outside these groups keeps only the template
@@ -267,6 +282,7 @@ const KNOWLEDGE_PATH = /^\/(?:changes(?:\/|$)|guides(?:\/|$)|lore(?:\/|$)|news(?
 export function cacheVersionFor(pathname: string, versions: EdgeCacheVersions): string {
   const t = versions.template;
   if (HOME_PATH.test(pathname)) return `h.${versions.data}.${versions.knowledge}.${versions.addon}.${t}`;
+  if (pathname === CHAT_PAGE) return `c.${versions.data}.${versions.knowledge}.${t}`;
   if (pathname === "/sitemap.xml") return `s.${versions.data}.${versions.knowledge}.${versions.addon}.${t}`;
   if (ADDON_PATH.test(pathname)) return `a.${versions.addon}.${versions.knowledge}.${t}`;
   if (DATA_PATH.test(pathname)) return `d.${versions.data}.${versions.knowledge}.${t}`;
@@ -349,6 +365,41 @@ const DEGRADED_TAG = `<meta name="${DEGRADED_META}"`;
 export const edgeDegraded = (html: string): boolean => html.includes(DEGRADED_TAG);
 
 /**
+ * The home page names the hide counter its guild list was read under with this element (app/page.tsx). Next keeps that
+ * page for minutes, so the page it hands out can be older than the counter in the key (#2340).
+ */
+export const HIDE_REVISION_META = "everloot-hide-revision";
+/** The element's value on a page without a guild list: no hide can change it. */
+export const HIDE_REVISION_NONE = "none";
+/** Its value when the guild list or the counter could not be read: the page is served and never stored. */
+export const HIDE_REVISION_UNKNOWN = "unknown";
+const HIDE_REVISION_TAG = new RegExp(`<meta name="${HIDE_REVISION_META}" content="([^"]{1,32})"`);
+
+/** How a home page's guild list stands to the counter read before it was asked for. */
+function hideStamp(html: string, token: string): "current" | "older" | "other" {
+  const stamp = HIDE_REVISION_TAG.exec(html)?.[1];
+  if (stamp === HIDE_REVISION_NONE || stamp === token) return "current";
+  return stamp !== undefined && /^\d+$/.test(stamp) && /^\d+$/.test(token) && BigInt(stamp) < BigInt(token) ? "older" : "other";
+}
+
+/**
+ * The home page to answer with, and whether it may be stored under `token`. A page older than the counter is rendered
+ * again once; a page newer than it, or one that does not say, is served and not stored.
+ */
+async function homeUnder(token: string, res: Response, refresh: () => Promise<Response | null>): Promise<{ res: Response; keep: boolean }> {
+  const read = async (from: Response) => {
+    const html = await from.text();
+    return { res: new Response(html, { status: from.status, statusText: from.statusText, headers: from.headers }), stamp: hideStamp(html, token) };
+  };
+  let page = await read(res);
+  if (page.stamp === "older") {
+    const again = await refresh().catch(() => null);
+    if (again && edgeTtl(again)) page = await read(again);
+  }
+  return { res: page.res, keep: page.stamp === "current" };
+}
+
+/**
  * The copy to store: an HTML page is read in full and kept DEGRADED_TTL seconds at most when degraded, else `ttl`.
  * Anything else (the /map social card is a PNG under a cached path) is stored as it is: reading it as text would
  * corrupt it.
@@ -396,11 +447,13 @@ export interface EdgeCacheContext {
 }
 /**
  * Reads the entry makes before a lookup. Without `characterCheckedAt` an Armory character page is never cached; without
- * `hideRevision` an Armory guild page, the /rankings hub and the player directory are never cached.
+ * `hideRevision` the home page, an Armory guild page, the /rankings hub and the player directory are never cached.
  */
 export interface EdgeCacheLookups {
   characterCheckedAt?: CheckedAtLookup;
   hideRevision?: HideRevisionLookup;
+  /** Renders the home page anew, past every saved copy; null when it cannot. Without it an older page is served, not stored. */
+  refresh?: (request: Request) => Promise<Response | null>;
   /** Told once per request what the cache did with it (#1923): the entry logs it for `wrangler tail`. */
   onOutcome?: (outcome: EdgeOutcome) => void;
   /** Told once per MISS whether the copy was stored (#1923): a failed or skipped write is otherwise invisible. */
@@ -628,6 +681,7 @@ function keyHashForLog(key: Request): string {
 /** The route group a path belongs to, for the outcome log: a fixed, small set of names. */
 export function edgePathClass(pathname: string): string {
   if (HOME_PATH.test(pathname)) return "home";
+  if (pathname === CHAT_PAGE) return "chat";
   if (isPrivatePath(pathname)) return "private";
   if (ITEM_LIST_PATH.test(pathname)) return "item-list";
   if (/^\/database(?:\/|$)/.test(pathname)) return "database";
@@ -689,7 +743,7 @@ export function canonicalArmoryRequest(req: Request): Request {
   return url.href === req.url ? req : new Request(url, req);
 }
 
-/** The same for a lore browse list, a /rankings page, the player directory and /changes. A query never stored is left as it is. */
+/** The same for the home and chat pages, a lore browse list, a /rankings page, the player directory and /changes. A query never stored is left as it is. */
 export function canonicalListRequest(req: Request): Request {
   const url = new URL(req.url);
   const list = listKeyQuery(url);
@@ -790,7 +844,7 @@ export async function cachedResponse(
   // credentials even on hover-card routes: withoutCredentials only opts GET into that exception.
   if (!edgeCacheable(get)) {
     report(get.headers.has("cookie") || get.headers.has("authorization") ? "BYPASS:credential" : "BYPASS:not-cacheable");
-    return handler(request);
+    return notShared(first.pathname, await handler(request));
   }
   if (!versionsComplete(versions)) {
     report("BYPASS:missing-version");
@@ -802,6 +856,7 @@ export async function cachedResponse(
   const pathname = new URL(request.url).pathname;
   const armory = armoryCachedPage(pathname);
   let version = cacheVersionFor(pathname, versions);
+  let hideToken = "";
   const named = namesPlayers(pathname);
   if (armory || named) {
     // Each Armory page carries a freshness token in its key. A character page: its stored checked_at, so a crawl that
@@ -810,7 +865,7 @@ export async function cachedResponse(
     // revision row, a failed read or a timeout renders as before and is never stored, so a stale roster, a "not found"
     // or an "unavailable" page is never kept. The /rankings hub and the player directory carry the hide revision too:
     // it is read here, before the page renders, so a hide during the render can only leave its old list under a number
-    // no later request asks for.
+    // no later request asks for. The home page is saved by Next as well, so it also says which number it was read under.
     const token = armory?.kind === "character"
       ? (lookups.characterCheckedAt ? await lookups.characterCheckedAt(armory.region, armory.slug).catch(() => null) : null)
       : (lookups.hideRevision ? await lookups.hideRevision().catch(() => null) : null);
@@ -819,6 +874,7 @@ export async function cachedResponse(
       const res = await handler(request);
       return head ? new Response(null, res) : res;
     }
+    if (!armory) hideToken = token;
     version = `${version}.${armory?.kind === "character" ? "c" : "h"}${token}`;
   }
   const key = edgeCacheKey(request, version);
@@ -840,16 +896,22 @@ export async function cachedResponse(
       return light;
     }
   }
-  const res = await handler(request);
+  let res = await handler(request);
   const ttl = edgeTtl(res);
   report(ttl ? "MISS" : "BYPASS:ttl-0");
+  // A home page read under another counter, or under none it names, never goes under this key.
+  let keep = true;
+  if (ttl && pathname === HOME_PAGE) {
+    const again = request;
+    ({ res, keep } = await homeUnder(hideToken, res, async () => (lookups.refresh ? lookups.refresh(again) : null)));
+  }
   // An Armory page, or one of the lists above, that could not read storage is never kept, not even for the degraded minute.
-  // /changes without its live posts still shows the bundled ones, so it keeps that minute.
+  // /changes without its live posts still shows the bundled ones, so it keeps that minute, and so do the home and chat pages.
   // The write runs after the response; its result is logged, and a failure never rejects the waitUntil chain (#1923).
   // PUT-RESOLVED only says put() fulfilled: the Cache API may still drop the copy (see EdgeStoreOutcome).
-  if (ttl) {
+  if (ttl && keep) {
     const sent = new URL(request.url);
-    const keepsDegraded = !armory && (listKeyQuery(sent) === null || changesPath(sent.pathname));
+    const keepsDegraded = !armory && (listKeyQuery(sent) === null || changesPath(sent.pathname) || signedOutPage(sent.pathname));
     ctx.waitUntil(
       copyToStore(res.clone(), ttl, keepsDegraded ? DEGRADED_TTL : 0)
         .then(async (copy) => {
@@ -864,6 +926,17 @@ export async function cachedResponse(
     );
   }
   return head ? new Response(null, res) : res;
+}
+
+/**
+ * A home page answer the shared cache refused may be the signed-in one, and next.config.js marks both alike by address:
+ * no cache in front of the Worker may keep it.
+ */
+function notShared(pathname: string, res: Response): Response {
+  if (pathname !== HOME_PAGE || !res.headers.has("cdn-cache-control")) return res;
+  const headers = new Headers(res.headers);
+  headers.set("cdn-cache-control", "private, no-store");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
 /**

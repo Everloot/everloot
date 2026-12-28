@@ -13,6 +13,7 @@ import { latestAddonRelease } from "@/lib/addon-release";
 import { loadTimeline, oneRowPerTitleDay, timelineDegraded } from "@/lib/changes";
 import { TYPE_LABEL, postDay, postPath } from "@kb/changes";
 import EdgeDegraded from "@/components/EdgeDegraded";
+import HideRevision from "@/components/HideRevision";
 import { organizationJsonLd, websiteJsonLd } from "@/lib/jsonld";
 import { FEED } from "@/lib/seo";
 import { launchArt, loadSiteAssets, siteAssetsFailed } from "@/lib/game-assets";
@@ -57,6 +58,7 @@ export default async function Home() {
   return (
     <div className="space-y-18">
       <EdgeDegraded when={degraded} />
+      <HideRevision ladder={ladder} />
       <JsonLd data={organizationJsonLd()} />
       <JsonLd data={websiteJsonLd()} />
 
