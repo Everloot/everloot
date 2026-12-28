@@ -147,6 +147,35 @@ test("a market backlog marks the run pending, so an idle next run still folds it
   expect(store.writeCronRun).toHaveBeenCalledWith(true, undefined, null);
 });
 
+test("a scan tally left unfinished marks the run pending, so an idle next run still runs the market and its tally", async () => {
+  // Run 1: the market is saved but the tally write fails (or its catch-up is left over): no market backlog at all.
+  store.writeMarket.mockResolvedValue({
+    added: 3, scans: 3, remaining: 0, dropped: 0, trimmedDays: 0,
+    scanTally: { scans: 3, pending: 0, completed: 3, bad: 0, dropped: 0, bytes: 0, error: "scan tally write failed (412)", unfinished: true },
+  });
+  expect(await (await GET(req())).json()).toMatchObject({ ok: true });
+  expect(store.writeCronRun).toHaveBeenCalledWith(true, undefined, null);
+  // Run 2: no new upload, but the heartbeat is pending, so the market runs in full (not its once-a-day idle pass).
+  store.snapshotWork.mockResolvedValue({ idle: true, retryRollups: true });
+  store.writeMarket.mockReset().mockResolvedValue({ added: 0, scans: 0, remaining: 0, scanTally: { scans: 3, pending: 0, completed: 0, bad: 0, dropped: 0, bytes: 10 } });
+  store.writeCronRun.mockClear();
+  expect(await (await GET(req())).json()).toMatchObject({ ok: true });
+  expect(store.writeMarket).toHaveBeenCalledWith({ rebuild: false });
+  // Caught up: the heartbeat is no longer pending.
+  expect(store.writeCronRun).toHaveBeenCalledWith(false, undefined, null);
+});
+
+test("the run's market result carries the scan counts per market and day, as counts only", async () => {
+  const scanCounts = [
+    { day: "2026-10-20", realm: "(realms without public prices)", house: "Horde", scans: 3, scanners: 2 },
+    { day: "2026-10-20", realm: "Forever", house: "Alliance", scans: 5, scanners: 4 },
+  ];
+  store.writeMarket.mockResolvedValue({ added: 8, scans: 9, remaining: 0, dropped: 0, released: 0, trimmedDays: 0, scanCounts });
+  const body = await (await GET(req())).json();
+  expect(body).toMatchObject({ ok: true, market: { added: 8, scans: 9, scanCounts } });
+  for (const row of body.market.scanCounts) expect(Object.keys(row).sort()).toEqual(["day", "house", "realm", "scanners", "scans"]);
+});
+
 test("an explicit rebuild bypasses idle and a failed run never advances the heartbeat", async () => {
   store.snapshotWork.mockResolvedValue({ idle: true, retryRollups: false });
   store.writeMarket.mockRejectedValue(new Error("down"));
