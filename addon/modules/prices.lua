@@ -132,12 +132,25 @@ local community = {}
 -- The last built tooltip block, reused for the game's own rapid rebuilds (see addLines); a price reset drops it.
 local built = { key = nil, at = nil, usedAt = nil, lines = nil, amounts = false }
 
+-- What to draw again when a check of the shared prices ends, by what asked: one entry each, run once.
+local waiting = {}
+local function checkEnded()
+  local run = waiting
+  waiting = {}
+  for _, f in pairs(run) do pcall(f) end
+end
+
+--- Runs `f` once when the running check of the shared prices ends, passed or failed; a later call with the same `key`
+--- replaces the earlier one. The caller reads the prices again then, and asks again if another check has started.
+function E.AfterPriceCheck(key, f) waiting[key] = f end
+
 function E:ResetPrices()
   community = {}
   built.key = nil
   if E.Disenchant then E.Disenchant.Reset() end
   if E.ResetDrops then E:ResetDrops() end
   if E.ResetSourceIndex then E.ResetSourceIndex() end
+  checkEnded() -- a check cut short here never ends: what waited for it looks again
 end
 
 --- Adler-32 of `data` in slices of VERIFY_SLICE characters, one per frame; `done(ok)` gets the verdict.
@@ -199,6 +212,7 @@ local function communityFor(realm, house)
           entry.data = nil
           print("Everloot: community prices for " .. where .. " failed their checksum and are not shown.")
         end
+        checkEnded()
       end)
     end
     entry.house = house
@@ -922,7 +936,8 @@ local function merchantPrices(realm, itemId)
   if cut and E.Disenchant and E.Disenchant.Price then value, current = E.Disenchant.Price(realm, itemId) end
   local net = current and value and value > 0 and math.floor(value * (1 - cut)) or nil
   local label = cut and string.format("AH est. after %d%% cut", math.floor(cut * 100 + 0.5)) or "AH estimate"
-  return vendor, row(label, net, house and "no recent quote" or "auction house unknown")
+  local checking = house and E.Disenchant and E.Disenchant.Checking and E.Disenchant.Checking(realm)
+  return vendor, row(label, net, checking and "still being checked" or house and "no recent quote" or "auction house unknown")
 end
 
 -- The game's bag buttons set their tooltip again every frame while the mouse rests on them, so the block was built
@@ -990,6 +1005,13 @@ local function addLines(tooltip, itemId)
   local count, fromInfo = stackCount(tooltip, itemId)
   local bound = boundState(tooltip, itemId)
   tooltip.everlootDrawn = { id = itemId, count = count or 0, fromInfo = fromInfo == true, shift = shift, alt = alt, expandable = expandable, bound = bound }
+  -- Drawn while the shared prices are still being checked: built again when that ends, if the same item still shows.
+  if communityFor(realm).status == "verifying" then
+    E.AfterPriceCheck(tooltip, function()
+      local drawn = tooltip.everlootDrawn
+      if drawn and drawn.id == itemId and type(tooltip.IsShown) == "function" and tooltip:IsShown() then rerun(tooltip) end
+    end)
+  end
   local stacked = count and count > 1
   local now = clock()
   local key = now and buildKey(realm, itemId, mode, (MerchantFrame and MerchantFrame.IsShown and MerchantFrame:IsShown()) and true or false, shift, count, alt, bound)

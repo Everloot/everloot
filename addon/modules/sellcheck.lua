@@ -189,6 +189,12 @@ local function marketUnit(realm, itemId)
   return nil
 end
 
+--- Whether this house's shared prices are still being checked: no market value, and nothing that rests on one, until then.
+local function checkingPrices(realm)
+  local D = E.Disenchant
+  return D and D.Checking and D.Checking(realm) or false
+end
+
 --- Whether prices kept per item id describe the item in the sell window. Commodities have one version. Weapons and
 --- armor never count: scans and shared prices are kept by item id, so an earlier price can come from another version
 --- even when the player's own copy is the plain one. Anything else counts only as the plain version at its own level.
@@ -221,7 +227,8 @@ end
 
 --- This house's price for one unit from an earlier day, at most E.STALE_DAYS old and not thin, and its source in words:
 --- the newer of the shared price and the player's own full scan. Today's prices can hold the cheap listing itself, so
---- they are not used. nil without one; the third value is true while the price file is still being checked.
+--- they are not used. nil without one. While the price file is still being checked neither can be called the newer: no
+--- price then, and the third value is true.
 local function earlierNormal(realm, house, itemId)
   local today = E.DayNumber(date("!%Y-%m-%d"))
   if not (realm and house and today) then return nil end
@@ -235,7 +242,9 @@ local function earlierNormal(realm, house, itemId)
     source = string.format("%s of %s (%s)", name, E.ShortDay(text) or text,
       days == 1 and "yesterday" or days .. " days ago")
   end
-  local file, row = E:PriceFile(realm, house), E:CommunityPrice(realm, itemId, house)
+  local file = E:PriceFile(realm, house)
+  if file.status == "verifying" then return nil, nil, true end
+  local row = E:CommunityPrice(realm, itemId, house)
   local built = age(file.asOf)
   if row and built and built >= 0 and built <= E.STALE_DAYS and whole(row.market) and row.market > 0
     and row.quantity > E.THIN_UNITS then
@@ -250,12 +259,12 @@ local function earlierNormal(realm, house, itemId)
       take(scan.value, "your scan", scan.at)
     end
   end
-  return value, source, file.status == "verifying"
+  return value, source, false
 end
 
 --- Adds the normal price to a listing read from the sell window: the other listings now, an earlier day's price, or
 --- the lower of the two when both are known, so the warning never rests on the dearer one. Nothing is added when the
---- going price is already near the player's.
+--- going price is already near the player's, or while the earlier price is still being checked: it may be the lower one.
 local function addNormal(listing, realm, location, book)
   if not (whole(listing.quantity) and listing.quantity >= 1 and whole(listing.total) and listing.total >= 1) then return end
   local rows = book and book.rows
@@ -268,12 +277,13 @@ local function addNormal(listing, realm, location, book)
     earlier, source, pending = earlierNormal(realm, listing.house, listing.itemId)
   end
   listing.rows = rows
+  if pending then return end
   if listed and (not earlier or listed <= earlier) then
     listing.normalUnit, listing.normalSource = listed, "the other listings, read just now"
   elseif earlier then
     listing.normalUnit, listing.normalSource = earlier, source
   else
-    listing.noNormal = not pending
+    listing.noNormal = true
   end
 end
 
@@ -354,13 +364,15 @@ end
 --- The bag items this house pays less for than a vendor: the stacks of each item whose current market value here,
 --- after the cut, is at or below the vendor price ("vendor"), or beats it by no more than the deposit of its shortest
 --- auction ("deposit"). Greys, items a vendor will not buy, items the house will not take (soulbound, quest) and items
---- without a current, not-thin price at this house are left out; `unpriced` counts the last. Returns
---- { rows = { { itemId, count, vendor, auction, deposit, reason } }, vendor, auction, unpriced }, the rows sorted by what
+--- without a current, not-thin price at this house are left out; `unpriced` counts the last. While the shared prices are
+--- still being checked no item has a price yet: `checking` is true, with no rows and nothing counted as unpriced. Returns
+--- { rows = { { itemId, count, vendor, auction, deposit, reason } }, vendor, auction, unpriced, checking }, the rows sorted by what
 --- vendoring gains over posting, and the totals of both. Reads only; sells and posts nothing.
 function S.BagCandidates()
   local out = { rows = {}, vendor = 0, auction = 0, unpriced = 0 }
   if not (C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerNumSlots) then return out end
   local realm = E.CurrentAuctionMarket()
+  if checkingPrices(realm) then out.checking = true; return out end
   local cut = S.Cut(E:MarketHouse())
   local canCheck = E.auctionHouseOpen and C_AuctionHouse and C_AuctionHouse.IsSellItemValid
   local byItem, unpriced = {}, {}
@@ -602,6 +614,10 @@ function S.Update(frame)
       -- On its own, so a problem with the normal price never costs the player the other lines.
       if E.AuctionMarket then pcall(addNormal, listing, realm, location, book) end
       verdict = S.Verdict(listing)
+      if checkingPrices(realm) then
+        verdict.lines[#verdict.lines + 1] = { text = "Everloot: this house's prices are still being checked.", color = MUTED }
+        E.AfterPriceCheck(note, function() if note:IsShown() then S.Update(frame) end end)
+      end
       -- Say where a price Everloot set came from, while it is still the price in the box.
       local priced = S.priced[frame]
       local unit = frame.PriceInput and call(frame.PriceInput, "GetAmount")
@@ -674,7 +690,7 @@ end
 --- minus those on a shopping list. { rows, stacks, vendor }.
 function S.MerchantList()
   local found = S.BagCandidates()
-  local out = { rows = {}, stacks = 0, vendor = 0 }
+  local out = { rows = {}, stacks = 0, vendor = 0, checking = found.checking }
   for _, row in ipairs(found.rows) do
     if row.reason == "vendor" and not wanted(row.itemId) then
       out.rows[#out.rows + 1] = row
@@ -744,11 +760,13 @@ function S.ItemLabel(itemId, link)
   return "Item " .. itemId
 end
 
---- Shows the button with the count and value it would sell, or hides it when there is nothing or it is off.
+--- Shows the button with the count and value it would sell, or hides it when there is nothing or it is off. While the
+--- shared prices are still being checked there is nothing to sell yet: it looks again when that ends.
 function S.RefreshMerchant()
   local button = S.merchantButton
   if not button then return end
   local list = (S.MerchantOn() and merchantOpen()) and S.MerchantList() or { stacks = 0, vendor = 0 }
+  if list.checking then E.AfterPriceCheck(button, S.RefreshMerchant) end
   if list.stacks == 0 then button:Hide(); return end
   local n = math.min(list.stacks, S.SELL_PER_PRESS)
   button:SetText(string.format("Everloot: sell %d low-value stack%s", n, n == 1 and "" or "s"))

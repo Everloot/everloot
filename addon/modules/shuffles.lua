@@ -186,6 +186,8 @@ function S.Walk(id)
     view.now, out.nowWhy = nil, "The game does not say whether these are bound"
   end
   out.now = view.now
+  -- Every gain is measured against selling now: while that figure is on its way, no stop is the best yet.
+  if out.nowWhy == LOADING or out.nowWhy == CHECKING then out.unsettled = out.nowWhy end
 
   -- Breadth first, so a limit drops the longest paths. A node is what a path holds: its item, units and running totals.
   local gearStep = false

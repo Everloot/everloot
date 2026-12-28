@@ -82,6 +82,7 @@ local VENDOR_COLUMNS = { { "name", 0, 230 }, { "count", 236, 44 }, { "vendor", 2
 local VENDOR_HELP = "Bag items whose market value at this house, after its cut, is no more than a vendor pays, "
   .. "or beats it by no more than the shortest auction's deposit. Greys, soulbound items and items without a current price here are left out."
 local VENDOR_EMPTY = "Nothing in your bags is worth more to a vendor than to this house, by this house's current prices."
+local VENDOR_CHECKING = "This house's prices are still being checked. The list fills in when that is done."
 local FALLBACK_COLORS = { text = { 1, 1, 1, 1 }, muted = { 0.788, 0.765, 0.69, 1 }, accent = { 0.612, 0.941, 0.227, 1 } }
 local WARN = { 1, 0.4, 0.4, 1 }  -- the tooltip's warning red (prices.lua)
 local SURFACE = { 0.15, 0.135, 0.11, 1 }
@@ -1648,6 +1649,7 @@ function T.RefreshVendor()
       line:Hide()
     end
   end
+  page.empty:SetText(found.checking and VENDOR_CHECKING or VENDOR_EMPTY)
   if #found.rows == 0 then page.empty:Show() else page.empty:Hide() end
   if page.offset > 0 then page.up:Show() else page.up:Hide() end
   if page.offset + SHOP_ROWS < #found.rows then page.down:Show() else page.down:Hide() end

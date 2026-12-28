@@ -61,14 +61,22 @@ function D.Yields(band)
   return cached.status == "ready" and cached.bands[band] or nil, cached
 end
 
+--- Whether the current house's shared prices are still being checked. Until that ends (ready or bad, always one of the
+--- two) nothing says whether the player's own scan is the newer price, so no estimate rests on either.
+function D.Checking(realm)
+  local house = E:MarketHouse()
+  return house ~= nil and E:PriceFile(realm, house).status == "verifying"
+end
+
 --- One unit's price at the current house: price, whether it is current, its source in words, and when the player's own
 --- scan gave it, that row and its time. The newer of the own scan and the shared price answers, by the same rule as
 --- Context:EverlootMarket (crafting.lua): shared prices are dated to the day, so an own row counts only from that day
 --- on. A newer shared price that is old or thin is returned as not current; an older own row never takes its place.
---- A scan whose house was never recorded cannot price these estimates.
+--- A scan whose house was never recorded cannot price these estimates. No price at all while the shared prices are still
+--- being checked: D.Checking tells that apart from an item without a price.
 function D.Price(realm, id)
   local house = E:MarketHouse()
-  if not house then return nil, false end
+  if not house or D.Checking(realm) then return nil, false end
   local scan = E:OwnScan(realm, house)
   local own = scan and scan.house == house and scan.items[id]
   local row = E:CommunityPrice(realm, id, house)
@@ -161,7 +169,8 @@ local function afterCut(copper, cut) return copper and math.floor(copper * (1 - 
 --- a bound item sells to a vendor only. An unbound item the house has no price for sells to the vendor too, so the
 --- verdict is given against the vendor instead of staying silent: a file that never saw the item is no doubt about
 --- what the vendor pays. A house price that is old or thin still leaves the sale uncertain. `saleSource` names
---- which of the two the sale is.
+--- which of the two the sale is. While the shared prices are being checked (`checking`) an unbound item has no sale: the
+--- vendor price is not the answer yet.
 function D.Compare(realm, id, rows, item, bound)
   local mats = {}
   for _, r in ipairs(rows) do mats[r.id] = r.mean end
@@ -169,16 +178,17 @@ function D.Compare(realm, id, rows, item, bound)
   local cut = E.SellCheck and E.SellCheck.Cut(E:MarketHouse()) or 0.05
   local auction, auctionFresh
   if not bound then auction, auctionFresh = D.Price(realm, id) end
+  local checking = D.Checking(realm)
   local vendor = item and whole(item.sell, 0) and item.sell or nil
   local auctionNet = afterCut(auction, cut)
-  local sale = (auction or vendor) and math.max(auctionNet or 0, vendor or 0) or nil
+  local sale = (bound or not checking) and (auction or vendor) and math.max(auctionNet or 0, vendor or 0) or nil
   local value = afterCut(gross, cut)
-  local saleCertain = vendor and (bound or not auction or auctionFresh)
+  local saleCertain = sale and vendor and (bound or not auction or auctionFresh)
   local saleSource = sale and ((bound or not auction or (vendor or 0) >= auctionNet) and "vendor" or "auction") or nil
   return {
     net = not (missing and gross == 0) and value or nil,
     sale = sale, missing = missing, fresh = fresh, saleCertain = saleCertain, saleSource = saleSource,
-    auction = auction, cut = cut,
+    auction = auction, cut = cut, checking = checking,
     gain = not missing and fresh and saleCertain and (value - sale) or nil,
   }
 end
@@ -217,8 +227,13 @@ function D.Lines(realm, id, compact, bound)
   local function against(coins)
     return sell and (" vs " .. (estimate.saleSource == "vendor" and "vendor " or "auction ") .. coins(sell)) or ""
   end
-  add("Disenchant" .. verdict .. " · " .. amount(E.Coins) .. against(E.Coins), "Disenchant" .. verdict,
+  local none = estimate.checking and "price still being checked" or "no price"
+  if estimate.checking then
+    add("Disenchant · prices still being checked", "Disenchant", "prices still being checked")
+  else
+    add("Disenchant" .. verdict .. " · " .. amount(E.Coins) .. against(E.Coins), "Disenchant" .. verdict,
     amount(E.PriceCoinIcons) .. against(E.PriceCoinIcons))
+  end
   if compact then return out end
 
   for _, r in ipairs(rows) do
@@ -227,8 +242,8 @@ function D.Lines(realm, id, compact, bound)
     local quantity = r.min == r.max and tostring(r.min) or (r.min .. "-" .. r.max)
     local chance = string.format(pct >= 10 and "%.0f%%" or "%.1f%%", pct) .. " · " .. quantity
     local price = D.Price(realm, r.id)
-    add("  " .. name .. " · " .. chance .. " · " .. (price and (E.Coins(price) .. " each") or "no price"),
-      "  " .. D.Label(r.id), chance .. " · " .. (price and (E.PriceCoinIcons(price) .. " each") or "no price"))
+    add("  " .. name .. " · " .. chance .. " · " .. (price and (E.Coins(price) .. " each") or none),
+      "  " .. D.Label(r.id), chance .. " · " .. (price and (E.PriceCoinIcons(price) .. " each") or none))
   end
   if estimate.net or estimate.auction then add(string.format("  Auction amounts are after the %.0f%% house cut", 100 * estimate.cut)) end
   local day = E.StaleDay(file.asOf)
