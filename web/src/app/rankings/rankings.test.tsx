@@ -188,6 +188,9 @@ test("unreachable storage says so, never empty rankings", async () => {
   store.loadCensus.mockResolvedValue({ rows: [], dataAsOf: null, unreachable: true });
   expect(text(await hub())).toContain(STORAGE_UNREACHABLE);
   expect(text(await ranking("races"))).toContain(STORAGE_UNREACHABLE);
+  // Neither page is kept as a shared copy (#1833).
+  expect(await hub()).toContain('name="everloot-degraded"');
+  expect(await ranking("races")).toContain('name="everloot-degraded"');
 });
 
 test("the rail is plain links beside the ranking; a phone gets every ranking in one closed menu that names the open one", async () => {

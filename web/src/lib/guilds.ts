@@ -275,16 +275,18 @@ const realmSlugAllowed = (slug: string) => slug.length <= 40 && REALM_SLUG.test(
 export const REALM_LIST_MIN = { guilds: 3, characters: 10 } as const;
 
 /** The realm list read for /guilds, kept five minutes; recording a guild hide clears it with the search tag. */
-const cachedGuildRealms = unstable_cache(() => playerStore().guildRealms(), ["guild-realms"], { revalidate: 300, tags: [GUILD_SEARCH_TAG] });
+const cachedGuildRealms = unstable_cache((..._revision: string[]) => playerStore().guildRealms(), ["guild-realms"], { revalidate: 300, tags: [GUILD_SEARCH_TAG] });
 
 /**
  * The realms for the list on /guilds, by name: realms the map lists once it is filled, else realms past
  * REALM_LIST_MIN, never one whose address is reserved. Null without the player pages or while the store cannot answer
- * (a failed read is not kept: unstable_cache keeps only answers).
+ * (a failed read is not kept: unstable_cache keeps only answers). `revision`, the site's hide counter, becomes part of
+ * the kept list's key; a null one could not be read, so the list is read afresh.
  */
-export async function loadGuildRealms(): Promise<GuildRealm[] | null> {
+export async function loadGuildRealms(revision?: string | null): Promise<GuildRealm[] | null> {
   if (!playerPagesOn()) return null;
-  const realms = await storeRead("guild realms", cachedGuildRealms);
+  const realms = await storeRead("guild realms", () =>
+    revision === null ? playerStore().guildRealms() : cachedGuildRealms(...(revision === undefined ? [] : [revision])));
   if (realms === null) return null;
   const mapped = REALMS.length > 0;
   return realms

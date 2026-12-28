@@ -491,3 +491,17 @@ describe("QA round 1: the directory's races, labels and phone line", () => {
     expect(results(await page())).toMatch(/class="dt-meta">[^<]*Ember Wardens/);
   });
 });
+
+test("a directory drawn while a list could not be read is marked so no shared copy is kept (#1833)", async () => {
+  vi.stubEnv("EVERLOOT_ARMORY", "1");
+  const { default: Search } = await import("./page");
+  const html = async () => renderToStaticMarkup(await Search({ searchParams: Promise.resolve({}) }));
+  expect(await html()).not.toContain('name="everloot-degraded"');
+  // The best-of-class strip alone is enough: the page still shows, without it.
+  vi.spyOn(armory, "topPerClass").mockRejectedValueOnce(new Error("down"));
+  expect(await html()).toContain('name="everloot-degraded"');
+  vi.spyOn(armory, "directory").mockRejectedValue(new Error("down"));
+  const down = await html();
+  expect(down).toContain(STORAGE_UNREACHABLE);
+  expect(down).toContain('name="everloot-degraded"');
+});

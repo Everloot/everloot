@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { notFound } from "next/navigation";
+import EdgeDegraded from "@/components/EdgeDegraded";
 import JsonLd from "@/components/JsonLd";
 import { CENSUS_CLASSES } from "@kb/census";
 import {
@@ -278,6 +279,8 @@ export default async function PlayersPage(props: { searchParams: Promise<PlayerS
     ...directoryExtras(h) })) : merged;
   const sightings = armory ? merged.filter((r) => !r.sources.includes("armory")) : [];
   const unreachable = players === null || loaded === null || fallback === null;
+  // A directory drawn while a list could not be read is shown, never kept as a shared copy.
+  const incomplete = unreachable || directory === null || (landing && (recent === null || best === null));
   const count = rows.length + sightings.length;
   const capped = (players?.length ?? 0) >= LIMIT;
   // A full name the armory has not read yet: /search can ask Blizzard for it now (its lookup on a miss).
@@ -292,6 +295,7 @@ export default async function PlayersPage(props: { searchParams: Promise<PlayerS
   return (
     <Container width="data">
       <article className="space-y-6">
+        <EdgeDegraded when={incomplete} />
         <JsonLd data={{ "@context": "https://schema.org", "@type": "WebPage", name: "Find a player", url: absoluteUrl("/players") }} />
         <ClassIconStyle icons={icons} />
         <PageHeader

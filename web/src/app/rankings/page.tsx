@@ -1,8 +1,10 @@
 import Link from "@/components/Link";
 import type { Metadata } from "next";
+import EdgeDegraded from "@/components/EdgeDegraded";
 import JsonLd from "@/components/JsonLd";
 import { Card, Container, Disclosure, EmptyState, Field, PageHeader, SectionHeading } from "@/components/ui";
 import { armoryOn } from "@/lib/armory";
+import { armoryHideRevisionLookup } from "@/lib/armory-cache-key";
 import { dataAgeLabel } from "@/lib/data-age";
 import { censusIcons } from "@/lib/census-media";
 import { guildNamePrefix } from "@kb/guild-identity";
@@ -13,6 +15,7 @@ import { leaderboardRegion, loadLeaderboards } from "@/lib/leaderboards";
 import {
   COLLECTING_LINE, RANKINGS, hubIndexable, hubMetrics, itemListJsonLd, loadRankingWeeks, rankingPath, rankingView, topMovers, weeklyCharacters,
 } from "@/lib/rankings";
+import { playerPagesOn } from "@/lib/player-pages";
 import { pageMetadata } from "@/lib/seo";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 import GuildSection, { type GuildSearchView } from "./guild-section";
@@ -65,9 +68,9 @@ async function realmFromAddress(raw: string, realms: Realms): Promise<GuildRealm
 }
 
 /** The guild search from the address: `guild` the name text, `realm` a realm segment or slug, `page` the page. */
-async function loadGuildSearchView(search: Search | undefined): Promise<{ view: GuildSearchView; realms: Realms }> {
+async function loadGuildSearchView(search: Search | undefined, revision: string | null): Promise<{ view: GuildSearchView; realms: Realms }> {
   const text = (first(search?.guild) ?? "").slice(0, 40);
-  const realms = guildsOn() ? await loadGuildRealms().catch(() => null) : null;
+  const realms = guildsOn() ? await loadGuildRealms(revision).catch(() => null) : null;
   const realm = guildsOn() ? await realmFromAddress((first(search?.realm) ?? "").slice(0, 80), realms) : null;
   const prefix = guildNamePrefix(text);
   const refused = Boolean(text.trim()) && prefix === null;
@@ -80,9 +83,15 @@ export default async function RankingsHub(props: { searchParams?: Promise<Search
   const search = await props.searchParams;
   const region = leaderboardRegion(first(search?.region));
   const guildsShown = guildsOn() || armoryOn();
+  // Read before any list: the kept lists below carry this number in their keys, so a list saved around a hide is never
+  // drawn after it. The Worker read its own number earlier still, so a stored page is never older than its key.
+  const revision = guildsShown ? await armoryHideRevisionLookup(process.env)?.().catch(() => null) ?? null : null;
   const [{ weeks, unreachable, dataAsOf }, boards, guildSearch, classIcons] = await Promise.all([
-    loadRankingWeeks(), loadLeaderboards(region), guildsShown ? loadGuildSearchView(search) : null, armoryOn() ? censusIcons() : {},
+    loadRankingWeeks(), loadLeaderboards(region, revision), guildsShown ? loadGuildSearchView(search, revision) : null, armoryOn() ? censusIcons() : {},
   ]);
+  // Shown as it is, but never kept as a shared copy.
+  const incomplete = unreachable || boards.incomplete === true
+    || (guildsShown && revision === null) || (guildSearch !== null && guildsOn() && playerPagesOn() && guildSearch.realms === null);
   const views = RANKINGS.map((def) => rankingView(def, weeks));
   // The hero stacks the class shares: the first ranking, every class with a number in the newest week.
   const classes = views[0];
@@ -92,6 +101,7 @@ export default async function RankingsHub(props: { searchParams?: Promise<Search
   return (
     <Container width="data">
       <article>
+        <EdgeDegraded when={incomplete} />
         <PageHeader
           title="Rankings"
           lede="Characters by gear and honor, guilds by gear and progression, and who plays WoW: Forever week by week."

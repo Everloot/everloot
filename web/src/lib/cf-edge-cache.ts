@@ -20,6 +20,9 @@ import {
   NPC_TYPE_SLUGS, databaseKeyQuery, itemListMove,
 } from "./database-cache-key";
 import { armoryCachedPage, armoryGuildKeyQuery, hasSessionCookie, type ArmoryCachedPage, type CheckedAtLookup, type HideRevisionLookup } from "./armory-cache-key";
+import { loreBrowseKeyQuery, loreBrowsePath } from "./lore-cache-key";
+import { playersKeyQuery, playersPath } from "./people-cache-key";
+import { rankingsKeyQuery, rankingsPath } from "./rankings-cache-key";
 export { ITEM_DETAIL_PARAMS, ITEM_LIST_PARAMS } from "./database-cache-key";
 
 export const ORIGINAL_CACHE_CONTROL = "x-everloot-browser-cache-control";
@@ -39,10 +42,12 @@ const SESSION_PATHS: readonly string[] = ["/api/auth", "/api/assistant-oauth", "
  */
 const PRIVATE_PATHS: readonly string[] = [...PROTECTED_PATHS, ...AD_FREE_PATHS, ...SESSION_PATHS];
 export function isPrivatePath(pathname: string): boolean {
-  // The one exception inside an ad-free tree: an Armory guild or character page, matched exactly as sent
+  // The exceptions inside an ad-free tree, each matched exactly as sent. First, an Armory guild or character page
   // (armory-cache-key.ts). Its shared copy lives at most an hour, well inside the 30 days Blizzard data may be kept.
-  // Every other /armory path, and every other ad-free tree, stays private.
   if (armoryCachedPage(pathname)) return false;
+  // Second, the /rankings hub, its three population rankings and the player directory (rankings-cache-key.ts,
+  // people-cache-key.ts), kept at most 15 minutes. Every other path in an ad-free tree stays private.
+  if (rankingsPath(pathname) || playersPath(pathname)) return false;
   // The router reads the decoded path, so `/%6De` is `/me`: match what it will serve. An undecodable path is refused.
   let route: string;
   try {
@@ -99,10 +104,24 @@ function credentialFreeAuctionPath(pathname: string): boolean {
 const PUBLIC_CATALOG_PATH = /^\/(?:database|census|map|changes)(?:\/|$)|^\/tools\/(?:bags|disenchanting|farming-routes|professions)(?:\/|$)/;
 const PUBLIC_SEARCH_PATH = /^\/search(?:\/suggest)?\/?$/;
 
+/**
+ * The query of a lore browse list, a /rankings page or the player directory, written one way: the key and the render
+ * both use it. "invalid" is rendered as sent and never stored; null is any other route.
+ */
+function listKeyQuery(url: URL): [string, string][] | "invalid" | null {
+  return loreBrowseKeyQuery(url.pathname, url.searchParams)
+    ?? rankingsKeyQuery(url.pathname, url.searchParams)
+    ?? playersKeyQuery(url.pathname, url.searchParams);
+}
+
+/** The lists that name characters or guilds: their key carries the site's hide counter, so a hide shows at once. */
+const namesPlayers = (pathname: string): boolean => pathname === "/rankings" || playersPath(pathname);
+
 /** The request without its Cookie and Authorization headers on a route that reads neither; any other request as it is. */
 export function withoutCredentials(req: Request): Request {
   if (req.method !== "GET" || !(req.headers.has("cookie") || req.headers.has("authorization"))) return req;
-  const pathname = new URL(req.url).pathname;
+  const url = new URL(req.url);
+  const pathname = url.pathname;
   // A route the shared cache refuses by route keeps its credentials: the handler may read them.
   if (isPrivatePath(pathname)) return req;
   const armory = armoryCachedPage(pathname);
@@ -110,7 +129,11 @@ export function withoutCredentials(req: Request): Request {
   // visitor the claim/edit link, so a session cookie or an Authorization header keeps its credentials (and bypasses
   // the cache); any other cookie, such as cf_clearance after a challenge, is dropped.
   if (armory?.kind === "guild" && (req.headers.has("authorization") || hasSessionCookie(req.headers.get("cookie")))) return req;
-  if (!armory && !CREDENTIAL_FREE_PATH.test(pathname) && !SCREENSHOT_FILE_PATH.test(pathname) && !PUBLIC_CATALOG_PATH.test(pathname)
+  // A lore list, a population ranking, the rankings hub or the player directory reads neither (a test guards it). A
+  // query that is never stored, such as a name search, keeps what it was sent with.
+  const list = listKeyQuery(url);
+  if (list === "invalid") return req;
+  if (list === null && !armory && !CREDENTIAL_FREE_PATH.test(pathname) && !SCREENSHOT_FILE_PATH.test(pathname) && !PUBLIC_CATALOG_PATH.test(pathname)
     && !PUBLIC_SEARCH_PATH.test(pathname) && !credentialFreeAuctionPath(pathname)) return req;
   const headers = new Headers(req.headers);
   headers.delete("cookie");
@@ -147,17 +170,25 @@ export function edgeCacheable(req: Request): boolean {
   // A query the page would answer 404 must not share a key with the 200 page it is not, and is never stored.
   if (databaseKeyQuery(url.pathname, url.searchParams) === "invalid") return false;
   if (armoryCachedPage(url.pathname) && !armoryPageLoad(req, url)) return false;
+  if (listKeyQuery(url) === "invalid") return false;
+  if ((rankingsPath(url.pathname) || playersPath(url.pathname)) && !documentLoad(req)) return false;
   return true;
 }
 
 /**
  * Whether an Armory page request is a plain page load the cache may answer. The status message after "Update
- * character" (`?refresh=`) is one player's answer and is never shared. A fetch from an open page (Sec-Fetch-Dest other
+ * character" (`?refresh=`) is one player's answer and is never shared.
+ */
+function armoryPageLoad(req: Request, url: URL): boolean {
+  return !url.searchParams.has("refresh") && documentLoad(req);
+}
+
+/**
+ * Whether a request for an ad-free page is a plain page load. A fetch from an open page (Sec-Fetch-Dest other
  * than document or iframe) gets middleware's "document of its own" answer, never a page, so it must reach middleware;
  * a browser prefetch (Sec-Purpose or Purpose: prefetch) is not stored either.
  */
-function armoryPageLoad(req: Request, url: URL): boolean {
-  if (url.searchParams.has("refresh")) return false;
+function documentLoad(req: Request): boolean {
   const dest = req.headers.get("sec-fetch-dest");
   if (dest !== null && dest !== "document" && dest !== "iframe") return false;
   return ![req.headers.get("sec-purpose"), req.headers.get("purpose"), req.headers.get("x-purpose")].some((v) => v !== null && /prefetch/i.test(v));
@@ -258,8 +289,11 @@ export function edgeCacheKey(req: Request, version: string): Request {
   const url = new URL(req.url);
   const db = databaseKeyQuery(url.pathname, url.searchParams);
   const armory = armoryCachedPage(url.pathname);
+  const list = listKeyQuery(url);
   const kept = armory
     ? armoryKeyParams(armory, url.searchParams)
+    : list !== null && list !== "invalid"
+    ? list
     : db !== null
     // An invalid query is not stored; the uncacheable raw key is only used if a caller asked for one.
     ? (db === "invalid" ? [...url.searchParams].filter(([k]) => !isTracking(k)) : db)
@@ -360,7 +394,7 @@ export interface EdgeCacheContext {
 }
 /**
  * Reads the entry makes before a lookup. Without `characterCheckedAt` an Armory character page is never cached; without
- * `hideRevision` an Armory guild page is never cached.
+ * `hideRevision` an Armory guild page, the /rankings hub and the player directory are never cached.
  */
 export interface EdgeCacheLookups {
   characterCheckedAt?: CheckedAtLookup;
@@ -437,6 +471,7 @@ const LOGGED_NAMES: ReadonlySet<string> = new Set([
   ...ITEM_LIST_PARAMS, ...ITEM_DETAIL_PARAMS, ...AUCTION_PARAMS, ...TRACKING_PARAMS,
   "_rsc", "refresh", "character", "items", "active", "dir", "p", "boss", "zone", "react", "type", "rank", "rewards",
   "category", "header", "side", "new",
+  "letter", "expansion", "profession", "class", "race", "faction", "week", "min", "max", "guild", "per",
 ]);
 
 /**
@@ -595,6 +630,9 @@ export function edgePathClass(pathname: string): string {
   if (ITEM_LIST_PATH.test(pathname)) return "item-list";
   if (/^\/database(?:\/|$)/.test(pathname)) return "database";
   if (armoryCachedPage(pathname)) return "armory";
+  if (rankingsPath(pathname)) return "rankings";
+  if (playersPath(pathname)) return "players";
+  if (loreBrowsePath(pathname)) return "lore-browse";
   if (/^\/tools\/auctions(?:\/|$)/.test(pathname)) return "auctions";
   if (DATA_PATH.test(pathname)) return "data";
   if (ADDON_PATH.test(pathname)) return "addon";
@@ -646,6 +684,15 @@ export function canonicalArmoryRequest(req: Request): Request {
   const page = armoryCachedPage(url.pathname);
   if (!page) return req;
   url.search = new URLSearchParams(armoryKeyParams(page, url.searchParams)).toString();
+  return url.href === req.url ? req : new Request(url, req);
+}
+
+/** The same for a lore browse list, a /rankings page and the player directory. A query never stored is left as it is. */
+export function canonicalListRequest(req: Request): Request {
+  const url = new URL(req.url);
+  const list = listKeyQuery(url);
+  if (list === null || list === "invalid") return req;
+  url.search = new URLSearchParams(list).toString();
   return url.href === req.url ? req : new Request(url, req);
 }
 
@@ -748,18 +795,21 @@ export async function cachedResponse(
     return handler(request);
   }
   request = get;
-  // Rewrite a /database or Armory URL to the query the page actually reads, so stored HTML never echoes a scraper's junk.
-  request = canonicalArmoryRequest(canonicalDatabaseRequest(request));
+  // Rewrite a /database, Armory, lore browse, /rankings or /players URL to the query the page actually reads, so stored HTML never echoes a scraper's junk.
+  request = canonicalListRequest(canonicalArmoryRequest(canonicalDatabaseRequest(request)));
   const pathname = new URL(request.url).pathname;
   const armory = armoryCachedPage(pathname);
   let version = cacheVersionFor(pathname, versions);
-  if (armory) {
+  const named = namesPlayers(pathname);
+  if (armory || named) {
     // Each Armory page carries a freshness token in its key. A character page: its stored checked_at, so a crawl that
     // saves the character starts a new key. A guild page: the site's hide revision, so the next request after any hide
     // renders without the hidden character ("as soon as you send it", app/armory/hide). No visible character, no
     // revision row, a failed read or a timeout renders as before and is never stored, so a stale roster, a "not found"
-    // or an "unavailable" page is never kept.
-    const token = armory.kind === "character"
+    // or an "unavailable" page is never kept. The /rankings hub and the player directory carry the hide revision too:
+    // it is read here, before the page renders, so a hide during the render can only leave its old list under a number
+    // no later request asks for.
+    const token = armory?.kind === "character"
       ? (lookups.characterCheckedAt ? await lookups.characterCheckedAt(armory.region, armory.slug).catch(() => null) : null)
       : (lookups.hideRevision ? await lookups.hideRevision().catch(() => null) : null);
     if (!token) {
@@ -767,7 +817,7 @@ export async function cachedResponse(
       const res = await handler(request);
       return head ? new Response(null, res) : res;
     }
-    version = `${version}.${armory.kind === "character" ? "c" : "h"}${token}`;
+    version = `${version}.${armory?.kind === "character" ? "c" : "h"}${token}`;
   }
   const key = edgeCacheKey(request, version);
   logKey = key;
@@ -791,12 +841,12 @@ export async function cachedResponse(
   const res = await handler(request);
   const ttl = edgeTtl(res);
   report(ttl ? "MISS" : "BYPASS:ttl-0");
-  // An Armory page that could not read storage is never kept, not even for the degraded minute.
+  // An Armory page, or one of the lists above, that could not read storage is never kept, not even for the degraded minute.
   // The write runs after the response; its result is logged, and a failure never rejects the waitUntil chain (#1923).
   // PUT-RESOLVED only says put() fulfilled: the Cache API may still drop the copy (see EdgeStoreOutcome).
   if (ttl) {
     ctx.waitUntil(
-      copyToStore(res.clone(), ttl, armory ? 0 : DEGRADED_TTL)
+      copyToStore(res.clone(), ttl, armory || listKeyQuery(new URL(request.url)) !== null ? 0 : DEGRADED_TTL)
         .then(async (copy) => {
           if (!copy) return reportStore("PUT-SKIP:degraded", keyHash);
           await store.put(key, copy);

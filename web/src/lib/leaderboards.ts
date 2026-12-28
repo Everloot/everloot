@@ -1,4 +1,4 @@
-import { loadGuildProgressionRanking, type GuildProgressionRank } from "./progression";
+import { readGuildProgressionRanking, type GuildProgressionRank } from "./progression";
 import { unstable_cache } from "next/cache";
 import { ARMORY_BOARDS, ARMORY_METRICS, armoryOn, isArmoryRegion, type ArmoryMetric, type ArmoryRegion } from "./armory";
 import { loadGuildDirectory } from "./armory-guilds";
@@ -34,6 +34,8 @@ export type GuildGear = { state: "ready"; rows: ArmoryGuildRow[]; minRead?: numb
 
 export interface Leaderboards {
   progression?: GuildProgressionRank[];
+  /** A board, or the hide counter, could not be read: the page is shown but never kept as a shared copy. */
+  incomplete?: true;
   region: ArmoryRegion | null;
   /** Every board's top, in board order; null while the armory is off. */
   characters: BoardTop[] | null;
@@ -53,11 +55,15 @@ async function hiddenGuilds(): Promise<Set<string> | null> {
   try { return await playerStore().hiddenGuilds(); } catch { return null; }
 }
 
-/** The boards' reads are kept five minutes (the metric pages keep theirs thirty); a hide clears them through its tags. */
+/**
+ * The boards' reads are kept five minutes (the metric pages keep theirs thirty); a hide clears them through its tags.
+ * Each also takes the site's hide counter as an argument, which makes it part of the kept list's key: a request that
+ * began before a hide can save its list, but only under the old counter, where no later request looks.
+ */
 const BOARDS_KEPT_SECONDS = 300;
 
 /** Every board's top three and their saved Armory portraits. Each character's portrait is read once across the cards. */
-const boardTops = unstable_cache(async (region: ArmoryRegion | null): Promise<BoardTop[]> => {
+async function readBoardTops(region: ArmoryRegion | null): Promise<BoardTop[]> {
   const store = armoryStore();
   const portraits = new Map<string, Promise<string | null>>();
   const withPortrait = async (row: ArmoryBoardRow): Promise<BoardPreviewRow> => {
@@ -73,30 +79,42 @@ const boardTops = unstable_cache(async (region: ArmoryRegion | null): Promise<Bo
     const rows = await store.boardFiltered(ARMORY_BOARDS[metric].key, region, null, null, null, BOARD_TOP).catch(() => null);
     return { metric, rows: rows && await Promise.all(rows.map(withPortrait)) };
   }));
-}, ["rankings-board-tops"], { revalidate: BOARDS_KEPT_SECONDS, tags: [PLAYER_SEARCH_TAG] });
+}
+const boardTops = unstable_cache((region: ArmoryRegion | null, ..._revision: string[]) => readBoardTops(region),
+  ["rankings-board-tops"], { revalidate: BOARDS_KEPT_SECONDS, tags: [PLAYER_SEARCH_TAG] });
 
-const bestOfClass = unstable_cache(async (region: ArmoryRegion | null) =>
-  armoryStore().topPerClass("gear_score", region, null),
+const readBestOfClass = (region: ArmoryRegion | null) => armoryStore().topPerClass("gear_score", region, null);
+const bestOfClass = unstable_cache((region: ArmoryRegion | null, ..._revision: string[]) => readBestOfClass(region),
   ["rankings-best-of-class"], { revalidate: BOARDS_KEPT_SECONDS, tags: [PLAYER_SEARCH_TAG] });
 
 /** The directory's top of the average-item-level sort; an unreachable read throws, so it is never kept. */
-const guildGear = unstable_cache(async (region: ArmoryRegion | null): Promise<GuildGear> => {
+async function readGuildGear(region: ArmoryRegion | null): Promise<GuildGear> {
   const dir = await loadGuildDirectory({ prefix: null, region, ruleset: null, sort: "item-level", page: 1 }, await hiddenGuilds(), GUILD_GEAR_MIN_READ);
   if (dir.state === "unreachable") throw new Error("guild directory unreachable");
   if (dir.state !== "ready") return { state: "not-ready" };
   // A guild with no member read has no gear to rank by.
   const rows = dir.rows.filter((g) => g.averageItemLevel !== null).slice(0, BOARD_PREVIEW);
   return dir.minRead === undefined ? { state: "ready", rows } : { state: "ready", rows, minRead: dir.minRead };
-}, ["rankings-guild-gear"], { revalidate: BOARDS_KEPT_SECONDS, tags: [GUILD_SEARCH_TAG, PLAYER_SEARCH_TAG] });
+}
+const guildGear = unstable_cache((region: ArmoryRegion | null, ..._revision: string[]) => readGuildGear(region),
+  ["rankings-guild-gear"], { revalidate: BOARDS_KEPT_SECONDS, tags: [GUILD_SEARCH_TAG, PLAYER_SEARCH_TAG] });
 
-/** Every board at once; a board that cannot be read says so on its own, never the whole hub. */
-export async function loadLeaderboards(region: ArmoryRegion | null): Promise<Leaderboards> {
+/**
+ * Every board at once; a board that cannot be read says so on its own, never the whole hub. `revision` is the site's
+ * hide counter, read before this call; null means it could not be read, so no kept list is used.
+ */
+export async function loadLeaderboards(region: ArmoryRegion | null, revision: string | null): Promise<Leaderboards> {
   const armory = armoryOn();
-  const [characters, gear, best] = await Promise.all([
-    armory ? boardTops(region) : null,
-    armory ? guildGear(region).catch((): GuildGear => ({ state: "unreachable" })) : null,
-    armory ? bestOfClass(region).catch(() => null) : null,
-  ]);
-  const progression = armory ? await loadGuildProgressionRanking(region) : [];
-  return { region, characters, guildGear: gear, bestOfClass: best, ...(progression.length ? { progression } : {}) };
+  const [characters, gear, best, progression] = armory ? await Promise.all([
+    revision === null ? readBoardTops(region) : boardTops(region, revision),
+    (revision === null ? readGuildGear(region) : guildGear(region, revision)).catch((): GuildGear => ({ state: "unreachable" })),
+    (revision === null ? readBestOfClass(region) : bestOfClass(region, revision)).catch(() => null),
+    readGuildProgressionRanking(region, revision),
+  ]) : [null, null, null, []];
+  const incomplete = armory && (revision === null || best === null || progression === null || gear?.state === "unreachable"
+    || characters!.some((board) => board.rows === null));
+  return {
+    region, characters, guildGear: gear, bestOfClass: best,
+    ...(progression?.length ? { progression } : {}), ...(incomplete ? { incomplete: true } : {}),
+  };
 }

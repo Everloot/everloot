@@ -4,12 +4,14 @@ import Link from "@/components/Link";
 import { notFound } from "next/navigation";
 import BrowseFilters from "./BrowseFilters";
 import { Card, Container, Field, PageHeader, Pager } from "@/components/ui";
+import EdgeDegraded from "@/components/EdgeDegraded";
 import LoreSource from "@/components/LoreSource";
 import { trailFor } from "@/lib/breadcrumbs";
 import {
-  browse, BROWSE_HEADINGS, BROWSE_TYPES, FACET_KEYS, facetValues, hasTypes, LETTERS, lettersWithRows, loreSlug,
-  parseLetter, PRE_CLASSIFICATION_COPY, UNAVAILABLE, UNAVAILABLE_COPY, type BrowseSlug, type FacetKey,
+  browse, BROWSE_HEADINGS, BROWSE_TYPES, facetValues, hasTypes, LETTERS, lettersWithRows, loreSlug,
+  PRE_CLASSIFICATION_COPY, UNAVAILABLE, UNAVAILABLE_COPY, type BrowseSlug,
 } from "@/lib/lore";
+import { filtersOf, firstValues, letterOf, pageNumber, type BrowseRawQuery } from "@/lib/lore-cache-key";
 
 export const dynamic = "force-dynamic";
 
@@ -18,43 +20,18 @@ const link = "text-fg underline decoration-edge underline-offset-4 hover:decorat
 /** The page's one source line: everything here is the 2023 wiki. */
 const SOURCE = <LoreSource />;
 
-type RawQuery = Partial<Record<FacetKey | "letter" | "page", string | string[]>>;
-type Query = Partial<Record<FacetKey | "letter" | "page", string>>;
-type Props = { params: Promise<{ type: string }>; searchParams: Promise<RawQuery> };
-
-/** Next hands a repeated parameter over as an array; the first value is the one we answer. */
-function firstValues(raw: RawQuery): Query {
-  const out: Query = {};
-  for (const [k, v] of Object.entries(raw)) out[k as keyof Query] = Array.isArray(v) ? v[0] : v;
-  return out;
-}
+type Props = { params: Promise<{ type: string }>; searchParams: Promise<BrowseRawQuery> };
 
 function slugOf(type: string): BrowseSlug | null {
   return Object.hasOwn(BROWSE_TYPES, type) ? (type as BrowseSlug) : null;
 }
 
-function filtersOf(query: Query): Partial<Record<FacetKey, string>> {
-  const out: Partial<Record<FacetKey, string>> = {};
-  for (const key of FACET_KEYS) if (query[key]) out[key] = query[key];
-  return out;
-}
-
 /** A heading inside a sentence: "zones and locations", but still "NPCs and characters". */
 const inSentence = (heading: string) => heading.replace(/^[A-Z](?=[a-z])/, (first) => first.toLowerCase());
-
-function pageNumber(raw: string | undefined): number {
-  return raw && /^[1-9]\d*$/.test(raw) ? Number(raw) : 1;
-}
 
 /** `/lore/<type>` for letter a, else `/lore/<type>?letter=<l>`: the only indexed form. */
 function letterUrl(slug: BrowseSlug, letter: string): string {
   return letter === "a" ? `/lore/${slug}` : `/lore/${slug}?letter=${encodeURIComponent(letter)}`;
-}
-
-/** The letter to list: the given one; none when a facet filter is set without a letter; "a" otherwise. */
-function letterOf(query: Query): string | null | undefined {
-  if (query.letter === undefined) return Object.keys(filtersOf(query)).length > 0 ? null : "a";
-  return parseLetter(query.letter) ?? undefined;
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
@@ -92,6 +69,7 @@ export default async function BrowsePage(props: Props) {
     return (
       <Container width="data">
         <article>
+          <EdgeDegraded when />
           <PageHeader trail={trail} title="Lore archive unavailable" />
           <Card><p className="text-fg-2">{UNAVAILABLE_COPY}</p></Card>
         </article>
@@ -124,6 +102,7 @@ export default async function BrowsePage(props: Props) {
     return (
       <Container width="data">
         <article>
+          <EdgeDegraded when />
           <PageHeader trail={trail} title="Lore archive unavailable" />
           <Card><p className="text-fg-2">{UNAVAILABLE_COPY}</p></Card>
         </article>

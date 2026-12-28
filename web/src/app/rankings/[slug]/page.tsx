@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { trailFor } from "@/lib/breadcrumbs";
+import EdgeDegraded from "@/components/EdgeDegraded";
 import JsonLd from "@/components/JsonLd";
 import { Card, Container, EmptyState, FilterBar, PageHeader, type FilterControl } from "@/components/ui";
 import { dataAgeLabel } from "@/lib/data-age";
@@ -74,6 +75,7 @@ export default async function RankingPage({ params, searchParams }: Props) {
   return (
     <Container width="data">
       <article>
+        <EdgeDegraded when={unreachable} />
         <PageHeader
           trail={[...trailFor("/rankings")!, { name: def.title, path }]}
           title={def.title}
