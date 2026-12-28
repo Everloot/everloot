@@ -24,15 +24,16 @@ local function weakness(age, listed)
   if type(listed) ~= "number" or listed <= E.THIN_UNITS then return "only " .. (listed or 0) .. " listed" end
 end
 
--- The player's own scan row for an item: { id, auctions, quantity, min, value, seenAt }.
+-- The player's own row for an item: { id, auctions, quantity, min, value, seenAt }. A search made at this house since the
+-- full scan takes the place of the scan's row; `seenAt` is only there on a search.
 local function ownPrice(id, from)
-  local scan, mine = from.scan, from.mine
-  local row = scan and scan.items and scan.items[id]
-  -- The character's own newer full scan takes the place of the older one; a search made since then stays.
-  if mine and not (row and row[6] and row[6] > mine.at) then scan, row = mine, mine.items[id] end
+  local scan, search = from.scan, from.seen and from.seen[id]
   -- Only this house's own prices: a scan whose house was not recorded could be another one's.
-  if not row or not (row[6] or scan.house == from.house) then return nil end
-  local value, partial = whole(row[5]) and row[5], scan.partial and not row[6]
+  if scan and scan.house ~= from.house then scan = nil end
+  local row = scan and scan.items and scan.items[id]
+  if search and not (scan and (scan.scanAt or scan.at) >= search[6]) then row = search end
+  if not row then return nil end
+  local value, partial = whole(row[5]) and row[5], scan and scan.partial and not row[6]
   local unit = value or whole(row[4]) and row[4]
   if not unit then return nil end
   local at = row[6] or scan.scanAt or scan.at
@@ -60,7 +61,7 @@ end
 --- answers, as in the rest of the addon: the file is dated to the day, so an own price counts from that day on, and an
 --- older own price never takes the place of a newer one that is thin or old. A lowest price only answers when neither
 --- has more. None at all while the file is still being checked, as nothing says yet which of the two is newer.
---- `from` is { house, cut, now, today, scan, mine, file, asOf, checking }.
+--- `from` is { house, cut, now, today, scan, seen, file, asOf, checking }.
 function S.Price(id, from)
   if not from.house or from.checking then return nil end
   local own, public = ownPrice(id, from), filePrice(id, from)
@@ -140,15 +141,15 @@ function S.Build(kind, own, from)
   return list
 end
 
--- The full scan kept on this character, when it is of this house and newer than the full scan in `scan`, else nil. A scan
--- is kept there when the game did not name its market. Its key is made from the character's GUID, which holds the server
--- id, so it is this character's own auction house whatever name the market goes by now.
-local function newerOwnScan(house, scan)
+-- The newest full scan of this house, or nil: `scan`, saved under the market's name, or the one kept on this character. A
+-- scan is kept there when the game did not name its market. Its key is made from the character's GUID, which holds the
+-- server id, so it is this character's own auction house whatever name the market goes by now. A scan that recorded no
+-- house, or only searches, is not a full scan of this house.
+local function newestScan(house, scan)
+  if scan and (scan.house ~= house or scan.seenOnly) then scan = nil end
   local mine = E:LocalAuctionScan(house)
-  if not mine or mine.house ~= house then return nil end
-  local at = scan and scan.house == house and not scan.seenOnly and (scan.scanAt or scan.at)
-  if at and at >= mine.at then return nil end
-  return mine
+  if mine and mine.house == house and not (scan and (scan.scanAt or scan.at) >= mine.at) then return mine end
+  return scan
 end
 
 local kept, keptKey  -- the last list and what it was made from
@@ -162,18 +163,19 @@ function S.View(kind, spots, spotsKey)
   local market = house and not E.LiveRealm() and E.ForeverAuctionMarket()
   if market and E:PriceFile(market, house).status == "verifying" then realm = market end
   -- The scan saved under this market's own name. One saved under another name, such as a realm remembered from before,
-  -- is never mixed in.
-  local scan = house and E:OwnScan(realm, house) or nil
-  local mine = house and newerOwnScan(house, scan) or nil
+  -- is never mixed in. The searches made at this house are laid over the scan that was picked, not the other way round, so
+  -- a scan that does not count cannot hide them.
+  local scan = house and newestScan(house, E:OwnScan(realm, house)) or nil
+  local seen = house and E.AuctionSeen and E.AuctionSeen.Store(realm, house) or nil
   local file = E:PriceFile(realm, house)
   local now = time()
   local key = table.concat({ tostring(kind), tostring(spotsKey), tostring(realm), tostring(house),
-    tostring(scan and scan.scanId), tostring(scan and scan.at), tostring(scan and scan.partial), tostring(mine and mine.at),
+    tostring(scan and scan.scanId), tostring(scan and scan.at), tostring(scan and scan.partial),
     tostring(E.AuctionSeen and E.AuctionSeen.revision), tostring(file.status), tostring(file.asOf), math.floor(now / 3600) }, "|")
   if key ~= keptKey then
     local from = {
       house = house, cut = E.SellCheck and E.SellCheck.Cut(house) or 0.05, now = now,
-      today = E.DayNumber(date("!%Y-%m-%d")), scan = scan, mine = mine, asOf = file.asOf,
+      today = E.DayNumber(date("!%Y-%m-%d")), scan = scan, seen = seen, asOf = file.asOf,
       checking = house and file.status == "verifying" or false,
     }
     if file.status == "ready" then from.file = function(id) return E:CommunityPrice(realm, id, house) end end

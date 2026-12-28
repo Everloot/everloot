@@ -15,7 +15,7 @@ from window_world import fresh, root
 GAME = {"C_Item", "C_Item.GetItemNameByID", "C_Item.GetItemIconByID", "C_Item.RequestLoadItemDataByID", "C_Map", "C_Map.GetMapInfo", "Everloot"}
 ADDON = {
     "E.FarmSuggest", "E.STALE_DAYS", "E.THIN_UNITS", "E.DayNumber", "E.GATHER_ZONES", "E.CurrentAuctionMarket",
-    "E.LiveRealm", "E.ForeverAuctionMarket", "E.AuctionSeen",
+    "E.LiveRealm", "E.ForeverAuctionMarket", "E.AuctionSeen", "E.AuctionSeen.Store",
     "E.AuctionSeen.revision", "E.SellCheck", "E.SellCheck.Cut", "E.Readable", "E.ShortDay", "E.ListedCount", "E.Coins", "E.GatherSkill",
 }
 METHODS = {"E:MarketHouse", "E:OwnScan", "E:LocalAuctionScan", "E:PriceFile", "E:CommunityPrice", "name:gsub"}
@@ -190,9 +190,13 @@ assert(price(good, { at = now + 60 }).why == 'its date is not known')
 assert(price(good, { partial = true }).why == 'part of the market')
 assert(price({ 1, 9, 40, 90 }, {}).why == 'only its lowest price is known' and price({ 1, 9, 40, 90 }, {}).net == 85)
 assert(price({ 1, 0, 0 }, {}) == nil, 'none listed is no price')
--- A search is newer than the scan, and is this house's own also when the scan's house is not.
-p = price({ 1, 9, 40, 90, 100, now - 30 }, { house = 'Alliance', at = now - 9 * day, partial = true })
-assert(p.source == 'search' and p.at == now - 30 and p.why == nil)
+-- A search of this house answers when it is newer than the scan, and without a scan of this house.
+local search = { seen = { [1] = { 1, 9, 40, 90, 100, now - 30 } } }
+for _, scan in ipairs({ { at = now - 9 * day, partial = true }, { house = 'Alliance' }, false }) do
+  p = price(good, scan, nil, search)
+  assert(p.source == 'search' and p.at == now - 30 and p.why == nil)
+end
+assert(price(good, { at = now - 30 }, nil, search).source == 'scan', 'an older search gives way to the scan')
 -- The price file: used without an own price, or when it is the newer of the two. Its own age counts, both dates.
 local file = { market = 200, min = 150, quantity = 30, day = '2026-12-27' }
 assert(price(nil, nil, file).net == 190 and price(nil, nil, file).source == 'file' and price(nil, nil, file).day == '2026-12-27')
@@ -434,13 +438,34 @@ for age, copper in ((30, 285), (90, 855)):
 EverlootDB.seenAuctions = {{ ['Forever US PvP'] = {{ Alliance = {{ [2770] = {{ 2770, 9, 40, 300, 300, now - {age} }} }} }} }}
 """ + WAITING + f"has('Copper Ore > sells for ' .. Everloot.Coins({copper})); has('Tin Ore > sells for ' .. Everloot.Coins(95))")
 
-# A newer scan that recorded no house gives no price, and does not hide this house's own scan either.
-lua = world(api=HIDDEN)
-lua.execute(kept(NEW) + saved(30, **OTHER) + r"""
-EverlootDB.lastScans = EverlootDB.lastScans or {}
-EverlootDB.lastScans['Forever US PvP'] = EverlootDB.houseScans['Forever US PvP'].Alliance; EverlootDB.houseScans = nil
+# A newer scan that recorded no house gives no price, and hides neither this house's own full scan nor a search made there
+# between the two. A search older than the full scan gives way to it, and the other house's search never answers.
+def unrecorded(age, market):
+    return saved(age, market=market, **OTHER) + f"""
+EverlootDB.lastScans = {{ ['{market}'] = EverlootDB.houseScans['{market}'].Alliance }}; EverlootDB.houseScans = nil
 for _, row in ipairs(EverlootDB.records.auction_snapshot) do row.house = nil end
-""" + REGIONAL + WAITING + OWN)
+"""
+
+
+def searched(age, market, house="Alliance"):
+    return f"EverlootDB.seenAuctions = {{ ['{market}'] = {{ {house} = {{ [2770] = {{ 2770, 9, 40, 300, 300, now - {age} }} }} }} }}\n"
+
+
+TIN = "has('Tin Ore > sells for ' .. Everloot.Coins(95), 'Your scan, 1 min ago')\n"
+SEARCHED = "has('Copper Ore > sells for ' .. Everloot.Coins(285)); hasNot('Price file,')\n"
+# The realm's name is known, with a file that passes its check, one that fails it, and none; or hidden, with a file that passes.
+for api, market, prices in (
+    ("", "Forever", NAMED + WAITING), ("", "Forever", NAMED + "breakFile()" + WAITING), ("", "Forever", "open()\n"),
+    (HIDDEN, "Forever US PvP", REGIONAL + WAITING),
+):
+    for search, result in ((searched(45, market), SEARCHED + TIN), (searched(90, market), OWN),
+                           (searched(45, market, "Horde"), OWN), ("", OWN)):
+        lua = world(api=api)
+        lua.execute(kept(NEW) + search + unrecorded(30, market) + prices + result)
+    # The search is this house's own also without a full scan of this house.
+    lua = world(api=api)
+    lua.execute(searched(45, market) + unrecorded(30, market) + prices
+                + "has('Copper Ore > sells for ' .. Everloot.Coins(285))\n")
 
 # A scan made while the list is open changes it at once.
 lua = world(api=HIDDEN)
