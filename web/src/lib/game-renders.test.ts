@@ -117,3 +117,35 @@ test("an old renders.json read that fails late does not replace the pictures a n
     vi.useRealTimers();
   }
 });
+
+test("a replacement renders.json read that never settles, not even on its signal: the page answers at the fetch timeout and the read leaves the map", async () => {
+  vi.useFakeTimers();
+  try {
+    const dead = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    void loadRenders(BASE, dead);
+    let value: Awaited<ReturnType<typeof loadRenders>> | undefined;
+    void loadRenders(BASE, dead).then((v) => { value = v; });
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS + 1);
+    expect(dead).toHaveBeenCalledTimes(2);
+    expect(value).toBeNull();
+    expect(pendingRenders.has(BASE)).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a renders.json read that finishes after a later one does not replace the later copy", async () => {
+  vi.useFakeTimers();
+  try {
+    let finish!: (r: Response) => void;
+    const old = loadRenders(BASE, vi.fn(() => new Promise<Response>((r) => { finish = r; })) as unknown as typeof fetch);
+    const next = loadRenders(BASE, ok(manifest));
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS / 2 + 1);
+    const found = await next;
+    finish(Response.json(manifest));
+    expect(await old).not.toBe(found);
+    expect(await loadRenders(BASE, ok(manifest))).toBe(found);
+  } finally {
+    vi.useRealTimers();
+  }
+});

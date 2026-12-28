@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { readShared, type SharedReads } from "@/lib/shared-read";
+import { keepRead, type KeptRead, readShared, type SharedReads } from "@/lib/shared-read";
 import { assetsBaseUrl } from "@/lib/talents/assets";
 
 // Model pictures on the item and NPC pages (docs/ASSETS.md, "Model pictures"; docs/DATA_POLICY.md, "Fourth
@@ -68,7 +68,7 @@ export function parseRenders(json: unknown, base: string): Renders | null {
   return { npcs: link(m.npcs, m.creatureDisplays), items: link(m.items, m.itemDisplays) };
 }
 
-const kept = new Map<string, { at: number; value: Renders | null }>();
+const kept = new Map<string, KeptRead<Renders | null>>();
 /** renders.json reads in progress. Exported for tests, which put a dead one in. */
 export const pendingRenders: SharedReads<Renders | null> = new Map();
 /** For tests: forget renders.json reads. */
@@ -79,9 +79,9 @@ export async function loadRenders(base: string | null = assetsBaseUrl(), fetcher
   if (!base) return null;
   const reusable = () => {
     const hit = kept.get(base);
-    return hit && Date.now() - hit.at < (hit.value ? REVALIDATE_SECONDS : MISS_SECONDS) * 1000 ? hit.value : undefined;
+    return hit && Date.now() - hit.at < (hit.value ? REVALIDATE_SECONDS : MISS_SECONDS) * 1000 ? hit : undefined;
   };
-  return readShared(pendingRenders, base, FETCH_TIMEOUT_MS, reusable, async (timeoutMs) => {
+  return readShared(pendingRenders, base, FETCH_TIMEOUT_MS, null, () => reusable()?.value, async (timeoutMs, order) => {
     let value: Renders | null = null;
     try {
       const res = await fetcher(`${base}/renders.json`, {
@@ -91,9 +91,8 @@ export async function loadRenders(base: string | null = assetsBaseUrl(), fetcher
     } catch {
       value = null;
     }
-    // Another page's read may have found the pictures while this one failed: a miss does not replace them.
-    const found = value ?? reusable() ?? null;
-    if (value || !found) kept.set(base, { at: Date.now(), value });
-    return found;
+    keepRead(kept, base, { at: Date.now(), value, order }, reusable(), (v) => v === null);
+    // Another page's read may have found the pictures while this one failed.
+    return value ?? reusable()?.value ?? null;
   });
 }

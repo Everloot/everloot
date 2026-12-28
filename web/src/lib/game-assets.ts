@@ -1,7 +1,7 @@
 import { AwsClient } from "aws4fetch";
 import { defaultEdgeStore, edgeGeneration, logGameDataRead, readEdgeFile, writeEdgeFile, type GameDataCaller, type GameDataOutcome } from "@/lib/game-data-edge-cache";
 import type { EdgeCacheStore } from "@/lib/cf-edge-cache";
-import { joinRead, NO_SHARED_READ, readShared, shareRead, type SharedReads } from "@/lib/shared-read";
+import { keepRead, type KeptRead, readShared, type SharedReads } from "@/lib/shared-read";
 import { z } from "zod";
 import { CLASSES } from "@/design/tokens";
 import type { BuffTable } from "@/data/game-data/raid";
@@ -191,7 +191,7 @@ export function parseSiteManifest(json: unknown, base: string): SiteAssets | nul
   };
 }
 
-const siteAssets = new Map<string, { at: number; value: SiteAssets }>();
+const siteAssets = new Map<string, KeptRead<SiteAssets>>();
 /** Manifest reads in progress. Exported for tests, which put a dead one in. */
 export const pendingSiteAssets: SharedReads<SiteAssets | null> = new Map();
 /** For tests: forget manifest reads. */
@@ -205,9 +205,9 @@ export async function loadSiteAssets(base: string | null = assetsBaseUrl(), fetc
   if (!base) return null;
   const kept = () => {
     const hit = siteAssets.get(base);
-    return hit && Date.now() - hit.at < REVALIDATE_SECONDS * 1000 ? hit.value : undefined;
+    return hit && Date.now() - hit.at < REVALIDATE_SECONDS * 1000 ? hit : undefined;
   };
-  return readShared(pendingSiteAssets, base, FETCH_TIMEOUT_MS, kept, async (timeoutMs) => {
+  return readShared<SiteAssets | null>(pendingSiteAssets, base, FETCH_TIMEOUT_MS, null, () => kept()?.value, async (timeoutMs, order) => {
     let value: SiteAssets | null = null;
     try {
       const res = await fetcher(`${base}/manifest.json`, {
@@ -217,9 +217,9 @@ export async function loadSiteAssets(base: string | null = assetsBaseUrl(), fetc
     } catch {
       value = null;
     }
-    if (value) siteAssets.set(base, { at: Date.now(), value });
+    if (value) keepRead(siteAssets, base, { at: Date.now(), value, order }, kept(), () => false);
     // Another page's read may have found it while this one failed.
-    return value ?? kept() ?? null;
+    return value ?? kept()?.value ?? null;
   });
 }
 
@@ -255,7 +255,8 @@ export const PRIVATE_MALFORMED: unique symbol = Symbol("private file malformed")
 
 // Signed requests differ every time, so the fetch cache cannot keep them; this does, per server instance.
 // `distrusted`: a reader found a broken record in it (`PrivateStore.distrust`), so it is kept RETRY_MS, not the hour.
-const kept = new Map<string, { at: number; value: unknown | null; distrusted?: boolean }>();
+interface PrivateKept extends KeptRead<unknown | null> { distrusted?: boolean }
+const kept = new Map<string, PrivateKept>();
 // The read of each file in progress. Pages that ask for a file while it is being read wait on that read, so a burst of
 // item pages on a new instance downloads and parses the 1.3 MB names file once instead of once per page (20 copies at
 // once ran the isolate out of memory). The value is then the same object, and a names file is parsed once.
@@ -299,24 +300,25 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
   async function get(path: string, parse?: (raw: unknown) => unknown, caller?: GameDataCaller): Promise<unknown | null> {
     const url = `${root}/${path}`;
     const key = parse ? `${url}${PARSED}` : url;
-    const hit = kept.get(key);
-    // A miss, a failed read or a file of the wrong shape is kept a minute, so it is not asked for on every page view.
-    const short = hit?.value === null || hit?.value === PRIVATE_UNREACHABLE || hit?.value === PRIVATE_MALFORMED || hit?.distrusted;
-    if (hit && Date.now() - hit.at < (short ? RETRY_MS : REVALIDATE_SECONDS * 1000)) return hit.value;
-    // The whole fetch timeout, not half as for the manifest: these files are large, so a slow read is worth waiting for.
-    if (privateReads.has(key)) {
-      const joined = await joinRead(privateReads, key, FETCH_TIMEOUT_MS);
-      if (joined !== NO_SHARED_READ) return joined;
-    }
+    const reusable = () => {
+      const hit = kept.get(key);
+      // A miss, a failed read or a file of the wrong shape is kept a minute, so it is not asked for on every page view.
+      const short = hit?.value === null || hit?.value === PRIVATE_UNREACHABLE || hit?.value === PRIVATE_MALFORMED || hit?.distrusted;
+      return hit && Date.now() - hit.at < (short ? RETRY_MS : REVALIDATE_SECONDS * 1000) ? hit : undefined;
+    };
+    const keep = (entry: PrivateKept) => keepRead(kept, key, entry, reusable(), (v) => v === PRIVATE_UNREACHABLE);
     // A file that holds only `null` is there, so it goes through `parse` too: null is kept for a file that is not.
     const parsed = (value: unknown) => (parse ? parse(value) : value);
-    return shareRead(privateReads, key, (async () => {
+    // The fetch keeps its whole timeout, also when the caller has less time left: a large file that arrives after this
+    // caller's answer still serves the next one.
+    return readShared<unknown | null>(privateReads, key, FETCH_TIMEOUT_MS, PRIVATE_UNREACHABLE, () => reusable()?.value, async (_left, order) => {
       let value: unknown | null = null;
       // The location's shared copy first (game-data-edge-cache.ts): another isolate here may already have read the file.
       const generation = edgeGeneration();
       let shared = await readEdgeFile(edge, bucket, path, generation);
       let brokenAt: number | undefined;
       let outcome: GameDataOutcome = "SHARED";
+      let done = false;
       if (shared === "null") {
         const copy = brokenCopy(await readEdgeFile(edge, bucket, `${path}${BROKEN}`, generation));
         if (copy && Date.now() - copy.at < RETRY_MS) { shared = copy.text; brokenAt = copy.at; }
@@ -341,7 +343,11 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
             const text = await res.clone().text();
             value = parsed(await res.json());
             outcome = value === PRIVATE_MALFORMED ? "MALFORMED" : "BUCKET";
-            if (text && value !== PRIVATE_MALFORMED) await writeEdgeFile(edge, bucket, path, text, generation);
+            // Kept before the shared copy is written, so a slow write does not cost this caller the file. A read that a
+            // later one overtook does not replace the shared copy either.
+            const newest = keep({ at: Date.now(), value, order });
+            done = true;
+            if (newest && text && value !== PRIVATE_MALFORMED) await writeEdgeFile(edge, bucket, path, text, generation);
           } else {
             value = res.status === 404 ? null : PRIVATE_UNREACHABLE;
             outcome = res.status === 404 ? "MISSING" : "FAILED";
@@ -353,9 +359,11 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
       }
       // Only where a shared cache exists, so a build or a local run stays quiet.
       if (edge) logGameDataRead(path, outcome, caller);
-      kept.set(key, brokenAt === undefined ? { at: Date.now(), value } : { at: brokenAt, value, distrusted: true });
-      return value;
-    })());
+      if (!done) keep(brokenAt === undefined ? { at: Date.now(), value, order } : { at: brokenAt, value, order, distrusted: true });
+      // Another page's read may have found the file while this one failed.
+      const found = value === PRIVATE_UNREACHABLE ? reusable() : undefined;
+      return found ? found.value : value;
+    });
   }
   return {
     read: (path, caller) => get(path, undefined, caller),

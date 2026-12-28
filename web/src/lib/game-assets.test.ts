@@ -1,6 +1,6 @@
 import v8 from "node:v8";
 import vm from "node:vm";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { CURRENT_BUILD, TABLES } from "@/data/game-data/raid";
 import { CLIENT_BAGS } from "@/data/game-data/client-bags";
@@ -9,6 +9,7 @@ import {
   assetUrl, BANNER_MAP, buildFolder, classAndProfessionIcons, continentArt, creditWhat, emblems, FETCH_TIMEOUT_MS, forgetItemLevels, forgetPrivateReads, forgetSiteAssets, iconUrl,
   instanceThumbs, isItemNamesFile, itemIconUrl, itemShard, itemTip, gameNameFor, launchArt, loadingArt, loadItemNames, loadItemLevels, readItemLevels, loadItemSetNames, loadItemTips,loadQuestNames, loadSpellNames, loadSiteAssets, parseSiteManifest, poiIcons, PRIVATE_MALFORMED, PRIVATE_UNREACHABLE, privateStoreFromEnv, raidArt, readItemTips, readQuestNames, readSpellNames, type ItemNames,
 } from "./game-assets";
+import type { EdgeCacheStore } from "./cf-edge-cache";
 import { itemTipText, qualityColor, tipLines, tooltipMoney, WHY } from "./item-names";
 import { cameraBox, zoneArtShown, ZONE_ART_ZOOM, type Box, type Camera } from "./map-view";
 import { itemIndex, memoryStore, shard0, siteManifest } from "./game-assets.fixture";
@@ -427,7 +428,7 @@ test("a names file is kept as its parsed names, not beside them as the file it w
   expect(calls).toBe(2);
 });
 
-test("a reader waits at most FETCH_TIMEOUT_MS on another page's read, then reads the file itself", async () => {
+test("a reader waits at most half of FETCH_TIMEOUT_MS on another page's read, then reads the file itself", async () => {
   vi.useFakeTimers();
   try {
     const env = { GAME_DATA_S3_ENDPOINT: "https://r2.example.test", GAME_DATA_BUCKET: "everloot-game-data", GAME_DATA_ACCESS_KEY_ID: "id", GAME_DATA_SECRET_ACCESS_KEY: "secret" };
@@ -436,7 +437,7 @@ test("a reader waits at most FETCH_TIMEOUT_MS on another page's read, then reads
     void stuck.read(`${FOLDER}/items.json`);
     const fetcher = vi.fn(async () => Response.json(itemIndex));
     const read = privateStoreFromEnv(env, fetcher as unknown as typeof fetch)!.read(`${FOLDER}/items.json`);
-    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS);
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS / 2);
     expect(await read).toEqual(itemIndex);
     expect(fetcher).toHaveBeenCalledTimes(1);
   } finally {
@@ -857,4 +858,118 @@ test("a private read that never settles holds up only the pages that arrive whil
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("a replacement manifest read that never settles, not even on its signal: the page answers at the fetch timeout and the read leaves the map", async () => {
+  vi.useFakeTimers();
+  try {
+    const dead = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    void loadSiteAssets(BASE, dead);
+    const waiting = answered(loadSiteAssets(BASE, dead));
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS + 1);
+    expect(dead).toHaveBeenCalledTimes(2);
+    expect(waiting.value).toBeNull();
+    expect(pendingSiteAssets.has(BASE)).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a manifest read that finishes after a later one answers its own page and does not replace the later copy", async () => {
+  vi.useFakeTimers();
+  try {
+    let finish!: (r: Response) => void;
+    const old = loadSiteAssets(BASE, vi.fn(() => new Promise<Response>((r) => { finish = r; })) as unknown as typeof fetch);
+    const next = loadSiteAssets(BASE, vi.fn(async () => Response.json(siteManifest)));
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS / 2 + 1);
+    const found = await next;
+    finish(Response.json({ ...siteManifest, build: { ...siteManifest.build, version: "1.60.1.70000" } }));
+    expect((await old)?.version).toBe("1.60.1.70000");
+    expect(await loadSiteAssets(BASE, vi.fn())).toBe(found);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+describe("the private store's reads, when others wait on them", () => {
+  const env = { GAME_DATA_S3_ENDPOINT: "https://r2.example.test", GAME_DATA_BUCKET: "everloot-game-data", GAME_DATA_ACCESS_KEY_ID: "id", GAME_DATA_SECRET_ACCESS_KEY: "secret" };
+  const path = `${FOLDER}/items.json`, key = `https://r2.example.test/everloot-game-data/${path}`;
+  /** A store whose bucket answers when `finish` is called. */
+  const held = (edge: EdgeCacheStore | null = null) => {
+    let finish!: (r: Response) => void;
+    const fetcher = vi.fn(() => new Promise<Response>((r) => { finish = r; }));
+    return { fetcher, store: privateStoreFromEnv(env, fetcher as unknown as typeof fetch, edge)!, finish: (body: unknown, status = 200) => finish(Response.json(body, { status })) };
+  };
+  // Signing is real, so only the clock and the timeouts are fake.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] }); });
+  afterEach(() => { vi.useRealTimers(); });
+  const called = (f: { mock: { calls: unknown[] } }) => vi.waitFor(() => expect(f.mock.calls).toHaveLength(1));
+
+  test("a replacement read that never settles: the page answers at the fetch timeout, and the next one starts afresh", async () => {
+    const first = held(), second = held();
+    void first.store.read(path);
+    const waiting = answered(second.store.read(path));
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS / 2 + 1);
+    await called(second.fetcher);
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS / 2);
+    expect(waiting.value).toBe(PRIVATE_UNREACHABLE);
+    expect(privateReads.has(key)).toBe(false);
+    const third = held(), fresh = third.store.read(path);
+    await called(third.fetcher);
+    third.finish(itemIndex);
+    expect(await fresh).toEqual(itemIndex);
+  });
+
+  test("a slow read that is still alive answers the pages that stopped waiting on it", async () => {
+    const first = held(), second = held();
+    const slow = first.store.read(path);
+    const waiting = answered(second.store.read(path));
+    await called(first.fetcher);
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS / 2 + 1);
+    first.finish(itemIndex);
+    expect(await slow).toEqual(itemIndex);
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS / 2);
+    expect(waiting.value).toEqual(itemIndex);
+  });
+
+  test("a read that finishes after a later one does not replace the later copy, here or in the shared cache; a later failure does not either", async () => {
+    const put = vi.fn(async (_key: unknown, _copy: Response) => {});
+    const edge = { match: async () => undefined, put } as unknown as EdgeCacheStore;
+    const first = held(edge), second = held(edge);
+    const old = first.store.read(path);
+    await called(first.fetcher);
+    const next = second.store.read(path);
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS / 2 + 1);
+    await called(second.fetcher);
+    second.finish(itemIndex);
+    const found = await next;
+    first.finish({ ...itemIndex, older: true });
+    expect(await old).toEqual({ ...itemIndex, older: true });
+    expect(await second.store.read(path)).toBe(found);
+    expect(put).toHaveBeenCalledTimes(1);
+
+    forgetPrivateReads();
+    const good = held(), bad = held();
+    const goodRead = good.store.read(path);
+    await called(good.fetcher);
+    const badRead = bad.store.read(path);
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS / 2 + 1);
+    await called(bad.fetcher);
+    good.finish(itemIndex);
+    const kept = await goodRead;
+    bad.finish({}, 503);
+    expect(await badRead).toBe(kept);
+    expect(await bad.store.read(path)).toBe(kept);
+  });
+
+  test("a slow write of the shared copy does not cost the page its file", async () => {
+    const edge = { match: async () => undefined, put: vi.fn(() => new Promise<void>(() => {})) } as unknown as EdgeCacheStore;
+    const { store, fetcher, finish } = held(edge);
+    const reading = answered(store.read(path));
+    await called(fetcher);
+    finish(itemIndex);
+    await vi.waitFor(() => expect(edge.put).toHaveBeenCalled());
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS + 1);
+    expect(reading.value).toEqual(itemIndex);
+  });
 });
