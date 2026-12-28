@@ -967,6 +967,12 @@ assert(not S.Pending(), 'nothing is shown as searching once the house closes')
 browse = { { itemKey = { itemID = 2589, itemLevel = 1, itemSuffix = 0, battlePetSpeciesID = 0 }, minPrice = 2, totalQuantity = 1 } }
 shopEvent('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
 assert(S.Found(2589).min == 190, 'a reply after the house closed is ignored')
+-- The price file's check changes which market prices come from, not which auction house was searched.
+local market = E.CurrentAuctionMarket
+local token = S.Token()
+E.CurrentAuctionMarket = function() return 'Forever US PvE' end
+assert(S.Found(2589) and S.Found(2589).min == 190 and S.Token() == token, 'a found price stays through the check')
+E.CurrentAuctionMarket = market
 touchedOnly(ALLOWED)
 """)
 
@@ -987,6 +993,21 @@ assert(calls == 1 and S.Token() ~= token, 'closing the profession invalidates ca
 shopEvent('NEW_RECIPE_LEARNED', 3001)
 S.PlanView()
 assert(calls == 2, 'learning a recipe invalidates the route immediately')
+-- A plan made while shared prices are being checked is made again when the check ends.
+local file, drew, change = E.PriceFile, 0, S.OnChange
+S.OnChange = function(...) drew = drew + 1; if change then return change(...) end end
+E.PriceFile = function() return { status = 'verifying', house = 'Alliance' } end
+E.Window = E.Window or {}
+E.Window.CraftContext = function(realm, house) -- as view_professions.lua, which this world leaves out
+  return E.Crafting.Context(realm, house, { scan = true, checking = E:PriceFile(realm, house).status == 'verifying' })
+end
+E:ResetPrices()
+local plan = S.PlanView(true)
+assert(plan.checking and plan.cashCost == nil, 'no cost while prices are being checked')
+E.PriceFile = file
+E:ResetPrices()
+assert(drew >= 1, 'the list draws itself again')
+assert(not S.PlanView().checking, 'and has its prices')
 """)
 
 lua = plan_world()

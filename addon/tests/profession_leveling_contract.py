@@ -121,6 +121,7 @@ E.Readable = function(...) return ... end
 E.CharacterKey = function() return owner end
 E.CurrentRealm = function() return "Forever" end
 E.CurrentAuctionMarket = function() return "Forever US PvE" end
+E.AuctionPlace = E.CurrentAuctionMarket
 E.MarketHouse = function() return house end
 E.Inventory = { CurrentBags = function() return { [1] = bag } end }
 E.CraftingPlan = { Known = function() return {} end }
@@ -175,6 +176,26 @@ assert(V.Plan(171, 76, true, "lowestCost", "known").steps[1].id == 10,
 local list = V.ShopPlan(true)
 assert(list.rows[1].id == 1 and list.rows[1].need == 1 and V.Current().routeKey == "known",
   "AH Shopping follows the selected route, including on refresh")
+
+-- While shared prices are being checked no route is named, and nothing is offered to buy; both come back by themselves.
+local checking, waiting, drew = true, nil, 0
+E.AfterPriceCheck = function(key, f) assert(key == "leveling"); waiting = f end
+E.Crafting = {}
+E.Window = { CraftContext = function(market)
+  assert(market == E.CurrentAuctionMarket(), "leveling reads the shared market")
+  return { Market = function() if not checking then return 7, "scan" end end, RouteChecking = function() return checking end }
+end }
+E.Shopping.source, E.Shopping.Invalidate, E.Shopping.OnChange = "leveling", function() end, function() drew = drew + 1 end
+assert(V.Plan(171, 76, true, "lowestCost", "known") == nil, "no route from prices that may change")
+assert(V.Current().checking and V.Current().plan == nil and V.Current().choices == nil)
+list = V.ShopPlan(true)
+assert(list.checking and #list.rows == 0 and not list.searchable and list.searchWhy:find("being checked", 1, true))
+checking = false
+assert(waiting, "the check's end is waited for")()
+assert(not V.Current().checking and V.Current().plan.steps[1].id == 10 and V.Current().routeKey == "known" and drew == 1,
+  "the route that was asked for fills in when the check ends")
+list = V.ShopPlan()
+assert(not list.checking and #list.rows == 1, "and so does what to buy")
 
 """)
 

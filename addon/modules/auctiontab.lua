@@ -64,6 +64,7 @@ local SHOP_EMPTY = "No items yet. Type one above or add a recipe's reagents from
 local LISTS_EMPTY = "No lists yet. Add to list makes one, or type a name and press New list."
 local PLAN_EMPTY = "No recipes planned. In your profession window, pick a recipe, choose a count and press Add to shopping list."
 local PLAN_UNKNOWN = "Nothing to list: the game has not named the reagents of your planned recipes yet."
+local PLAN_CHECKING = "Prices are being checked. The list fills in when that is done."
 local LEVELING_EMPTY = "Create a route in Everloot Professions first."
 local PLANNED_HOVER = "What the recipes you planned in your profession window still need, and your leveling materials."
 local RESULT_STATUS = { waiting = "waiting", searching = "searching...", none = "none", failed = "not searched" }
@@ -101,7 +102,7 @@ function T.StatusLines()
   end
   local own = E:OwnScan(E.CurrentAuctionMarket(), nil, true, true)
   if not own then
-    lines[1] = E.lastAuctionScanIssue or "No scan on this realm yet."
+    lines[1] = E.lastAuctionScanIssue or (E.MarketChecking() and "Prices are being checked." or "No scan on this realm yet.")
     lines[2] = footer(sampleFooter)
     return lines
   end
@@ -138,6 +139,7 @@ local function named(realm, text)
   local matches = {}
   if E.ScanItemsNamed then matches = select(2, E.ScanItemsNamed(realm, text)) end
   if #matches == 0 then
+    if E.MarketChecking() then return { message = E.PriceMissingNote(realm, { status = "verifying" }) } end
     return { message = string.format('No item named "%s" in your scans of this realm, and the game has not loaded one by that name. Type the full name, the item\'s id, or shift-click the item here.', text) }
   end
   local own = E:OwnScan(realm, nil, true, true)
@@ -1072,6 +1074,7 @@ local function coverageLine(plan)
     said = "Bags could not be read (" .. tostring(plan.coverage.reason) .. "): full amounts shown."
   end
   local notes = {}
+  if plan.checking then notes[#notes + 1] = "Prices are being checked." end
   if #plan.omitted > 0 then notes[#notes + 1] = "Only the first 50 reagents can be searched." end
   if #plan.unresolved > 0 then
     notes[#notes + 1] = #plan.unresolved .. (#plan.unresolved == 1 and " recipe has" or " recipes have")
@@ -1199,7 +1202,7 @@ local function refreshPlan(shop, opensBuy)
   shop.help:SetText(coverageLine(plan))
   shop.routeButton:SetText(plan.strategy == "cheapest" and "Buying plan: cheapest" or "Buying plan: buy all")
   local rows = plan.rows
-  local realm, house, now = E.CurrentRealm(), E:MarketHouse(), time()
+  local realm, house, now = E.CurrentAuctionMarket(), E:MarketHouse(), time()
   shop.offset = math.min(shop.offset, math.floor(math.max(#rows - 1, 0) / SHOP_ROWS) * SHOP_ROWS)
   local selected
   for i, line in ipairs(shop.rows) do
@@ -1217,7 +1220,7 @@ local function refreshPlan(shop, opensBuy)
       line:Show()
     else line.item = nil; line:Hide() end
   end
-  shop.empty:SetText(leveling and "No Auction House materials needed." or (#plan.entries == 0 and PLAN_EMPTY or PLAN_UNKNOWN))
+  shop.empty:SetText(plan.checking and PLAN_CHECKING or leveling and "No Auction House materials needed." or (#plan.entries == 0 and PLAN_EMPTY or PLAN_UNKNOWN))
   if #rows == 0 then shop.empty:Show() else shop.empty:Hide() end
   if shop.offset > 0 then shop.up:Show() else shop.up:Hide() end
   if shop.offset + SHOP_ROWS < #rows then shop.down:Show() else shop.down:Hide() end

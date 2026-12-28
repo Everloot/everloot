@@ -1007,7 +1007,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the census adds headline tiles, faction and class colours, race and level bars, a race-by-class heatmap, and a daily chart with hover counts; every table stays, hidden counts stay hidden, and class and race icons load from Blizzard when available.
 - Site: Armory character updates and character and guild submissions move ahead of background discovery. Character pages point to Last read so you can see when Blizzard data was fetched.
 
-## [0.3.48] - 2026-12-28
+## [0.3.48] - 2026-12-29
 
 **Not checked in the game yet.** This version passed the addon's automated tests, but nobody has checked it in the live game. A wrong price or count could cost you gold, so check a number yourself before you act on it.
 
@@ -1018,7 +1018,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - **Sessions left open**: a gold per hour session left for more than 30 minutes waits, paused, until you continue it or save it as of when you left. It also says when it reaches its limit of 200 kinds of items.
 - **Sell tab warning**: the check under Post warns when your price is at least 40% below this house's normal price. It never changes your price or blocks Post.
 - **Older prices, a fix for 0.3.47**: disenchant values, Sell Check and the auction estimate at a merchant could use your older scan although a newer shared price was there. They now use the newer one.
-- **Prices still being checked**: for a moment after a login or reload, Crates, Shuffles, disenchant values, Sell Check and the merchant estimate show no price or advice, then fill in by themselves. Crafting costs show no profit or ranking until then.
+- **Prices still being checked**: for a moment after a login or reload, Crates, Shuffles, disenchant values, Sell Check and the merchant estimate show no price or advice, then fill in by themselves. Crafting costs show no profit or ranking until then, and the leveling route and the cheapest shopping plan wait too. A search you make in that moment is kept.
 - **Gold per hour fix**: items count at the newer of your own scan and the shared price; before, an older shared price came first. A session you stop while prices are being checked is saved by itself afterwards, also after a reload, at the prices of the auction house where you stopped it.
 - **Safer scans**: an unclear search result no longer replaces your prices with "none listed". Buy prices, Deals and crafting costs use only this house's scans.
 

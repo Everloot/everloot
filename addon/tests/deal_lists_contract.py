@@ -87,6 +87,12 @@ def case(name, lua):
 case("no scan, no recorded house, and Deals off", """
 assert(L.State().status == 'scan')
 expect('Scan this auction house first')
+local checking = E.MarketChecking
+E.MarketChecking = function() return true end
+assert(L.State().status == 'checking')
+expect('Prices are being checked'); refuse('Scan this auction house first')
+E.MarketChecking = checking
+expect('Scan this auction house first')
 scan({ { 100, 1, 1, 100, 100 } }, false)
 assert(L.State().status == 'house')
 expect('did not record its auction house')

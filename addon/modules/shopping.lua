@@ -372,7 +372,7 @@ end
 --- This session's search result for one item in this house: { min, quantity, at } or { none = true, at }, or nil.
 function S.Found(itemId)
   local f = found[itemId]
-  if f and f.realm == E.CurrentAuctionMarket() and f.house == (E.MarketHouse and E:MarketHouse() or nil) then return f end
+  if f and f.place == E.AuctionPlace() and f.house == (E.MarketHouse and E:MarketHouse() or nil) then return f end
 end
 
 --- True while a search for the current context waits for its results.
@@ -385,7 +385,7 @@ function S.Waiting() return pending ~= nil and time() - pending.at < S.WAIT end
 --- plan and its revision.
 function S.Token()
   local CP = E.CraftingPlan
-  local parts = { tostring(E.CharacterKey and E.CharacterKey() or nil), tostring(E.CurrentAuctionMarket()),
+  local parts = { tostring(E.CharacterKey and E.CharacterKey() or nil), tostring(E.AuctionPlace()),
     tostring(E.MarketHouse and E:MarketHouse() or nil), S.source, tostring(S.contextRevision or 0) }
   if S.source == "plan" then
     parts[#parts + 1] = tostring(S.planOwner)
@@ -450,7 +450,7 @@ local listSearch  -- { name, rows = { { itemId, name, count, status, found } }, 
 -- What a list reply must still match: the character, realm and house. The page's own context (its view, its plan
 -- and whose plan) has no bearing on a list search.
 local function listToken()
-  return table.concat({ tostring(E.CharacterKey and E.CharacterKey() or nil), tostring(E.CurrentAuctionMarket()),
+  return table.concat({ tostring(E.CharacterKey and E.CharacterKey() or nil), tostring(E.AuctionPlace()),
     tostring(E.MarketHouse and E:MarketHouse() or nil) }, "|")
 end
 
@@ -704,7 +704,7 @@ local function readResults()
     say("Ignored a late reply for " .. S.Shown(s.name) .. ": the list, character or house changed since that search.")
     return
   end
-  local where = { realm = E.CurrentAuctionMarket(), house = E.MarketHouse and E:MarketHouse() or nil }
+  local where = { place = E.AuctionPlace(), house = E.MarketHouse and E:MarketHouse() or nil }
   local ok, results = pcall(C_AuctionHouse.GetBrowseResults)
   results = ok and readable(results)
   local full
@@ -745,11 +745,11 @@ local function readResults()
   end
   local seen = E.AuctionSeen
   if min then
-    found[s.itemId] = { min = min, quantity = quantity, at = time(), realm = where.realm, house = where.house }
+    found[s.itemId] = { min = min, quantity = quantity, at = time(), place = where.place, house = where.house }
     say(S.Shown(s.name) .. ": lowest " .. E.Coins(min) .. " each, " .. quantity .. " listed.")
     if seen and seen.FoldBrowse then pcall(seen.FoldBrowse, s.itemId, variants) end
   else
-    found[s.itemId] = { none = true, at = time(), realm = where.realm, house = where.house }
+    found[s.itemId] = { none = true, at = time(), place = where.place, house = where.house }
     say(S.Shown(s.name) .. ": none listed with a buyout.")
     -- A complete page with none of the item is a fact worth keeping, as the Buy tab's own empty result is.
     if seen and seen.FoldBrowse and full ~= false then pcall(seen.FoldBrowse, s.itemId, {}) end
@@ -839,6 +839,12 @@ function S.PlanView(fresh)
   local plan = CP.Preview(owner, context, { bags = bags })
   if type(plan) == "table" and context then plan.priceSource = context.priceSource end
   viewCache = { key = key, at = time(), plan = plan }
+  if type(plan) == "table" and plan.checking then
+    E.AfterPriceCheck("shopping plan", function()
+      viewCache = nil
+      if S.OnChange then S.OnChange() end
+    end)
+  end
   return plan
 end
 

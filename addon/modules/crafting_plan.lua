@@ -239,6 +239,19 @@ local function better(a, b)
   return subset
 end
 
+-- Takes every price out of a plan worked out while the price file is still being checked, and the choices made by price.
+local function withoutPrices(plan)
+  plan.checking, plan.complete, plan.unpriced = true, false, {}
+  plan.cost, plan.cashCost, plan.buyCost = nil, nil, nil
+  if plan.strategy == "cheapest" then
+    for _, key in ipairs({ "purchases", "steps", "leftovers", "possibleLeftovers", "used", "exclusions", "limits", "decisions",
+      "omitted", "assumed" }) do plan[key] = {} end
+  end
+  for _, list in ipairs({ plan.purchases, plan.omitted }) do
+    for _, p in ipairs(list) do p.unit, p.vendor = nil, nil end
+  end
+end
+
 local function reject(plan, reason)
   plan.rejected, plan.cost, plan.cashCost, plan.buyCost, plan.complete = reason, nil, nil, nil, false
   return plan
@@ -836,6 +849,8 @@ end
 --- reason }, rows = { { id, item, need, full, have?, unit?, vendor?, omitted? } } (need: to buy now; full: to buy
 --- without bags), unresolved = { { recipeId, items } }, searchable and searchWhy. cost stays the valuation without
 --- bags; cashCost is what the needed purchases cost.
+--- While the price file is being checked the plan carries `checking` and no price: buying every reagent lists the same
+--- items either way, so they stay, and the cheapest plan names nothing until the prices that choose it are known.
 function CP.Preview(characterKey, context, options)
   options = type(options) == "table" and options or {}
   local current = E.CharacterKey and E.CharacterKey() or nil
@@ -902,6 +917,7 @@ function CP.Preview(characterKey, context, options)
       empty = true }
   else
     plan = CP.Resolve(requests, context, CP.Known(characterKey), owned, opts)
+    if not plan.rejected and context and context.RouteChecking and context:RouteChecking() then withoutPrices(plan) end
   end
   plan.owner, plan.own, plan.name, plan.entries, plan.with = characterKey, own, saved.name, entries, with
   plan.coverage, plan.unresolved = coverage, unresolved
@@ -930,7 +946,7 @@ function CP.Preview(characterKey, context, options)
     r.need, r.unit, r.vendor, r.omitted = p.count, p.unit, p.vendor, true
   end
   for _, r in ipairs(rows) do
-    if r.unit == nil and context and context.Quote then
+    if r.unit == nil and not plan.checking and context and context.Quote then
       local q = context:Quote(r.id)
       r.unit = q and type(q.unit) == "number" and q.unit or nil
       r.vendor = q and q.vendor or nil
@@ -947,6 +963,8 @@ function CP.Preview(characterKey, context, options)
     plan.searchWhy = "No recipe plan for this character yet."
   elseif plan.rejected then
     plan.searchWhy = "This plan cannot be worked out (" .. tostring(plan.rejected) .. ")."
+  elseif plan.checking and plan.strategy == "cheapest" then
+    plan.searchWhy = "Prices are being checked. The cheapest plan is worked out when that is done."
   end
   plan.searchable = plan.searchWhy == nil
   return plan

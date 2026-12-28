@@ -281,8 +281,8 @@ end
 -- Observe only the complete results for the current native Buy selection. No new search is sent.
 function M.RecordDepth(house, commodity, resultKey)
   if not E.auctionHouseOpen or E:Scanning() or not C_AuctionHouse then return end
-  local realm, marketHouse = E.CurrentAuctionMarket(), E:MarketHouse()
-  if not realm or not marketHouse then return end
+  local place, marketHouse = E.AuctionPlace(), E:MarketHouse()
+  if not place or not marketHouse then return end
   local id, currentCommodity, key = M.NativeSelection(house)
   if not id or currentCommodity ~= commodity then return end
   local identity = commodity and tostring(id) or variant(key)
@@ -339,13 +339,13 @@ function M.RecordDepth(house, commodity, resultKey)
       end
     end
   end
-  depth[identity] = { id = id, at = now, realm = realm, house = marketHouse, rows = rows, minimum = minimum,
+  depth[identity] = { id = id, at = now, place = place, house = marketHouse, rows = rows, minimum = minimum,
     listingMinimum = listingMinimum, commodity = commodity }
 end
 
 function M.Depth(id, identity)
   local book = depth[identity or selected[id]]
-  if book and book.id == id and E.auctionHouseOpen and book.realm == E.CurrentAuctionMarket() and book.house == E:MarketHouse()
+  if book and book.id == id and E.auctionHouseOpen and book.place == E.AuctionPlace() and book.house == E:MarketHouse()
       and time() >= book.at and time() - book.at <= DEPTH_TTL then return book end
 end
 

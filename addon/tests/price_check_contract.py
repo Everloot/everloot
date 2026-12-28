@@ -667,5 +667,154 @@ ranked = C.Rank({ { name = 'Z', profit = 5, key = 1 }, { name = 'A', checking = 
 eq(ranked[1].name, 'A', 'one profit known early is not first place')
 """)
 
+# One market for every page (E.CurrentAuctionMarket). With the realm's name hidden the regional file comes first, so each
+# page waits for that file and then takes its prices: the file's when it passes, the player's own scan under the realm the
+# game last named when it fails or there is none, and the realm's own file when that one is checked next.
+SCREENS = r"""
+function hide(own, shares, bad)
+  EverlootDB.realmNames = nil; EverlootDB.roster = { [KEY] = { realm = 'Old Realm' } }
+  scan(own, 2); EverlootDB.houseScans = { ['Old Realm'] = EverlootDB.houseScans.Forever }
+  local realms = {}
+  for key, prices in pairs(shares) do shared(prices, bad == key); realms[key] = EverlootPricesDB.realms['forever|alliance'] end
+  EverlootPricesDB = next(realms) and { realms = realms } or nil
+  timers = {}; E:ResetPrices()
+end
+REGION, OLDREALM = 'forever us pvp|alliance', 'old realm|alliance'
+SCREEN = {
+  crates = { own = { [1] = 1000, [2] = 500 }, new = { [1] = 100, [2] = 500 },
+    make = function() names[1], names[2] = 'Test Root', 'Test Leaf'; bags = { { 1, 5 } }; crate(100, '- 20 Test Root\n- 10 Test Leaf|r'); E.CratesView.Open() end,
+    look = function(state)
+      if EverlootCrates.shown then tick(EverlootCrates) end
+      local c = K.Read().crates[1]
+      if state == 'wait' then
+        eq(c.cheapest, nil, 'no bundle is named'); eq(c.finish, nil); eq(c.bundles[1].full, nil); eq(c.checking, true)
+      else eq(c.cheapest, c.bundles[state == 'new' and 1 or 2]); eq(c.bundles[1].full, state == 'new' and 2000 or 20000) end
+    end },
+  shuffles = { own = { [1] = 1000, [2] = 250 }, new = { [1] = 100, [2] = 250 },
+    make = function() bags = { { 1, 10 } }; recipe(11, { 1, 1 }, 2) end,
+    look = function(state)
+      local w = S.Walk(1)
+      if state == 'wait' then
+        eq(w.now, nil, 'no value'); eq(w.best, nil, 'no best stop'); eq(w.unsettled, 'Price data is still being checked')
+      elseif state == 'new' then eq(w.now.net, 950); eq(w.best, w.steps[1])
+      else eq(w.now.net, 9500); eq(w.best, nil) end
+    end },
+  merchant = { own = { [300] = 10 }, new = { [300] = 1000 },
+    make = function()
+      vendor[300] = 50; bags = { { 300, 4, false } }
+      MerchantFrame = CreateFrame('Frame', 'MerchantFrame'); MerchantFrame.shown = true; fire('MERCHANT_SHOW')
+    end,
+    look = function(state)
+      local found = E.SellCheck.BagCandidates(); E.SellCheck.RefreshMerchant()
+      eq(#found.rows, state == 'old' and 1 or 0); eq(found.checking, state == 'wait' and true or nil)
+      eq(E.SellCheck.merchantButton:IsShown(), state == 'old', 'the button that sells')
+    end },
+  posting = { own = { [300] = 40 }, new = { [300] = 1000 },
+    make = function()
+      local f = CreateFrame('Frame'); f.PostButton = CreateFrame('Button'); vendor[300] = 50
+      f.Deposit = { GetAmount = function() return 0 end }; f.item, f.unit = { id = 300 }, 500
+      f.GetItem = function() return f.item end; f.GetQuantity = function() return 1 end
+      f.GetTotalPrice = function() return f.unit end; f.GetDefaultPrice = function() return 100 end
+      f.UpdatePostState = function() end; f.UpdatePriceSelection = function() end; f.GetSearchResultPrice = function() end
+      f.PriceInput = { GetAmount = function() return f.unit end, SetAmount = function(_, v) f.unit = v end }
+      AuctionHouseFrame = { ItemSellFrame = CreateFrame('Frame'), CommoditiesSellFrame = f }
+      assert(E.SellCheck.Attach()); goods = f
+    end,
+    look = function(state)
+      goods:UpdatePostState()
+      local note = E.SellCheck.notes[goods]; local text = note:IsShown() and note.text or ''
+      if state == 'wait' then has(text, 'prices are still being checked'); lacks(text, 'your scan'); lacks(text, 'may not sell')
+      else lacks(text, 'being checked'); (state == 'old' and has or lacks)(text, 'your scan') end
+    end },
+  disenchant = { own = { [100] = 5000, [200] = 2000 }, new = { [100] = 100, [200] = 1000 },
+    make = function() gear[100], vendor[100] = 4, 20; yields(); D.Skill = function() return 300 end; bags = { { 100, 1, false } } end,
+    look = function(state)
+      local q = D.Compare(E.CurrentAuctionMarket(), 100, (D.Yields()), D.Item(100), false)
+      eq(q.gain, state == 'new' and 1805 or state == 'old' and 3800 - 4750 or nil, 'gain'); eq(q.checking or false, state == 'wait')
+    end },
+}
+function begin(name) screen = SCREEN[name]; screen.make() end
+"""
+for screen in ("crates", "shuffles", "merchant", "posting", "disenchant"):
+    start = SCREENS + f"local s = SCREEN['{screen}']; "
+    for end, body in {
+        "passes": "hide(s.own, { [REGION] = s.new }); begin(NAME); s.look('wait'); eq(E.MarketChecking(), true); drain(); s.look('new'); eq(E.CurrentAuctionMarket(), 'Forever US PvP')",
+        "fails": "hide(s.own, { [REGION] = s.new }, REGION); begin(NAME); s.look('wait'); drain(); s.look('old'); eq(E.CurrentAuctionMarket(), 'Old Realm')",
+        "is absent": "hide(s.own, {}); begin(NAME); s.look('old'); eq(#timers, 0); eq(E.MarketChecking(), false)",
+        "fails and the realm's own is checked next": """hide(s.own, { [REGION] = s.new, [OLDREALM] = s.new }, REGION); begin(NAME)
+local rounds, turned = 0, false
+while E.MarketChecking() do
+  s.look('wait'); turned = turned or E.CurrentAuctionMarket() == 'Old Realm'
+  rounds = rounds + 1; assert(rounds < 200 and #timers > 0, 'the check goes on by itself'); table.remove(timers, 1)()
+end
+drain(); s.look('new'); eq(turned, true, 'the second file was waited for as well'); eq(E.CurrentAuctionMarket(), 'Old Realm')""",
+        "does not count, the realm's name is visible": """GetRealmName = function() return 'Old Realm' end
+hide(s.own, { [REGION] = s.new }); begin(NAME); s.look('old'); eq(E.CurrentAuctionMarket(), 'Old Realm'); eq(E.MarketChecking(), false)""",
+        "is being checked when the realm's name appears": """hide(s.own, { [REGION] = s.new }); begin(NAME); s.look('wait')
+local place = E.AuctionPlace(); GetRealmName = function() return 'Old Realm' end
+s.look('old'); eq(E.AuctionPlace(), place, 'still the same auction house'); drain(); s.look('old'); eq(E.CurrentAuctionMarket(), 'Old Realm')""",
+    }.items():
+        case(f"hidden realm, {screen}: the regional file {end}", start + body.replace("NAME", f"'{screen}'"), api=HIDDEN)
+
+# A search made during that check is found afterwards, whichever file the prices come from in the end, and nothing saved
+# before moves. A scan of the player's own under the regional market settles it at once, so then there is one place only.
+SEARCH = SCREENS + r"""
+E.auctionHouseOpen, E.auctionHouseKind = true, 'Alliance'
+E.IsEnabled = function() return true end; E.Scanning = function() return false end
+C_AuctionHouse = {
+  HasFullCommoditySearchResults = function() return true end, GetNumCommoditySearchResults = function() return 1 end,
+  GetCommoditySearchResultInfo = function(id) return { itemID = id, quantity = 5, unitPrice = 333, containsAccountItem = false, containsOwnerItem = false } end,
+}
+EverlootDB.seenAuctions = { ['Old Realm'] = { Alliance = { [9] = { 9, 1, 1, 70, 70, now - 7200, 'Samplechar' } } }, Else = { Alliance = { [8] = { 8, 1, 1, 60, 60, 5 } } } }
+before = dump(EverlootDB.seenAuctions.Else) .. dump(EverlootDB.seenAuctions['Old Realm'].Alliance[9])
+function found()
+  local own = E:OwnScan(E.CurrentAuctionMarket(), 'Alliance')
+  eq(own and own.items[1] and own.items[1][5], 333, 'the search is found under ' .. tostring(E.CurrentAuctionMarket()))
+  eq(dump(EverlootDB.seenAuctions.Else) .. dump(EverlootDB.seenAuctions['Old Realm'].Alliance[9]), before, 'what was saved stays where it was')
+end
+"""
+for end, files, bad, market in (("passes", "[REGION] = { [1] = 100 }", "nil", "Forever US PvP"), ("fails", "[REGION] = { [1] = 100 }", "REGION", "Old Realm"),
+                                ("fails and the realm's own passes", "[REGION] = { [1] = 100 }, [OLDREALM] = { [1] = 60 }", "REGION", "Old Realm"),
+                                ("is absent", "", "nil", "Old Realm")):
+    case(f"hidden realm, a search is found: the regional file {end}", SEARCH + f"""
+hide({{ [1] = 1000 }}, {{ {files} }}, {bad})
+assert(E.AuctionSeen.Fold(true, 1)); eq(E.MarketChecking(), {"false" if end == "is absent" else "true"})
+drain(); E.MarketChecking(); drain(); eq(E.CurrentAuctionMarket(), '{market}'); found(); eq(D.Price('{market}', 1), 333, 'and is the newest price')
+""", "drain(); " + SEARCH.split("function found()")[0].split("EverlootDB.seenAuctions =")[0]
+         + f"drain(); eq(E:OwnScan('{market}', 'Alliance').items[1][5], 333, 'after a logout as well')", api=HIDDEN)
+case("hidden realm, a search is found: the realm's name appears before the check ends", SEARCH + r"""
+hide({ [1] = 1000 }, { [REGION] = { [1] = 100 } }); assert(E.AuctionSeen.Fold(true, 1))
+GetRealmName = function() return 'Old Realm' end; found(); drain(); found()
+""", api=HIDDEN)
+case("hidden realm, a search is saved once when nothing is left to settle", SEARCH + r"""
+hide({ [1] = 1000 }, { [REGION] = { [1] = 100 } }); EverlootDB.houseScans['Forever US PvP'] = EverlootDB.houseScans['Old Realm']
+assert(E.AuctionSeen.Fold(true, 1)); eq(EverlootDB.seenAuctions['Old Realm'].Alliance[1], nil)
+hide({ [1] = 1000 }, { [REGION] = { [1] = 100 } }); E.CurrentAuctionMarket(); drain(); assert(E.AuctionSeen.Fold(true, 1))
+eq(EverlootDB.seenAuctions['Old Realm'].Alliance[1], nil, 'the regional file is ready'); found()
+""", api=HIDDEN)
+case("visible realm, a search is saved under the realm alone", SEARCH + r"""
+GetRealmName = function() return 'Old Realm' end
+hide({ [1] = 1000 }, { [REGION] = { [1] = 100 }, [OLDREALM] = { [1] = 60 } }); assert(E.AuctionSeen.Fold(true, 1))
+eq(E.MarketChecking(), true); eq(EverlootDB.seenAuctions['Forever US PvP'], nil); drain(); found()
+""", api=HIDDEN)
+
+# A recipe list: buying every reagent names the same items whatever they cost, the cheapest plan names none until it can.
+case("hidden realm, the plan of a recipe list", SCREENS + r"""
+hide({ [1] = 1000, [2] = 500 }, { [REGION] = { [1] = 100, [2] = 500 } })
+recipe(11, { 1, 2 }, 2); recipe(12, { 2, 1 }, 3)
+local CP = E.CraftingPlan
+local function plan(strategy)
+  CP.SetStrategy(KEY, strategy)
+  return CP.Preview(KEY, E.Window.CraftContext(E.CurrentAuctionMarket(), 'Alliance'), { with = { recipeId = 12, crafts = 1 } })
+end
+local p = plan('buy')
+eq(p.checking, true); eq(p.cost, nil); eq(p.cashCost, nil); eq(p.buyCost, nil); assert(#p.purchases > 0, 'the items stay')
+for _, r in ipairs(p.purchases) do eq(r.unit, nil, 'no price'); eq(r.vendor, nil) end
+for _, r in ipairs(p.rows or {}) do eq(r.unit, nil) end
+p = plan('cheapest'); eq(p.checking, true); eq(p.cost, nil); eq(#p.purchases, 0, 'what to buy or craft is a choice by price'); eq(#p.steps, 0)
+has(p.searchWhy, 'Prices are being checked')
+drain(); p = plan('cheapest'); eq(p.checking, nil); assert(p.cost and #p.purchases > 0); p = plan('buy'); eq(p.checking, nil); assert(p.cost)
+""", api=HIDDEN)
+
 assert not failures, "\n" + "\n".join(failures)
 print("PASS shared prices still being checked: no estimate or recommendation, and every page catches up by itself")

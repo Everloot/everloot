@@ -107,7 +107,7 @@ local function step(j)
 end
 
 --- Where the list stands for this house, starting or resuming the work: { status, stamp, scan, rows, unchecked, gear }.
---- `status`: "off", "scan" (no scan yet), "house" (the scan has no recorded house), "reading", "loading" or "ready".
+--- `status`: "off", "checking" (which market's scans count is not known yet), "scan" (no scan yet), "house" (the scan has no recorded house), "reading", "loading" or "ready".
 --- `unchecked` counts the items the client has not described yet, `gear` the weapons and armor left out. `stamp` changes
 --- when the page has something new to show.
 function L.State()
@@ -116,7 +116,8 @@ function L.State()
   local own = realm and house and E:OwnScan(realm, house, true)
   if not own then
     -- A scan with no recorded house is never compared; it only changes what the page tells the player to do.
-    local status = realm and house and E:OwnScan(realm, house, true, true) and "house" or "scan"
+    local status = E.MarketChecking() and "checking" or realm and house and E:OwnScan(realm, house, true, true) and "house"
+      or "scan"
     job = nil
     return { status = status, stamp = status }
   end
@@ -162,7 +163,10 @@ function L.Page(act)
   local function say(text) lines[#lines + 1] = { text = text } end
   local page = { item = "Deals · Vendor", lines = lines, stamp = state.stamp }
   if state.status == "off" then say("Deals is off."); return page end
-  if state.status == "scan" then
+  if state.status == "checking" then
+    say("Prices are being checked. The list fills in when that is done.")
+    return page
+  elseif state.status == "scan" then
     say("Scan this auction house first. This list compares the buyouts in your latest scan.")
     return page
   elseif state.status == "house" then

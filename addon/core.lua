@@ -176,20 +176,33 @@ function E.ForeverAuctionMarket()
   return "Forever " .. region .. " " .. ruleset
 end
 
---- Switch price lookups to a regional market once this house has a full scan or a verified price file.
+--- The market this character's auction prices come from now: the one rule for every screen, E.MarketAt's. While the
+--- regional price file is being checked this is the regional market, so a caller that asks whether that market's file is
+--- still being checked is told yes; when the check fails it is the realm again.
 function E.CurrentAuctionMarket()
-  local live = E.LiveRealm()
-  if live then return live end
-  if not E.auctionHouseOpen or E.auctionHouseKind then
-    local market = E.ForeverAuctionMarket()
-    local house = market and E.MarketHouse and E:MarketHouse()
-    if house then
-      local scans = EverlootDB and EverlootDB.houseScans and EverlootDB.houseScans[market]
-      if scans and scans[house] then return market end
-      if E.PriceFile and E:PriceFile(market, house).status == "ready" then return market end
-    end
-  end
-  return E.CurrentRealm()
+  return (E.MarketAt(E.AuctionMarketHere()))
+end
+
+--- The auction house the player is at, for telling whether something seen this session was seen here. A price file's
+--- check does not change it. Prices are read from E.CurrentAuctionMarket, never from this.
+function E.AuctionPlace()
+  local at = E.AuctionMarketHere()
+  return at.realm or at.regional
+end
+
+--- Whether the price file of that market is still being checked: until it is, no price here is final.
+function E.MarketChecking()
+  return select(2, E.MarketAt(E.AuctionMarketHere())) == true
+end
+
+--- Where a price seen now is saved: the market prices come from, and the realm beside it while the regional file's check
+--- can still hand prices back to the realm. Saved under both, it is found whichever way that check ends.
+function E.AuctionMarketsToSave()
+  local at = E.AuctionMarketHere()
+  local market, checking = E.MarketAt(at)
+  local scans = EverlootDB and EverlootDB.houseScans and EverlootDB.houseScans[market]
+  if checking and market == at.regional and at.realm ~= market and not (scans and scans[at.house]) then return market, at.realm end
+  return market
 end
 
 --- What decides where auction prices are read, as { house, realm, regional }: the house of E:MarketHouse(), the realm,

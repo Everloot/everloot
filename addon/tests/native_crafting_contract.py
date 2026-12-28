@@ -969,6 +969,23 @@ assert(text:find('not proven', 1, true) and p.add.text == 'Add to shopping list'
 click(p.add)
 assert(EverlootDB.craftingPlans[ME].recipes[17187] == nil, 'nothing saved for an unproven recipe')
 assert(EverlootDB.inventory == nil, 'previews never save bag counts')
+-- While shared prices are being checked the preview names no cost, and fills it in by itself when the check ends.
+form:Init(fish, schematic)
+drain()
+local file = E.PriceFile
+E.PriceFile = function() return { status = 'verifying', house = 'Alliance' } end
+E:ResetPrices()
+click(p.plus); click(p.plus)
+click(p.add)
+text = said()
+assert(text:find('being checked', 1, true) and not text:find(money(400), 1, true), text)
+E.PriceFile = file
+E:ResetPrices()
+drain()
+GameTooltip.lines = {}
+p.add.scripts.OnEnter(p.add)
+assert(p.add.text == 'Confirm' and said():find('Est. cost to buy: ' .. money(400), 1, true), said())
+assert(not said():find('being checked', 1, true), said())
 assert(not Everloot.Window.failed)
 """)
 

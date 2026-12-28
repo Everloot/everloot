@@ -28,7 +28,7 @@ local function current(frame)
   local id, key, commodity = E.AuctionMarket.PostingIdentity(location)
   if not key or id ~= listing.itemId then return end
   listing.location, listing.key, listing.commodity = location, key, commodity
-  listing.house, listing.market = E:MarketHouse(), E.CurrentAuctionMarket()
+  listing.house, listing.market, listing.place = E:MarketHouse(), E.CurrentAuctionMarket(), E.AuctionPlace()
   return listing
 end
 
@@ -165,7 +165,7 @@ local function selectRow(panel, index, listing)
 end
 
 local function sameContext(a, b)
-  return a and b and a.key == b.key and a.house == b.house and a.market == b.market
+  return a and b and a.key == b.key and a.house == b.house and a.place == b.place
 end
 
 local function withListing(panel, action)
@@ -274,7 +274,7 @@ function P.Refresh(frame)
   local listing = current(frame)
   if not listing or not frame:IsShown() then return P.Close(frame) end
   if not sameContext(listing, panel) then panel.editor:Hide() end
-  panel.key, panel.house, panel.market = listing.key, listing.house, listing.market
+  panel.key, panel.house, panel.place = listing.key, listing.house, listing.place
   panel.button:Show()
   if panel.editor:IsShown() then preview(panel, listing) end
 end
@@ -285,7 +285,7 @@ function P.Attach(frame)
   panel.button = button(frame, "Presets", 68, 0, 0, function()
     local listing = current(frame)
     if panel.editor:IsShown() or not listing then return panel.editor:Hide() end
-    panel.key, panel.house, panel.market = listing.key, listing.house, listing.market
+    panel.key, panel.house, panel.place = listing.key, listing.house, listing.place
     panel.editor:Show()
     selectRow(panel, #saved(listing.key) > 0 and 1 or nil, listing)
   end)
