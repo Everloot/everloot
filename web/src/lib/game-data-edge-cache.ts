@@ -73,3 +73,38 @@ export async function writeEdgeFile(store: EdgeCacheStore | null, bucket: string
 
 /** The generation a moment falls in: the same at every location. */
 export const edgeGeneration = (now: number = Date.now()) => Math.floor(now / (EDGE_TTL_SECONDS * 1000));
+
+/* ---------- Counting reads (#1920 AC-3) ---------- */
+
+/** How a read an isolate could not answer itself ended: from the location's shared copy, or by asking the bucket. */
+export type GameDataOutcome = "SHARED" | "BUCKET" | "MISSING" | "FAILED" | "MALFORMED";
+
+/** One read in this many is logged, so counting costs next to nothing on a page that reads a hundred shards. */
+export const READ_LOG_SAMPLE = 100;
+
+/** Which reader asked for an item file: a tooltip (with its icon and name) or an item list's level filter and sort. */
+export type GameDataCaller = "tooltip" | "level";
+
+/** Every file one reader reads, with its label. The item index and shards have two readers, told apart by the caller. */
+const READER_OF_FILE: ReadonlyMap<string, string> = new Map([
+  ["item-names.json", "item-names"], ["quest-names.json", "quest-names"], ["item-set-names.json", "item-set-names"],
+  ["spell-names.json", "spell-names"], ["wiki-npc-names.json", "wiki-npc-names"], ["wiki-spell-names.json", "wiki-spell-names"],
+  ["legacy-perk-effects.json", "legacy-effects"], ["coverage-expected.json", "coverage"],
+]);
+
+/** The reader behind a read, from a fixed list: the line never carries a path, a build or a bucket name. */
+export function gameDataReader(path: string, caller?: GameDataCaller): string {
+  const parts = path.split("/");
+  const file = parts.pop() ?? "";
+  const items = file === "items.json" ? "item-index" : /^\d+\.json$/.test(file) && parts.pop() === "items" ? "item-shard" : null;
+  if (items) return caller ? `${items}:${caller}` : items;
+  return READER_OF_FILE.get(file) ?? "other";
+}
+
+export const gameDataReadLine = (path: string, outcome: GameDataOutcome, caller?: GameDataCaller): string =>
+  `game-data ${outcome} ${gameDataReader(path, caller)} 1/${READ_LOG_SAMPLE}`;
+
+/** Logs a sample of the reads, for a `wrangler tail` count per reader. `roll` is in [0, 1). */
+export function logGameDataRead(path: string, outcome: GameDataOutcome, caller?: GameDataCaller, roll: number = Math.random()): void {
+  if (roll * READ_LOG_SAMPLE < 1) console.log(gameDataReadLine(path, outcome, caller));
+}

@@ -1,8 +1,10 @@
 import { expect, test } from "vitest";
+import { CHANGE_FILTERS } from "@everloot/protocol";
 import { playerDirectoryQuery } from "./armory-directory";
 import { CENSUS_CLASSES } from "@kb/census";
 import { ROSTER_CLASSES } from "./armory-cache-key";
 import { BROWSE_TYPES, loreBrowseKeyQuery, loreBrowsePath } from "./lore-cache-key";
+import { CHANGE_SHOWS, changesHref, changesKeyQuery, changesQuery } from "./changes-cache-key";
 import { playersKeyQuery } from "./people-cache-key";
 import { RANKINGS, parseRankingQuery, rankingHref, type RankingWeek } from "./rankings";
 import { rankingsKeyQuery, rankingsPath } from "./rankings-cache-key";
@@ -53,4 +55,36 @@ test("a lore key keeps the letter a facet needs written out", () => {
   expect(key("race=Orc")).toEqual([["race", "Orc"]]);
   expect(key("race=Orc&letter=a")).toEqual([["race", "Orc"], ["letter", "a"]]);
   expect(key("letter=zz")).toBe("invalid");
+});
+
+// #1920: /changes shares its parser with the Worker's key.
+
+test("the feed's `show` values are the protocol's", () => {
+  expect([...CHANGE_SHOWS]).toEqual([...CHANGE_FILTERS]);
+});
+
+test("a /changes key names exactly the view the page renders, and rendering it again changes nothing", () => {
+  for (const show of ["", "posts", "nope"]) for (const game of ["", "retail", "forever"]) for (const sort of ["", "-date", "date", "title"]) for (const page of ["", "1", "2"]) for (const author of ["", " Kaivax "]) {
+    const params = new URLSearchParams(Object.entries({ zz: "1", page, sort, author, game, show }).filter(([, v]) => v));
+    const pairs = changesKeyQuery("/changes", params);
+    if (pairs === null || pairs === "invalid") throw new Error(`a feed view must be kept: ${params}`);
+    const key = new URLSearchParams(pairs);
+    const view = changesQuery(record(params));
+    expect(changesQuery(record(key)), params.toString()).toEqual(view);
+    expect(changesHref(view!)).toBe(`/changes${pairs.length ? `?${key}` : ""}`);
+  }
+  expect(changesKeyQuery("/changes/some-post", new URLSearchParams())).toBeNull();
+});
+
+test("the feed's fixed options are read in any letter case, by the page and by the key; an author stays as written", () => {
+  const key = (query: string) => changesKeyQuery("/changes", new URLSearchParams(query));
+  for (const [mixed, plain] of [
+    ["show=HOTFIXES", "show=hotfixes"], ["game=Retail&region=EU", "game=retail&region=eu"], ["sort=Title", "sort=title"], ["sort=-DATE&show=All", ""],
+  ] as const) {
+    expect(key(mixed), mixed).toEqual(key(plain));
+    expect(changesQuery(record(new URLSearchParams(mixed))), mixed).toEqual(changesQuery(record(new URLSearchParams(plain))));
+  }
+  expect(changesQuery({ show: "HOTFIXES" })?.show).toBe("hotfixes");
+  expect(key("author=Kaivax")).not.toEqual(key("author=kaivax"));
+  expect(key("sort=NOPE")).toBe("invalid");
 });

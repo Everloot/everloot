@@ -5,13 +5,14 @@ import AdSlot from "@/components/AdSlot";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import JsonLd from "@/components/JsonLd";
 import { Card, Container, DataTitle, Facts, FilterBar, ResultStrip, SectionHeading, type FilterControl, stripBelow } from "@/components/ui";
-import { CHANGE_FILTERS, TYPE_LABEL, filterTimeline, foldTitleDay, forumRegions, loadTimeline, newestFirst, parseFilter, postDay, timelineDegraded, type ChangeEntry, type ChangeFilter } from "@/lib/changes";
+import { TYPE_LABEL, filterTimeline, foldTitleDay, forumRegions, loadTimeline, newestFirst, postDay, timelineDegraded, type ChangeEntry, type ChangeFilter } from "@/lib/changes";
+import { CHANGE_DAYS as DAYS, CHANGE_GAMES as GAMES, CHANGE_REGIONS as REGIONS, CHANGE_SHOWS, changesHref as href, changesQuery, DEFAULT_CHANGES_SORT as DEFAULT_SORT, type ChangesDays as Days, type ChangesGame as Game, type ChangesQuery, type ChangesRegion as Region, type ChangesSort as Sort } from "@/lib/changes-cache-key";
 import { latestBuildLine } from "@/lib/changes-facts";
 import { loadSiteAssets, siteAssetsFailed } from "@/lib/game-assets";
 import { changesJsonLd } from "@/lib/jsonld";
 import { pageMetadata } from "@/lib/seo";
 import { mentionIndex, siteSpellNames } from "@/lib/spell-mentions";
-import { listHref, listQuery, NoMatches, PER_PAGE, sortParam, type ListQuery, type Search } from "../database/list-parts";
+import { NoMatches, PER_PAGE, type Search } from "../database/list-parts";
 import { metadata as notFoundMetadata } from "../not-found";
 import ChangeFeed from "./change-feed";
 import { buildEntityChanges } from "./build-entity-changes";
@@ -30,47 +31,7 @@ const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decorat
 
 const DAY_MS = 86_400_000;
 
-const SORTS = ["date", "type", "title", "author", "source"] as const;
-type Sort = (typeof SORTS)[number];
-const DEFAULT_SORT = { key: "date" as Sort, desc: true };
-
 const TYPE_FILTER_LABEL: Record<ChangeFilter, string> = { all: "Any type", posts: "Blue posts", hotfixes: "Hotfixes", builds: "Builds" };
-const GAMES = { forever: "WoW: Forever", classic: "WoW Classic", retail: "WoW (retail)", all: "All games" } as const;
-type Game = keyof typeof GAMES;
-const REGIONS = { us: "US forum", eu: "EU forum" } as const;
-type Region = keyof typeof REGIONS;
-const DAYS = { 7: "Last 7 days", 30: "Last 30 days", 90: "Last 90 days", 365: "Last year" } as const;
-type Days = keyof typeof DAYS;
-
-interface ChangesQuery extends ListQuery<Sort> { show: ChangeFilter; game: Game; region?: Region; author?: string; days?: Days }
-
-const one = (search: Search, k: string) => (typeof search[k] === "string" ? (search[k] as string) : undefined);
-
-/**
- * The filters from the URL: `q`, `show=posts|hotfixes|builds`, `game=classic|retail|all` (Forever when absent),
- * `region=us|eu`, `author=`, `days=7|30|90|365`, `sort`, `page`. An unknown filter value is ignored, as the old
- * links did; a malformed sort or page is a 404, as on the database lists.
- */
-function changesQuery(search: Search): ChangesQuery | null {
-  const base = listQuery(search, SORTS);
-  if (!base) return null;
-  const game = one(search, "game"), region = one(search, "region"), days = Number(one(search, "days"));
-  const author = one(search, "author")?.trim().slice(0, 100);
-  return {
-    ...base,
-    show: parseFilter(one(search, "show")),
-    game: game === "classic" || game === "retail" || game === "all" ? game : "forever",
-    ...(region === "us" || region === "eu" ? { region } : {}),
-    ...(author ? { author } : {}),
-    ...(days in DAYS ? { days: days as Days } : {}),
-  };
-}
-
-const href = (q: Partial<ChangesQuery>) => listHref("/changes", [
-  ["q", q.q], ["show", q.show && q.show !== "all" ? q.show : undefined], ["game", q.game && q.game !== "forever" ? q.game : undefined],
-  ["region", q.region], ["author", q.author], ["days", q.days ? String(q.days) : undefined], ["sort", sortParam(q.sort)],
-  ["page", q.page && q.page > 1 ? String(q.page) : undefined],
-]);
 const active = (q: ChangesQuery) => [q.q, q.show !== "all", q.game !== "forever", q.region, q.author, q.days].filter(Boolean).length;
 
 /** The source sort keeps the category of manually curated entries. */
@@ -141,7 +102,7 @@ export default async function ChangesPage({ searchParams }: Props) {
   const controls: FilterControl[] = [
     {
       type: "menu", key: "show", label: "Type",
-      options: CHANGE_FILTERS.map((f) => ({
+      options: CHANGE_SHOWS.map((f) => ({
         label: TYPE_FILTER_LABEL[f], href: here({ show: f }), on: q.show === f, ...(f === "all" ? { reset: true } : { count: count({ show: f }) }),
       })),
     },

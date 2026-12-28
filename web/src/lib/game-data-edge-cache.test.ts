@@ -1,7 +1,11 @@
 import { describe, expect, test, vi } from "vitest";
 import type { EdgeCacheStore } from "./cf-edge-cache";
-import { EDGE_KEY_ORIGIN, EDGE_TTL_SECONDS, edgeFileKey, edgeGeneration, readEdgeFile, writeEdgeFile } from "./game-data-edge-cache";
-import { forgetPrivateReads, parseSiteManifest, PRIVATE_MALFORMED, privateStoreFromEnv, readItemLevels, readItemTips } from "./game-assets";
+import { EDGE_KEY_ORIGIN, EDGE_TTL_SECONDS, READ_LOG_SAMPLE, edgeFileKey, edgeGeneration, gameDataReadLine, logGameDataRead, readEdgeFile, writeEdgeFile } from "./game-data-edge-cache";
+import {
+  forgetItemLevels, forgetPrivateReads, loadItemNames, loadItemSetNames, loadLegacyEffects, loadQuestNames, loadSpellNames, parseSiteManifest, PRIVATE_MALFORMED, privateStoreFromEnv,
+  readItemLevels, readItemTips, readNamesFile, type PrivateStore,
+} from "./game-assets";
+import { loadCoverageExpected } from "./coverage-compute";
 import { itemIndex, shard0, siteManifest } from "./game-assets.fixture";
 
 /** A Cache API fake: keeps responses by URL, as caches.default does at one location. */
@@ -295,5 +299,161 @@ describe("a shared item shard with a broken record", () => {
       pass(61_000);
       expect((await readItemLevels(assets, [25], open())).levels.get(25)?.name).toBe("Worn Shortsword");
     });
+  });
+});
+
+/* ---------- #1920 AC-3: every reader of the bucket shares its files ---------- */
+
+const BASE = "https://assets.example.test/build/70450";
+const VERSION = "1.60.1.70450";
+const WIKI = { name: "Warcraft Wiki", url: "https://warcraft.wiki.gg", licence: "CC-BY-SA-4.0" };
+const LEGACY_BUILD = { product: "wow_classic_beta", buildId: 70450, version: VERSION, buildConfig: "b".repeat(32), extractedAt: "2026-10-18T00:00:00.000Z", definitions: "test" };
+const named = (schema: string, names: unknown, wiki = false) => ({ schema, build: { version: VERSION }, ...(wiki ? { wiki: WIKI } : {}), names });
+/** Invented files by name; a shard is the last path segment being a number. */
+const FILES: Record<string, unknown> = {
+  "items.json": itemIndex,
+  "item-names.json": named("everloot.item-names/1", { 25: { n: "Test Sword", q: 1 } }, true),
+  "quest-names.json": named("everloot.quest-names/1", { 7: { n: "Test Quest", w: "Test_Quest" } }, true),
+  "item-set-names.json": named("everloot.item-set-names/1", { 1: "Test Set" }),
+  "spell-names.json": named("everloot.spell-names/1", { 6673: "Test Shout" }),
+  "wiki-npc-names.json": named("everloot.wiki-npc-names/2", { "Test Guard": { n: "Test Guard", w: "Test_Guard" } }, true),
+  "legacy-perk-effects.json": { schema: "everloot.legacy-perk-effects/1", build: LEGACY_BUILD, spells: { 5: { spellId: 5, description: { text: "Test effect", unresolved: [] } } } },
+  "coverage-expected.json": { version: 1, zones: [{ zone: "1436", types: { npc: 4 }, fields: { npc: { name: 2, level: 2 } } }] },
+};
+const READERS: [string, (store: PrivateStore) => Promise<unknown>][] = [
+  ["item tips", (s) => readItemTips(parseSiteManifest(siteManifest, BASE)!, [25], s)],
+  ["item levels", (s) => readItemLevels(parseSiteManifest(siteManifest, BASE)!, [25], s)],
+  ["item names", (s) => loadItemNames(VERSION, BASE, s)],
+  ["quest names", (s) => loadQuestNames(VERSION, BASE, s)],
+  ["item set names", (s) => loadItemSetNames(VERSION, BASE, s)],
+  ["spell names", (s) => loadSpellNames(VERSION, BASE, s)],
+  // loadWikiEntityNames, with the store handed in.
+  ["wiki names", (s) => readNamesFile("wiki-npc-names.json", VERSION, BASE, s, () => ({ version: VERSION }))],
+  ["legacy effects", (s) => loadLegacyEffects(LEGACY_BUILD, s)],
+  ["coverage", (s) => loadCoverageExpected(BASE, s)],
+];
+/** One location: a shared cache, a bucket that counts, and a new isolate per call of `isolate`. */
+function location(answer: (file: string) => Response = (file) => Response.json(/^\d+\.json$/.test(file) ? shard0 : FILES[file])) {
+  const { store, entries } = fakeStore();
+  const bucket = vi.fn(async (input: Request) => answer(new URL(input.url).pathname.split("/").pop()!));
+  const isolate = () => {
+    forgetPrivateReads();
+    forgetItemLevels();
+    return privateStoreFromEnv(ENV, bucket as unknown as typeof fetch, store)!;
+  };
+  return { entries, bucket, isolate };
+}
+
+describe("every reader of the private bucket", () => {
+  test.each(READERS)("%s: a new isolate reads the shared copy and gives the same answer", (_name, read) => atFivePast(async () => {
+    const here = location();
+    const first = await read(here.isolate());
+    const asked = here.bucket.mock.calls.length;
+    expect(asked).toBeGreaterThan(0);
+    // A fixture the reader refuses would pass the comparison below with nothing read.
+    expect(first).not.toBeNull();
+    expect(await read(here.isolate())).toEqual(first);
+    expect(here.bucket).toHaveBeenCalledTimes(asked);
+  }));
+
+  test.each(READERS)("%s: a missing file or a failed read is never shared", (_name, read) => atFivePast(async () => {
+    for (const status of [404, 503]) {
+      const here = location(() => new Response("<Error/>", { status }));
+      await read(here.isolate());
+      const asked = here.bucket.mock.calls.length;
+      expect(here.entries.size).toBe(0);
+      await read(here.isolate());
+      expect(here.bucket.mock.calls.length).toBe(asked * 2);
+    }
+  }));
+
+  test.each(READERS)("%s: a new generation starts a new key", (_name, read) => atFivePast(async (pass) => {
+    const here = location();
+    await read(here.isolate());
+    const asked = here.bucket.mock.calls.length, keys = here.entries.size;
+    pass(HOUR);
+    await read(here.isolate());
+    expect(here.bucket.mock.calls.length).toBe(asked * 2);
+    expect(here.entries.size).toBe(keys * 2);
+  }));
+});
+
+test("coverage counts of the wrong shape are never shared, so a new isolate reads the corrected file", () => atFivePast(async () => {
+  let file: unknown = { any: "other shape" };
+  const here = location(() => Response.json(file));
+  expect(await loadCoverageExpected(BASE, here.isolate())).toBeNull();
+  expect(here.entries.size).toBe(0);
+  file = FILES["coverage-expected.json"];
+  expect(await loadCoverageExpected(BASE, here.isolate())).toMatchObject({ zones: [{ zone: "1436", types: { npc: 4 } }] });
+  expect(here.bucket).toHaveBeenCalledTimes(2);
+  expect(await loadCoverageExpected(BASE, here.isolate())).not.toBeNull();
+  expect(here.bucket).toHaveBeenCalledTimes(2);
+}));
+
+test("a legacy effects file of the wrong shape is not shared either", () => atFivePast(async () => {
+  const here = location(() => Response.json({ schema: "other" }));
+  expect(await loadLegacyEffects(LEGACY_BUILD, here.isolate())).toEqual({});
+  expect(here.entries.size).toBe(0);
+}));
+
+describe("the sampled read count", () => {
+  test("every reader has its own label, from the bucket and from the shared copy", () => atFivePast(async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
+    const lines = () => log.mock.calls.splice(0).map(([line]) => String(line));
+    const of = (outcome: string, ...labels: string[]) => labels.map((label) => `game-data ${outcome} ${label} 1/100`);
+    const LABELS: Record<string, string[]> = {
+      "item tips": ["item-index:tooltip", "item-shard:tooltip"], "item levels": ["item-index:level", "item-shard:level"],
+      "item names": ["item-names"], "quest names": ["quest-names"], "item set names": ["item-set-names"], "spell names": ["spell-names"],
+      "wiki names": ["wiki-npc-names"], "legacy effects": ["legacy-effects"], coverage: ["coverage"],
+    };
+    expect(Object.keys(LABELS)).toEqual(READERS.map(([name]) => name));
+    expect(new Set(Object.values(LABELS).flat()).size).toBe(Object.values(LABELS).flat().length);
+    try {
+      for (const [name, read] of READERS) {
+        const here = location();
+        await read(here.isolate());
+        expect(lines(), name).toEqual(of("BUCKET", ...LABELS[name]!));
+        await read(here.isolate());
+        expect(lines(), name).toEqual(of("SHARED", ...LABELS[name]!));
+      }
+    } finally {
+      random.mockRestore();
+      log.mockRestore();
+    }
+  }));
+
+  test("a line names the reader and how the read ended, never a path, a build or a bucket", () => {
+    expect(gameDataReadLine("wowf-1/items/12.json", "BUCKET", "level")).toBe("game-data BUCKET item-shard:level 1/100");
+    expect(gameDataReadLine("wowf-1/items/12.json", "BUCKET")).toBe("game-data BUCKET item-shard 1/100");
+    expect(gameDataReadLine("wowf-1/items.json", "SHARED")).toBe("game-data SHARED item-index 1/100");
+    expect(gameDataReadLine("wowf-1/wiki-spell-names.json", "MISSING")).toBe("game-data MISSING wiki-spell-names 1/100");
+    expect(gameDataReadLine("wowf-1/secret-names.json", "FAILED")).toBe("game-data FAILED other 1/100");
+    expect(gameDataReadLine("wowf-1/secret-plan.json", "FAILED")).toBe("game-data FAILED other 1/100");
+  });
+
+  test("one read in a hundred is logged, and only where there is a shared cache", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      logGameDataRead("a/items.json", "BUCKET", undefined, 1 / READ_LOG_SAMPLE);
+      expect(log).not.toHaveBeenCalled();
+      forgetPrivateReads();
+      const ok = (async () => Response.json({ n: 1 })) as unknown as typeof fetch;
+      await privateStoreFromEnv(ENV, ok, null)!.read("a/items.json");
+      expect(log).not.toHaveBeenCalled();
+      const { store } = fakeStore();
+      for (const status of [200, 200, 404, 503]) {
+        forgetPrivateReads();
+        const answer = (async () => (status === 200 ? Response.json({ n: 1 }) : new Response("", { status }))) as unknown as typeof fetch;
+        await privateStoreFromEnv(ENV, answer, store)!.read(status === 200 ? "a/items.json" : `a/items/${status}.json`);
+      }
+      expect(log.mock.calls.map(([line]) => line)).toEqual([
+        "game-data BUCKET item-index 1/100", "game-data SHARED item-index 1/100", "game-data MISSING item-shard 1/100", "game-data FAILED item-shard 1/100",
+      ]);
+    } finally {
+      random.mockRestore();
+      log.mockRestore();
+    }
   });
 });

@@ -20,6 +20,7 @@ import {
   NPC_TYPE_SLUGS, databaseKeyQuery, itemListMove,
 } from "./database-cache-key";
 import { armoryCachedPage, armoryGuildKeyQuery, hasSessionCookie, type ArmoryCachedPage, type CheckedAtLookup, type HideRevisionLookup } from "./armory-cache-key";
+import { changesKeyQuery, changesPath } from "./changes-cache-key";
 import { loreBrowseKeyQuery, loreBrowsePath } from "./lore-cache-key";
 import { playersKeyQuery, playersPath } from "./people-cache-key";
 import { rankingsKeyQuery, rankingsPath } from "./rankings-cache-key";
@@ -105,13 +106,14 @@ const PUBLIC_CATALOG_PATH = /^\/(?:database|census|map|changes)(?:\/|$)|^\/tools
 const PUBLIC_SEARCH_PATH = /^\/search(?:\/suggest)?\/?$/;
 
 /**
- * The query of a lore browse list, a /rankings page or the player directory, written one way: the key and the render
+ * The query of a lore browse list, a /rankings page, the player directory or /changes, written one way: the key and the render
  * both use it. "invalid" is rendered as sent and never stored; null is any other route.
  */
 function listKeyQuery(url: URL): [string, string][] | "invalid" | null {
   return loreBrowseKeyQuery(url.pathname, url.searchParams)
     ?? rankingsKeyQuery(url.pathname, url.searchParams)
-    ?? playersKeyQuery(url.pathname, url.searchParams);
+    ?? playersKeyQuery(url.pathname, url.searchParams)
+    ?? changesKeyQuery(url.pathname, url.searchParams);
 }
 
 /** The lists that name characters or guilds: their key carries the site's hide counter, so a hide shows at once. */
@@ -131,10 +133,11 @@ export function withoutCredentials(req: Request): Request {
   if (armory?.kind === "guild" && (req.headers.has("authorization") || hasSessionCookie(req.headers.get("cookie")))) return req;
   // A lore list, a population ranking, the rankings hub or the player directory reads neither (a test guards it), but a
   // signed-in visitor still skips the shared copy: a session cookie or an Authorization header stays on the request. A
-  // query that is never stored, such as a name search, keeps what it was sent with.
+  // query that is never stored, such as a name search, keeps what it was sent with. /changes is a public catalog page
+  // (PUBLIC_CATALOG_PATH): it is the same for everyone, so a signed-in visitor shares its copy, as before.
   const list = listKeyQuery(url);
   if (list === "invalid") return req;
-  if (list !== null && (req.headers.has("authorization") || hasSessionCookie(req.headers.get("cookie")))) return req;
+  if (list !== null && !changesPath(pathname) && (req.headers.has("authorization") || hasSessionCookie(req.headers.get("cookie")))) return req;
   if (list === null && !armory && !CREDENTIAL_FREE_PATH.test(pathname) && !SCREENSHOT_FILE_PATH.test(pathname) && !PUBLIC_CATALOG_PATH.test(pathname)
     && !PUBLIC_SEARCH_PATH.test(pathname) && !credentialFreeAuctionPath(pathname)) return req;
   const headers = new Headers(req.headers);
@@ -689,7 +692,7 @@ export function canonicalArmoryRequest(req: Request): Request {
   return url.href === req.url ? req : new Request(url, req);
 }
 
-/** The same for a lore browse list, a /rankings page and the player directory. A query never stored is left as it is. */
+/** The same for a lore browse list, a /rankings page, the player directory and /changes. A query never stored is left as it is. */
 export function canonicalListRequest(req: Request): Request {
   const url = new URL(req.url);
   const list = listKeyQuery(url);
@@ -844,11 +847,14 @@ export async function cachedResponse(
   const ttl = edgeTtl(res);
   report(ttl ? "MISS" : "BYPASS:ttl-0");
   // An Armory page, or one of the lists above, that could not read storage is never kept, not even for the degraded minute.
+  // /changes without its live posts still shows the bundled ones, so it keeps that minute.
   // The write runs after the response; its result is logged, and a failure never rejects the waitUntil chain (#1923).
   // PUT-RESOLVED only says put() fulfilled: the Cache API may still drop the copy (see EdgeStoreOutcome).
   if (ttl) {
+    const sent = new URL(request.url);
+    const keepsDegraded = !armory && (listKeyQuery(sent) === null || changesPath(sent.pathname));
     ctx.waitUntil(
-      copyToStore(res.clone(), ttl, armory || listKeyQuery(new URL(request.url)) !== null ? 0 : DEGRADED_TTL)
+      copyToStore(res.clone(), ttl, keepsDegraded ? DEGRADED_TTL : 0)
         .then(async (copy) => {
           if (!copy) return reportStore("PUT-SKIP:degraded", keyHash);
           await store.put(key, copy);
