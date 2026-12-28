@@ -743,6 +743,18 @@ local info = C_Map.GetMapInfo
 C_Map.GetMapInfo = function(id) if id == 9001 then return { name = 'A Cave', parentMapID = 1411 } end return info(id) end
 open(); pick('Durotar'); farmText('Go to Durotar')
 mapId = 9001; Everloot.Farm.Refresh(); assert(not win().farm.text:find('Go to'), win().farm.text)
+-- What was gathered in the cave is in the zone too: herbs not for mining, ore on this realm only.
+farmText('No ore spots of yours there yet')
+at(100, 100); gather(HERB, 'Silverleaf', 1617, 765); Everloot.Farm.Refresh(); farmText('No ore spots of yours there yet')
+at(500, 500); gather(ORE, 'Copper Vein', 1731, 2770); Everloot.Farm.Refresh()
+assert(not win().farm.text:find('No ore spots', 1, true), win().farm.text)
+local spot
+for _, s in ipairs(EverlootDB.farm.spots) do if s.kind == 'ore' then spot = s end end
+assert(spot.mapId == 9001 and spot.realmId)
+local realmId, realm = spot.realmId, spot.realm
+spot.realmId, spot.realm = realmId + 1, 'Elsewhere'
+Everloot.Farm.Refresh(); farmText('No ore spots of yours there yet')
+spot.realmId, spot.realm = realmId, realm
 mapId = nil; Everloot.Farm.Refresh(); farmText('\nGo to Durotar.'); assert(not win().farm.text:find('You are in'))
 -- A map that names itself as its parent ends the search.
 C_Map.GetMapInfo = function(id) return { name = 'Loop', parentMapID = id } end
@@ -756,7 +768,7 @@ Everloot.Farm.Refresh(); farmText('none can be saved now'); assert(not win().far
 """)
 
 # --- A saved pick that cannot be read counts as none, and the window works on.
-for bad in ("5", "'x'", "{}", "{ map = 'x', kind = 'ore' }", "{ map = 1411 }", "{ map = 1411, kind = 'fish' }", "{ kind = 'ore' }"):
+for bad in ("5", "'x'", "{}", "{ map = 'x', kind = 'ore' }", "{ map = 1411 }", "{ map = -5, kind = 'ore' }", "{ map = 0, kind = 'ore' }", "{ map = 1411.5, kind = 'ore' }", "{ map = 1411, kind = 'fish' }", "{ kind = 'ore' }"):
     lua = flow(f"{{ installId = 'abcd-1234', toggles = {{}}, records = {{}}, farm = {{ pick = {bad} }} }}")
     lua.execute("open(); farmText('No farm picked'); pick('Durotar'); farmText('Durotar')")
 # One without a zone name shows the game's.

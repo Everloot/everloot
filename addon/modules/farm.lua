@@ -279,17 +279,22 @@ local function zoneName(map, saved)
   return plain(name)
 end
 
+-- A map id is a whole number above zero.
+local function isMap(map)
+  return type(map) == "number" and map > 0 and map % 1 == 0
+end
+
 -- The farm the player picked, or nil: { map, zone, kind }. A saved pick this version cannot read counts as none.
 local function picked()
   local db = data()
   local pick = db and db.pick
-  if type(pick) ~= "table" or type(pick.map) ~= "number" or not KIND_WORK[pick.kind] then return nil end
+  if type(pick) ~= "table" or not isMap(pick.map) or not KIND_WORK[pick.kind] then return nil end
   return pick
 end
 
 --- Picks a farm: the zone `map`, for "ore" or "herb". Only a click on Pick does this. The session is not touched.
 function F.Pick(map, zone, kind)
-  if not E:IsEnabled("farm") or type(map) ~= "number" or not KIND_WORK[kind] then return end
+  if not E:IsEnabled("farm") or not isMap(map) or not KIND_WORK[kind] then return end
   local db = data(true)
   db.pick = { map = map, zone = zone, kind = kind }
   F.Refresh(true)
@@ -302,7 +307,7 @@ function F.ClearPick()
   F.Refresh(true)
 end
 
--- Whether the player's map is the picked zone or lies in it, as a cave with a map of its own does.
+-- Whether a map, the player's or a spot's, is the picked zone or lies in it, as a cave with a map of its own does.
 local function within(map, zone)
   for _ = 1, 5 do
     if map == zone then return true end
@@ -326,8 +331,12 @@ function F.PickView()
   if type(here) ~= "number" then lines[2] = "Go to " .. name .. "."
   elseif not within(here, pick.map) then lines[2] = "You are in " .. zoneName(here) .. ". Go to " .. name .. "." end
   local db, realm = data(), thisRealm()
+  local inside = {}  -- by map id, so that the game is asked once for each map
   for _, spot in ipairs(realm and db.spots or {}) do
-    if spot.kind == pick.kind and spot.mapId == pick.map and onRealm(spot, realm) then return lines, true end
+    if spot.kind == pick.kind and onRealm(spot, realm) then
+      if inside[spot.mapId] == nil then inside[spot.mapId] = within(spot.mapId, pick.map) end
+      if inside[spot.mapId] then return lines, true end
+    end
   end
   if realm and E:IsEnabled("openworld") then
     lines[#lines + 1] = "No " .. pick.kind .. " spots of yours there yet. Each one is added as you gather."

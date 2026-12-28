@@ -31,7 +31,7 @@ WIDGET_METHODS = {
     "SetFrameStrata", "Raise",
 }
 # What may be indexed with brackets: the file's own tables. A game table never is, since the name would be hidden.
-INDEXED = {
+INDEXED = {"inside", 
     "db.spots", "db.groups", "KIND_NAME", "KIND_WORK", "close", "byId", "list", "group.spots", "notes", "lines", "sessions", "rows", "f.rows",
     "U.COLORS", "UISpecialFrames", "spot.items", "out", "maps", "zones", "here", "made",
 }
