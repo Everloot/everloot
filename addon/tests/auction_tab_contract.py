@@ -1388,12 +1388,13 @@ for i = 1, p.used do
 end
 assert(ammo and open and open.text:find('4001', 1, true), 'categories to pick and the deepest deal offers Buy first')
 ammo.scripts.OnClick()
-assert(p.item.text == 'Deals · Ammo' and p.rows[3].action.text == 'All categories', 'a picked category, with the way back')
+assert(p.item.text == 'Deals · Ammo' and p.rows[2].action.text == 'All categories', 'a picked category, with the way back')
 local said
 for i = 1, p.used do if p.rows[i].note.shown and p.rows[i].note.text:find('50%% under') then said = p.rows[i].note.text end end
 assert(said and said:find('you save', 1, true), 'a deal row says the discount and the saving')
 
--- The page's other two lists: picked at the top, redrawn when their reading ends, with the same Buy handoff.
+-- The page's other list, Vendor: picked at the top, redrawn when its reading ends, with the same Buy handoff. A
+-- Disenchant list is not offered, and a name the page does not know opens the first list.
 local function press(label)
   for i = 1, p.used do
     if p.rows[i].clickable and p.rows[i].action.text == label then p.rows[i].action.scripts.OnClick(); return true end
@@ -1402,16 +1403,30 @@ end
 local function shows(words)
   for i = 1, p.used do if p.rows[i].note.shown and p.rows[i].note.text:find(words, 1, true) then return true end end
 end
-local info = C_Item.GetItemInfo
-C_Item.GetItemInfo = function(id) return 'Item ' .. id, 'item:' .. id, 1, 1, 1, '', '', 1, '', 1, id == 4002 and 300 or 0, 7 end
-assert(press('Show list: Vendor') and p.item.text == 'Deals · Vendor · Horde' and shows('Reading your scan'), p.item.text)
+local info, loaded = C_Item.GetItemInfo, false
+C_Item.GetItemInfo = function(id) if not loaded then return end return 'Item ' .. id, 'item:' .. id, 1, 1, 1, '', '', 1, '', 1, id == 4002 and 300 or 0, 7 end
+assert(press('Show list: Vendor') and p.item.text == 'Deals · Vendor · Horde' and shows('the game is loading their details'), p.item.text)
+loaded = true
 local shown = p.shown
 p.shown = true
 drain(); T.Refresh()
 p.shown = shown
 assert(shows('a vendor pays 3s 0c · gain 2s 0c') and not press('Show list: Vendor'), 'the finished list shows by itself')
-assert(press('Show list: Disenchant') and p.item.text == 'Deals · Disenchant · Horde' and not shows('a vendor pays'))
+local function offered()
+  local lists = {}
+  for i = 1, p.used do
+    local list = p.rows[i].clickable and p.rows[i].action.text:match('^Show list: (.+)')
+    if list then lists[#lists + 1] = list end
+  end
+  return table.concat(lists, ',')
+end
+assert(offered() == 'Under market', offered())
 assert(press('Show list: Under market') and p.item.text == 'Deals · Ammo', 'back where the first list was')
+assert(offered() == 'Vendor' and not press('Show list: Disenchant'), offered())
+p.dealsList = 'disenchant'
+p.workspace[4].scripts.OnClick()
+assert(p.item.text == 'Deals · Ammo' and not shows('isenchant'), p.item.text)
+p.dealsList = 'market'
 C_Item.GetItemInfo = info
 
 -- A newer scan whose house was not recorded (#1980): the Buy card and Deals keep this house's own scan, and are blank
@@ -1475,9 +1490,8 @@ E.ownScanCache = nil
 assert(E.AuctionMarket.Deals() == nil)
 p.workspace[4].scripts.OnClick()
 assert(shows('Scan this auction house first'), 'no scan says what to do')
--- The three lists stay in reach with nothing scanned, and each says the same.
+-- Both lists stay in reach with nothing scanned, and each says the same.
 assert(press('Show list: Vendor') and p.item.text == 'Deals · Vendor' and shows('Scan this auction house first'))
-assert(press('Show list: Disenchant') and p.item.text == 'Deals · Disenchant' and shows('Scan this auction house first'))
 assert(press('Show list: Under market') and p.item.text == 'Deals' and shows('Scan this auction house first'))
 E.LocalAuctionScan = localScan
 

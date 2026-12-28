@@ -1,9 +1,9 @@
--- Two more lists on the Deals page, from the player's own latest scan of this house: Disenchant (the average value of
--- the materials after the house's cut is above the buyout) and Vendor (a merchant pays more than the buyout; weapons and
--- armor are left out and counted, because the scan keeps one price per item id and not per version).
+-- One more list on the Deals page, from the player's own latest scan of this house: Vendor, items a merchant pays more
+-- for than the buyout. Weapons and armor are left out and counted, because the scan keeps one price per item id and not
+-- per version (item level, suffix), and a merchant's price depends on the version.
 -- A full scan holds thousands of items, so the work runs a few items per frame, only while the page is open, and asks
--- the client to load item details in small batches. An item the client has not loaded is counted as not checked, never
--- guessed. Reads the scan, the price file and the client's item data. Records, sends and buys nothing.
+-- the client to load item details in small batches. An item whose class or vendor price the client has not given is
+-- counted as not checked, never guessed. Reads the scan and the client's item data. Records, sends and buys nothing.
 local E = Everloot
 local L = {}
 E.DealLists = L
@@ -14,126 +14,52 @@ L.STEP = 100              -- items read per frame
 L.LOAD_STEP = 50          -- item details asked for per second
 L.LOAD_LIMIT = 500        -- item details asked for before the player has to press "Check more items"
 local IDLE = 3            -- seconds without the page asking before the work pauses
-local KINDS = { disenchant = "Disenchant", vendor = "Vendor" }
 
 local job
-local round = 0           -- counts the rebuilds after a price went out of date, so the page is told
 
 local function whole(n) return type(n) == "number" and n >= 0 and n == math.floor(n) and n <= 9007199254740991 end
 
---- What one disenchant of this group is worth on average after the cut, and how many were observed. Nil with a reason
---- when nothing was observed, or when any material has no price, an old one, or a thin one.
-local function bandValue(j, band)
-  local known = j.bands[band]
-  if known then return known.net, known.reason, known.count end
-  local D = E.Disenchant
-  known = {}
-  j.bands[band] = known
-  local rows = D.Yields(band)
-  if not rows or #rows == 0 then
-    known.reason = "yields"
-    return nil, known.reason
-  end
-  for _, row in ipairs(rows) do
-    known.count = math.min(known.count or row.n, row.n)
-    -- When the player's own scan answers, D.Price judges only its age, so its size is checked here.
-    local _, _, _, own, at = D.Price(j.realm, row.id)
-    if own then
-      if not (whole(own[3]) and own[3] > E.THIN_UNITS) then known.reason = "price" end
-      -- When D.Price stops calling this price current. A price-file one ends with the UTC day, which the hour in the
-      -- list's key covers.
-      local ends = at + E.STALE_DAYS * 86400
-      if ends >= time() and ends < (j.expires or math.huge) then j.expires = ends end
-    end
-  end
-  local value = D.Compare(j.realm, nil, rows, nil, true)
-  if value.missing or not value.fresh or not value.net then known.reason = "price" end
-  if not known.reason then known.net = value.net end
-  return known.net, known.reason, known.count
-end
-
-local function add(j, kind, row)
-  local rows = j.rows[kind]
-  rows[#rows + 1] = row
-end
-
---- Reads one item for the lists still open in `entry`; true when nothing is left open.
-local function check(j, entry)
-  local scanned = j.items[entry.id]
+--- Reads one item; true when nothing is left open. A listed weapon or armor is counted once and never priced or loaded.
+local function check(j, id)
+  local scanned = j.items[id]
   local min, listed = E.Readable(scanned[4]), E.Readable(scanned[3])
   if not whole(min) or min == 0 or not whole(listed) or listed == 0 then return true end
-  local id, item = entry.id, E.Disenchant.Item(entry.id)
+  local item = E.Disenchant.Item(id)
   local gear, class = E.Disenchant.CanBeGear(id, item)
-  if entry.vendor and gear and (class or item) then
-    -- The cheapest listing can be another version than the one whose vendor price the client gives.
-    entry.vendor = false
-    j.left.versions = j.left.versions + 1
-  elseif entry.vendor and not gear and item and whole(item.sell) then
-    entry.vendor = false
-    if item.sell - min >= L.VENDOR_FLOOR then
-      add(j, "vendor", { id = id, min = min, value = item.sell, gain = item.sell - min })
-    end
+  if class == nil then return false end
+  if gear then
+    j.gear = j.gear + 1
+    return true
   end
-  if entry.disenchant then
-    if E.NO_DISENCHANT[id] or not gear then
-      entry.disenchant = false
-    elseif item and whole(item.class) and whole(item.quality) and whole(item.level) then
-      entry.disenchant = false
-      local band = E.Disenchant.Band(id, item)
-      if band then
-        local net, reason, count = bandValue(j, band)
-        if reason then
-          j.left[reason] = j.left[reason] + 1
-        elseif net - min >= E.AuctionMarket.DEALS_FLOOR then
-          add(j, "disenchant", { id = id, min = min, value = net, gain = net - min, count = count })
-        end
-      end
-    end
+  if not item or not whole(item.sell) then return false end
+  if item.sell - min >= L.VENDOR_FLOOR then
+    j.rows[#j.rows + 1] = { id = id, min = min, value = item.sell, gain = item.sell - min }
   end
-  return not entry.vendor and not entry.disenchant
+  return true
 end
 
 local function settle(j)
-  for _, rows in pairs(j.rows) do
-    table.sort(rows, function(a, b)
-      if a.gain ~= b.gain then return a.gain > b.gain end
-      return a.id < b.id
-    end)
-  end
-  j.unchecked = { disenchant = 0, vendor = 0 }
-  for _, entry in ipairs(j.queue) do
-    if entry.disenchant then j.unchecked.disenchant = j.unchecked.disenchant + 1 end
-    if entry.vendor then j.unchecked.vendor = j.unchecked.vendor + 1 end
-  end
+  table.sort(j.rows, function(a, b)
+    if a.gain ~= b.gain then return a.gain > b.gain end
+    return a.id < b.id
+  end)
+  j.unchecked = #j.queue
   j.revision = j.revision + 1
 end
 
 --- One slice of the work: the seconds to wait before the next one, or nil when it is done.
 local work = {}
-function work.wait(j)
-  local _, yields = E.Disenchant.Yields(0)
-  if yields.status == "verifying" or E:PriceFile(j.realm, j.house).status == "verifying" then return 0.2 end
-  j.yields, j.phase = yields.status, "read"
-  return 0
-end
-
 function work.read(j)
   for _ = 1, L.STEP do
     local id = j.ids[j.next]
     if not id then
-      -- Possible gear first: only gear can fill the Disenchant list.
-      j.queue, j.next = j.gear, 1
-      for _, entry in ipairs(j.other) do j.queue[#j.queue + 1] = entry end
+      j.next = 1
       j.phase = #j.queue > 0 and "load" or "ready"
       settle(j)
       return j.phase == "load" and 0 or nil
     end
     j.next = j.next + 1
-    local entry = { id = id, disenchant = true, vendor = true }
-    if not check(j, entry) then
-      local list = entry.disenchant and j.gear or j.other
-      list[#list + 1] = entry
-    end
+    if not check(j, id) then j.queue[#j.queue + 1] = id end
   end
   return 0
 end
@@ -142,7 +68,7 @@ function work.load(j)
   local ask = C_Item and C_Item.RequestLoadItemDataByID
   local last = math.min(#j.queue, L.LOAD_LIMIT, j.asked + L.LOAD_STEP)
   if type(ask) == "function" then
-    for i = j.asked + 1, last do pcall(ask, j.queue[i].id) end
+    for i = j.asked + 1, last do pcall(ask, j.queue[i]) end
   end
   j.asked = last
   if last < math.min(#j.queue, L.LOAD_LIMIT) then return 1 end
@@ -156,14 +82,14 @@ function work.recheck(j)
       -- The ones not asked for yet lead the next round; the ones the client did not answer go last.
       local queue = {}
       for i = j.asked + 1, #j.queue do queue[#queue + 1] = j.queue[i] end
-      for _, entry in ipairs(j.kept) do queue[#queue + 1] = entry end
+      for _, id in ipairs(j.kept) do queue[#queue + 1] = id end
       j.queue, j.asked, j.phase = queue, 0, "ready"
       settle(j)
       return nil
     end
-    local entry = j.queue[j.next]
+    local id = j.queue[j.next]
     j.next = j.next + 1
-    if not check(j, entry) then j.kept[#j.kept + 1] = entry end
+    if not check(j, id) then j.kept[#j.kept + 1] = id end
   end
   return 0
 end
@@ -180,9 +106,10 @@ local function step(j)
   end
 end
 
---- Where the two lists stand for this house, starting or resuming the work: { status, stamp, scan, rows, unchecked,
---- left, yields }. `status`: "off", "scan" (no scan yet), "house" (the scan has no recorded house), "reading",
---- "loading" or "ready". `stamp` changes when the page has something new to show.
+--- Where the list stands for this house, starting or resuming the work: { status, stamp, scan, rows, unchecked, gear }.
+--- `status`: "off", "scan" (no scan yet), "house" (the scan has no recorded house), "reading", "loading" or "ready".
+--- `unchecked` counts the items the client has not described yet, `gear` the weapons and armor left out. `stamp` changes
+--- when the page has something new to show.
 function L.State()
   if EverlootDB.deals == false then job = nil; return { status = "off", stamp = "off" } end
   local realm, house = E.CurrentAuctionMarket(), E:MarketHouse()
@@ -193,25 +120,20 @@ function L.State()
     job = nil
     return { status = status, stamp = status }
   end
-  local _, yields = E.Disenchant.Yields(0)
-  if job and job.expires and time() > job.expires then round, job.expires = round + 1, nil end
   local key = table.concat({ realm, house, tostring(own.scanId), tostring(own.scanAt or own.at), tostring(own.partial),
-    tostring(E.AuctionSeen and E.AuctionSeen.revision), tostring(E:PriceFile(realm, house).asOf),
-    tostring(yields.asOf), math.floor(time() / 3600), round }, "|")
+    tostring(E.AuctionSeen and E.AuctionSeen.revision) }, "|")
   if not job or job.key ~= key then
     local ids = {}
     for id in pairs(own.items) do ids[#ids + 1] = id end
     table.sort(ids)
-    job = { key = key, realm = realm, house = house, scan = own, items = own.items, ids = ids, next = 1, phase = "wait",
-      paused = true, revision = 0, asked = 0, bands = {}, rows = { disenchant = {}, vendor = {} }, gear = {},
-      other = {}, queue = {}, left = { yields = 0, price = 0, versions = 0 }, unchecked = { disenchant = 0, vendor = 0 } }
+    job = { key = key, scan = own, items = own.items, ids = ids, next = 1, phase = "read", paused = true, revision = 0,
+      asked = 0, rows = {}, queue = {}, gear = 0, unchecked = 0 }
   end
   job.touched = time()
   if job.paused then job.paused = nil; step(job) end
   local phase = job.phase
-  return { status = (phase == "wait" or phase == "read") and "reading" or phase == "ready" and "ready" or "loading",
-    stamp = key .. "|" .. job.revision, scan = own, rows = job.rows, unchecked = job.unchecked, left = job.left,
-    yields = job.yields }
+  return { status = phase == "read" and "reading" or phase == "ready" and "ready" or "loading",
+    stamp = key .. "|" .. job.revision, scan = own, rows = job.rows, unchecked = job.unchecked, gear = job.gear }
 end
 
 --- Asks the client for the next items it had not loaded. Only from the page's own button.
@@ -223,7 +145,6 @@ function L.CheckMore()
 end
 
 local function items(n) return E.ListedCount(n) .. (n == 1 and " item" or " items") end
-local function percent(cut) return math.floor(cut * 100 + 0.5) end
 
 local function scanLabel(own)
   local at = own.scanAt or own.at
@@ -234,12 +155,12 @@ local function scanLabel(own)
   return since > 0 and label .. ", " .. items(since) .. " searched since" or label
 end
 
---- One of the two lists as the page's own lines: { item, guide, lines }. `act` supplies the controls: `action(label,
+--- The list as the page's own lines: { item, guide, lines }. `act` supplies the controls: `action(label,
 --- callback)` for a pressable line, `buy(row)` for "Open in Buy", `redraw()` after "Check more items".
-function L.Page(kind, act)
+function L.Page(act)
   local state, lines = L.State(), {}
   local function say(text) lines[#lines + 1] = { text = text } end
-  local page = { item = "Deals · " .. KINDS[kind], lines = lines, stamp = state.stamp }
+  local page = { item = "Deals · Vendor", lines = lines, stamp = state.stamp }
   if state.status == "off" then say("Deals is off."); return page end
   if state.status == "scan" then
     say("Scan this auction house first. This list compares the buyouts in your latest scan.")
@@ -248,42 +169,23 @@ function L.Page(kind, act)
     say("Your latest scan did not record its auction house, so this list cannot use it. Scan this auction house again.")
     return page
   end
-  local vendor = kind == "vendor"
-  local cut = E.SellCheck and E.SellCheck.Cut(E:MarketHouse()) or 0.05
   page.item = page.item .. " · " .. E:MarketHouse()
-  page.guide = vendor
-    and string.format("Vendor price minus the buyout, for one unit · %s or more gained · no auction cut · %s",
-      E.Coins(L.VENDOR_FLOOR), scanLabel(state.scan))
-    or string.format("Average material value after the %d%% cut, minus the buyout · %s or more gained · %s",
-      percent(cut), E.Coins(E.AuctionMarket.DEALS_FLOOR), scanLabel(state.scan))
-  if not vendor then
-    say("The value is an average: one disenchant can give less. Everloot does not check your enchanting skill.")
-  end
+  page.guide = string.format("Vendor price minus the buyout, for one unit · %s or more gained · no auction cut · %s",
+    E.Coins(L.VENDOR_FLOOR), scanLabel(state.scan))
   if state.status == "reading" then
     say("Reading your scan. The list appears by itself.")
     return page
   end
-  local rows, unchecked = state.rows[kind], state.unchecked[kind]
+  local rows, unchecked = state.rows, state.unchecked
   if #rows == 0 then
-    if not vendor and state.yields ~= "ready" then
-      say("The price file on this computer has no observed disenchants, so nothing can be compared.")
-    else
-      say(string.format(vendor and "Nothing checked in this scan sells to a vendor for at least %s more than its buyout."
-        or "Nothing checked in this scan is worth at least %s more as materials.",
-        E.Coins(vendor and L.VENDOR_FLOOR or E.AuctionMarket.DEALS_FLOOR)))
-    end
+    say(string.format("Nothing checked in this scan sells to a vendor for at least %s more than its buyout.",
+      E.Coins(L.VENDOR_FLOOR)))
   end
   for i = 1, math.min(#rows, L.SHOWN) do
     local row = rows[i]
     local name = E.Shopping.Shown(E.AuctionMarket.Name(row.id))
-    if vendor then
-      say(string.format("%s · %s each · a vendor pays %s · gain %s", name, E.Coins(row.min), E.Coins(row.value),
-        E.Coins(row.gain)))
-    else
-      say(string.format("%s · %s each · materials average %s after the cut · average gain %s · %s observed %s", name,
-        E.Coins(row.min), E.Coins(row.value), E.Coins(row.gain), E.ListedCount(row.count),
-        row.count == 1 and "disenchant" or "disenchants"))
-    end
+    say(string.format("%s · %s each · a vendor pays %s · gain %s", name, E.Coins(row.min), E.Coins(row.value),
+      E.Coins(row.gain)))
     lines[#lines + 1] = act.action("Open " .. name .. " in Buy", function() act.buy(row) end)
   end
   if #rows > L.SHOWN then
@@ -297,17 +199,9 @@ function L.Page(kind, act)
       lines[#lines + 1] = act.action("Check more items", function() L.CheckMore(); act.redraw() end)
     end
   end
-  if vendor and state.left.versions > 0 then
-    say(items(state.left.versions) .. " left out: weapons and armor can be listed in several versions, and your scan "
-      .. "does not say which one a price belongs to.")
-  end
-  if not vendor and state.yields == "ready" then
-    if state.left.price > 0 then
-      say(items(state.left.price) .. " left out: a material has no price here, an old one, or too few listed.")
-    end
-    if state.left.yields > 0 then
-      say(items(state.left.yields) .. " left out: no disenchants observed for that kind of item yet.")
-    end
+  if state.gear > 0 then
+    say(items(state.gear) .. " left out: weapons and armor can be listed in several versions, and your scan does not say "
+      .. "which one a price belongs to.")
   end
   say("Buyouts are asking prices from your scan; they may be gone. Nothing is bought for you.")
   return page

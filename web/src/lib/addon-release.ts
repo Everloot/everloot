@@ -21,7 +21,7 @@ export const ADDON_LIVE_VERIFIED = false;
  */
 export const RELEASE_SUMMARY = {
   version: "0.3.48",
-  text: "Everloot now prices the material bundles of the Waylaid Crates in your bags with /everloot crates, and /everloot shuffles shows what your learned recipes could turn a material into and where selling pays most. The Deals page adds Disenchant and Vendor lists, and the Sell tab warns when your price is at least 40% below this house's normal price. Searches no longer save a wrong none listed result, and a scan whose auction house was not recorded no longer prices anything except a tooltip or item lookup that says so.",
+  text: "Everloot now prices the material bundles of the Waylaid Crates in your bags with /everloot crates, and /everloot shuffles shows what your learned recipes could turn a material into and where selling pays most. The Deals page adds a list of items a merchant buys for more than their buyout, and the Sell tab warns when your price is at least 40% below this house's normal price. Searches no longer save a wrong none listed result, and a scan whose auction house was not recorded no longer prices anything except a tooltip or item lookup that says so.",
 };
 
 const NAME = /^Everloot-(\d+)\.(\d+)\.(\d+)\.zip$/;

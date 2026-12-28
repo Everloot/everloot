@@ -1937,8 +1937,8 @@ end
 -- Deals: the scan's items well under this house's market value, the deepest discount first, with the Market
 -- treemap's categories to narrow them. At most DEALS_SHOWN rows; each offers the same Buy handoff as Sniper.
 local DEALS_SHOWN = 30
--- The page's three lists; the last two are deallists.lua's.
-local DEAL_LISTS = { { "market", "Under market" }, { "disenchant", "Disenchant" }, { "vendor", "Vendor" } }
+-- The page's two lists; Vendor is deallists.lua's.
+local DEAL_LISTS = { { "market", "Under market" }, { "vendor", "Vendor" } }
 local showDeals
 
 local function dealSwitches(lines)
@@ -1952,7 +1952,7 @@ end
 
 local function showDealList()
   local panel, S = T.panel, E.Shopping
-  local page = E.DealLists.Page(panel.dealsList, {
+  local page = E.DealLists.Page({
     action = action,
     buy = function(row)
       if not openInBuy({ itemId = row.id, name = E.AuctionMarket.Name(row.id), want = 1 }) then
@@ -1972,7 +1972,7 @@ end
 
 function showDeals()
   local panel, M, S = T.panel, E.AuctionMarket, E.Shopping
-  if (panel.dealsList or "market") ~= "market" then return showDealList() end
+  if panel.dealsList == "vendor" then return showDealList() end
   local filter = panel.dealsCategory
   local rows, own, cut, categories = M.Deals(filter)
   if rows and filter and #rows == 0 then
@@ -2122,8 +2122,8 @@ function T.Refresh()
     local panel = T.panel
     if panel.workspaceView == "market" and panel.marketVerifying then showMarket() end
     if panel.workspaceView == "details" and panel.detailPending then T.ShowDetails(panel.detailPending) end
-    -- The Disenchant and Vendor lists are read a few items per frame while they are open, and redrawn when they change.
-    if panel.workspaceView == "deals" and (panel.dealsList or "market") ~= "market"
+    -- The Vendor list is read a few items per frame while it is open, and redrawn when it changes.
+    if panel.workspaceView == "deals" and panel.dealsList == "vendor"
         and E.DealLists.State().stamp ~= panel.dealsStamp then showDeals() end
     if panel.workspaceView == "owned" and time() > panel.ownedExpires then showOwned() end
     if panel.workspaceView == "sniper" and (panel.sniperMessage ~= E.Shopping.message
