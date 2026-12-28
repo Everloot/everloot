@@ -467,7 +467,7 @@ local ITEM_CAPTIONS = { count = "Qty", unit = "Avg each", total = "Total", depos
 local function marketLow(sale)
   local S = E.SalesHistory
   if not (S and type(sale) == "table") then return nil end
-  local ok, low = pcall(S.SaleComparison, E.CurrentAuctionMarket(), E:MarketHouse(), sale.itemName, sale.at)
+  local ok, low = pcall(S.SaleComparison, E.CurrentRealm(), E:MarketHouse(), sale.itemName, sale.at)
   return ok and low or nil
 end
 

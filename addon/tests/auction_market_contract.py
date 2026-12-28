@@ -34,11 +34,14 @@ ELSEWHERE = {
     "MarketChecking": {"core": 1, "auctiontab": 2, "deallists": 1},
     "AuctionPlace": {"core": 1, "auctionmarket": 2, "sell_presets": 1, "shopping": 4, "view_profession_leveling": 4},
     "AuctionMarketsToSave": {"core": 1, "auction_seen": 1},
-    # The realm: characters, rosters, ledgers, labels and the scan's own record. No price is looked up by it.
+    # The realm: characters, rosters, ledgers, labels and the scan's own record. One price is looked up by it, the only
+    # exception to the rule: view_gold's receipt compares a finished sale with the player's own scans of that day. That is
+    # a record of the past, so the market prices come from today must not decide where it looks (view_gold_contract.py).
     "CurrentRealm": {"core": 2, "auctionmarket": 2, "disenchant": 1, "flight": 1, "gold": 1, "gph": 1, "ledger": 1,
-                     "native_crafting": 3, "plan": 1, "player_progress": 1, "prices": 4, "sell_presets": 1, "view_guilds": 1,
+                     "native_crafting": 3, "plan": 1, "player_progress": 1, "prices": 4, "sell_presets": 1, "view_gold": 1, "view_guilds": 1,
                      "view_profession_leveling": 1, "window": 1},
     "LiveRealm": {"core": 3, "ask": 1, "auctions": 2, "census": 1, "guild": 1, "link": 1, "players": 2, "prices": 2, "pulls": 1},
+    "RealmIdentity": {"core": 3, "farm": 1, "gold": 1, "roster": 2},
     "GetRealmName": {"core": 2, "census": 1, "link": 1, "players": 1, "pulls": 1, "report": 1},
     # Which house's scans exist: the scanner writes it and the price reader reads it.
     "houseScans": {"core": 4, "auctions": 7, "prices": 2},
@@ -75,10 +78,16 @@ assert not wrong, "\n".join(wrong)
 
 # The check itself: a new screen that picks its market in any other way is caught, and one that follows the rule is named too.
 for body in ("local realm = E.CurrentRealm()", "local realm = E.LiveRealm()", "local realm = GetRealmName()",
+             "local realm = E.RealmIdentity()",
              "local market = E.ForeverAuctionMarket()", "local at = E.AuctionMarketHere(); local m = at.realm",
              "local s = EverlootDB.houseScans", "local realm = E.CurrentAuctionMarket()", "local place = E.AuctionPlace()"):
     assert problems({**sources, "new_screen": "local E = Everloot\n" + body}), f"not caught: {body}"
 assert problems({**sources, "crates": sources["crates"].replace("CurrentAuctionMarket", "CurrentRealm")})
+# The one exception is that line of view_gold: a second realm lookup there is caught, and so is the receipt on today's market.
+receipt = "pcall(S.SaleComparison, E.CurrentRealm(), "
+assert sources["view_gold"].count(receipt) == 1, "the receipt reads the player's own scans of the sale's day by realm"
+assert problems({**sources, "view_gold": sources["view_gold"].replace(receipt, receipt.replace("CurrentRealm", "CurrentAuctionMarket"))})
+assert problems({**sources, "view_gold": sources["view_gold"] + "\nlocal realm = E.CurrentRealm()"})
 assert not problems({**sources, "new_screen": "-- E.CurrentRealm() is not read here\nlocal E = Everloot"})
 
 print(f"Auction market: {len(SHARED)} files take one market from core.lua, and a new way to pick it is caught")
