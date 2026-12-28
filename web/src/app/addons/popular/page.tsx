@@ -153,7 +153,7 @@ export default async function PopularAddonsPage() {
           title="Addons Forever players run"
           lede="A leaderboard of the addons in players' Everloot uploads, ranked by how many reporting installs run each one."
           meta={
-            <span className="font-mono text-xs">
+            <span className="tabular-nums text-xs">
               {unreachable
                 ? STORAGE_UNREACHABLE_SHORT
                 : `${plural(reportingInstalls, "reporting install", "reporting installs")} · ${plural(addons.length, "addon listed", "addons listed")} · ${dataAgeLabel(dataAsOf)}`}

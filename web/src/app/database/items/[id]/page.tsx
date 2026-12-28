@@ -14,7 +14,7 @@ import { itemSourceValue } from "./item-source";
 import { DisenchantPanel, showsDisenchant } from "./disenchant";
 import { loadDisenchant } from "@/lib/disenchant";
 import { bandYield } from "@kb/disenchant";
-import { RelationTarget, SameIcon } from "@/components/EntityRelations";
+import { namedByFiles, RelationTarget, SameIcon } from "@/components/EntityRelations";
 import { gameNameFor, loadItemSetNames, loadItemTips, loadQuestNames, loadSiteAssets, loadSpellNames, readItemTips, unknownItemIcon } from "@/lib/game-assets";
 import { Badge, DataTable, EvidenceLine, QUALITY_TEXT, SectionHeading, Tabs, filledTabs, qualityOf, reportedLabel, type Column, type Fact, type TabItem } from "@/components/ui";
 import { isDevelopmentItemName } from "@kb/dev-item-names";
@@ -40,6 +40,7 @@ import { CategoryPage, categoryMetadata } from "../category-page";
 import { itemIndexable } from "@/lib/indexable";
 import { zoneByMapId } from "@/lib/zones";
 import { entityTitle, itemDescription } from "@/lib/entity-meta";
+import { deliveryCostHref } from "@/lib/delivery-cost";
 import { MarketBox, loadMarketBox } from "@/app/tools/auctions/MarketBox";
 import { pendingLine } from "@kb/pending-loot";
 import { itemDropSources } from "@kb/loot-tables";
@@ -215,7 +216,7 @@ export default async function ItemPage(props: Props) {
     return {
       id, label, count: rows.length,
       panel: rows.length
-        ? <><EvidenceLine rows={rows} now={now} /><DataTable dense caption={`${label}: ${title}`} columns={relationColumns(head, rows)} rows={rows} rowKey={(e) => `${e.evidence}-${e.toKind}-${e.toId}`} /></>
+        ? <><EvidenceLine rows={rows} now={now} /><DataTable dense caption={`${label}: ${title}`} columns={relationColumns(head, rows)} rows={rows} rowKey={(e) => `${e.evidence}-${e.toKind}-${e.toId}`} fromFiles={(e) => namedByFiles(e, nameFor, gameName) || (e.evidence !== "observed" && rows.some((r) => r.evidence === "observed"))} /></>
         : <EmptyTab message={empty} {...(files ? { players: false, action: files } : {})} />,
     };
   };
@@ -295,6 +296,7 @@ export default async function ItemPage(props: Props) {
           ]}
           rows={related}
           rowKey={(e) => `${e.rel}-${e.toId}`}
+          fromFiles={(e) => namedByFiles(e, nameFor, gameName)}
         />
       ),
     }] : []),
@@ -397,6 +399,8 @@ export default async function ItemPage(props: Props) {
     ]),
   ];
 
+  const delivery = deliveryCostHref(itemId, name?.name);
+
   return (
     <EntityPage
       name={title}
@@ -428,7 +432,10 @@ export default async function ItemPage(props: Props) {
       media={picture && <ModelPicture picture={picture} name={title} />}
       summary={summary}
       main={<>
-        {tip && <p className="mb-3 text-meta"><Link href={`/tools/item-compare?a=${itemId}`} className={LINK}>Compare this item</Link></p>}
+        {(tip || delivery) && <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-meta">
+          {tip && <Link href={`/tools/item-compare?a=${itemId}`} className={LINK}>Compare this item</Link>}
+          {delivery && <Link href={delivery} prefetch={false} className={LINK}>Work out the delivery cost</Link>}
+        </p>}
         <Tabs label={`${title}: relations`} tabs={tabs} />
         {recipesToPrice.length > 0 && <div className="my-4 flex flex-wrap gap-2">
           {recipesToPrice.map((recipe) => <Link key={recipe.key} href={recipe.href} className="btn">Price {recipe.profession} reagents</Link>)}

@@ -53,6 +53,10 @@ export type GameNameFor = (kind: EdgeKind, id: number) => { name: string; source
 /** The tooltip on a name from the name files: where it comes from, never a printed label. */
 export const GAME_NAME_TITLE = { wiki: "Name from the Warcraft Wiki", files: UNCONFIRMED_TITLE } as const;
 
+/** Whether a relation's name comes from the game files alone, so its row carries the unconfirmed marker. */
+export const namedByFiles = (edge: Edge, nameOf?: NameFor, gameName?: GameNameFor) =>
+  edge.toKind !== "skill" && edge.toKind !== "zone" && !nameOf?.(edge.toKind, edge.toId) && gameName?.(edge.toKind, edge.toId)?.source === "files";
+
 export function RelationTarget({ edge, rel, client, spellIcon, nameOf, gameName }: { edge: Edge; rel: Rel; client: readonly Edge[]; spellIcon?: SpellIconFor; nameOf?: NameFor; gameName?: GameNameFor }) {
   const href = hrefFor(edge.toKind, edge.toId, rel);
   const players = edge.toKind === "skill" || edge.toKind === "zone" ? undefined : nameOf?.(edge.toKind, edge.toId);
@@ -95,7 +99,7 @@ export function EntityRelations({ kind, id, observed, client, skip = [], spellIc
         <dl className="space-y-3 text-sm">
           {groups.map((g) => (
             <div key={g.rel}>
-              <dt className="font-mono text-xs text-muted">{g.label}</dt>
+              <dt className="text-xs text-muted">{g.label}</dt>
               <dd>
                 <ul className="space-y-1 text-fg">
                   {g.edges.map((e) => (

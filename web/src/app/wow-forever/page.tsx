@@ -17,6 +17,7 @@ import { trailFor } from "@/lib/breadcrumbs";
 import { emblems, loadSiteAssets, siteAssetsFailed } from "@/lib/game-assets";
 import GameIcon from "@/components/game/GameIcon";
 import { Card, Container, DataTable, PageHeader, SectionHeading, type Column } from "@/components/ui";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import { shortDay, utcDay } from "@/lib/time";
 
 const description =
@@ -118,9 +119,17 @@ function RaceTable({ faction, rows, icons }: { faction: string; rows: Record<str
         columns={columns}
         rows={tableRows}
         rowKey={(r) => r.race}
+        // Nine columns of dots do not fit a phone, so it names the classes the race can play instead.
+        meta={(r) => (
+          <ul data-phone-classes className="flex flex-wrap gap-x-3 gap-y-1 whitespace-normal py-1">
+            {CLASSES.filter((c) => r.classes.includes(c)).map((c) => (
+              <li key={c} className="text-fg">{c}{isNew(r.race, c) && <> <span className="font-semibold text-accent">New</span></>}</li>
+            ))}
+          </ul>
+        )}
       />
       <div className="mt-4">
-        <DataTable caption={`${faction}: racial traits`} columns={traitColumns} rows={tableRows} rowKey={(r) => r.race} />
+        <DataTable caption={`${faction}: racial traits`} columns={traitColumns} rows={tableRows} rowKey={(r) => r.race} meta={phoneFacts(traitColumns)} />
       </div>
     </div>
   );
@@ -206,7 +215,7 @@ export default async function WowForeverPage() {
           <div className="space-y-4">
             <RulesetChooser />
             <Card padding="none">
-              <DataTable caption="WoW: Forever rulesets" columns={rulesetColumns} rows={[...RULESETS]} rowKey={(r) => r.name} />
+              <DataTable caption="WoW: Forever rulesets" columns={rulesetColumns} rows={[...RULESETS]} rowKey={(r) => r.name} meta={phoneFacts(rulesetColumns)} />
             </Card>
             <p className="text-sm text-muted">
               Detail on each ruleset: <Link href={RULESETS_POST.path} className={link}>Rulesets explained</Link>,

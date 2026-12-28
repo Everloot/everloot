@@ -11,7 +11,7 @@ export default async function GuildProfile({ guild, profile: started }: { guild:
   const profileRead = started ?? (async () => guildProfileStore().profile(guild.region, guild.slug))();
   profileRead.catch(() => {});
   const user = await getUser().catch(() => null);
-  const edit = user && <Link href={`${armoryGuildPath(guild.region, guild.slug)}/edit`} className="text-sm text-fg underline underline-offset-4">Claim or edit this guild</Link>;
+  const edit = user && <Link href={`${armoryGuildPath(guild.region, guild.slug)}/edit`} className="text-sm text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Claim or edit this guild</Link>;
   try {
     const store = guildProfileStore();
     const profile = await profileRead;
@@ -20,7 +20,7 @@ export default async function GuildProfile({ guild, profile: started }: { guild:
       {profile?.recruiting.on && <Badge tone="neutral">Recruiting</Badge>}
       {profile?.bio && <p className="whitespace-pre-wrap text-sm text-fg-2">{profile.bio}</p>}
       {profile?.details.raidDays && <p className="text-sm">Raid days: {profile.details.raidDays}</p>}
-      {([ ["Discord", profile?.details.discord], ["Website", profile?.details.website] ] as const).map(([label, url]) => url && <p key={label}><Link href={url} rel="nofollow ugc noopener noreferrer" className="text-fg underline underline-offset-4">{label}</Link></p>)}
+      {([ ["Discord", profile?.details.discord], ["Website", profile?.details.website] ] as const).map(([label, url]) => url && <p key={label}><Link href={url} rel="nofollow ugc noopener noreferrer" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">{label}</Link></p>)}
       {profile?.recruiting.on && <div className="space-y-1 text-sm">
         {profile.recruiting.lookingFor && <p className="whitespace-pre-wrap">Looking for: {profile.recruiting.lookingFor}</p>}
         {profile.recruiting.classes.length > 0 && <p>Classes wanted: {profile.recruiting.classes.join(", ")}</p>}

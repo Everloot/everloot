@@ -56,8 +56,8 @@ function ProjectFacts({ project }: { project: ProjectView }) {
     <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
       {facts.map(([label, value]) => (
         <div key={label} className="min-w-0">
-          <dt className="font-mono text-xs text-muted">{label}</dt>
-          <dd className="font-mono tabular-nums text-fg [overflow-wrap:anywhere]">{value}</dd>
+          <dt className="text-xs text-muted">{label}</dt>
+          <dd className="tabular-nums text-fg [overflow-wrap:anywhere]">{value}</dd>
         </div>
       ))}
     </dl>
@@ -102,7 +102,7 @@ export default async function EcosystemPage() {
           trail={trailFor("/addons/ecosystem")!}
           title="Forever addons and projects"
           lede="A community list of addons and tools made for WoW: Forever, each checked by a maintainer."
-          meta={<span className="font-mono text-xs">{plural(view.projects.length, "project", "projects")} · {refreshed(view.refreshedAt)}{stale && ` · ${stale}`}</span>}
+          meta={<span className="tabular-nums text-xs">{plural(view.projects.length, "project", "projects")} · {refreshed(view.refreshedAt)}{stale && ` · ${stale}`}</span>}
         />
 
         <div className="space-y-12">
@@ -116,8 +116,8 @@ export default async function EcosystemPage() {
                     <ol className="space-y-2">
                       {board.rows.map((row, i) => (
                         <li key={row.project.id} className="flex items-baseline justify-between gap-3 text-sm">
-                          <span><span className="mr-2 font-mono tabular-nums text-fg-2">{i + 1}</span><Link href={`#project-${row.project.id}`} className={link}>{row.project.name}</Link></span>
-                          <span className="text-right font-mono text-xs tabular-nums text-muted">{row.display}</span>
+                          <span><span className="mr-2 tabular-nums text-fg-2">{i + 1}</span><Link href={`#project-${row.project.id}`} className={link}>{row.project.name}</Link></span>
+                          <span className="text-right text-xs tabular-nums text-muted">{row.display}</span>
                         </li>
                       ))}
                     </ol>

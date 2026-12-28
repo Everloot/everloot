@@ -170,6 +170,7 @@ export default async function BossPage(props: Props) {
                   table={tables.get(id)!}
                   title={title}
                   dataAsOf={loot!.dataAsOf}
+                  itemFromFiles={(itemId) => look!(itemId).name?.source === "files"}
                   pages={{ page: dropPage, href: (page) => `${listHref(path, [["drops", page === 1 ? undefined : String(page)]])}#loot` }}
                   item={(itemId) => { const x = look!(itemId); return <EntityLink kind="item" id={itemId} name={x.name?.name} icon={x.icon} quality={x.quality} unconfirmed={x.name?.source === "files"} noCard={!lookHasCard(x)} />; }}
                 />
