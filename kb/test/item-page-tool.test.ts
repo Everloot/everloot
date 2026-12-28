@@ -77,3 +77,47 @@ test("unavailable corpus and unknown snapshot date carry explicit unknowns", asy
   const undated = await call(rows("armor", 25), null);
   expect(undated).toMatchObject({ structured: { page: { reported: { shown: [{ lastSeen: null }] } } }, text: expect.stringContaining("Item-number data as of [?]") });
 });
+
+const shown = { status: "shown", label: "found in game files, unconfirmed · build 71346", itemLevel: 5, requiredLevel: null, binding: null, sellPriceCopper: 13, stackSize: 20 } as const;
+const unshown = { label: null, itemLevel: null, requiredLevel: null, binding: null, sellPriceCopper: null, stackSize: null } as const;
+const withFiles = (read: () => Promise<unknown>, itemId = 2589) => createToolHandlers({} as DB, {
+  corpus: async () => ({ records: [], dataAsOf: date }),
+  itemFiles: read as never,
+}).item_page({ itemId });
+
+test("game-file facts come with the files' label, the item table's quality and the output schema", async () => {
+  const answer = await withFiles(async () => shown);
+  const text = typeof answer === "string" ? answer : answer.text;
+  expect(text).toContain("Game files (found in game files, unconfirmed · build 71346)");
+  expect(text).toContain("Quality: Common.");
+  expect(text).toContain("Item level: 5.");
+  expect(text).toContain("Vendor sell price: 13c (13 copper) each.");
+  expect(text).toContain("Stack size: 20.");
+  expect(text).toContain("Required level: none.");
+  const parsed = z.object(MCP_TOOLS.item_page.outputSchema).parse(typeof answer === "string" ? {} : answer.structured);
+  expect(parsed.page?.files).toEqual({ ...shown, quality: "Common" });
+});
+
+test("a withheld, missing or unread item shows no file facts and says why", async () => {
+  const withheld = await withFiles(async () => ({ status: "withheld", ...unshown, itemLevel: 99, sellPriceCopper: 777 }));
+  expect(withheld).toMatchObject({ structured: { page: { files: { status: "withheld", itemLevel: null, sellPriceCopper: null, quality: "Common" } } } });
+  expect(JSON.stringify(withheld)).not.toMatch(/777|Item level: 99/);
+  expect(typeof withheld === "string" ? withheld : withheld.text).toContain("Game files: not shown; no player has reported this item");
+  const missing = await withFiles(async () => ({ status: "not_in_files", ...unshown }), 5);
+  expect(missing).toMatchObject({ structured: { page: { files: { status: "not_in_files", quality: null } } } });
+  const failed = await withFiles(async () => { throw new Error("private bucket error"); });
+  expect(failed).toMatchObject({ structured: { page: { files: { status: "unread" } } }, text: expect.stringContaining("Game files: [?]; the game files could not be read now.") });
+  expect(JSON.stringify(failed)).not.toContain("private bucket error");
+});
+
+test("a vendor that will not buy and an item that does not stack say so, and no reader leaves the part out", async () => {
+  const answer = await withFiles(async () => ({ ...shown, sellPriceCopper: null, stackSize: null, requiredLevel: 10, binding: "Binds when picked up" }));
+  const text = typeof answer === "string" ? answer : answer.text;
+  expect(text).toContain("Vendor sell price: none; a vendor will not buy it.");
+  expect(text).toContain("Stack size: does not stack.");
+  expect(text).toContain("Required level: 10.");
+  expect(text).toContain("Binding: Binds when picked up.");
+  const plain = await call([]);
+  expect(plain).not.toMatchObject({ structured: { page: { files: expect.anything() } } });
+  expect(typeof plain === "string" ? plain : plain.text).not.toContain("Game files");
+});

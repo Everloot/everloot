@@ -414,7 +414,7 @@ launcher downloads from its public CDN, the same files every player receives, an
 builds field by field. The [source ledger](sources/LEDGER.md) lists the tables we read. Those
 snapshots and comparisons stay on the maintainer's machine. Encrypted blocks are skipped, never
 decrypted: no decryption keys are loaded. Nothing else read from the game files is in the dataset, the
-API or the MCP server; the client layer, the race table and the catalog index below are the game-file layers they carry, and answers carry the game-file facts described under *Game-file facts in answers*. On the site, only the talent catalog, the map layer, the raid buff table, the client layer, the race table, the build changes,
+API or the MCP server; the client layer, the race table and the catalog index below are the game-file layers they carry, and answers carry the game-file facts described under *Game-file facts in answers*, plus the one-item facts `item_page` carries under the item tooltip facts below. On the site, only the talent catalog, the map layer, the raid buff table, the client layer, the race table, the build changes,
 the icons, tooltip text and frame art covered further down, and the item names, quest titles and item set and spell names covered further down may appear.
 
 Publishing the table data comes later, as a separate step. Once it ships, every entry from game
@@ -504,6 +504,14 @@ interface files, is a different thing and is covered by the second extension. Th
   line "Stacks to N" above the sell price; and on a recipe item, the tooltip of the item its recipe creates
   (from the committed recipe files), only where that item's own page shows its tooltip, so a held-back item
   adds nothing. Sockets are not read: build 1.60.1.71139 has no socket values (`SocketType` is 0 on every row).
+  *Added 2026-12-28, decided by Carlos ("Amend policy, then ship"):* the MCP tool `item_page` may carry, for the
+  one item it is asked about, its quality, item level, required level, binding, sell price (in copper) and stack
+  size. Only for an item whose page shows its tooltip under the rule above (3 installs reported it, or the item
+  name rule names it). For any other id the answer says the facts are withheld and gives only the quality the
+  client layer already carries. Each fact is labelled *found in game files, unconfirmed* with the build. No name,
+  icon, tooltip text, stat kind, flavour text or Use, Equip or Chance on hit line, and nothing in bulk: one item per
+  call. The reader (`web/src/lib/item-file-facts.ts`) asks the item name rule only whether the tooltip shows; no
+  name reaches the answer. The data downloads and the rest of the API still carry none of these facts.
 - **Map pictures**: the game's own continent and zone map art from the map art tables, laid under
   our zone outlines. A zone's picture is drawn fully explored: its explored-area overlays
   (`WorldMapOverlay`) are drawn over the base art, as the game shows them once a player has been there
@@ -604,7 +612,8 @@ The rules:
   (proposed 2026-11-27, in the pull request above; 1,577 of the 1,610 items without an icon of their own in 71139).
   An item the hotfix cache gives a row for (above) is no longer an icon-only item.
 - Pages only. The data downloads, the API and the MCP server carry no item names and no tooltip facts for these
-  items, as before; a test checks that their code does not read the names. The embeddable cards keep the
+  items, as before, apart from `item_page`'s facts under the 2026-12-28 amendment above; a test checks that their
+  code does not read the names. The embeddable cards keep the
   three-install rule.
 - The names come from a ledger a maintainer builds with `npm run kb -- item-names`. It records every name
   each source gives for each item id, mismatches and single-source names included, and it only grows: a

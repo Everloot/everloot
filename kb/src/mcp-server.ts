@@ -18,6 +18,7 @@ import { formatGuildPage, formatGuildSearch, formatLadder, guildLadder, guildPag
 import { publicDropRate, publicMeasuredZero, itemFactsFromRecords } from "./drop-rollup.js";
 import { formatItemPage, itemPage } from "./item-page.js";
 import { formatItemNumbers, itemToolFactsFromRecords } from "./item-page-tool.js";
+import { formatItemFiles, readItemFiles, type ItemFilesLoader } from "./item-files.js";
 import { reportedItemFacts } from "./item-facts.js";
 import { formatObjectPage, objectFactsFromRecords, objectPage, type ObjectFacts } from "./object-page.js";
 import {
@@ -938,7 +939,9 @@ export interface ToolOptions { answerSources?: AnswerSourcesLoader; catalog?: Ca
   /** Everloot's own install ids (trusted-source.ts): a browsing day one of them scanned is public under 3, as in the market rollup. */
   trusted?: ReadonlySet<string>;
   /** Per-tool facts the host worked out ahead of time (StoredFactsLoader): read before `corpus` by the page tools. */
-  storedFacts?: StoredFactsLoader }
+  storedFacts?: StoredFactsLoader;
+  /** The host's game-file facts for item_page, under the item page's tooltip rule (item-files.ts). */
+  itemFiles?: ItemFilesLoader }
 
 /** The guild ladder's tools: registered only when the host lends a guild reader (EVERLOOT_GUILDS on the site). */
 export const GUILD_TOOLS: readonly McpToolName[] = ["guild_search", "guild_rankings"];
@@ -1115,10 +1118,13 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
       return { text: reason, structured: { connected: false, dataAsOf: null, reason } };
     },
     item_page: async (args) => {
+      // The host's game files, read beside the corpus; a server lending no reader leaves the part out.
+      const files = options.itemFiles ? await readItemFiles(options.itemFiles, args.itemId, CLIENT_TAXONOMY) : undefined;
       const answer = await readPageIn("item_page", (facts: ReturnType<typeof itemToolFactsFromRecords>, dataAsOf) => {
         const reported = reportedItemFacts(facts.numbers.get(args.itemId), new Date(dataAsOf ?? NaN));
-        const page = { ...itemPage(args.itemId, { ...facts, rates: facts.rates.map(publicDropRate) }), reported };
-        return { text: `${formatItemPage(page)}\n${formatItemNumbers(reported, CLIENT_TAXONOMY.items.find((r) => r[0] === args.itemId))}\nItem-number data as of ${dataAsOf ?? "[?]"}.`, page, url: itemPageUrl(page, inGameFiles(page.itemId)) };
+        const page = { ...itemPage(args.itemId, { ...facts, rates: facts.rates.map(publicDropRate) }), reported, ...(files ? { files } : {}) };
+        const fileLines = files ? `\n${formatItemFiles(files)}` : "";
+        return { text: `${formatItemPage(page)}${fileLines}\n${formatItemNumbers(reported, CLIENT_TAXONOMY.items.find((r) => r[0] === args.itemId))}\nItem-number data as of ${dataAsOf ?? "[?]"}.`, page, url: itemPageUrl(page, inGameFiles(page.itemId)) };
       });
       if ("connected" in answer.structured && !answer.structured.connected) answer.text += "\nItem numbers: [?]; no corpus read. Agreeing installs [?], last seen [?], build [?], data as of [?].";
       return answer;
