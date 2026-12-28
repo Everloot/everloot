@@ -124,6 +124,21 @@ it("retries a server error and a network failure with growing waits, and returns
   expect(t.waits).toEqual([1_000, 2_000]);
 });
 
+it("retries the rank copy with the day it was given", async () => {
+  const bodies: unknown[] = [];
+  const store = new ArmoryStore({
+    url: "https://example.test",
+    serviceKey: "test-key",
+    sleep: async () => {},
+    fetchImpl: (async (url: string, init: RequestInit) => {
+      bodies.push([url.split("/").at(-1), JSON.parse(String(init.body))]);
+      return bodies.length < 3 ? down() : Response.json(7);
+    }) as unknown as typeof fetch,
+  });
+  expect(await store.snapshotRanks("us", "2026-12-28")).toBe(7);
+  expect(bodies).toEqual(Array(3).fill(["armory_snapshot_ranks", { p_region: "us", p_day: "2026-12-28" }]));
+});
+
 it.each([
   ["answers at once", 0],
   ["answers slowly", 9_000],
@@ -170,7 +185,6 @@ it.each<[string, (store: ArmoryStore) => Promise<unknown>]>([
   ["armory_missing", (s) => s.missing("us", "character", "a")],
   ["armory_spider_guilds", (s) => s.spiderGuilds("us", 5)],
   ["armory_purge", (s) => s.purge()],
-  ["armory_snapshot_ranks", (s) => s.snapshotRanks("us")],
 ])("sends %s once, because a second run is not the same as one", async (name, call) => {
   const t = clocked(down);
   await expect(call(t.store)).rejects.toThrow(`Armory RPC ${name} HTTP 503`);

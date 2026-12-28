@@ -13,12 +13,13 @@ it("rejects --budget without a value before reading credentials", async () => {
 
 describe("the rank snapshot", () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
   /** One stored character Blizzard says is unchanged: a run with one call and one saved row. */
-  async function run(snapshot: () => Response, actions = "true") {
+  async function run(snapshot: (body: unknown) => Response, actions = "true") {
     vi.stubEnv("GITHUB_ACTIONS", actions);
     for (const key of ["BNET_CLIENT_ID", "BNET_CLIENT_SECRET", "SUPABASE_SERVICE_ROLE_KEY"]) vi.stubEnv(key, "test-key");
     vi.stubEnv("SUPABASE_URL", "https://db.example.test");
@@ -31,7 +32,7 @@ describe("the rank snapshot", () => {
           : new Response(null, { status: 304 });
       const name = url.split("/").at(-1)!;
       calls.push(name);
-      if (name === "armory_snapshot_ranks") return snapshot();
+      if (name === "armory_snapshot_ranks") return snapshot(JSON.parse(String(init?.body)));
       if (name === "armory_take")
         return Response.json(
           JSON.parse(String(init?.body)).p_kind === "guild" ? [{ slug: "copper-owls", tries: 0, stored: true }] : [],
@@ -62,9 +63,30 @@ describe("the rank snapshot", () => {
     const { lines } = await run(() => Response.json(12), "");
     expect(JSON.parse(lines[0])).toMatchObject({ calls: 1, guilds: { unchanged: 1 } });
   });
-  it("is sent once: an answer lost near midnight must not save a second day", async () => {
-    const { calls, lines } = await run(() => new Response(null, { status: 503 }));
-    expect(calls.filter((name) => name === "armory_snapshot_ranks")).toHaveLength(1);
-    expect(lines.filter((line) => line.startsWith("::warning::"))).toHaveLength(1);
+  /** The same run on a clock that starts just before midnight UTC and moves on by itself. */
+  async function runAtMidnight(snapshot: (body: unknown) => Response) {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: new Date("2026-12-27T23:59:58Z") });
+    let done = false;
+    const result = run(snapshot).finally(() => (done = true));
+    while (!done) await vi.advanceTimersByTimeAsync(500);
+    return { ...(await result), endedAt: new Date() };
+  }
+  it("is retried after midnight UTC with the day the run started on", async () => {
+    const bodies: unknown[] = [];
+    const { lines, endedAt } = await runAtMidnight((body) =>
+      bodies.push(body) < 4 ? new Response(null, { status: 503 }) : Response.json(12),
+    );
+    expect(endedAt.toISOString()).toMatch(/^2026-12-28T/);
+    expect(bodies).toEqual(Array(4).fill({ p_region: "eu", p_day: "2026-12-27" }));
+    expect(lines).toEqual(["armory eu: finished"]);
+  });
+  it("gives up inside a minute when every try fails, with one warning", async () => {
+    const { calls, lines, endedAt } = await runAtMidnight(() => new Response(null, { status: 503 }));
+    expect(calls.filter((name) => name === "armory_snapshot_ranks").length).toBeGreaterThan(2);
+    expect(endedAt.getTime()).toBeLessThanOrEqual(Date.parse("2026-12-28T00:01:00Z"));
+    expect(lines).toEqual([
+      "::warning::armory eu: rank snapshot failed (Armory RPC armory_snapshot_ranks HTTP 503); the profiles of this run are saved",
+      "armory eu: finished",
+    ]);
   });
 });

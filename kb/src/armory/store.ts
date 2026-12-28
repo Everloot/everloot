@@ -39,8 +39,7 @@ const RUN_MS = 5 * 60_000;
  * the first try was saved: the answer can be lost after the commit. From the functions in supabase/migrations:
  * - armory_record_run and armory_retry add one to a counter; armory_missing adds one for a row that is not stored.
  * - armory_spider_guilds and armory_purge work through a limited batch: a second call takes the next batch.
- * - armory_snapshot_ranks takes its day from the database clock: a second call after midnight UTC saves a second day.
- * Every other call either only reads or writes the same rows again (upserts and touches).
+ * Every other call either only reads or writes the same rows again (upserts, touches, and the rank copy of a day).
  */
 const SENT_ONCE: ReadonlySet<string> = new Set([
   "armory_record_run",
@@ -48,7 +47,6 @@ const SENT_ONCE: ReadonlySet<string> = new Set([
   "armory_missing",
   "armory_spider_guilds",
   "armory_purge",
-  "armory_snapshot_ranks",
 ]);
 /** A server error or no answer at all: what a short outage looks like. */
 export const outage = (error: unknown): error is StoreError =>
@@ -168,8 +166,9 @@ export class ArmoryStore {
   seedFromPlayers() {
     return this.rpc<number>("armory_seed_from_players");
   }
-  snapshotRanks(region: Region) {
-    return this.rpc<number>("armory_snapshot_ranks", { p_region: region });
+  /** Save the region's ranks as those of `day` (UTC, YYYY-MM-DD). A day that is already saved stays as it is. */
+  snapshotRanks(region: Region, day: string) {
+    return this.rpc<number>("armory_snapshot_ranks", { p_region: region, p_day: day });
   }
   /** Queue up to `limit` never-read guilds that stored characters name; returns how many were queued. */
   spiderGuilds(region: Region, limit: number) {
