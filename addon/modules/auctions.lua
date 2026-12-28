@@ -177,6 +177,19 @@ function E:LocalAuctionScan(house, forDisplay)
   return saved.full
 end
 
+--- Calls `visit(itemId, name)` for each name in every scan kept on a character of this install, whichever house it is
+--- from and also when the house was not recorded. Names only: such a scan prices nothing outside its own house.
+function E.EachLocalScanName(visit)
+  local function tables(value) return pairs(type(value) == "table" and value or {}) end
+  for _, houses in tables(EverlootDB and EverlootDB.localAuctionScans) do
+    for _, scans in tables(houses) do
+      for _, saved in tables(scans) do
+        for id, name in tables(type(saved) == "table" and saved.names) do visit(id, name) end
+      end
+    end
+  end
+end
+
 --- The scanning character's faction, "Alliance" or "Horde"; nil when the client does not say.
 local function playerFaction()
   if not UnitFactionGroup then return nil end

@@ -209,16 +209,33 @@ EverlootDB.scanNames, names[1], bags[3] = {}, 'Test Root', { 1, 1 }
 eq(first().bundles[1].why, 'More than one item has this name', 'both are held, whichever one the client names first')
 bags[3], bags[2], names[3] = nil, nil, nil
 eq(first().bundles[1].id, 1)
-local own = E.OwnScan
-E.OwnScan = function() return { at = 1, names = { [5] = 'Test Root' }, prices = {} } end
-eq(first().bundles[1].why, 'More than one item has this name', "this character's scan names another item"); E.OwnScan = own
--- The real reader: a scan kept on this character whose auction house was not recorded still names the second item.
+-- The real readers. Every scan kept on a character adds its names, also one that another scan hides from the prices.
 do
-  local kept, live, current = E.LocalAuctionScan, E.LiveRealm, E.CurrentRealm
+  local live, current = E.LiveRealm, E.CurrentRealm
   E.LiveRealm, E.CurrentRealm = function() return nil end, function() return 'Forever' end
-  E.LocalAuctionScan = function() return { at = 1, names = { [5] = 'Test Root' }, items = {} } end
-  eq(first().bundles[1].why, 'More than one item has this name', 'a scan with no recorded house names another item')
-  E.LocalAuctionScan, E.LiveRealm, E.CurrentRealm = kept, live, current
+  local function saved(at, id, scanHouse) return { at = at, house = scanHouse, names = { [id] = 'Test Root' }, items = {} } end
+  local function why(scans, what, key)
+    EverlootDB.localAuctionScans = { [key or E.CharacterKey()] = scans }
+    local b = first().bundles[1]
+    eq(b.why, 'More than one item has this name', what); eq(b.id, nil, what); eq(b.full, nil, what)
+  end
+  why({ Alliance = { full = saved(1, 5, 'Alliance') } }, "this house's scan names another item")
+  why({ unknown = { full = saved(1, 5) } }, 'a scan with no recorded house names another item')
+  why({ Alliance = { full = saved(2, 1, 'Alliance') }, unknown = { full = saved(1, 5) } }, "older than this house's scan")
+  why({ Alliance = { full = saved(1, 1, 'Alliance') }, unknown = { full = saved(2, 5) } }, "newer than this house's scan")
+  why({ Alliance = { full = saved(1, 5, 'Alliance'), sample = saved(2, 1, 'Alliance') } }, 'behind a newer sample')
+  why({ Horde = { full = saved(1, 5, 'Horde') } }, "another house's scan")
+  why({ unknown = { full = saved(1, 5) } }, "another character's scan", 'Someone else')
+  -- Names only: with one item under the name, the scan with no recorded house adds no price.
+  prices.Alliance[1] = nil
+  EverlootDB.localAuctionScans = { [E.CharacterKey()] = { unknown = { full = { at = 2, names = { [1] = 'Test Root' }, items = { [1] = { 1, 9, 99, 7, 7 } } } } } }
+  E.ownScanCache = nil
+  local stand = E.Disenchant.Price
+  E.Disenchant.Price = realPrice
+  eq(first().bundles[1].id, 1); eq(first().bundles[1].full, nil, 'a scan with no recorded house prices nothing')
+  E.Disenchant.Price = stand
+  prices.Alliance[1] = 5
+  EverlootDB.localAuctionScans, E.LiveRealm, E.CurrentRealm = nil, live, current
 end
 eq(first().bundles[1].id, 1)
 -- Only one of the two Dark Iron Ores has been seen, either one: still no price.
