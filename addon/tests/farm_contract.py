@@ -20,6 +20,7 @@ GAME_NAMES = {
 LUA_NAMES = {"print", "type", "pcall", "ipairs", "pairs", "tostring", "time", "math", "string", "table"}
 ADDON_NAMES = {
     "E.Farm", "E.Gph", "E.Window", "E.Readable", "E.RealmIdentity", "E.Coins", "E.gphHooked", "E.Gph.Current", "E.Gph.Start", "E.Gph.Stop",
+    "E.FarmSuggest",
 }
 ADDON_METHODS = {"E:IsEnabled", "E:SetNote", "E:RegisterModule"}
 WIDGET_METHODS = {
@@ -30,15 +31,15 @@ WIDGET_METHODS = {
 # What may be indexed with brackets: the file's own tables. A game table never is, since the name would be hidden.
 INDEXED = {
     "db.spots", "db.groups", "KIND_NAME", "close", "byId", "list", "group.spots", "notes", "lines", "sessions", "rows", "f.rows",
-    "U.COLORS", "UISpecialFrames",
+    "U.COLORS", "UISpecialFrames", "spot.items", "out", "zones", "here",
 }
-CONSTANTS = {"KIND_NAME", "WIDTH", "HEIGHT", "ROW_HEIGHT", "E", "F", "G", "U"}
+CONSTANTS = {"KIND_NAME", "WIDTH", "HEIGHT", "ROW_HEIGHT", "E", "F", "G", "S", "U"}
 # Widget methods an older client may lack: named without a call only to test that they are there.
 TESTED = {"f.SetBackdrop", "f.EnableMouseWheel", "row.label.SetWordWrap"}
 # Tables whose members the lists above name. Alone they may only be tested, so no other name can stand for one.
 TABLES = {
     "C_Map": r" and C_Map\.| and read\(C_Map\.", "G": r" or not E\.gphHooked", "U": r" and U\.",
-    "E.Gph": r"\n", "E.Window": r"\n", "E": r":", "Everloot": r"\n",
+    "E.Gph": r"\n", "E.Window": r"\n", "E.FarmSuggest": r"\n", "S": r" and type\(items\)| then return \{", "E": r":", "Everloot": r"\n",
 }
 
 
@@ -63,9 +64,10 @@ def scan(source: str) -> None:
             defines = re.search(r"local $", code[:use.start()]) and code[use.end():].startswith(" = ")
             assert defines or re.match(after, code[use.end():]), f"farm.lua uses {table} itself: {code[use.start() - 30:use.end() + 30]!r}"
     chains = set(re.findall(r"(?<![\w.:])([A-Z]\w*(?:\.\w+)*)", code))
-    used = {c for c in chains if c not in CONSTANTS and c.split(".")[0] not in ("F", "G", "U")}
+    used = {c for c in chains if c not in CONSTANTS and c.split(".")[0] not in ("F", "G", "S", "U")}
     assert used - GAME_NAMES - ADDON_NAMES == set(), used - GAME_NAMES - ADDON_NAMES
     assert {c for c in chains if c.startswith("G.")} <= {"G.OtherOwner", "G.Current", "G.Summary", "G.AtItemLimit", "G.SavedAs"}
+    assert {c for c in chains if c.startswith("S.")} <= {"S.Lists", "S.View", "S.Rows", "S.Notes"}
     assert {c for c in chains if c.startswith("U.")} <= {"U.Text", "U.COLORS", "U.Backdrop"}
     for owner, method in re.findall(r"([\w.]*|[)\]]):(\w+)", code):
         allowed = f"{owner}:{method}" in ADDON_METHODS if owner == "E" else method in WIDGET_METHODS | {"sub", "gsub"}
@@ -161,6 +163,12 @@ function loot(id) fire('CHAT_MSG_LOOT', 'You receive loot: |cffffffff|Hitem:' ..
 function gph(word) SlashCmdList.EVERLOOT('gph ' .. word) end
 function press(b) assert(b:IsShown(), 'the button is not there'); b.scripts.OnClick(b) end
 function win() return EverlootFarmFrame end
+-- Opens or closes the helper on the player's own spots, the list this file is about; farm_suggest_contract.py has the
+-- other one.
+function farm()
+  gph('farm')
+  if win() and win():IsShown() and win().heading.text == 'Suggested farms' then press(win().mode) end
+end
 function rowsText()
   local out = {}
   for _, row in ipairs(win().rows) do
@@ -176,7 +184,7 @@ function dump(v)
   return '{' .. table.concat(out, ',') .. '}'
 end
 """
-EXTRA = ("modules/farm.lua", "modules/openworld.lua")
+EXTRA = ("modules/gather_zones.lua", "modules/farm_suggest.lua", "modules/farm.lua", "modules/openworld.lua")
 
 
 def world(saved: str = "nil", api: str = ""):
@@ -195,13 +203,13 @@ def again(lua, away: int, api: str = "", logout: bool = True):
 lua = world()
 lua.execute(r"""
 assert(Everloot:IsEnabled('farm') and EverlootFarmFrame == nil and EverlootDB.farm == nil)
-gph('farm')
+farm()
 assert(win():IsShown() and win().note.text:find('No spots yet') and win().note.text:find('Mine ore or pick herbs'))
 assert(rowsText() == '' and EverlootDB.farm == nil, 'no ready-made spots')
 assert(win().session.text:find('No session running') and win().main.text == 'Start' and not win().second:IsShown())
-gph('farm')
+farm()
 assert(not win():IsShown(), 'the same command closes it')
-gph('farm')
+farm()
 
 -- One button starts, stops; the older window stays closed. The numbers are those of /everloot gph.
 press(win().main)
@@ -228,7 +236,7 @@ assert(win().session.text:find('Last: ' .. Everloot.Coins(10703), 1, true) and E
 # --- Spots: from the player's own gathering, at once; one visit for several windows on a node; groups by distance.
 lua = world()
 lua.execute(r"""
-gph('farm')
+farm()
 local F = Everloot.Farm
 assert(F.GROUP_YARDS == 60)
 at(100, 100); gather(ORE, 'Copper Vein', 1)
@@ -284,7 +292,7 @@ for i = 1, before do assert(spots()[i].group ~= spots()[#spots()].group, 'a grou
 # still make one spot, whatever name the cast gave.
 lua = world()
 lua.execute(r"""
-gph('farm')
+farm()
 at(100, 100); gather(ORE, 'Copper Vein', 1)
 local copper = now
 now = now + 300; at(108, 100); gather(ORE, 'Tin Vein', 2); gather(ORE, 'Tin Vein', 2)
@@ -305,7 +313,7 @@ lua = world(api=BLANK)
 lua.execute("at(100, 100); gather(ORE, 'Copper Vein'); assert(#spots() == 1 and spots()[1].realm == nil and spots()[1].realmId == '4242')")
 lua = again(lua, 600, BLANK + SECOND)
 lua.execute(r"""
-gph('farm'); assert(rowsText() == '' and win().note.text:find('No spots yet'))
+farm(); assert(rowsText() == '' and win().note.text:find('No spots yet'))
 at(100, 100); gather(ORE, 'Copper Vein')
 assert(#spots() == 2 and spots()[1].last == now - 600 and spots()[1].group ~= spots()[2].group and #Everloot.Farm.Groups()[1].spots == 1)
 """)
@@ -343,7 +351,7 @@ for name in ["", BLANK]:
     lua.execute("at(100, 100); gather(ORE, 'Copper Vein')")
     lua = again(lua, 600, name + NO_ID)
     lua.execute(r"""
-gph('farm')
+farm()
 assert(rowsText() == '' and win().note.text:find('not said which realm you are on'), win().note.text)
 at(300, 300); gather(ORE, 'Copper Vein')
 assert(#spots() == 1 and win().note.text:find('not said which realm') and not win().note.text:find('No spots yet'))
@@ -374,7 +382,7 @@ assert(groups == 3)
 -- More rows than the window holds: Next and Back.
 F.MAX_SPOTS = 40
 for i = 1, 20 do now = now + 200; at(i * 100, 500); gather(ORE, 'More ' .. i) end
-gph('farm')
+farm()
 assert(win().down:IsShown() and not win().up:IsShown())
 local first = rowsText(); press(win().down)
 assert(rowsText() ~= first and win().up:IsShown())
@@ -386,7 +394,7 @@ lua = world()
 lua.execute(r"""
 at(100, 100); gather(ORE, 'Copper Vein')
 at(500, 500); gather(ORE, 'Tin Vein')
-gph('farm')
+farm()
 now = now + 60; at(500, 500); gather(ORE, 'Tin Vein')
 assert(win().rows[1].switch.text == 'Switch off' and win().rows[2].label.text:find('Tin Vein'))
 press(win().rows[1].switch)
@@ -394,7 +402,7 @@ assert(not rowsText():find('Tin Vein') and rowsText():find('Copper Vein') and wi
 """)
 lua = again(lua, 7200)
 lua.execute(r"""
-gph('farm')
+farm()
 assert(not rowsText():find('Tin Vein') and rowsText():find('Copper Vein.* 2 h 1 min ago'), rowsText())
 -- Gathering there again updates the spot and leaves the group off; a new spot beside it goes with it.
 at(500, 500); gather(ORE, 'Tin Vein'); at(530, 500); gather(ORE, 'Tin Vein')
@@ -426,7 +434,7 @@ assert(spots()[3].group == spots()[2].group and spots()[1].group ~= spots()[2].g
 lua = world()
 lua.execute(r"""
 at(100, 100); gather(ORE, 'Copper Vein')
-gph('farm')
+farm()
 EverlootDB.toggles.openworld = false
 at(400, 400); gather(ORE, 'Copper Vein')
 Everloot.Farm.Refresh(true)
@@ -435,21 +443,21 @@ assert(rowsText():find('Copper Vein'), 'the saved ones stay')
 """)
 lua = again(lua, 10)
 lua.execute(r"""
-at(400, 400); gather(ORE, 'Copper Vein'); gph('farm')
+at(400, 400); gather(ORE, 'Copper Vein'); farm()
 assert(#spots() == 1 and win().note.text:find('No new spots are saved'))
 """)
 
 # --- The switch: off draws nothing and saves nothing.
 lua = world("{ toggles = { farm = false } }")
 lua.execute(r"""
-gph('farm')
+farm()
 assert(EverlootFarmFrame == nil and said('the farm helper is off'))
 gather(ORE, 'Copper Vein')
 assert(EverlootDB.farm == nil)
 """)
 lua = world()
 lua.execute(r"""
-gph('farm')
+farm()
 for _, row in ipairs(Everloot.Options.ROWS) do if row.key == 'farm' then Everloot.Options.Set(row, false) end end
 assert(not win():IsShown() and not Everloot:IsEnabled('farm'), 'turning it off closes the window')
 gather(ORE, 'Copper Vein'); assert(EverlootDB.farm == nil)
@@ -458,7 +466,7 @@ gather(ORE, 'Copper Vein'); assert(EverlootDB.farm == nil)
 # --- Hidden: nothing is drawn. Shown: the numbers at most once a second, the list every ten.
 lua = world()
 lua.execute(r"""
-gph('farm'); gph('start')
+farm(); gph('start')
 local texts, lists = 0, 0
 local session, note = win().session, win().note
 session.SetText = function(self, t) texts = texts + 1; self.text = t end
@@ -466,7 +474,7 @@ note.SetText = function(self, t) lists = lists + 1; self.text = t end
 local tick = win().scripts.OnUpdate
 for _ = 1, 300 do tick(win(), 0.1) end
 assert(texts >= 25 and texts <= 30 and lists >= 2 and lists <= 3, texts .. ' ' .. lists)
-gph('farm'); texts, lists = 0, 0
+farm(); texts, lists = 0, 0
 gather(ORE, 'Copper Vein'); loot(2589); Everloot.Farm.Refresh(true)
 for _ = 1, 300 do tick(win(), 0.1) end
 assert(texts == 0 and lists == 0 and #spots() == 1, 'the spot is saved, the hidden window is not drawn')
@@ -478,7 +486,7 @@ lua.execute("gph('start'); now = now + 60")
 OTHER = "guid = 'Player-4242-0000000B'; UnitName = function() return 'Secondchar' end\n"
 lua = again(lua, 5, OTHER)
 lua.execute(r"""
-gph('farm')
+farm()
 assert(win().session.text:find('still open on Samplechar %(Forever%)') and win().session.text:find('stop it there'), win().session.text)
 assert(not win().main:IsShown() and not win().second:IsShown())
 assert(EverlootDB.gph.current.character == 'Samplechar')
@@ -490,7 +498,7 @@ for away, waits in ((1800, False), (1801, True)):
     lua.execute("gph('start'); fire('CHAT_MSG_MONEY', 'You loot 5 Silver'); now = now + 600")
     left = lua.eval("now")
     lua = again(lua, away)
-    lua.execute("gph('farm')")
+    lua.execute("farm()")
     assert lua.eval("EverlootDB.gph.current.waiting == true") is waits, away
     if not waits:
         assert lua.eval("EverlootDB.gph.current.runningSince == now and win().main.text == 'Stop'")
@@ -508,7 +516,7 @@ now = lua.eval("now")
 lua.execute(f"left = {left}")
 lua.execute(r"""
 assert(EverlootDB.gph.current.waiting and not said('you were away'), 'the chat says it once')
-gph('farm'); press(win().second)
+farm(); press(win().second)
 local old, new = EverlootDB.gph.sessions[1], EverlootDB.gph.current
 assert(old.endedAt == os.date('!%Y-%m-%dT%H:%M:%SZ', left), old.endedAt)
 assert(old.seconds == 600 and old.total == 500 and new and new.runningSince == now and not new.waiting)
@@ -518,7 +526,7 @@ assert(EverlootDB.gph.sessions[2].endedAt == os.date('!%Y-%m-%dT%H:%M:%SZ', now)
 """)
 lua = world(saved, f"now = {now}\n")
 lua.execute(r"""
-gph('farm'); press(win().main)
+farm(); press(win().main)
 local s = EverlootDB.gph.current
 assert(s.runningSince == now and not s.waiting and s.leftAt == nil and #EverlootDB.gph.sessions == 0)
 now = now + 60; assert(Everloot.Gph.Elapsed(s) == 660, 'Continue keeps the time and leaves the break out')
@@ -538,7 +546,7 @@ lua = again(lua, 60, logout=False)
 lua.execute(f"started = {started}")
 lua.execute(r"""
 assert(EverlootDB.gph.current.waiting and EverlootDB.farm == nil)
-gph('farm')
+farm()
 assert(win().session.text:find('estimated end time') and said('estimated end time') and not win().session.text:find('when you left'))
 assert(table.concat(Everloot.Gph.Lines(), ' '):find('estimated end time'))
 gph('stop')
@@ -554,7 +562,7 @@ for stamp in (951782400, 1709164800, 1735689599, 1767225600, 1798761600):
 # --- The item limit: said once in the chat, and in the window for as long as the session is open.
 lua = world()
 lua.execute(r"""
-gph('farm'); gph('start')
+farm(); gph('start')
 local G = Everloot.Gph
 for id = 1, G.MAX_ITEMS - 1 do loot(50000 + id) end
 Everloot.Farm.Refresh()
@@ -570,7 +578,7 @@ assert(told == 1 and win().session.text:find('no longer counted') and win().sess
 """)
 lua = again(lua, 60)
 lua.execute(r"""
-loot(60001); gph('farm')
+loot(60001); farm()
 assert(not said('no longer counted') and win().session.text:find('no longer counted'), 'after a reload the window still says it')
 """)
 

@@ -1,6 +1,7 @@
 -- Farm helper: one small window for a farming session. Above, the gold per hour session (gph.lua) with one button to
--- start or stop it; below, the player's own ore and herb spots, grouped when close together, each with the time since
--- it was last mined or picked. A spot is where the player stood when the loot window opened, not the node itself, and
+-- start or stop it; below, one of two lists. Suggested farms (farm_suggest.lua) is what ore and herbs sell for and the
+-- zones they are found in. Your spots is where the player gathered, grouped when close together, each with the time
+-- since it was last mined or picked. A spot is where the player stood when the loot window opened, not the node itself, and
 -- the age is all it says: the game does not tell when a node returns, so nothing here guesses it.
 -- Everything stays in EverlootDB.farm. It is not a record: it never goes through E:Store, no uploader reads it and
 -- nothing here is sent or shared. Display only: it moves, targets, casts, uses and gathers nothing. farm_contract.py
@@ -19,12 +20,15 @@ F.YARDS_PER_PERCENT = 40
 F.ROWS = 12              -- list rows the window shows at once
 F.SESSION_SECONDS = 1    -- while shown, how often the session's numbers are read again
 F.LIST_SECONDS = 10      -- and the list, when nothing new was gathered
+F.NAME_TRIES = 5         -- how many times the list is read again, a second apart, while an item's name or the price file loads
 
 local KIND_NAME = { ore = "Ore", herb = "Herb" }
-local WIDTH, HEIGHT, ROW_HEIGHT = 380, 478, 18
+local WIDTH, HEIGHT, ROW_HEIGHT = 500, 524, 18
 
 local panel
 local offset, showOff = 0, false
+local mode, onlyKind, onlyMap = "farms", nil, nil  -- "farms" or "spots"; ore, herb or both; one zone's spots or all
+local revision, tries = 0, 0  -- counts changes to the saved spots; how often a loading name was waited for
 local notSaved  -- why the last node was not saved, as the window says it; nil when it was
 
 local function say(msg) print("Everloot: " .. msg) end
@@ -137,12 +141,24 @@ local function groupFor(db, here, realm)
   return nearest
 end
 
-local function save(kind, name, objectId)
+-- The ores or herbs that came out of a spot, for the zones in the suggested farms.
+local function addItems(spot, kind, items)
+  local S = E.FarmSuggest
+  for _, id in ipairs(S and type(items) == "table" and items or {}) do
+    if S.Lists(kind, id) then
+      if type(spot.items) ~= "table" then spot.items = {} end
+      spot.items[id] = true
+    end
+  end
+end
+
+local function save(kind, name, objectId, items)
   local here, realm = place(), thisRealm()
   notSaved = not here and "The game gave no position for your last node, so it was not saved."
     or not realm and "The game did not say which realm you are on, so your last node was not saved." or nil
   if notSaved then return end
   local db, now = data(true), time()
+  revision = revision + 1
   name = E.Readable(name)
   name = type(name) == "string" and name ~= "" and name:sub(1, 80) or nil
   local found, distance
@@ -158,12 +174,14 @@ local function save(kind, name, objectId)
     found.last = now
     found.name = name or found.name
     found.realm = realm.name or found.realm
+    addItems(found, kind, items)
     return
   end
   while #db.spots >= F.MAX_SPOTS do dropOldest(db) end
   here.kind, here.objectId, here.name, here.last, here.visits = kind, objectId, name, now, 1
   here.realm, here.realmId = realm.name, realm.id
   here.group = groupFor(db, here, realm)
+  addItems(here, kind, items)
   db.spots[#db.spots + 1] = here
 end
 
@@ -172,6 +190,7 @@ function F.SetGroup(id, on)
   local db = data()
   if not db or not db.groups[id] then return end
   db.groups[id].off = not on or nil
+  revision = revision + 1
   F.Refresh(true)
 end
 
@@ -210,6 +229,24 @@ function F.Groups(off)
     end)
   end
   return list, offCount
+end
+
+--- Where the player gathered each ore or herb: { [itemId] = { [mapId] = { count = spots, zone = name } } }. This realm
+--- only, without the groups switched off. A spot from before the items were kept joins on its next visit.
+function F.ItemZones()
+  local out = {}
+  for _, group in ipairs((F.Groups())) do
+    for _, spot in ipairs(group.spots) do
+      for id in pairs(type(spot.items) == "table" and spot.items or {}) do
+        local zones = out[id] or {}
+        out[id] = zones
+        local zone = zones[spot.mapId] or { count = 0, zone = spot.zone }
+        zones[spot.mapId] = zone
+        zone.count = zone.count + 1
+      end
+    end
+  end
+  return out
 end
 
 --- "just now", "12 min ago", "3 h 5 min ago", "2 d 4 h ago".
@@ -277,9 +314,36 @@ local function secondButton()
   F.Refresh()
 end
 
+--- What Suggested farms says above its rows, the rows as farm_suggest.lua words them, and whether a
+--- name or the price file still loads.
+function F.FarmView()
+  local S = E.FarmSuggest
+  local realm = thisRealm()
+  if not S then return { "Suggested farms did not load. /everloot status says why." }, {}, false end
+  local ok, list = pcall(S.View, onlyKind, F.ItemZones, revision .. "/" .. (realm and realm.id or "none"))
+  if not ok then
+    E:SetNote("farm", "error: " .. tostring(list))
+    return { "Suggested farms could not be read. /everloot status says why." }, {}, false
+  end
+  local rows, loading = S.Rows(list)
+  return S.Notes(list, onlyKind), rows, loading or list.checking
+end
+
+-- Only the spots in one zone: every group with a spot there, holding just those.
+local function inZone(groups)
+  local out = {}
+  for _, group in ipairs(groups) do
+    local here = {}
+    for _, spot in ipairs(group.spots) do if spot.mapId == onlyMap.id then here[#here + 1] = spot end end
+    if #here > 0 then out[#out + 1] = { id = group.id, off = group.off, spots = here, zone = onlyMap.zone, mapId = onlyMap.id } end
+  end
+  return out
+end
+
 --- What the list says above its rows, and the rows: { group = g } for a group's heading, { spot = s } for a spot.
 function F.ListView()
   local groups, offCount = F.Groups(showOff)
+  if onlyMap then groups = inZone(groups) end
   local rows, notes = {}, {}
   if not E:IsEnabled("openworld") then
     notes[1] = "No new spots are saved: the open-world module is off. Turn on World in /everloot options, page Data Sharing, then /reload."
@@ -293,6 +357,7 @@ function F.ListView()
   if #rows == 0 then
     if not thisRealm() then
       notes[1] = "The game has not said which realm you are on, so your spots cannot be shown or saved."
+    elseif onlyMap then notes[#notes + 1] = "No spots of yours to show in this zone."
     elseif showOff then notes[#notes + 1] = "No group is switched off."
     elseif offCount > 0 then notes[#notes + 1] = "All your groups are switched off."
     else notes[#notes + 1] = "No spots yet. Mine ore or pick herbs and each place is added here. This list only ever holds places you gathered at." end
@@ -303,6 +368,17 @@ end
 local function drawRow(row, entry)
   if not entry then row:Hide(); return end
   row:Show()
+  row.farm = entry.text and entry.map and { id = entry.map, zone = entry.zone } or false
+  if entry.text then
+    row.groupId = nil
+    row.switch:SetShown(row.farm ~= false)
+    row.switch:SetText("Show")
+    row.label:SetWidth(WIDTH - 32 - (entry.right and 160 or row.farm and 86 or 0))
+    row.label:SetText(entry.muted and "|cffa8a390" .. entry.text .. "|r" or entry.text)
+    row.age:SetText(entry.right or "")
+    return
+  end
+  row.label:SetWidth(WIDTH - 132)
   row.groupId = entry.group and entry.group.id or nil
   row.switch:SetShown(entry.group ~= nil)
   if entry.group then
@@ -327,16 +403,35 @@ local function drawSession()
   if second then panel.second:SetText(second) end
 end
 
-local function drawList()
-  local notes, rows, offCount = F.ListView()
+local function drawFarms()
+  local notes, rows, loading = F.FarmView()
+  tries = loading and tries + 1 or 0
   offset = math.max(0, math.min(offset, #rows - F.ROWS))
-  panel.heading:SetText(showOff and "Switched-off groups" or "Your spots")
+  panel.heading:SetText("Suggested farms")
+  panel.mode:SetText("Your spots")
+  panel.view:Show()
+  panel.view:SetText(onlyKind == "ore" and "Showing: ore" or onlyKind == "herb" and "Showing: herbs" or "Showing: both")
+  return notes, rows
+end
+
+local function drawSpots()
+  local notes, rows, offCount = F.ListView()
+  tries = 0
+  offset = math.max(0, math.min(offset, #rows - F.ROWS))
+  panel.heading:SetText(onlyMap and "Your spots in " .. onlyMap.zone or showOff and "Switched-off groups" or "Your spots")
+  panel.mode:SetText("Suggested farms")
+  panel.view:SetShown(onlyMap ~= nil or showOff or offCount > 0)
+  panel.view:SetText(onlyMap and "All your spots" or showOff and "Back to your spots" or string.format("Switched off (%d)", offCount))
+  return notes, rows
+end
+
+local function drawList()
+  local notes, rows
+  if mode == "farms" then notes, rows = drawFarms() else notes, rows = drawSpots() end
   panel.note:SetText(table.concat(notes, "\n"))
   for i, row in ipairs(panel.rows) do drawRow(row, rows[offset + i]) end
   panel.up:SetShown(offset > 0)
   panel.down:SetShown(offset + F.ROWS < #rows)
-  panel.view:SetShown(showOff or offCount > 0)
-  panel.view:SetText(showOff and "Back to your spots" or string.format("Switched off (%d)", offCount))
 end
 
 --- Draws the window again. Does nothing while it is hidden; `list` also reads the spots again.
@@ -349,6 +444,22 @@ end
 
 local function scroll(by)
   offset = offset + by
+  F.Refresh(true)
+end
+
+-- The list in the other mode, from its top; `zone` ({ id, zone }) shows only the player's own spots there.
+local function switchMode(to, zone)
+  mode, onlyMap, showOff, offset = to, zone, false, 0
+  F.Refresh(true)
+end
+
+-- The button under the list: which materials to show, or which of the player's spots.
+local function viewButton()
+  offset = 0
+  if mode == "farms" then
+    if not onlyKind then onlyKind = "ore" elseif onlyKind == "ore" then onlyKind = "herb" else onlyKind = nil end
+  elseif onlyMap then onlyMap = nil
+  else showOff = not showOff end
   F.Refresh(true)
 end
 
@@ -400,12 +511,15 @@ local function build()
   f.second = button(f, 130, secondButton)
   f.second:SetPoint("LEFT", f.main, "RIGHT", 6, 0)
   f.heading = line(13, "gold", -154)
+  f.heading:SetWidth(WIDTH - 172)
+  f.mode = button(f, 130, function() switchMode(mode == "farms" and "spots" or "farms") end)
+  f.mode:SetPoint("TOPRIGHT", -16, -148)
   f.note = line(12, "muted", -172)
   f.rows = {}
   for i = 1, F.ROWS do
     local row = CreateFrame("Frame", nil, f)
     row:SetSize(WIDTH - 32, ROW_HEIGHT)
-    row:SetPoint("TOPLEFT", 16, -216 - (i - 1) * ROW_HEIGHT)
+    row:SetPoint("TOPLEFT", 16, -262 - (i - 1) * ROW_HEIGHT)
     row.label = words(row, 12, "text")
     row.label:SetPoint("LEFT", 0, 0)
     row.label:SetWidth(WIDTH - 132)
@@ -414,13 +528,14 @@ local function build()
     row.age = words(row, 12, "muted")
     row.age:SetPoint("RIGHT", 0, 0)
     row.switch = button(row, 80, function()
-      if row.groupId then F.SetGroup(row.groupId, showOff) end
+      if row.farm then switchMode("spots", row.farm)
+      elseif row.groupId then F.SetGroup(row.groupId, showOff) end
     end)
     row.switch:SetHeight(ROW_HEIGHT)
     row.switch:SetPoint("RIGHT", 0, 0)
     f.rows[i] = row
   end
-  f.view = button(f, 140, function() showOff, offset = not showOff, 0; F.Refresh(true) end)
+  f.view = button(f, 140, viewButton)
   f.view:SetPoint("BOTTOMLEFT", 16, 14)
   f.down = button(f, 60, function() scroll(F.ROWS) end)
   f.down:SetPoint("BOTTOMRIGHT", -16, 14)
@@ -438,7 +553,7 @@ local function build()
     session, list = session + (dt or 0), list + (dt or 0)
     if session < F.SESSION_SECONDS then return end
     session = 0
-    local due = list >= F.LIST_SECONDS
+    local due = list >= F.LIST_SECONDS or tries > 0 and tries <= F.NAME_TRIES
     if due then list = 0 end
     F.Refresh(due)
   end)
@@ -462,16 +577,16 @@ function F.Toggle()
     end
     panel = frame
   end
-  offset, showOff = 0, false
+  offset, showOff, onlyMap, tries = 0, false, nil, 0
   panel:Show()
   F.Refresh(true)
 end
 
 --- Called by openworld.lua after it recorded a loot window on an ore vein or herb the player gathered. `objectId` is
---- the kind of node (every Copper Vein has the same one).
-function F.Gathered(kind, name, objectId)
+--- the kind of node (every Copper Vein has the same one) and `items` a list of the item ids it gave.
+function F.Gathered(kind, name, objectId, items)
   if not E:IsEnabled("farm") or not E:IsEnabled("openworld") then return end
-  local ok, err = pcall(save, kind, name, objectId)
+  local ok, err = pcall(save, kind, name, objectId, items)
   if not ok then E:SetNote("farm", "error: " .. tostring(err)) end
   F.Refresh(true)
 end

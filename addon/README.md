@@ -305,7 +305,7 @@ page lists each command beside the control that does the same. `scripts/check_co
 | `/everloot where [item link\|item id\|NPC name]` | Lists drops, vendors and NPC locations from your own saved sightings only. Shift-click an item link, give its id, or an exact NPC name (case-insensitive). Counts are recorded loot windows, not item quantities or drop rates. |
 | `/everloot price [item]` | Prints the price of an item from the files already in the game: shift-click the item into the command, or give its id. |
 | `/everloot bagcheck [bags\|bank]` | Copies item IDs and quantities on request with Local inventory snapshots enabled. Open the bank to copy bank contents. Paste the code at `everloot.app/tools/bags/value`. |
-| `/everloot gph [start\|pause\|stop\|reset\|show\|hide\|cut on\|off\|history\|farm]` | Gold per hour: start, pause or stop a session, reset it, show or hide its window, take the 5% auction cut or not, or list the last five. The sessions stay in your file. `farm` opens and closes the farm helper: the session with one start and stop button, and your own ore and herb spots. |
+| `/everloot gph [start\|pause\|stop\|reset\|show\|hide\|cut on\|off\|history\|farm]` | Gold per hour: start, pause or stop a session, reset it, show or hide its window, take the 5% auction cut or not, or list the last five. The sessions stay in your file. `farm` opens and closes the farm helper: the session with one start and stop button, suggested farms, and your own ore and herb spots. |
 | `/everloot addons on\|off` | The installed addon list, off until enabled; off deletes every recorded addon row. |
 | `/everloot completion [on\|off]` | The completion tracker, on in a new install; older installs keep their choice; bare reads now, off deletes every row it wrote. |
 | `/everloot tracker [on\|off]` | The profession cooldown tracker panel under the minimap: bare shows or hides it, `on` and `off` set it. The same as **Cooldown tracker** on the window's Professions page. |
@@ -409,12 +409,27 @@ and nothing is sent. The last 50 finished sessions are kept in `EverlootDB.gph.s
 | `cut` | The auction cut taken from market and scan values: 0.05, or 0 when off. |
 
 The farm helper (`/everloot gph farm`) is a small window with the same session, one button to start or stop it, and
-your own ore and herb spots. While the open-world module is on, each vein you mine or herb you pick saves the place
+one of two lists: suggested farms, or your own ore and herb spots. While the open-world module is on, each vein you mine or herb you pick saves the place
 you stood at. The same kind of node within 10 yards is the same spot; tin beside copper is two. Spots within 60 yards
 of each other form a group, and each spot shows how long ago you last gathered there. It does not say when a node returns: the game does not tell. A group you switch off leaves the list until you
 switch it on again. When a session is open on another character, the window names that character.
 
-The spots live in `EverlootDB.farm` (at most 2,000; the one not visited for the longest time makes room), are
+**Suggested farms** is the list the window opens with, also for a player who has gathered nothing yet: what one ore
+or herb sells for on your own auction house, and the zones where it is found. Show both, only ore or only herbs.
+- The price is for one item after the house cut. It is not gold per hour. It comes from your own scan or search of
+  that house, else from the price file the Everloot Desktop App brings; each row says which, how old it is and how
+  many were listed. The other faction's house is never used.
+- The highest price comes first. An item with no known zone waits below those with one, and below that a price that
+  is too thin (5 or fewer listed) or too old (more than 2 days), with the reason. With no price at all the window says
+  how to get one and still shows the zones.
+- "Your spots" in a zone are your own, and **Show** lists them. "Reported by 5 installs" is a zone from
+  `modules/gather_zones.lua`: only zones that 3 or more installs agree on, as the site's gathering pages show them,
+  with the day of that data. The lowest gathering skill seen there is not a requirement. The file holds no position.
+  No zone or price is guessed, so the list is short today: no herb zone has 3 installs yet.
+- To bring the zones up to date, save the site's two gathering pages and run
+  `python scripts/build-gather-zones.py <mining.html> <herbalism.html>`; it stops when a page does not read as expected.
+
+The spots live in `EverlootDB.farm` (each with the ores or herbs it gave; at most 2,000; the one not visited for the longest time makes room), are
 shown on the realm they were found on (by server id; on a login where the game gives none, nothing is shown or
 saved and the window says so), and never leave your file. The helper only shows things: it never moves you,
 targets, casts or gathers. **Farm helper** on the Helpers settings page switches it off: then it draws nothing and
@@ -924,6 +939,8 @@ addon/
 │   ├── prices.lua      item tooltips: your latest scan, the Everloot Desktop App's community prices and your sale history
 │   ├── drops.lua       item tooltips: where an item drops, from the public rates in the same file
 │   ├── gph.lua         gold per hour sessions, kept in your file only
+│   ├── gather_zones.lua  zones where 3 or more installs found ore or herbs (generated; no positions)
+│   ├── farm_suggest.lua  suggested farms: what ore and herbs sell for on your house, and their zones
 │   ├── farm.lua        the farm helper window and your own ore and herb spots, kept in your file only
 │   ├── conveniences.lua  sell greys and repair at a merchant, Collect all at the mailbox; each off until enabled, no records
 │   ├── window.lua      the Everloot window: Home from what the file holds; built on first open, no records

@@ -1,0 +1,350 @@
+"""Run with: uv run --with lupa --with jsonschema python addon/tests/farm_suggest_contract.py
+
+Suggested farms (farm_suggest.lua) in the farm helper window: what ore and herbs sell for on the player's own auction
+house after its cut, best first, and the zones they are found in, the player's own spots told apart from the zones
+other installs reported. Thin, old and partial prices are not ranked and say why; what is not known is said. It makes
+no game call that is not on the list below, and it saves, records and sends nothing.
+"""
+import re
+from calendar import timegm
+
+from window_world import fresh, root
+
+# --- Every game call farm_suggest.lua may make: an item's name and icon, and a zone's name. A new name needs a reason,
+# and nothing that moves, targets, casts, buys, sells, posts, uses or gathers belongs on it.
+GAME = {"C_Item", "C_Item.GetItemNameByID", "C_Item.GetItemIconByID", "C_Item.RequestLoadItemDataByID", "C_Map", "C_Map.GetMapInfo", "Everloot"}
+ADDON = {
+    "E.FarmSuggest", "E.STALE_DAYS", "E.THIN_UNITS", "E.DayNumber", "E.GATHER_ZONES", "E.CurrentAuctionMarket", "E.AuctionSeen",
+    "E.AuctionSeen.revision", "E.SellCheck", "E.SellCheck.Cut", "E.Readable", "E.ShortDay", "E.ListedCount", "E.Coins", "E.GatherSkill",
+}
+METHODS = {"E:MarketHouse", "E:OwnScan", "E:PriceFile", "E:CommunityPrice", "name:gsub"}
+LUA = {"type", "pcall", "ipairs", "pairs", "tostring", "time", "date"}
+
+
+def scan(source: str) -> None:
+    """Fails on a call or read of the game that is not on the lists. It reads text: it catches a slip, not a disguise."""
+    code = re.sub(r"--[^\n]*", "", re.sub(r'"(?:\\.|[^"\\\n])*"', '""', source))
+    assert "'" not in code and "[[" not in code and "[=" not in code and not re.search(r'\[\s*"', code)
+    for escape in ["_G", "getfenv", "setfenv", "loadstring", "RunScript", "getglobal", "Secure", "hooksecurefunc", "EverlootDB", "CreateFrame"]:
+        assert escape not in source, f"farm_suggest.lua uses {escape}"
+    code = re.sub(r"\s*\.{2,3}\s*", ",", code)
+    chains = set(re.findall(r"(?<![\w.:])([A-Z]\w*(?:\.\w+)*)", code))
+    used = {c for c in chains if c.split(".")[0] != "S" and c not in {"E", "KIND_WORD", "FEED"}}
+    assert used <= GAME | ADDON, used - GAME - ADDON
+    methods = {f"{owner}:{name}" for owner, name in re.findall(r"([\w.]*|[)\]]):(\w+)", code)}
+    assert methods <= METHODS, methods - METHODS
+    own = set(re.findall(r"local function (\w+)", code)) | {"fn", "function", "spots", "if", "and", "or", "not", "return", "elseif", "in"}
+    bare = set(re.findall(r"(?<![\w.:])([a-z]\w*)\s*\(", code)) - own
+    assert bare <= LUA, bare - LUA
+
+
+source = (root / "modules" / "farm_suggest.lua").read_text(encoding="utf-8")
+scan(source)
+ANCHOR = "local requested = {}\n"
+assert source.count(ANCHOR) == 1
+for bad in ["C_Map.OpenWorldMap(1)", 'CastSpellByName("Mining")', 'E:Store("loot", {})', "C_AuctionHouse.PlaceBid(1, 1)", "EverlootDB.x = 1", 'SendChatMessage("x")', "C_Item.UseItemByName(1)"]:
+    try:
+        scan(source.replace(ANCHOR, ANCHOR + bad + "\n"))
+    except AssertionError:
+        continue
+    raise SystemExit(f"the call scan accepts: {bad}")
+
+# --- A world with a map, item names, loot windows, an own scan and a price file.
+API = r"""
+now = %d
+date = function(format, at) return os.date(format, at or now) end
+GetTime = function() return now end
+mapId, px, py = 1413, 0.5, 0.5
+MAPS = { [1411] = 'Durotar', [1413] = 'The Barrens', [1424] = 'Hillsbrad Foothills', [1433] = 'Redridge Mountains',
+  [1441] = 'Thousand Needles', [1443] = 'Desolace' }
+mapCalls = 0
+C_Map = {
+  GetBestMapForUnit = function() return mapId end,
+  GetPlayerMapPosition = function() return { x = px, y = py } end,
+  GetWorldPosFromMapPos = function(_, pos) return 0, { x = pos.x * 1000, y = pos.y * 1000 } end,
+  GetMapInfo = function(id) mapCalls = mapCalls + 1; return MAPS[id] and { name = MAPS[id] } end,
+}
+NAMES = { [2770] = 'Copper Ore', [2771] = 'Tin Ore', [2772] = 'Iron Ore', [3858] = 'Mithril Ore', [765] = 'Silverleaf', [2447] = 'Peacebloom', [249391] = 'Pyrite' }
+asked = 0
+C_Item = C_Item or {}
+C_Item.GetItemNameByID = function(id) return NAMES[id] end
+C_Item.GetItemIconByID = function(id) return 1000 + id end
+C_Item.RequestLoadItemDataByID = function() asked = asked + 1 end
+UnitGUID = function(unit) if unit == 'player' then return 'Player-4242-0000000A' end end
+slots, nodes = {}, 0
+GetNumLootItems = function() return #slots end
+GetLootSlotLink = function(i) return slots[i].link end
+GetLootSlotInfo = function() return 'icon', 'x', 1 end
+GetLootSlotType = function() return 1 end
+GetLootSourceInfo = function(i) return slots[i].guid, 1 end
+ORE, HERB = 2575, 2366
+function gather(spell, name, object, ...)
+  nodes = nodes + 1
+  fire('UNIT_SPELLCAST_SENT', 'player', name, 'Cast-' .. nodes, spell)
+  slots = {}
+  for i, id in ipairs({ ... }) do
+    slots[i] = { link = 'item:' .. id, guid = 'GameObject-0-1-2-3-' .. object .. '-' .. string.format('%%010d', nodes) }
+  end
+  fire('LOOT_OPENED'); fire('LOOT_CLOSED')
+end
+function at(x, y) px, py = x / 1000, y / 1000 end
+function press(b) assert(b:IsShown(), 'the button is not there'); b.scripts.OnClick(b) end
+function win() return EverlootFarmFrame end
+function open() SlashCmdList.EVERLOOT('gph farm') end
+-- { itemId, auctions, quantity, min, value } rows of a full scan made `age` seconds ago.
+scans = 0
+function ownScan(house, age, items)
+  scans = scans + 1
+  EverlootDB.records.auction_snapshot = EverlootDB.records.auction_snapshot or {}
+  table.insert(EverlootDB.records.auction_snapshot, { scanId = 's' .. scans, house = house, items = items })
+  EverlootDB.houseScans = EverlootDB.houseScans or {}
+  EverlootDB.houseScans.Forever = EverlootDB.houseScans.Forever or {}
+  EverlootDB.houseScans.Forever[house] = { scanId = 's' .. scans, at = now - age }
+end
+function priceFile(house, day, data)
+  EverlootPricesDB = { realms = { ['forever|' .. house] = { data = data, sum = Everloot.Adler32(data), dataAsOf = day } } }
+  Everloot:ResetPrices()
+end
+-- Every row of the list, over all its pages.
+function rowsText()
+  while win().up:IsShown() do press(win().up) end
+  local out = {}
+  while true do
+    for _, row in ipairs(win().rows) do
+      if row:IsShown() then
+        local line = row.label.text .. ' > ' .. (row.age.text or '') .. (row.switch:IsShown() and ' [' .. row.switch.text .. ']' or '')
+        if out[#out] ~= line then out[#out + 1] = line end
+      end
+    end
+    if not win().down:IsShown() then break end
+    press(win().down)
+  end
+  return table.concat(out, '\n')
+end
+function has(text) assert(rowsText():find(text, 1, true), text .. '\n--- not in\n' .. rowsText()) end
+function hasNot(text) assert(not rowsText():find(text, 1, true), text .. '\n--- is in\n' .. rowsText()) end
+function note(text) assert(win().note.text:find(text, 1, true), text .. '\n--- not in\n' .. win().note.text) end
+function order(...)
+  local text, last = rowsText(), 0
+  for _, part in ipairs({ ... }) do
+    local where = text:find(part, last + 1, true)
+    assert(where, part .. ' is not there, or not in this order\n' .. text)
+    last = where
+  end
+end
+""" % timegm((2026, 12, 28, 10, 0, 0))
+EXTRA = ("modules/gather_zones.lua", "modules/farm_suggest.lua", "modules/farm.lua", "modules/openworld.lua")
+
+
+def world(saved: str = "nil", api: str = ""):
+    return fresh(saved, API + api, extra=EXTRA)
+
+
+# --- The order is one pure function: items with a zone, then those with none known, then prices not ranked, then items
+# without a price. Inside each, the highest price for one first; equal prices by item id.
+lua = world()
+lua.execute(r"""
+local S = Everloot.FarmSuggest
+local function item(id, net, why, zones) return { id = id, price = net and { net = net, why = why }, zones = zones and { {} } or {} } end
+local function ids(rows) local out = {}; for i, r in ipairs(S.Order(rows)) do out[i] = r.id end; return table.concat(out, ' ') end
+local rows = { item(1, nil, nil, true), item(2, 900, 'old', true), item(3, 500), item(4, 10, nil, true), item(6, 20, nil, true), item(5, 20, nil, true), item(7, 950, 'thin') }
+assert(ids(rows) == '5 6 4 3 7 2 1', ids(rows))
+assert(ids({ rows[7], rows[3], rows[1], rows[5], rows[2], rows[6], rows[4] }) == '5 6 4 3 7 2 1', 'the start order does not matter')
+
+-- One item's price: after the cut, from this house only, and with the reason when it is not ranked.
+local E, day = Everloot, 86400
+local function price(row, scan, file, extra)
+  local from = { house = 'Horde', cut = 0.05, now = now, today = E.DayNumber('2026-12-28'), asOf = '2026-12-28',
+    scan = scan and { house = scan.house or 'Horde', at = scan.at or now, partial = scan.partial, items = { [1] = row } } or nil,
+    file = file and function(id) return id == 1 and file or nil end }
+  for k, v in pairs(extra or {}) do from[k] = v end
+  return S.Price(1, from)
+end
+local good = { 1, 9, 40, 90, 101 }
+local p = price(good, {})
+assert(p.net == 95 and p.source == 'scan' and p.at == now and p.listed == 40 and p.why == nil, 'rounded down after the cut')
+assert(price(good, {}, nil, { cut = 0.15 }).net == 85)
+assert(price(good, { house = 'Alliance' }) == nil, 'the other house is never used')
+assert(price(good, {}, nil, { house = false }) == nil)
+assert(price({ 1, 9, 5, 90, 100 }, {}).why == 'only 5 listed' and price({ 1, 9, 6, 90, 100 }, {}).why == nil)
+assert(price(good, { at = now - 2 * day }).why == nil and price(good, { at = now - 3 * day }).why == '3 days old')
+assert(price(good, { at = now + 60 }).why == 'its date is not known')
+assert(price(good, { partial = true }).why == 'part of the market')
+assert(price({ 1, 9, 40, 90 }, {}).why == 'only its lowest price is known' and price({ 1, 9, 40, 90 }, {}).net == 85)
+assert(price({ 1, 0, 0 }, {}) == nil, 'none listed is no price')
+-- A search is newer than the scan, and is this house's own also when the scan's house is not.
+p = price({ 1, 9, 40, 90, 100, now - 30 }, { house = 'Alliance', at = now - 9 * day, partial = true })
+assert(p.source == 'search' and p.at == now - 30 and p.why == nil)
+-- The price file: used without an own price, or when only it can be ranked. Its own age counts, both dates.
+local file = { market = 200, min = 150, quantity = 30, day = '2026-12-27' }
+assert(price(nil, nil, file).net == 190 and price(nil, nil, file).source == 'file' and price(nil, nil, file).day == '2026-12-27')
+assert(price(good, {}, file).source == 'scan', 'the own scan comes first')
+assert(price(good, { at = now - 9 * day }, file).source == 'file')
+assert(price(good, { at = now - 9 * day }, { market = 200, quantity = 2, day = '2026-12-27' }).source == 'scan', 'neither can be ranked')
+assert(price(nil, nil, { market = 200, quantity = 30, day = '2026-12-24' }).why == '4 days old')
+assert(price(nil, nil, file, { asOf = '2026-12-20' }).why == '8 days old')
+assert(price(nil, nil, { min = 150, quantity = 30, day = '2026-12-27' }).why == 'only its lowest price is known')
+""")
+
+# --- Day one: no scan, no price file, nothing gathered. The window opens on the suggestions, says how to get a price
+# and still shows the zones.
+lua = world()
+lua.execute(r"""
+open()
+assert(win().heading.text == 'Suggested farms' and win().mode.text == 'Your spots')
+note('No prices yet. Click Scan prices at the auction house, or get the price file with the Everloot Desktop App.')
+note('zones 3 or more installs reported by'); note('That list is still short: no herb zone yet.')
+has('Copper Ore > no price yet'); has('   Durotar: reported by 5 installs >')
+has('   Hillsbrad Foothills: reported by 8 installs, lowest skill seen 44 >')
+has('Redridge Mountains: ore, kind not known yet >'); has('   Redridge Mountains: reported by 3 installs')
+hasNot('Mithril'); hasNot('Silverleaf'); hasNot('your spot'); hasNot('[Show]')
+assert(EverlootDB.farm == nil, 'looking saves nothing')
+-- Herbs alone: nothing is known, and it says that.
+press(win().view); assert(win().view.text == 'Showing: ore'); assert(not win().note.text:find('herb zone'))
+press(win().view); assert(win().view.text == 'Showing: herbs' and rowsText() == ''); note('no herb zone yet')
+press(win().view); assert(win().view.text == 'Showing: both')
+-- Your spots is one click away, and the window remembers the list for this session.
+press(win().mode); assert(win().heading.text == 'Your spots' and win().mode.text == 'Suggested farms'); note('No spots yet')
+open(); open(); assert(win().heading.text == 'Your spots')
+""")
+
+# --- With an own scan: ranked after the cut, the source and age of each price, own spots and reported zones apart.
+lua = world()
+lua.execute(r"""
+ownScan('Alliance', 7200, { { 2770, 9, 40, 90, 100 }, { 2771, 9, 1240, 390, 400 }, { 2772, 1, 3, 9000, 9000 }, { 3858, 9, 60, 2000, 2000 }, { 765, 9, 80, 50, 60 } })
+ownScan('Horde', 60, { { 2447, 9, 40, 90, 99999 } })
+at(100, 100); gather(HERB, 'Silverleaf', 1617, 765, 2447)
+at(300, 100); gather(ORE, 'Copper Vein', 1731, 2770, 2835)
+at(500, 100); gather(ORE, 'Copper Vein', 1731, 2770)
+open()
+local C = Everloot.Coins
+note('What one sells for at the Alliance auction house after its 5% cut. This is not gold per hour.')
+order('Tin Ore > sells for ' .. C(380), 'Copper Ore > sells for ' .. C(95), 'Silverleaf > sells for ' .. C(57),
+  'Mithril Ore > sells for ' .. C(1900), 'No zone known yet', 'Iron Ore > sells for ' .. C(8550), 'Not ranked: only 3 listed', 'Peacebloom > no price yet')
+has('   Your scan, 2 h ago, 40 listed'); has('   Your scan, 2 h ago, 1,240 listed')
+-- Own spots first, then what others reported, also for the same zone.
+order('Copper Ore', '   The Barrens: your 2 spots >  [Show]', '   Hillsbrad Foothills: reported by 8', '   Durotar: reported by 5', '   The Barrens: reported by 5')
+has('   The Barrens: your spot >  [Show]'); hasNot(C(99999)); hasNot('2835')
+-- Nothing calls a price a rate, a skill a requirement, or a zone the best.
+local all = (rowsText() .. win().note.text):lower():gsub('this is not gold per hour', '')
+for _, word in ipairs({ 'per hour', '/h', 'earn', 'require', 'you need', 'best' }) do assert(not all:find(word, 1, true), word) end
+-- The herbs filter holds herbs only.
+press(win().view); hasNot('Silverleaf'); press(win().view); has('Silverleaf'); hasNot('Copper Ore')
+press(win().view)
+-- Show opens the player's own spots in that zone, and only those; the button under it gives all of them back.
+mapId = 1424; at(100, 100); gather(ORE, 'Tin Vein', 1732, 2771); mapId = 1413
+Everloot.Farm.Refresh(true)
+while win().up:IsShown() do press(win().up) end
+local clicked
+for _ = 1, 20 do
+  for _, row in ipairs(win().rows) do
+    if not clicked and row:IsShown() and row.label.text == '   The Barrens: your 2 spots' then clicked = true; press(row.switch); break end
+  end
+  if clicked or not win().down:IsShown() then break end
+  press(win().down)
+end
+assert(clicked and win().heading.text == 'Your spots in The Barrens' and win().view.text == 'All your spots')
+has('Copper Vein'); has('Silverleaf'); hasNot('Tin Vein')
+press(win().view); assert(win().heading.text == 'Your spots'); has('Tin Vein')
+-- A group switched off leaves the suggestions too.
+for _, spot in ipairs(EverlootDB.farm.spots) do Everloot.Farm.SetGroup(spot.group, false) end
+press(win().mode); hasNot('your')
+""")
+
+# --- The spots remember only the ores and herbs, in the player's own file, and the recorded rows do not change.
+lua.execute(r"""
+local spots = EverlootDB.farm.spots
+assert(spots[1].items[765] and spots[1].items[2447] and spots[2].items[2770] and not spots[2].items[2835])
+for _, rows in pairs(EverlootDB.records) do for _, row in ipairs(rows) do assert(row.farm == nil and row.nodes == nil) end end
+assert(EverlootDB.records.farm == nil)
+""")
+
+# --- A spot saved before the items were kept joins on the next visit; another realm's spots never do.
+lua = world("{ farm = { nextGroup = 3, groups = { {}, {} }, spots = { { kind = 'ore', name = 'Copper Vein', realmId = '4242', realm = 'Forever', mapId = 1413, zone = 'The Barrens', x = 10, y = 10, wx = 100, wy = 100, instance = 0, last = 5, visits = 1, group = 1 }, { kind = 'ore', name = 'Copper Vein', realmId = '9', mapId = 1411, zone = 'Durotar', x = 10, y = 10, last = 5, visits = 1, group = 2, items = { [2770] = true } } } } }")
+lua.execute(r"""
+open(); hasNot('your')
+at(100, 100); gather(ORE, 'Copper Vein', 1731, 2770)
+has('   The Barrens: your spot >  [Show]'); hasNot('Durotar: your')
+""")
+
+# --- The price file: said while it is checked, then its prices with their day; thin ones and old ones wait below.
+lua = world()
+lua.execute(r"""
+priceFile('alliance', '2026-12-28', '2770,100,90,100,40,2026-12-27,3;2771,400,390,400,4,2026-12-27,3;2772,900,900,900,50,2026-12-24,3' .. string.rep(';9,1,1,1,1,2026-12-27,3', 40000))
+open()
+note('Checking the price file'); has('Copper Ore > no price yet')
+drain(); for _ = 1, 15 do win().scripts.OnUpdate(win(), 0.1) end
+order('Copper Ore > sells for', '   Price file, Dec 27, 40 listed', 'Iron Ore', 'Dec 24, 50 listed. Not ranked: 4 days old', 'Tin Ore', 'Not ranked: only 4 listed')
+-- An own scan of the item takes its place at the next refresh; the file's other prices stay.
+ownScan('Alliance', 60, { { 2770, 9, 40, 90, 300 } })
+Everloot.Farm.Refresh(true)
+has('Copper Ore > sells for ' .. Everloot.Coins(285)); has('   Your scan, 1 min ago, 40 listed'); has('Iron Ore > sells for')
+""")
+lua = world()
+lua.execute(r"""
+priceFile('horde', '2026-12-28', '2770,100,90,100,40,2026-12-27,3')
+open(); drain(); Everloot.Farm.Refresh(true)
+note('No prices yet'); has('Copper Ore > no price yet')
+""")
+lua = world(api="UnitFactionGroup = function() return nil end\n")
+lua.execute("open(); note('has not said which auction house is yours'); has('Copper Ore > no price yet')")
+
+# --- The skill: the character's own, only where the game gives it.
+SKILLS = r"""
+GetProfessions = function() return 1, 2 end
+GetProfessionInfo = function(i) if i == 1 then return 'Mining', 1, 112, 150, 0, 0, 186, 5 end return 'Herbalism', 1, 40, 75, 0, 0, 182, 0 end
+"""
+lua = world(api=SKILLS)
+lua.execute(r"""
+open(); note('Your Mining 117, Herbalism 40.')
+press(win().view); note('Your Mining 117.')
+""")
+lua = world(api="GetProfessions = nil\n")
+lua.execute("open(); assert(not win().note.text:find('Your Mining'))")
+
+# --- Worked out when something changed, not every frame, and nothing while hidden. A name the game has not loaded yet is
+# asked for once and shown when it is there.
+lua = world(api="local tin = NAMES[2771]; NAMES[2771] = nil; function loaded() NAMES[2771] = tin end\n")
+lua.execute(r"""
+local S, builds = Everloot.FarmSuggest, 0
+local build = S.Build
+S.Build = function(...) builds = builds + 1; return build(...) end
+open()
+has('Item 2771 > '); assert(asked == 1, asked)
+local tick = win().scripts.OnUpdate
+loaded(); for _ = 1, 15 do tick(win(), 0.1) end
+has('Tin Ore > ')
+builds = 0
+for _ = 1, 300 do tick(win(), 0.1) end
+assert(builds == 0 and asked == 1, builds)
+ownScan('Alliance', 60, { { 2770, 9, 40, 90, 300 } }); for _ = 1, 110 do tick(win(), 0.1) end
+assert(builds == 1, builds)
+at(100, 100); gather(ORE, 'Copper Vein', 1731, 2770)
+assert(builds == 2, builds)
+open(); mapCalls = 0
+at(400, 100); gather(ORE, 'Copper Vein', 1731, 2770); local calls = mapCalls
+for _ = 1, 300 do tick(win(), 0.1) end
+assert(builds == 2 and mapCalls == calls, 'hidden, it does nothing')
+""")
+# A name that never comes is waited for a few seconds, not for ever.
+lua = world(api="NAMES = {}\n")
+lua.execute(r"""
+open()
+local draws, set = 0, win().note.SetText
+win().note.SetText = function(self, t) draws = draws + 1; self.text = t end
+local tick = win().scripts.OnUpdate
+for _ = 1, 600 do tick(win(), 0.1) end
+assert(draws <= 12, draws)
+""")
+
+# --- A failure stays in this list: the window says so, and the spots and the session go on.
+lua = world()
+lua.execute(r"""
+Everloot.OwnScan = function() error('broken') end
+open(); note('Suggested farms could not be read')
+press(win().mode); at(100, 100); gather(ORE, 'Copper Vein', 1731, 2770); has('Copper Vein')
+""")
+lua = world()
+lua.execute("Everloot.FarmSuggest = nil; open(); note('did not load'); at(100, 100); gather(ORE, 'Copper Vein', 1731, 2770); press(win().mode); has('Copper Vein')")
+
+print("suggested farms contract ok")
