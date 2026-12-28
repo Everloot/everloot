@@ -1,5 +1,5 @@
 import { AwsClient } from "aws4fetch";
-import { defaultEdgeStore, edgeGeneration, readEdgeFile, writeEdgeFile } from "@/lib/game-data-edge-cache";
+import { defaultEdgeStore, edgeGeneration, logGameDataRead, readEdgeFile, writeEdgeFile, type GameDataOutcome } from "@/lib/game-data-edge-cache";
 import type { EdgeCacheStore } from "@/lib/cf-edge-cache";
 import { z } from "zod";
 import { CLASSES } from "@/design/tokens";
@@ -321,6 +321,7 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
       const generation = edgeGeneration();
       let shared = await readEdgeFile(edge, bucket, path, generation);
       let brokenAt: number | undefined;
+      let outcome: GameDataOutcome = "SHARED";
       if (shared === "null") {
         const copy = brokenCopy(await readEdgeFile(edge, bucket, `${path}${BROKEN}`, generation));
         if (copy && Date.now() - copy.at < RETRY_MS) { shared = copy.text; brokenAt = copy.at; }
@@ -344,14 +345,19 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
             // The body as stored, so the shared copy is the same bytes; then read as before, with res.json().
             const text = await res.clone().text();
             value = parsed(await res.json());
+            outcome = value === PRIVATE_MALFORMED ? "MALFORMED" : "BUCKET";
             if (text && value !== PRIVATE_MALFORMED) await writeEdgeFile(edge, bucket, path, text, generation);
           } else {
             value = res.status === 404 ? null : PRIVATE_UNREACHABLE;
+            outcome = res.status === 404 ? "MISSING" : "FAILED";
           }
         } catch {
           value = PRIVATE_UNREACHABLE;
+          outcome = "FAILED";
         }
       }
+      // Only where a shared cache exists, so a build or a local run stays quiet.
+      if (edge) logGameDataRead(path, outcome);
       kept.set(key, brokenAt === undefined ? { at: Date.now(), value } : { at: brokenAt, value, distrusted: true });
       return value;
     })().finally(() => { if (reading.get(key) === read) reading.delete(key); });

@@ -1915,3 +1915,66 @@ test("#1833: a new corpus starts new lore copies; the log names each group", () 
   expect(edgePathClass("/players")).toBe("players");
   expect(edgePathClass("/players/opt-out")).toBe("private");
 });
+
+/* ---------- #1920: the /changes feed ---------- */
+
+test("#1920 AC-1: a repeated anonymous view of /changes is a HIT without calling the page", async () => {
+  for (const path of ["/changes", "/changes?show=hotfixes", "/changes?game=retail&region=eu&author=Kaivax&days=30&sort=title&page=2"]) {
+    const h = armoryHarness();
+    expect(hit(await h.get(path)), path).toBe(false);
+    expect(hit(await h.get(path)), path).toBe(true);
+    expect(h.seen, path).toHaveLength(1);
+    expect(h.lookups.hideRevision, path).not.toHaveBeenCalled();
+  }
+});
+
+test("#1920 AC-1: junk, order and the default view written out share one /changes key; other views do not", () => {
+  const same: [string, string[]][] = [
+    ["/changes", ["?utm_source=x&zz=1", "?show=all", "?show=nope", "?game=forever", "?game=nope", "?region=kr", "?days=31", "?author=%20", "?q=", "?q=%20", "?sort=-date", "?page=1", "?show=posts&show=builds"]],
+    ["/changes?show=hotfixes", ["?show=hotfixes&zz=1&utm_source=x", "?fbclid=1&show=hotfixes&game=forever&page=1"]],
+    ["/changes?show=posts&game=classic&region=us&days=7&sort=title&page=2", ["?page=2&sort=title&days=7&region=us&game=classic&show=posts", "?sort=title&zz=1&show=posts&page=2&region=us&days=7&game=classic"]],
+    ["/changes?author=Kaivax", ["?author=%20Kaivax%20"]],
+  ];
+  for (const [path, others] of same) for (const q of others) expect(listKey(`/changes${q}`), q).toBe(listKey(path));
+  const views = ["", "?show=posts", "?show=hotfixes", "?show=builds", "?game=classic", "?game=retail", "?game=all", "?region=us", "?region=eu", "?author=Kaivax", "?author=kaivax",
+    "?days=7", "?days=30", "?days=90", "?days=365", "?sort=date", "?sort=title", "?sort=-title", "?page=2", "?page=3"];
+  expect(new Set(views.map((v) => listKey(`/changes${v}`))).size).toBe(views.length);
+});
+
+test("#1920 AC-1, AC-2: the page is asked for the canonical query, the same one the key carries", async () => {
+  const h = armoryHarness();
+  await h.get("/changes?zz=1&page=2&sort=-date&show=hotfixes&utm_source=x");
+  const sent = new URL(h.seen[0].url);
+  expect(`${sent.pathname}${sent.search}`).toBe("/changes?show=hotfixes&page=2");
+});
+
+test("#1920 AC-1: a malformed sort or page, a text search and an in-app payload are never stored", async () => {
+  const rsc = { headers: { rsc: "1" } };
+  const cases: [string, RequestInit?][] = [["/changes?sort=nope"], ["/changes?page=abc"], ["/changes?page=-1"], ["/changes?q=onyxia"], ["/changes?q=onyxia&show=posts"], ["/changes?q=a&q=b"],
+    ["/changes?_rsc=1a2b"], ["/changes", rsc]];
+  for (const [path, init] of cases) {
+    const h = armoryHarness();
+    expect(hit(await h.get(path, init)), path).toBe(false);
+    expect(hit(await h.get(path, init)), path).toBe(false);
+    expect(h.seen, path).toHaveLength(2);
+  }
+});
+
+test("#1920 AC-1: a /changes answer that is not a 200 is not stored", async () => {
+  const store = fakeStore(), ctx = fakeContext();
+  let calls = 0;
+  const handler = async () => { calls++; return new Response("gone", { status: 404, headers: { "content-type": "text/html", "cdn-cache-control": "max-age=3600" } }); };
+  for (let i = 0; i < 2; i++) {
+    await cachedResponse(new Request(`${ARMORY}/changes?page=99`), VERSIONS, handler, store, ctx);
+    await Promise.all(ctx.waits);
+  }
+  expect(calls).toBe(2);
+});
+
+test("#1920: a feed drawn without its live posts is kept for the degraded minute, not its full lifetime", async () => {
+  const h = armoryHarness();
+  h.setBody(() => '<html><meta name="everloot-degraded" content="1"/>bundled posts only</html>');
+  await h.get("/changes");
+  const [copy] = [...h.store.entries.values()];
+  expect(copy.headers.get("cache-control")).toBe(`public, max-age=${DEGRADED_TTL}`);
+});

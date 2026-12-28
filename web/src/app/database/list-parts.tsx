@@ -8,7 +8,8 @@ import Badge from "@/components/ui/Badge";
 import type { Quality } from "@/components/ui/quality";
 import { pageMetadata } from "@/lib/seo";
 import { matchNames } from "@/lib/name-match";
-import { PER_PAGE, parsePer, perParam } from "@/lib/page-size";
+import { listHref, listQuery, one, sortParam, type ListQuery, type Search } from "@/lib/list-query";
+import { PER_PAGE, perParam } from "@/lib/page-size";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 
 // What the database lists share: their query strings, their indexing rule, their cells and their empty states
@@ -16,28 +17,13 @@ import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 // name (with its icon) and what kind of thing it is, then its key numbers, then where it is or comes from, then
 // its status (confirmed by players or found in the game files), and the id last.
 
-export type Search = Record<string, string | string[] | undefined>;
-
 /** "1 item", "3 items": a count with its noun, singular for one. */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 /** Rows on one page of a list when the address names no size (?per= picks another, lib/page-size.ts). */
 export { PER_PAGE };
-
-const one = (search: Search, k: string) => (typeof search[k] === "string" ? (search[k] as string) : undefined);
-
-/** A list's sort, page size and page, and its name box; null when a value is malformed (the page answers 404). */
-export interface ListQuery<K extends string> { q?: string; sort?: { key: K; desc: boolean }; per?: number; page: number }
-
-export function listQuery<K extends string>(search: Search, sorts: readonly K[]): ListQuery<K> | null {
-  const sort = one(search, "sort"), page = one(search, "page"), per = parsePer(one(search, "per"));
-  const sorted = sort === undefined ? undefined : /^(-?)([a-z]+)$/.exec(sort);
-  if (sort !== undefined && (!sorted || !(sorts as readonly string[]).includes(sorted[2]))) return null;
-  if (page !== undefined && !/^[1-9]\d{0,4}$/.test(page)) return null;
-  if (per === null) return null;
-  const q = one(search, "q")?.trim().slice(0, 60);
-  return { ...(q ? { q } : {}), ...(sorted ? { sort: { key: sorted[2] as K, desc: sorted[1] === "-" } } : {}), ...(per ? { per } : {}), page: page === undefined ? 1 : Number(page) };
-}
+/** How a list reads and writes its address (lib/list-query.ts, apart so the Worker's cache key can read it the same way). */
+export { listHref, listQuery, sortParam, type ListQuery, type Search };
 
 /** The last parameters of every list URL, in one order: the sort, the page size, the page. */
 export const pageParams = <K extends string>(q: Partial<ListQuery<K>>): [string, string | undefined][] => [
@@ -213,14 +199,6 @@ export const LEVEL_BRACKETS = [[1, 10], [11, 20], [21, 30], [31, 40], [41, 50], 
  * few rows above level 60 have a choice and the counts with the "Not recorded" note add up to the list.
  */
 export const COUNTED_LEVEL_BRACKETS = [...LEVEL_BRACKETS.map((b) => ({ ...b, label: `${b.min}–${b.max}` })), { min: 61, max: 999, label: "61+" }];
-
-/** A list URL with its parameters in the given order, empty ones left out. */
-export function listHref(path: string, params: [string, string | undefined][]): string {
-  const s = new URLSearchParams(params.filter((p): p is [string, string] => Boolean(p[1]))).toString().replace(/%2C/g, ",");
-  return s ? `${path}?${s}` : path;
-}
-
-export const sortParam = <K extends string>(sort?: { key: K; desc: boolean }) => (sort ? `${sort.desc ? "-" : ""}${sort.key}` : undefined);
 
 /** The sort a header link asks for: the default order (no parameter) when it is the list's default. */
 export function nextSort<K extends string>(key: string, dir: SortDirection, fallback: { key: K; desc: boolean }): { key: K; desc: boolean } | undefined {

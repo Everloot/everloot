@@ -73,3 +73,30 @@ export async function writeEdgeFile(store: EdgeCacheStore | null, bucket: string
 
 /** The generation a moment falls in: the same at every location. */
 export const edgeGeneration = (now: number = Date.now()) => Math.floor(now / (EDGE_TTL_SECONDS * 1000));
+
+/* ---------- Counting reads (#1920 AC-3) ---------- */
+
+/** How a read an isolate could not answer itself ended: from the location's shared copy, or by asking the bucket. */
+export type GameDataOutcome = "SHARED" | "BUCKET" | "MISSING" | "FAILED" | "MALFORMED";
+
+/** One read in this many is logged, so counting costs next to nothing on a page that reads a hundred shards. */
+export const READ_LOG_SAMPLE = 100;
+
+/** The kind of file a path names, from a fixed list: the line never carries a path, a build or a bucket name. */
+export function gameDataKind(path: string): string {
+  const parts = path.split("/");
+  const file = parts.pop() ?? "";
+  if (/^\d+\.json$/.test(file) && parts.pop() === "items") return "item-shard";
+  if (file === "items.json") return "item-index";
+  if (/^[a-z-]+-names\.json$/.test(file)) return "names";
+  if (file === "legacy-perk-effects.json") return "legacy-effects";
+  if (file === "coverage-expected.json") return "coverage";
+  return "other";
+}
+
+export const gameDataReadLine = (path: string, outcome: GameDataOutcome): string => `game-data ${outcome} ${gameDataKind(path)} 1/${READ_LOG_SAMPLE}`;
+
+/** Logs a sample of the reads, for a `wrangler tail` count per kind of file. `roll` is in [0, 1). */
+export function logGameDataRead(path: string, outcome: GameDataOutcome, roll: number = Math.random()): void {
+  if (roll * READ_LOG_SAMPLE < 1) console.log(gameDataReadLine(path, outcome));
+}

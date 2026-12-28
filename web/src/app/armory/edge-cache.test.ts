@@ -85,7 +85,7 @@ test("the cached Armory pages reach no request reader but the session module, an
   expect(callers(guild).filter((f) => f !== "components/guild-profile.tsx" && f !== "lib/character-links-store.ts")).toEqual([]);
 });
 
-// #1833 AC-5: the Worker drops credentials on the lore lists, /rankings and /players, so nothing those pages or the
+// #1833 AC-5, #1920 AC-4: the Worker drops credentials on the lore lists, /rankings, /players and /changes, so nothing those pages or the
 // layout around them reach may read the request. The one request reader any of them reaches is the session module, for its
 // service reads; a new caller of its session functions fails here and needs that decision made again.
 // lib/character-links-store.ts holds the link routes' session helpers too, so what is imported from it is held to the
@@ -93,7 +93,7 @@ test("the cached Armory pages reach no request reader but the session module, an
 test("the cached lists and the layout reach no request reader but the session module, and never ask it who is asking", () => {
   const app = join(__dirname, "..");
   for (const entry of [
-    ["lore", "browse", "[type]", "page.tsx"], ["rankings", "page.tsx"], ["rankings", "[slug]", "page.tsx"], ["players", "page.tsx"], ["layout.tsx"],
+    ["lore", "browse", "[type]", "page.tsx"], ["rankings", "page.tsx"], ["rankings", "[slug]", "page.tsx"], ["players", "page.tsx"], ["changes", "page.tsx"], ["layout.tsx"],
   ]) {
     const files = reachable(join(app, ...entry));
     expect(files.size, entry.join("/")).toBeGreaterThan(5);
