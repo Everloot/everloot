@@ -407,7 +407,7 @@ and nothing is sent. The last 50 finished sessions are kept in `EverlootDB.gph.s
 | `items` | `{ itemId, count, unit, source }` per item, most valuable first. `unit` is copper per item after the cut; `source` is `market`, `scan`, `vendor` or `none`. At most 200 items. |
 | `itemValue`, `total`, `perHour` | Copper. `total` is `itemValue` + `money.loot` + `money.quest`. |
 | `cut` | The auction cut taken from market and scan values: 0.05, or 0 when off. |
-| `byZone` | What the session measured in each zone, by zone name: `{ seconds, loot, quest, items = { [itemId] = count }, total }`, `total` valued with the units in `items`. Only in sessions started with the farm helper on, from the version that added it. |
+| `byZone` | What the session measured in each zone, by zone name: `{ seconds, loot, quest, items = { [itemId] = count }, total }`, `total` valued with the units in `items`. Empty when the farm helper was off; missing in sessions started before the version that added it. |
 | `realmId` | The realm's server id, when the game gave one. Comes with `byZone`. |
 
 The farm helper (`/everloot gph farm`) is a small window with the same session, one button to start or stop it, and
@@ -433,7 +433,7 @@ or herb sells for on your own auction house, and the zones where it is found. Sh
   `python scripts/build-gather-zones.py <mining.html> <herbalism.html>`; it stops when a page does not read as expected.
 
 **Your zones** is your own gold per hour in each zone, best first, with the time each number rests on.
-- It reads your finished sessions on this realm only, all your characters together, at the values each session was saved
+- It reads your finished sessions that are known to be from this realm, all your characters together, at the values each session was saved
   with. The same number stands below a zone in Suggested farms when you have measured it, and nothing does when you
   have not.
 - A session measures time, items and money in the zone they came from. Pauses count for no zone, and vendor sales are

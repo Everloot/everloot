@@ -412,7 +412,10 @@ function O.Set(row, on)
     EverlootDB.toggles[row.key] = on
     if row.key == "gold" and not on and E.Wealth then E.Wealth.Withdraw() end
     if row.key == "worldpvp" and not on and E.WorldPvP then E.WorldPvP.Withdraw() end
-    if row.key == "farm" and not on and E.Farm then E.Farm.Hide() end
+    if row.key == "farm" then
+      if not on and E.Farm then E.Farm.Hide() end
+      if E.Gph then E.Gph.FollowSwitch() end
+    end
   end
   O.changed = O.changed or not row.live
   O.Refresh()
@@ -1118,6 +1121,7 @@ function O.ApplySetup(name)
     -- Gold off deletes the lifetime statistics, as the switch says, whichever way it was turned off.
     if key == "gold" and not value and E.Wealth then E.Wealth.Withdraw() end
   end
+  if E.Gph then E.Gph.FollowSwitch() end
   local live = {}
   for _, row in ipairs(O.ROWS) do live[row.key] = row.live end
   for key, value in pairs(set.fields) do

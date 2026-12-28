@@ -194,7 +194,7 @@ end
 -- Follows the player's zone while the session runs, so that time, items and money go to the zone they came from. It is
 -- also asked before each loot, for a border the game has not announced yet. While the farm helper is switched off, the
 -- zone has no name or the session has its MAX_ZONES, nothing is measured, neither time nor gold. A session without
--- `byZone` (started by an older version, or with the helper off) is not measured at all.
+-- `byZone` was started by an older version and is not measured at all.
 local function followZone(s)
   if not s or not s.runningSince then return end
   addZone(s)
@@ -212,9 +212,16 @@ local function followZone(s)
   measured, measuredSince = zone, time()
 end
 
+--- The farm helper was switched on or off: the time in the zone ends at the switch, or starts there.
+function G.FollowSwitch()
+  local s = current()
+  if s then followZone(s) end
+end
+
 local function newSession()
   local name = UnitName and E.Readable(UnitName("player"))
   local realm = E.CurrentRealm()
+  local _, realmId = E.RealmIdentity()
   ownerKey = E.CharacterKey()
   local s = {
     v = 1,
@@ -226,11 +233,9 @@ local function newSession()
     counts = {}, distinct = 0,
     money = { loot = 0, quest = 0, vendor = 0 },
     zones = {},
+    -- Always there, also with the helper off: empty means that nothing was measured, missing means an older version.
+    byZone = {}, realmId = realmId,
   }
-  if E:IsEnabled("farm") then
-    local _, realmId = E.RealmIdentity()
-    s.byZone, s.realmId = {}, realmId
-  end
   measured, measuredSince = nil, nil
   followZone(s)
   return s
@@ -361,10 +366,10 @@ local function finish()
 end
 
 -- Whether a saved session was on the realm the player is on now: by server id where both are known, else by name. One
--- that never knew its realm counts, so a session is only left out when it is known to be another realm's.
+-- that cannot be matched, because it or the game gives no realm, does not count.
 local function onThisRealm(session, realm, realmId)
   if session.realmId and realmId then return session.realmId == realmId end
-  return not session.realm or not realm or session.realm == realm
+  return realm ~= nil and session.realm == realm
 end
 
 --- The player's own gold per hour in each zone, from the finished sessions on this realm only: a list of { zone,

@@ -602,6 +602,7 @@ function old(zones, seconds, total, more)
   EverlootDB.gph = EverlootDB.gph or {}
   EverlootDB.gph.sessions = EverlootDB.gph.sessions or {}
   table.insert(EverlootDB.gph.sessions, s)
+  return s
 end
 """
 lua = world(api=ZONE)
@@ -641,6 +642,7 @@ old({ 'Redridge Mountains' }, 599, 90000)
 old({}, 3600, 800000)
 old({ 'Stranglethorn Vale' }, 3600, 700000, { realm = 'Another Realm' })
 old({ 'Tanaris' }, 3600, 700000, { realmId = 1 })
+old({ 'Tanaris' }, 3600, 700000).realm = nil
 old({ 'Tanaris' }, 3600, 700000, { byZone = {} })
 old({ 'Tanaris' }, 3600, 700000, { byZone = { Tanaris = 5, [3] = { seconds = 9, total = 9 }, Winterspring = { seconds = 'x' } } })
 local before = dump(EverlootDB.gph)
@@ -697,7 +699,7 @@ s = EverlootDB.gph.sessions[3]
 assert(s.byZone['Elwynn Forest'].seconds == 700 and not next(s.byZone['Elwynn Forest'].items) and s.seconds == 1400 and s.total == 20)
 gph('start'); loot(2589); now = now + 700; gph('stop')
 s = EverlootDB.gph.sessions[4]
-assert(s.byZone == nil and s.realmId == nil and s.total == 10, 'helper off: the session as it always was')
+assert(next(s.byZone) == nil and s.total == 10, 'helper off: nothing per zone')
 EverlootDB.toggles.farm = true
 gph('start')
 for i = 1, Everloot.Gph.MAX_ZONES + 3 do travel('Zone ' .. i); now = now + 10 end
@@ -713,6 +715,71 @@ lua.execute(r"""
 gph('start'); now = now + 50; gph('stop')
 local s = EverlootDB.gph.sessions[6]
 assert(s.byZone['Zone 1'].seconds == s.seconds and s.seconds == 50, s.byZone['Zone 1'].seconds .. ' ' .. s.seconds)
+""")
+
+# A session measured nothing with the helper off: it is not taken for an older session, and it stays in the history.
+SWITCH = ZONE + r"""
+function switch(on)
+  for _, row in ipairs(Everloot.Options.ROWS) do if row.key == 'farm' then return Everloot.Options.Set(row, on) end end
+  error('no farm switch')
+end
+"""
+lua = world(api=SWITCH)
+lua.execute(r"""
+switch(false)
+gph('start'); coins(100); now = now + 700; gph('stop')
+local s = EverlootDB.gph.sessions[1]
+assert(s.total == 100 and s.seconds == 700 and s.perHour == 514 and #s.zones == 1, 'the history keeps it whole')
+switch(true)
+assert(rates() == '', rates())
+old({ 'Westfall' }, 3600, 1000)
+assert(rates() == 'Westfall=1000/3600', 'an older session in one zone still counts')
+-- The live switch ends the time in the zone, and starts it again.
+EverlootDB.gph.sessions = {}
+gph('start'); coins(100); now = now + 600
+switch(false); now = now + 600; gph('stop')
+s = EverlootDB.gph.sessions[1]
+assert(rates() == 'Elwynn Forest=600/600' and s.seconds == 1200 and s.total == 100 and s.perHour == 300, rates())
+EverlootDB.gph.sessions = {}; switch(true)
+gph('start'); coins(100); now = now + 600
+switch(false); coins(40); loot(2589); travel('Westfall'); now = now + 600
+switch(true); now = now + 300; coins(20); gph('stop')
+s = EverlootDB.gph.sessions[1]
+assert(rates() == 'Elwynn Forest=600/600 Westfall=240/300?', rates())
+assert(s.seconds == 1500 and s.total == 170, s.seconds .. ' ' .. s.total)
+-- Switched while paused: no zone gets the pause, and going on measures again.
+EverlootDB.gph.sessions = {}
+gph('start'); coins(60); now = now + 600; gph('pause'); now = now + 50; switch(false); now = now + 50; switch(true); now = now + 50
+gph('start'); now = now + 600; gph('stop')
+assert(rates() == 'Westfall=180/1200', rates())
+-- The first-run answer that only collects data switches the helper off too.
+EverlootDB.gph.sessions = {}
+gph('start'); coins(60); now = now + 600; Everloot.Options.ApplySetup('collect'); now = now + 600; gph('stop')
+assert(rates() == 'Westfall=360/600', rates())
+switch(true)
+-- Logged out while off.
+EverlootDB.gph.sessions = {}
+gph('start'); coins(100); now = now + 600; switch(false); now = now + 600
+""")
+lua = again(lua, 60, "zone = 'Westfall'\n" + SWITCH)
+lua.execute(r"""
+now = now + 600; gph('stop')
+assert(rates() == 'Westfall=600/600' and EverlootDB.gph.sessions[1].seconds == 1800, rates())
+""")
+
+# The realm's name is hidden and was never seen: only a session with this realm's id is known to be from here.
+lua = world(api=ZONE)
+lua.execute(r"""
+local _, id = Everloot.RealmIdentity()
+assert(id, 'the server id is known')
+old({ 'Elwynn Forest' }, 3600, 1000, { realmId = id })
+old({ 'Westfall' }, 3600, 900000, { realm = 'Another Realm' })
+old({ 'Tanaris' }, 3600, 900000, { realmId = 1 })
+old({ 'Duskwood' }, 3600, 900000).realm = nil
+GetRealmName = function() return '' end; GetNormalizedRealmName = GetRealmName; EverlootDB.realmNames = nil
+assert(Everloot.RealmIdentity() == nil, 'the name is hidden')
+assert(rates() == 'Elwynn Forest=1000/3600', rates())
+assert(#EverlootDB.gph.sessions == 4)
 """)
 
 # --- The recorded rows are the same with the helper on, off or failing, and when the store is full.

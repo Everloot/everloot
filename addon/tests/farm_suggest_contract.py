@@ -557,9 +557,10 @@ lua = world()
 lua.execute(r"""
 open()
 hasNot('you made')
+local realm = Everloot.RealmIdentity()
 EverlootDB.gph = { sessions = {
-  { v = 1, zones = { 'Durotar' }, zone = 'Durotar', seconds = 3900, total = 65000, perHour = 60000 },
-  { v = 1, zones = { 'Hillsbrad Foothills', 'The Barrens' }, zone = 'The Barrens', seconds = 3600, total = 990000, perHour = 990000 },
+  { v = 1, realm = realm, zones = { 'Durotar' }, zone = 'Durotar', seconds = 3900, total = 65000, perHour = 60000 },
+  { v = 1, realm = realm, zones = { 'Hillsbrad Foothills', 'The Barrens' }, zone = 'The Barrens', seconds = 3600, total = 990000, perHour = 990000 },
 } }
 Everloot.Farm.Refresh(true)
 order('Copper Ore', '   Durotar: reported by 5 installs >', '      Durotar: you made ' .. Everloot.Coins(60000) .. ' / hour over 1:05:00')
