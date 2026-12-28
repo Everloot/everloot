@@ -243,8 +243,9 @@ price is unpriced, never zero, and so is any total or profit that needs it. An u
   with a missing or old price, an unknown result or a cooldown that is not confirmed shows its reason and is never the
   best stop, nor is anything after it. Prices here are Everloot's own scans and community prices, plus merchant prices
   this character saw; other addons' prices carry no date, so they are not used. Conversions that are not a recipe are
-  not included. With Enchanting, a crafted item can also show an average disenchant value, kept apart. Nothing is
-  saved.
+  not included. A weapon or armor, or an item whose class the client does not give, gets no auction, vendor or
+  disenchant value here: one item ID can have several versions, and neither a saved price nor a saved recipe says
+  which one it means. While a craft makes or uses one, no best stop is named. Nothing is saved.
 - **Trainers.** A trainer recipe's hover, and **Ranks and trainers**, show its estimated profit and how many crafts
   repay the training cost, only with the recipe's exact spell ID, a complete schematic and a positive profit.
 - **Prices from other addons.** Auctionator or TSM can be chosen as the auction price source, with an explicit

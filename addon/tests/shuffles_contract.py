@@ -33,15 +33,20 @@ C_Container = {
     return b and { itemID = b[1], stackCount = b[2], isBound = b[3] } or nil
   end,
 }
-vendor, gear, unloaded = {}, {}, {}
+vendor, gear, unloaded, classless = {}, {}, {}, {}
 names = {}
 local function info(id)
   if unloaded[id] then return nil end
   local g = gear[id]
-  return names[id] or ('Item ' .. id), 'item:' .. id, 2, g or 1, 1, '', '', 1, '', 1, vendor[id] or 0, g and 4 or 7
+  return names[id] or ('Item ' .. id), 'item:' .. id, 2, type(g) == 'number' and g or 20, 1, '', '', 1, '', 1, vendor[id] or 0, g and (g == 'weapon' and 2 or 4) or 7
 end
 GetItemInfo = info
-C_Item = { GetItemInfo = info, GetItemNameByID = function(id) return names[id] end }
+-- As in the client: the class answers without the item being loaded. classless[id] is an item it gives none for.
+local function instant(id)
+  if classless[id] then return nil end
+  return id, '', '', '', 1, gear[id] and (gear[id] == 'weapon' and 2 or 4) or 7
+end
+C_Item = { GetItemInfo = info, GetItemInfoInstant = instant, GetItemNameByID = function(id) return names[id] end }
 """
 
 
@@ -280,46 +285,107 @@ recipe(14, { 4, 1 }, 3); limited[14] = { ms = 1000, category = 5 }; reads[14] = 
 eq(step(S.Walk(1), 14).crafts, 3)
 """)
 
-# --- Disenchanting: only a crafted item, last, apart from the best stop ------------------------------------------------
+# --- A crafted weapon or armor: one item ID, several versions, so no price of that ID is its own --------------------------
+# The real price rule, with a scan row and a shared price for the ID.
+PRICED = r"""
+now = 1792497600 -- 2026-10-20 12:00 UTC
+date = function(format, at) return os.date(format, at or now) end
+E.Disenchant.Price = realPrice
+local function row(id, unit) return { id, 9, 99, unit, unit } end
+EverlootDB.records.auction_snapshot = { { scanId = 'mine', realm = 'Forever', house = 'Alliance', part = 1, parts = 1,
+  capturedAt = '2026-10-20T11:00:00Z', items = { row(1, 10), row(2, 900), row(3, 30), row(50, 100) } } }
+EverlootDB.houseScans = { Forever = { Alliance = { scanId = 'mine', at = now - 3600 } } }
+local shared = '1,10,10,10,50,2026-10-20,3;2,900,900,900,50,2026-10-20,3;3,30,30,30,50,2026-10-20,3;4,40,40,40,50,2026-10-20,3;5,900,900,900,50,2026-10-20,3'
+EverlootPricesDB = { realms = { ['forever|alliance'] = { data = shared, sum = E.Adler32(shared), dataAsOf = '2026-10-20' } } }
+E:ResetPrices()
+E.Disenchant.Yields = function() return { { id = 50, hit = 10, n = 10, mean = 1.5, min = 1, max = 3 } }, { status = 'ready' } end
+GetProfessions = function() return 1 end
+GetProfessionInfo = function() return 'Enchanting', 'icon', 10, 75, 0, 0, 333 end
+bags = { { 1, 10, false } }
+recipe(11, { 1, 1 }, 2); recipe(12, { 1, 1 }, 3)
+SCAN, SHARED = E.Disenchant.Price('Forever', 2), E.Disenchant.Price('Forever', 5)
+eq(SCAN, 900, 'the ID has a scan price'); eq(SHARED, 900, 'and an ID without a scan row has a shared one')
+NOPRICE = 'No auction price for weapons and armor'
+UNSETTLED = 'A weapon or armor, or an item that may be one, has no auction price here'
+"""
+case(PRICED + r"""
+for _, item in ipairs({ 2, 5 }) do -- a scan price and a shared one; then a shared one alone
+  for _, kind in ipairs({ 20, 'weapon' }) do
+    EverlootDB.craftingKnown[KEY][197].recipes[11].itemId = item
+    gear = { [item] = kind }; vendor[item] = 700
+    local w = S.Walk(1)
+    local made, cloth = step(w, 11), step(w, 12)
+    eq(made.sale, nil, 'no price of the ID is used'); eq(made.gain, nil, 'and no profit rests on it')
+    eq(made.why, 'Item ' .. item .. ': ' .. NOPRICE); eq(made.gear, true); eq(made.made, 10, 'the counts stay')
+    eq(cloth.gain, 285 - 95, 'a craft that is not gear keeps its price'); eq(cloth.sale.net, 285); eq(cloth.gear, nil)
+    eq(w.best, nil, 'the gear could be better'); eq(w.unsettled, UNSETTLED)
+    for _, label in ipairs(w.labels) do assert(label:find('2026-10-20', 1, true)) end
+  end
+end
+-- Nor is another stop, or selling now, called the best on the page, and no value of the base item is given.
+E.ShufflesView.Open()
+local f = EverlootShuffles
+f.rows[1].scripts.OnClick(f.rows[1])
+assert(f.head.text:find('Best stop: unknown. ' .. UNSETTLED, 1, true), f.head.text)
+eq(f.rows[1].gain.text, '+1s 90c'); eq(f.rows[2].gain.text, 'Unknown')
+assert(f.rows[2].sub.text:find('Item 5: ' .. NOPRICE, 1, true), f.rows[2].sub.text)
+assert(not f.detail.text:find('several versions', 1, true), 'said only where it applies')
+f.rows[2].scripts.OnClick(f.rows[2])
+assert(f.detail.text:find('No gain shown: Item 5: ' .. NOPRICE, 1, true), f.detail.text)
+assert(f.detail.text:find('listed in several versions', 1, true) and f.detail.text:find('disenchants into are not shown', 1, true))
+assert(not f.detail.text:find('Selling 10', 1, true) and not f.detail.text:find('70s', 1, true), f.detail.text)
+-- With no other craft listed, selling now is not called the best either.
+EverlootDB.craftingKnown[KEY][197].recipes[12] = nil; f.refresh.scripts.OnClick()
+assert(f.head.text:find('Best stop: unknown', 1, true) and not f.head.text:find('Best stop: Sell now', 1, true), f.head.text)
+""")
+# An item the client gives no class for counts as gear.
+case(PRICED + r"""
+classless[2] = true
+local w = S.Walk(1)
+eq(step(w, 11).why, 'Item 2: No auction price: it may be a weapon or armor'); eq(step(w, 11).gain, nil); eq(step(w, 11).sale, nil)
+eq(w.best, nil); eq(w.unsettled, UNSETTLED)
+classless[2] = nil
+w = S.Walk(1)
+eq(w.unsettled, nil); eq(w.best.recipeId, 11, 'its class is known and it is not gear'); eq(w.best.gain, 8550 - 95)
+""")
+# Gear as the held material, as an extra material, and in the middle of a path.
+case(PRICED + r"""
+gear[2] = 20; vendor[2] = 700
+bags = { { 2, 10, false } }
+recipe(13, { 2, 1 }, 3)
+local w = S.Walk(2)
+eq(w.now, nil); eq(w.nowWhy, NOPRICE); eq(w.nowVendor, nil, 'a vendor pays by version too'); eq(w.best, nil)
+eq(step(w, 13).gain, nil); assert(step(w, 13).why:find('Selling now has no value', 1, true))
+-- Path: 1 > 2 (gear) > 3. Nothing after the gear has a figure, and the other way to 3 is not called the best.
+bags = { { 1, 10, false } }
+w = S.Walk(1)
+eq(step(w, 13).gain, nil); assert(step(w, 13).why:find('earlier craft', 1, true)); eq(step(w, 12).gain, 190); eq(w.best, nil)
+-- An extra material: no auction cost. A merchant price is a real cost, but the auction house could be cheaper.
+EverlootDB.craftingKnown[KEY][197].recipes[11] = nil; recipe(14, { 1, 1, 2, 1 }, 4)
+w = S.Walk(1)
+eq(step(w, 14).extras[1].cost, nil); eq(step(w, 14).extras[1].why, NOPRICE); eq(step(w, 14).gain, nil)
+eq(w.best, nil); eq(w.unsettled, UNSETTLED)
+unitEvidence({ [2] = 3 })
+w = S.Walk(1)
+eq(step(w, 14).extras[1].cost, 30); eq(step(w, 14).gain, 380 - 30 - 95); eq(w.best, nil); eq(w.unsettled, UNSETTLED)
+""")
+# A gear step hides the best stop behind a step without a price as well; one that cannot be crafted now does not.
 case(r"""
 bags = { { 1, 10, false } }
-prices.Alliance = { [1] = 10, [2] = 30, [50] = 100 }
-gear[2] = 20
-recipe(11, { 1, 1 }, 2)
-local D, status = E.Disenchant, 'ready'
-yields = { { id = 50, hit = 10, n = 10, mean = 1.5, min = 1, max = 3 } }
-local band = D.Band(2, D.Item(2)); assert(band)
-D.Yields = function(b) return b == band and yields or nil, { status = status } end
-eq(S.Walk(1).steps[1].disenchant, nil, 'this character has no Enchanting')
-GetProfessions = function() return 1, 2 end
-GetProfessionInfo = function(i) return i == 2 and 'Enchanting' or 'Mining', 'icon', 10, 75, 0, 0, i == 2 and 333 or 186 end
-local w = S.Walk(1)
-local d = w.steps[1].disenchant
-eq(d.prices, 'your scan 2026-10-30')
-yields = { { id = 50, hit = 10, n = 10, mean = 1.5, min = 1, max = 3 }, { id = 51, mean = 1 }, { id = 52, mean = 1 } }
-prices.Alliance[51] = { 10, true, 'community 2026-10-29 (file 2026-10-30)' }; prices.Alliance[52] = 10
-eq(S.Walk(1).steps[1].disenchant.prices, 'community 2026-10-29 (file 2026-10-30), your scan 2026-10-30', 'every source and day, once')
-prices.Alliance[51] = { 10, false, 'community 2026-10-01 (file 2026-10-30)' }
-eq(S.Walk(1).steps[1].disenchant.why, 'A material from it has an old or uncertain price: community 2026-10-01 (file 2026-10-30), your scan 2026-10-30')
-prices.Alliance[51] = nil
-local file = E.PriceFile
-E.PriceFile = function() return { status = 'verifying' } end
-eq(S.Walk(1).steps[1].disenchant.why, 'Price data is still being checked'); E.PriceFile = file
-yields = { yields[1] }
-eq(d.value, math.floor(1500 * .95)); eq(d.gain, 1425 - 95)
-eq(w.best.gain, 285 - 95, 'the average is never the best stop')
-prices.Alliance[2] = 5
-eq(S.Walk(1).best, nil); assert(S.Walk(1).steps[1].disenchant.gain > 0)
-prices.Alliance[50] = { 100, false, 'old' }
-assert(S.Walk(1).steps[1].disenchant.why:find('old or uncertain')); eq(S.Walk(1).steps[1].disenchant.gain, nil)
-prices.Alliance[50] = nil
-assert(S.Walk(1).steps[1].disenchant.why:find('no price'))
-prices.Alliance[50] = 100; prices.Alliance[2] = nil
-eq(S.Walk(1).steps[1].disenchant.gain, nil, 'nothing after a blank step has a figure')
-yields = nil
-eq(S.Walk(1).steps[1].disenchant, nil, 'no yields, no figure')
-gear[2] = nil
-eq(S.Walk(1).steps[1].disenchant, nil)
+prices.Alliance = { [1] = 10, [3] = 30, [4] = 900 }
+gear[4] = 20
+recipe(11, { 1, 1 }, 2); recipe(12, { 1, 1 }, 3); recipe(13, { 2, 1 }, 4)
+eq(S.Walk(1).best, nil); eq(S.Walk(1).unsettled, 'A weapon or armor, or an item that may be one, has no auction price here')
+open[13] = nil
+eq(S.Walk(1).best.recipeId, 12); eq(S.Walk(1).unsettled, nil)
+open[13] = true; EverlootDB.craftingKnown[KEY][197].recipes[13].reagents[1].count = 11
+eq(S.Walk(1).best.recipeId, 12)
+-- The reason that stays is the one given, not the one that goes away.
+EverlootDB.craftingKnown[KEY][197].recipes[13].reagents[1].count = 1; unloaded[3] = true
+eq(S.Walk(1).best, nil); assert(S.Walk(1).unsettled:find('weapon or armor', 1, true))
+-- Without a house the reason is the same.
+house = nil
+assert(step(S.Walk(1), 13).gear)
 """)
 
 # --- A vendor that pays more, two houses, unknown binding and unreadable bags -----------------------------------------
@@ -512,7 +578,7 @@ walked = 0; now = 9000000; f.scripts.OnUpdate(f, 1.1); eq(walked, 1); now = now 
 now = now + 1; f.scripts.OnUpdate(f, 1.1); eq(walked, 2)
 """)
 
-# --- Pages, the disenchant line, and a large recipe book -----------------------------------------------------------------
+# --- Pages, a result with a range, and a large recipe book -----------------------------------------------------------------
 case(r"""
 bags = { { 1, 1000, false } }
 prices.Alliance = { [1] = 1 }
@@ -527,16 +593,11 @@ f.back.scripts.OnClick(); assert(not f.back.shown); eq(f.prev.on, false); eq(f.p
 """)
 case(r"""
 bags = { { 1, 10, false } }
-prices.Alliance = { [1] = 10, [2] = 30, [50] = 100 }
-gear[2] = 20
+prices.Alliance = { [1] = 10, [2] = 30 }
 recipe(11, { 1, 1 }, 2, 1, 2)
-E.Disenchant.Yields = function() return { { id = 50, hit = 10, n = 10, mean = 1.5, min = 1, max = 3 } }, { status = 'ready' } end
-GetProfessions = function() return 2 end
-GetProfessionInfo = function() return 'Enchanting', 'icon', 10, 75, 0, 0, 333 end
 E.ShufflesView.Open()
 local f = EverlootShuffles
 f.rows[1].scripts.OnClick(f.rows[1])
-assert(f.detail.text:find('Average, not guaranteed; skill needed is not checked. Prices: your scan 2026-10-30', 1, true), f.detail.text)
 assert(f.rows[1].sub.text:find('makes 10 to 20, 10 counted', 1, true), f.rows[1].sub.text)
 assert(f.head.text:find('Best stop: Item 2, +1s 90c', 1, true), f.head.text)
 """)

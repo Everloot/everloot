@@ -6,7 +6,8 @@
 --   auction     Disenchant.Price: this house only, with the addon's age and thin market rule
 --   merchants   Context:Quote, a unit price this character saw; Context:VendorSell, what a vendor pays
 --   the cut     Context.cut, this house's
---   disenchants Disenchant.Band, Yields and Value, only as a last step and never the best stop
+--   gear        Disenchant.CanBeGear: a weapon or armor has several versions under one item ID. Prices are kept by item ID
+--               and a saved recipe names only the item ID, so its auction, vendor and disenchant values all stay blank
 -- Everything is worked out when asked and nothing is saved, uploaded, crafted, bought, sold or moved.
 local E = Everloot
 local S = {}
@@ -14,7 +15,6 @@ E.Shuffles = S
 
 S.MAX_CRAFTS = 4    -- the longest path, in different recipes
 S.MAX_STEPS = 300   -- the most steps listed for one material; the page says when this or the path length cut it short
-local ENCHANTING = 333 -- the skill line the profession book gives for Enchanting
 
 local function whole(n) return type(n) == "number" and n >= 1 and n <= 9007199254740991 and n == math.floor(n) end
 
@@ -69,12 +69,20 @@ end
 local LOADING = "The vendor value is still loading"
 local CHECKING = "Price data is still being checked"
 
--- The auction price of one unit here: { unit, label } or { why, label? } when it is missing or not current.
+-- A weapon or armor, or an item whose class the client does not give: no price by item ID is known to be its own.
+local GEAR = "No auction price for weapons and armor"
+local MAYBE_GEAR = "No auction price: it may be a weapon or armor"
+local GEAR_STEP = "A weapon or armor, or an item that may be one, has no auction price here"
+
+-- The auction price of one unit here: { unit, label } or { why, label?, gear? } when it is missing, not current or not
+-- known to belong to this version of the item.
 local function auction(view, id)
   local p = view.prices[id]
   if p then return p end
   p = {}
   view.prices[id] = p
+  local gear, class = E.Disenchant.CanBeGear(id)
+  if gear then p.gear, p.why = true, class and GEAR or MAYBE_GEAR; return p end
   if not view.house then p.why = "This auction house is not known"; return p end
   local unit, fresh, label = E.Disenchant.Price(view.realm, id)
   p.label = label
@@ -88,9 +96,11 @@ local function auction(view, id)
 end
 
 -- What `count` units bring: the higher of the auction after this house's cut and a vendor. Nil and the reason while the
--- auction price is missing or not current, even when a vendor buys the item, and while the vendor value still loads.
+-- auction price is missing or not current, even when a vendor buys the item, and while the vendor value still loads. What
+-- a vendor pays for a weapon or armor depends on its version too, so that is not given either.
 local function sale(view, id, count)
   local price = auction(view, id)
+  if price.gear then return nil, price.why end
   local vendorUnit, pending = view.context:VendorSell(id)
   if pending then view.pending = true end
   local vendor = vendorUnit and vendorUnit * count or nil
@@ -154,64 +164,15 @@ function S.Materials()
   return out, nil, view
 end
 
--- Whether this character has Enchanting, from the profession book: true, false, or nil when it cannot be read.
-local function hasEnchanting()
-  if type(GetProfessions) ~= "function" or type(GetProfessionInfo) ~= "function" then return nil end
-  local slots = { pcall(GetProfessions) }
-  if not slots[1] then return nil end
-  for i = 2, 8 do
-    local index = E.Readable(slots[i])
-    if index then
-      local ok, _, _, _, _, _, _, line = pcall(GetProfessionInfo, index)
-      if ok and E.Readable(line) == ENCHANTING then return true end
-    end
-  end
-  return false
-end
-
--- Disenchanting everything a step makes: { gain, value, prices } or { why }, where prices says which sources and days the
--- figure rests on. Nil when the present yields do not cover the item.
-local function disenchant(view, step)
-  local D = E.Disenchant
-  local band = D.Band(step.itemId)
-  if not band then
-    if not D.Item(step.itemId) then view.pending = true end
-    return nil
-  end
-  local rows, file = D.Yields(band)
-  if file and file.status == "verifying" then view.waiting = true end
-  if not rows or #rows == 0 then return nil end
-  local out = { materials = rows }
-  if step.why then out.why = step.why; return out end
-  local units, labels, checking = {}, {}, false
-  for _, r in ipairs(rows) do
-    units[r.id] = r.mean * step.made
-    local price = auction(view, r.id)
-    local label = price.label
-    checking = checking or price.why == CHECKING
-    if label and not labels[label] then labels[label] = true; labels[#labels + 1] = label end
-  end
-  table.sort(labels)
-  out.prices = table.concat(labels, ", ")
-  local gross, missing, fresh = D.Value(view.realm, units)
-  if checking then out.why = CHECKING
-  elseif missing then out.why = "A material from it has no price at this house"
-  elseif not fresh then out.why = "A material from it has an old or uncertain price: " .. out.prices
-  else
-    out.value = math.floor(gross * (100 - view.cut) / 100)
-    out.gain = out.value + step.leftoverValue - step.extraCost - view.now.best
-  end
-  return out
-end
-
 --- Every craft reachable from the unbound units of one held material. Nil and the reason when nothing can be said.
 ---   { id, name, count, now = { net, vendor?, best, buyer, label } or nil, nowWhy, nowVendor, cut, house, labels,
 ---     steps, best, unsettled, incomplete, unclear, stopped, pending, waiting }
 --- Each step: { path = { step, ... }, recipe, recipeId, itemId, item, crafts, made, most, used, from, leftover,
 ---   extras = { { id, name, count, held, unit?, cost?, label?, why? } }, extraCost, leftoverValue, sale, gain, why?,
----   disenchant? }. leftoverValue and extraCost are the whole path's. A step with `why` has no gain, nor has any step
+---   gear? }. leftoverValue and extraCost are the whole path's. A step with `why` has no gain, nor has any step
 ---   after it. best is the step with the highest gain above zero; nil means selling now, when `now` is known. unsettled is
----   the reason there is no best yet: a figure that still loads could change which one it is.
+---   the reason none is named: a figure that still loads, or a craft that makes or uses a weapon or armor, could change
+---   which one it is. gear is set on a step that makes one.
 function S.Walk(id)
   local held, reason = bags()
   if not held then return nil, reason end
@@ -225,9 +186,9 @@ function S.Walk(id)
     view.now, out.nowWhy = nil, "The game does not say whether these are bound"
   end
   out.now = view.now
-  local enchanting = hasEnchanting()
 
   -- Breadth first, so a limit drops the longest paths. A node is what a path holds: its item, units and running totals.
+  local gearStep = false
   local queue, head = { { itemId = id, units = mine.free, depth = 0, leftoverValue = 0, extraCost = 0, visited = { [id] = true },
     used = {}, path = {}, why = not view.now and ("Selling now has no value to compare: " .. out.nowWhy) or nil } }, 1
   while queue[head] do
@@ -264,6 +225,8 @@ function S.Walk(id)
           for _, itemId in ipairs(r.order) do
             if itemId ~= node.itemId then
               local price, count = cost(view, itemId), r.counts[itemId] * crafts
+              -- Even with a merchant price: the auction house could be cheaper.
+              gearStep = gearStep or auction(view, itemId).gear or false
               local extra = { id = itemId, name = S.Name(view, itemId), count = count, unit = price.unit, label = price.label,
                 why = price.why, held = held[itemId] and held[itemId].count or 0 }
               if price.unit then
@@ -284,12 +247,13 @@ function S.Walk(id)
             step.made, step.most = crafts * r.minimum, crafts * r.maximum
             local sold, why = sale(view, r.itemId, step.made)
             step.sale = sold
+            step.gear = auction(view, r.itemId).gear
+            gearStep = gearStep or step.gear or false
             if not sold then
               if not step.why and (why == LOADING or why == CHECKING) then out.unsettled = why end
               step.why = step.why or (step.item .. ": " .. why)
             end
             if not step.why then step.gain = sold.best + step.leftoverValue - step.extraCost - view.now.best end
-            if enchanting then step.disenchant = disenchant(view, step) end
           end
         end
         if step.gain and step.gain > 0 and (not out.best or step.gain > out.best.gain) then out.best = step end
@@ -304,6 +268,7 @@ function S.Walk(id)
       end
     end
   end
+  if gearStep then out.unsettled = GEAR_STEP end -- this one does not go away by itself
   if out.unsettled then out.best = nil end
   -- Known gains first, highest first; then the steps without one, shortest path first.
   for i, step in ipairs(out.steps) do step.order = i end
@@ -315,9 +280,8 @@ function S.Walk(id)
   out.labels = {}
   for label in pairs(view.labels) do out.labels[#out.labels + 1] = label end
   table.sort(out.labels)
-  out.enchanting = enchanting
   out.pending = view.pending
-  out.waiting = view.waiting or (view.house and E:PriceFile(view.realm, view.house).status == "verifying") or false
+  out.waiting = view.house and E:PriceFile(view.realm, view.house).status == "verifying" or false
   return out
 end
 
