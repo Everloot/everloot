@@ -1,4 +1,4 @@
-import { HIDE_REVISION_META, HIDE_REVISION_NONE, HIDE_REVISION_UNKNOWN } from "@/lib/cf-edge-cache";
+import { HIDE_REVISION_META, HIDE_REVISION_NONE, HIDE_REVISION_UNKNOWN, HIDE_REVISION_UNREAD } from "@/lib/cf-edge-cache";
 import type { HomeLadderRead } from "@/lib/home-live";
 
 /**
@@ -6,6 +6,8 @@ import type { HomeLadderRead } from "@/lib/home-live";
  * under that number (src/lib/cf-edge-cache.ts). Undefined is no ladder (guild pages off), null a failed read. Shows nothing.
  */
 export default function HideRevision({ ladder }: { ladder: Pick<HomeLadderRead, "hideRevision"> | null | undefined }) {
-  const content = ladder === undefined ? HIDE_REVISION_NONE : ladder?.hideRevision ?? HIDE_REVISION_UNKNOWN;
+  const content = ladder === undefined ? HIDE_REVISION_NONE
+    : ladder === null ? HIDE_REVISION_UNREAD
+    : ladder.hideRevision ?? HIDE_REVISION_UNKNOWN;
   return <meta name={HIDE_REVISION_META} content={content} />;
 }

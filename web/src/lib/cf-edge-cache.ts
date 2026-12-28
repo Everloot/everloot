@@ -133,9 +133,11 @@ const namesPlayers = (pathname: string): boolean => pathname === HOME_PAGE || pa
 
 /** The request without its Cookie and Authorization headers on a route that reads neither; any other request as it is. */
 export function withoutCredentials(req: Request): Request {
-  if (req.method !== "GET" || !(req.headers.has("cookie") || req.headers.has("authorization"))) return req;
+  if (!(req.headers.has("cookie") || req.headers.has("authorization"))) return req;
   const url = new URL(req.url);
   const pathname = url.pathname;
+  // A HEAD keeps what it was sent with, except on the home and chat pages: there it finds the copy a GET would.
+  if (req.method !== "GET" && !(req.method === "HEAD" && signedOutPage(pathname))) return req;
   // A route the shared cache refuses by route keeps its credentials: the handler may read them.
   if (isPrivatePath(pathname)) return req;
   const armory = armoryCachedPage(pathname);
@@ -155,7 +157,7 @@ export function withoutCredentials(req: Request): Request {
   const headers = new Headers(req.headers);
   headers.delete("cookie");
   headers.delete("authorization");
-  return new Request(req.url, { method: "GET", headers });
+  return new Request(req.url, { method: req.method, headers });
 }
 
 /**
@@ -373,20 +375,47 @@ export const edgeDegraded = (html: string): boolean => html.includes(DEGRADED_TA
 export const HIDE_REVISION_META = "everloot-hide-revision";
 /** The element's value on a page without a guild list: no hide can change it. */
 export const HIDE_REVISION_NONE = "none";
-/** Its value when the guild list or the counter could not be read: the page is served and never stored. */
+/** Its value on a page whose guild list could not be read, so it shows none: served and never stored. */
+export const HIDE_REVISION_UNREAD = "unread";
+/** Its value on a page with a guild list but no counter: only a render made for this request is served, and never stored. */
 export const HIDE_REVISION_UNKNOWN = "unknown";
 const HIDE_REVISION_TAG = new RegExp(`<meta name="${HIDE_REVISION_META}" content="([^"]{1,32})"`);
 
-/** How a home page's guild list stands to the counter read before it was asked for. */
-function hideStamp(html: string, token: string): "current" | "older" | "other" {
+/**
+ * How a home page's guild list stands to the counter read before it was asked for: "safe" cannot hold a guild hidden
+ * by then (no list, or a newer one) but is not this counter's page; "unknown" does not say.
+ */
+function hideStamp(html: string, token: string): "current" | "safe" | "older" | "unknown" {
   const stamp = HIDE_REVISION_TAG.exec(html)?.[1];
   if (stamp === HIDE_REVISION_NONE || stamp === token) return "current";
-  return stamp !== undefined && /^\d+$/.test(stamp) && /^\d+$/.test(token) && BigInt(stamp) < BigInt(token) ? "older" : "other";
+  if (stamp === HIDE_REVISION_UNREAD) return "safe";
+  if (stamp === undefined || !/^\d+$/.test(stamp) || !/^\d+$/.test(token)) return "unknown";
+  return BigInt(stamp) < BigInt(token) ? "older" : "safe";
+}
+
+/** Headers that describe the page they came with, not the short one sent in its place. */
+const PAGE_HEADERS = ["content-length", "content-encoding", "etag", "last-modified", "link"];
+
+/** The answer when every home page at hand may still show a guild that is now hidden: no list, and kept nowhere. */
+function homeUnavailable(from: Response): Response {
+  const headers = new Headers(from.headers);
+  for (const name of PAGE_HEADERS) headers.delete(name);
+  headers.set("content-type", "text/html; charset=utf-8");
+  headers.set("cache-control", "private, no-store");
+  headers.set("cdn-cache-control", "private, no-store");
+  headers.set("retry-after", "10");
+  return new Response(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width"/><title>Everloot</title></head>`
+    + `<body><h1>Everloot</h1><p>The home page is being updated. <a href="/">Try again</a> in a moment.</p>`
+    + `<p>The rest of the site is open: <a href="/database">Database</a>, <a href="/guides">Guides</a>, <a href="/addon">Addon</a>.</p></body></html>`,
+    { status: 503, headers },
+  );
 }
 
 /**
- * The home page to answer with, and whether it may be stored under `token`. A page older than the counter is rendered
- * again once; a page newer than it, or one that does not say, is served and not stored.
+ * The home page to answer with, and whether it may be stored under `token`. A page older than the counter, or one
+ * that does not say, is rendered again once. When that fails or is still older, the visitor gets homeUnavailable, never
+ * the older list. A page that is not the counter's own is served and not stored.
  */
 async function homeUnder(token: string, res: Response, refresh: () => Promise<Response | null>): Promise<{ res: Response; keep: boolean }> {
   const read = async (from: Response) => {
@@ -394,9 +423,12 @@ async function homeUnder(token: string, res: Response, refresh: () => Promise<Re
     return { res: new Response(html, { status: from.status, statusText: from.statusText, headers: from.headers }), stamp: hideStamp(html, token) };
   };
   let page = await read(res);
-  if (page.stamp === "older") {
+  if (page.stamp === "older" || page.stamp === "unknown") {
     const again = await refresh().catch(() => null);
-    if (again && edgeTtl(again)) page = await read(again);
+    // A render made for this request read its list after the counter, so it is served even when it names no number.
+    const fresh = again && edgeTtl(again) ? await read(again).catch(() => null) : null;
+    if (!fresh || fresh.stamp === "older") return { res: homeUnavailable(page.res), keep: false };
+    page = fresh;
   }
   return { res: page.res, keep: page.stamp === "current" };
 }
@@ -843,7 +875,7 @@ export async function cachedResponse(
   const head = request.method === "HEAD";
   const get = head ? new Request(request, { method: "GET" }) : request;
   // Refuse credentials and private routes before changing what reaches the handler. HEAD keeps its
-  // credentials even on hover-card routes: withoutCredentials only opts GET into that exception.
+  // credentials even on hover-card routes: withoutCredentials opts it in on the home and chat pages only.
   if (!edgeCacheable(get)) {
     report(get.headers.has("cookie") || get.headers.has("authorization") ? "BYPASS:credential" : "BYPASS:not-cacheable");
     return notShared(first.pathname, await handler(request));

@@ -2097,25 +2097,44 @@ test("#2340 AC-5: a saved page from before the hide is rendered again, and only 
   expect(refresh).toHaveBeenCalledTimes(1);
 });
 
-test("#2340 AC-5: when the older page cannot be rendered again it is never stored under the newer number", async () => {
-  const stillOld = async () => cachedPage(homeHtml("41"));
+test("#2340 AC-5: when a page that may show a hidden guild cannot be rendered again, no list is sent and nothing is stored", async () => {
   const cases = {
-    none: undefined, null: async () => null, throws: async () => { throw new Error("down"); }, stillOld,
-    broken: async () => new Response("error", { status: 500 }),
+    none: undefined, null: async () => null, throws: async () => { throw new Error("down"); },
+    stillOld: async () => cachedPage(homeHtml("41", "hidden guild ")),
+    broken: async () => new Response("hidden guild", { status: 500 }),
   };
-  for (const [name, refresh] of Object.entries(cases)) {
-    const h = armoryHarness({ value: null }, { value: "42" });
-    h.setBody(() => homeHtml("41"));
-    Object.assign(h.lookups, { refresh });
-    const res = await h.get("/");
-    expect(res.status, name).toBe(200);
-    expect(await res.text(), name).toBe(homeHtml("41"));
-    expect(h.store.entries.size, name).toBe(0);
+  for (const stamp of ["41", "unknown"]) {
+    for (const [name, refresh] of Object.entries(cases)) {
+      const h = armoryHarness({ value: null }, { value: "42" });
+      h.setBody(() => homeHtml(stamp, "hidden guild "));
+      Object.assign(h.lookups, { refresh });
+      const res = await h.get("/");
+      const text = await res.text();
+      expect(res.status, name).toBe(503);
+      expect(text, name).not.toContain("hidden guild");
+      expect(text, name).toContain("Try again");
+      expect(res.headers.get("cache-control"), name).toBe("private, no-store");
+      expect(res.headers.get("cdn-cache-control"), name).toBe("private, no-store");
+      expect(res.headers.get("retry-after"), name).toBe("10");
+      expect(h.store.entries.size, name).toBe(0);
+      const head = await h.get("/", { method: "HEAD" });
+      expect([head.status, await head.text()], name).toEqual([503, ""]);
+    }
   }
 });
 
-test("#2340 AC-5: a page that is newer than the number read, or does not name one, is served and not stored", async () => {
-  for (const body of [homeHtml("43"), homeHtml("unknown"), "<html>no number</html>"]) {
+test("#2340 AC-5: after a failed refresh the next good one is sent and stored", async () => {
+  const h = armoryHarness({ value: null }, { value: "42" });
+  h.setBody(() => homeHtml("41", "hidden guild "));
+  const refresh = vi.fn(async () => cachedPage(homeHtml("42"))).mockRejectedValueOnce(new Error("down"));
+  Object.assign(h.lookups, { refresh });
+  expect((await h.get("/")).status).toBe(503);
+  expect(await (await h.get("/")).text()).toBe(homeHtml("42"));
+  expect(hit(await h.get("/"))).toBe(true);
+});
+
+test("#2340 AC-5: a page with a newer list, or none it could read, is served and not stored", async () => {
+  for (const body of [homeHtml("43"), homeHtml("unread")]) {
     const h = armoryHarness({ value: null }, { value: "42" });
     h.setBody(() => body);
     const refresh = vi.fn();
@@ -2123,6 +2142,34 @@ test("#2340 AC-5: a page that is newer than the number read, or does not name on
     expect(await (await h.get("/")).text(), body).toBe(body);
     expect(h.store.entries.size, body).toBe(0);
     expect(refresh, body).not.toHaveBeenCalled();
+  }
+});
+
+test("#2340 AC-5: a list that names no number is rendered again; that new render is served, and stored only with the number", async () => {
+  for (const [fresh, stored] of [[homeHtml("42"), 1], [homeHtml("43"), 0], [homeHtml("unknown"), 0], [homeHtml("unread"), 0]] as const) {
+    const h = armoryHarness({ value: null }, { value: "42" });
+    h.setBody(() => homeHtml("unknown", "hidden guild "));
+    Object.assign(h.lookups, { refresh: async () => cachedPage(fresh) });
+    const res = await h.get("/");
+    expect([res.status, await res.text()]).toEqual([200, fresh]);
+    expect(h.store.entries.size, fresh).toBe(stored);
+  }
+});
+
+test("#2340 AC-3: a HEAD with an unrelated cookie uses the shared copy; one with a session or Authorization never does", async () => {
+  for (const path of ["/", "/chat"]) {
+    const h = armoryHarness();
+    h.setBody(() => homeHtml("41"));
+    await h.get(path);
+    const head = await h.get(path, { method: "HEAD", headers: { cookie: "cf_clearance=x; theme=dark" } });
+    expect([hit(head), await head.text()], path).toEqual([true, ""]);
+    expect(h.seen, path).toHaveLength(1);
+    const private_ = [...ARMORY_SESSION_COOKIES.map((c) => ({ cookie: `theme=dark; ${c}=abc` })), { authorization: "Bearer x" }] as Record<string, string>[];
+    for (const [i, headers] of private_.entries()) {
+      expect(hit(await h.get(path, { method: "HEAD", headers })), path).toBe(false);
+      expect(h.seen, path).toHaveLength(i + 2);
+      expect(h.seen.at(-1)!.method, path).toBe("HEAD");
+    }
   }
 });
 

@@ -114,10 +114,12 @@ describe("PerplexityBot's limit (#2175)", () => {
       expect([...response.headers.values()].join(" ")).not.toContain("refresh-id");
     });
 
-    it("is served as it is when the build has no refresh id", async () => {
+    it("is not sent when the build has no refresh id", async () => {
       vi.stubEnv("NEXT_PREVIEW_MODE_ID", "");
       openNext.mockResolvedValueOnce(stamped("1"));
-      expect(await (await get("Mozilla/5.0", env, "/")).text()).toContain('content="1"');
+      const res = await get("Mozilla/5.0", env, "/");
+      expect(res.status).toBe(503);
+      expect(await res.text()).not.toContain('content="1"');
       expect(openNext).toHaveBeenCalledTimes(1);
       expect(cache.put).not.toHaveBeenCalled();
     });

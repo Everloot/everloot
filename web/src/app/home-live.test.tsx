@@ -267,7 +267,7 @@ test("#2340 AC-5: the page names the hide counter its guild ladder was read unde
   live.ladder = { ...live.ladder!, hideRevision: null } as typeof live.ladder;
   expect(await stamp()).toBe("unknown");
   live.ladder = null;
-  expect(await stamp()).toBe("unknown");
+  expect(await stamp()).toBe("unread");
   live.ladder = undefined;
   expect(await stamp()).toBe("none");
 });
