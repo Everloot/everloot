@@ -1,6 +1,6 @@
 -- What the material bundles of the Waylaid Crates in the bags cost here. Any one bundle fills a crate.
 -- The bundles are read live from the crate itself: its use spell and that spell's own text, one "- 20 Material" line per
--- bundle. No crate or bundle list is kept in the addon. It adds no price rule of its own:
+-- bundle. The generated list in crate_data.lua is not read here. It adds no price rule of its own:
 --   auction     Disenchant.Price: this house only, with the addon's age and thin market rule
 --   merchants   Context:Quote with no auction house, a unit price this character saw
 --   bags        Inventory.CurrentBags, read now

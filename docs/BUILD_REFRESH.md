@@ -72,7 +72,7 @@ not touch tests, the starter builds, the asset URL or any bucket.
    encrypted block in a table it reads refuses the build rather than leave a perk out. Verify: the file's
    `build` is the new version; commit it with the build in the message.
 
-   Three more committed files carry the build and the watch leaves them on the old one (the 70959 refresh
+   Four more committed files carry the build and the watch leaves them on the old one (the 70959 refresh
    found the first two still on 70938):
 
    - `web/src/data/game-data/build-version.json`: in `web/`, `node scripts/build-version.mjs` (it reads the
@@ -81,6 +81,8 @@ not touch tests, the starter builds, the asset URL or any bucket.
      (it reads the build from the CDN and refuses one that differs from `client-recipes.json`). The recipe
      catalog test fails until it is redone.
    - `addon/modules/instance_data.lua`: in `web/`, `npx tsx scripts/build-instance-data.ts`.
+   - `addon/modules/crate_data.lua`: in the repository root, `python scripts/build-crate-data.py`. The addon tests
+     fail until it is redone.
 
    Verify: `git grep -l <old version> -- web/src/data addon/modules kb/curated` lists nothing.
 

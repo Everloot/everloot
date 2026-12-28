@@ -530,7 +530,7 @@ house has no price for, compare with vendor value. Rows with uncertain prices or
 without saving inventory or using items.
 
 Type `/everloot crates` (**Settings > Actions > Open crates**) to see what the Waylaid Crates in your bags cost to
-fill. Each material bundle is read live from the crate's own text; the addon has no crate list. For every bundle the
+fill. Each material bundle is read live from the crate's own text, not from the generated list in `crate_data.lua`. For every bundle the
 page shows the count, how many are in your bags, how many are missing, the price of one, and the cost of the full
 bundle and of the missing part at this house. It marks the cheapest bundle, and says so when a different one costs
 least to finish from your bags. A material gets a price only when its name belongs to exactly one item Everloot can
@@ -931,6 +931,7 @@ addon/
 │   ├── gold.lua        your own gold: loot, quests, vendors, flights, mailed auction sales, postage, buyouts
 │   ├── crafting_plan.lua  recipes each of your characters has learned, buy-or-make routes and recipe plans; local only
 │   ├── recipe_cooldown_data.lua  recipe cooldowns from the 1.60.1.71139 game files; generated, unconfirmed
+│   ├── crate_data.lua  the bundles of each Waylaid Crate from the game files; generated, unconfirmed, read by no page yet
 │   ├── crafting_history.lua  listing depth and 7-day medians from your own full scans, for learned recipes; local only
 │   ├── professions.lua recipe colours at your rank (C_TradeSkillUI); required rank and cost from trainer windows
 │   ├── ask.lua         /ask stores a question; the Everloot Desktop App's answers show after /reload

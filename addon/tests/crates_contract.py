@@ -1,8 +1,11 @@
 """Waylaid Crates (crates.lua, crates_window.lua): made-up crate texts read into bundles, matched to items, priced and
 shown. Every crate, material and price here is invented for the test; only the two items named "Dark Iron Ore" are real.
 """
+import json
 import re
+import struct
 
+from lupa.lua51 import LuaRuntime
 from window_world import fresh, root
 
 MODULES = ("modules/auction_seen.lua", "modules/inventory.lua", "modules/disenchant_data.lua", "modules/disenchant.lua")
@@ -20,13 +23,103 @@ for name, source in code.items():
         f"{name} makes no item-use, quest, buying, selling, posting or moving call"
     assert "EverlootDB." not in source.replace("EverlootDB.scanNames", "").replace("EverlootDB.vendorUnitPrices[E.CharacterKey()]", ""), f"{name} keeps nothing in the saved file"
     assert "E:Store" not in source, name
-assert set(re.findall(r"(?:item|spell|C_Item|C_Spell)\.(\w+)", code["crates.lua"])) == {
-    "GetItemSpell", "IsItemDataCachedByID", "RequestLoadItemDataByID", "GetSpellDescription", "RequestLoadSpellData"}
+# Every name from outside the module, and every capitalized field or method it names: a game call these lists do not have
+# fails here, whatever it does and however it is written.
+OUTSIDE = {
+    "crates.lua": {"Everloot", "EverlootDB", "C_Item", "C_Spell", "GetLocale", "issecretvalue", "date", "ipairs", "math", "next",
+                   "pairs", "pcall", "table", "time", "tonumber", "tostring", "type"},
+    "crates_window.lua": {"Everloot", "CreateFrame", "UIParent", "UISpecialFrames", "ipairs", "math", "pcall", "table", "tostring"},
+}
+FIELDS = {
+    "crates.lua": {
+        # the game's
+        "GetItemSpell", "IsItemDataCachedByID", "RequestLoadItemDataByID", "GetSpellDescription", "RequestLoadSpellData",
+        # the addon's own
+        "AuctionSeen", "CharacterKey", "Context", "Crafting", "Crates", "CurrentAuctionMarket", "CurrentBags", "Disenchant",
+        "EachLocalScanName", "Id", "Inventory", "ItemIdFrom", "Loaded", "MarketHouse", "Name", "OwnScan", "Parse", "Price",
+        "PriceFile", "Quote", "Read", "Readable", "Retry", "STALE_DAYS", "Stamp", "Store"},
+    "crates_window.lua": {
+        # the game's: the window's own frames, and the events it hears
+        "CreateFontString", "Hide", "IsShown", "RegisterEvent", "SetClampedToScreen", "SetEnabled", "SetFrameStrata", "SetHeight",
+        "SetHighlightTexture", "SetJustifyH", "SetJustifyV", "SetPoint", "SetScript", "SetShown", "SetSize", "SetText",
+        "SetTextColor", "SetWidth", "SetWordWrap", "Show", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT",
+        "SPELL_DATA_LOAD_RESULT", "SPELL_TEXT_UPDATE",
+        # the addon's own
+        "Coins", "Crates", "CratesView", "Loaded", "Open", "Read", "Retry", "Stamp"},
+}
+
+
+def names(source):
+    """The globals and the capitalized fields that Lua itself finds in the source, read from its compiled form. So a local
+    is never taken for a global, and C_Item.X, C_Item["X"], C_Item:X() and local api = C_Item; api.X are all the field X."""
+    chunk = LuaRuntime(encoding=None).execute(b"return string.dump(assert(loadstring(...)))", source.encode("utf-8"))
+    assert chunk[:12] == b"\x1bLuaQ\0\1\4\x08\4\x08\0", "compiled Lua 5.1, 64-bit, little-endian"
+    at, outside, fields = 12, set(), set()
+
+    def take(form):
+        nonlocal at
+        at += struct.calcsize("<" + form)
+        return struct.unpack_from("<" + form, chunk, at - struct.calcsize("<" + form))[0]
+
+    def text():
+        nonlocal at
+        size = take("Q")
+        at += size
+        return chunk[at - size:at - 1].decode("latin-1") if size else ""
+
+    def function():
+        nonlocal at
+        text()
+        take("12s")  # its lines and sizes
+        steps = [take("I") for _ in range(take("i"))]
+        read = {0: lambda: None, 1: lambda: take("B"), 3: lambda: take("d"), 4: text}
+        constants = [read[take("B")]() for _ in range(take("i"))]
+        assert len(constants) <= 256, "past this a field name is no longer part of its step"
+        for step in steps:
+            code = step & 63
+            if code in (5, 7):  # GETGLOBAL, SETGLOBAL
+                outside.add(constants[step >> 14])
+            key = step >> 23 if code == 9 else step >> 14 & 511 if code in (6, 11) else 0  # SETTABLE; GETTABLE, SELF
+            if key >= 256:
+                fields.add(constants[key - 256])
+        for _ in range(take("i")):
+            function()
+        for _ in range(take("i")):
+            take("i")  # line numbers
+        for _ in range(take("i")):
+            text()
+            take("8s")  # locals
+        for _ in range(take("i")):
+            text()  # outer locals
+
+    function()
+    assert at == len(chunk), "read to the end"
+    return outside, {field for field in fields if isinstance(field, str) and field[:1].isupper()}
+
+
+def listed(name, source):
+    # A name put together at run time cannot be read here, so the two game tables take no brackets at all.
+    return names(source) == (OUTSIDE[name], FIELDS[name]) and not re.search(r"\b(?:item|spell|C_Item|C_Spell)\s*\[", source)
+
+
+for name, source in code.items():
+    assert listed(name, source), (name, [sorted(found ^ known) for found, known in zip(names(source), (OUTSIDE[name], FIELDS[name]))])
+    # Harmless calls that are not on the lists, each in a function that never runs.
+    for call in ("GetTime()", "wipe({})", "_G.print()", "local print = print; print()", "C_Item.GetItemCount(1)", 'C_Item["GetItemCount"](1)',
+                 "C_Item['GetItemCount'](1)", "C_Item [ [[GetItemCount]] ](1)", 'C_Item["GetItem" .. "Count"](1)',
+                 "local api = C_Item; api.GetItemCount(1)", 'local api = C_Item; api["GetItemCount"](1)', "UIParent:GetName()"):
+        assert not listed(name, source + "\nlocal function unused() " + call + " end"), f"{name}: {call} went unnoticed"
+    assert listed(name, source + "\nlocal function unused() local wipe = tostring; wipe('GetTime()') end"), "a local or a text is no game call"
 assert set(re.findall(r"\b\d{4,}\b", code["crates.lua"])) == {"2147483647", "11099", "11370"}, "no crate, bundle or price list in the code"
-for path in root.rglob("*"):
-    if path.suffix in {".lua", ".toc", ".json"} and "tests" not in path.parts:
-        text = path.read_text(encoding="utf-8")
-        assert "client-crates" not in text and "248697" not in text, f"no crate data in {path.name}"
+# One generated file may hold the crate list, labelled and stamped with its build (docs/DATA_POLICY.md); no other file may.
+table = json.loads((root.parent / "web" / "src" / "data" / "game-data" / "client-crates.json").read_text(encoding="utf-8"))
+crate_ids = re.compile(r"\b(?:" + "|".join([*table["crates"], *table["skipped"]]) + r")\b")
+holders = [path.relative_to(root).as_posix() for path in sorted(root.rglob("*"))
+           if path.suffix in {".lua", ".toc", ".json"} and "tests" not in path.parts
+           and ("client-crates" in (text := path.read_text(encoding="utf-8")) or crate_ids.search(text))]
+assert holders == ["modules/crate_data.lua"], f"the crate list is in crate_data.lua and nowhere else: {holders}"
+crate_data = (root / "modules" / "crate_data.lua").read_text(encoding="utf-8")
+assert 'label = "Found in game files, unconfirmed"' in crate_data and f'build = "{table["build"]["version"]}"' in crate_data
 
 API = """
 UnitGUID = function() return 'Player-1-0000EV1D' end

@@ -762,6 +762,17 @@ and committed as a clearly marked game-data file in `web/src/data/game-data/`, w
 says it is Blizzard's and outside our licence, and the addon may carry the same facts. It is
 labelled *found in game files, unconfirmed* until checked in game, and the spoiler rules apply.
 
+**The crate list in the addon.** Decided 2026-12-27 by the maintainer
+([#2306](https://github.com/Everloot/everloot/issues/2306)). The addon ships one generated file,
+`addon/modules/crate_data.lua`, with the material bundles that fill each Waylaid Crate, so a crate can be planned before
+the player holds it. The rules:
+
+- It holds each crate's item id and its bundles as material item id and count. No item names, prices, coin or Favor.
+- It is labelled *found in game files, unconfirmed*, stamped with the client build it came from, and carries the Blizzard
+  and WoWDBDefs credit. It is Blizzard's data, outside our licence.
+- `scripts/build-crate-data.py` makes it from `web/src/data/game-data/client-crates.json`, and an addon test fails while
+  the two differ. A crate that file leaves out stays out of the addon too, with the reason, and is never filled in by hand.
+
 **The client layer.** Decided 2026-10-18 by the maintainer: item categories (class, subclass,
 slot and quality) and relations read from the game files may be published on the site and through
 the MCP server, the API and the bulk download. The relations are *created by* (a spell's create-item
