@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -48,6 +49,7 @@ const hub = async () => renderToStaticMarkup(await RankingsHub({}));
 const ranking = async (slug: string, search: Record<string, string> = {}) =>
   renderToStaticMarkup(await RankingPage({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(search) }));
 const meta = (slug: string, search: Record<string, string> = {}) => rankingMetadata({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(search) });
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: { document: Document } } };
 const text = (page: string) => page.replace(/<[^>]+>/g, " ").replace(/&#x27;|&apos;/g, "'").replace(/\s+/g, " ");
 
 beforeEach(() => store.loadCensus.mockReset());
@@ -188,15 +190,25 @@ test("unreachable storage says so, never empty rankings", async () => {
   expect(text(await ranking("races"))).toContain(STORAGE_UNREACHABLE);
 });
 
-test("the rail is plain links in one nav: a sideways bar on a phone that needs no JavaScript", async () => {
+test("the rail is plain links beside the ranking; a phone gets every ranking in one closed menu that names the open one", async () => {
   store.loadCensus.mockResolvedValue(read(week(WEEK1, "w"), "2026-11-15T12:00:00.000Z"));
   const page = await ranking("races");
-  const rail = page.match(/<nav aria-label="Rankings"[^>]*>[\s\S]*?<\/nav>/)![0];
-  expect(rail).not.toMatch(/<button|<script|<details/);
-  expect(rail).toContain("overflow-x-auto");
-  expect(rail).toContain('href="/rankings/classes"');
-  expect(rail).toMatch(/href="\/rankings\/races"[^>]*aria-current="page"/);
-  expect(rail).toContain('href="/addons/popular"');
+  const { document } = new JSDOM(page).window;
+  const [menu, rail] = [...document.querySelectorAll('nav[aria-label="Rankings"]')];
+  const links = (nav: Element, which = "a") => [...nav.querySelectorAll(which)].map((a) => a.getAttribute("href"));
+  // Only one of the two is ever shown.
+  expect([...menu.classList]).toContain("lg:hidden");
+  expect([...rail.classList]).toEqual(["hidden", "lg:block"]);
+  expect(rail.querySelector("button, script, details")).toBeNull();
+  // Neither runs off the screen, and the menu needs no JavaScript, starts closed and leaves nothing out.
+  for (const nav of [menu, rail]) expect(nav.outerHTML).not.toContain("overflow-x-auto");
+  expect(menu.querySelector("button, script")).toBeNull();
+  expect(menu.querySelectorAll("details")).toHaveLength(1);
+  expect(menu.querySelector("details")!.hasAttribute("open")).toBe(false);
+  expect(menu.querySelector("summary")!.textContent!.trim()).toBe("Ranking: Races");
+  expect(links(menu)).toEqual(links(rail));
+  expect(links(menu)).toEqual(expect.arrayContaining(["/rankings/classes", "/addons/popular"]));
+  for (const nav of [menu, rail]) expect(links(nav, 'a[aria-current="page"]')).toEqual(["/rankings/races"]);
   expect(page).not.toMatch(/aria-label="Breadcrumb"/);
 });
 

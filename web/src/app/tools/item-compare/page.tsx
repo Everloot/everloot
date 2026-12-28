@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { ITEM_FACTS } from "@everloot/protocol";
 import type { ItemFactName, ItemFactState } from "@kb/item-facts";
 import { categoryOf } from "@kb/item-taxonomy";
 import { edgesFrom } from "@kb/edges";
 import { Container, PageHeader, SectionHeading } from "@/components/ui";
+import { NAMES_UNREAD, SuggestField } from "@/components/ui/SearchBar";
+import { QUALITY_TEXT, qualityOf } from "@/components/ui/quality";
 import EntityLink from "@/components/EntityLink";
 import Link from "@/components/Link";
 import { GameCard } from "@/components/game/GameCard";
@@ -17,6 +20,9 @@ import { loadReportedItemFacts } from "@/lib/rollup-compute";
 import { CLIENT_TAXONOMY, shownItemName } from "@/lib/items";
 import { FACT_WORD, withReported } from "@/lib/item-names";
 import { itemTooltip } from "@/lib/item-tooltip";
+import { itemText } from "@/lib/item-text";
+import { loadPickNames, pickItem, type PickedItem } from "@/lib/pick-item";
+import type { SearchShown } from "@/lib/shown-search-names";
 import { unknownItem } from "@/app/database/unknown";
 import CompareTable, { type CompareChange, type CompareRow, type CompareValue } from "./compare-table";
 import { GearAcquisition } from "./gear-acquisition";
@@ -29,6 +35,8 @@ const PATH = "/tools/item-compare";
 const HEADING = "Compare items";
 const lede = "Compare two items by level, slot, tooltip and stats reported by players.";
 const ITEM_LEVEL = "Item Level ";
+/** Two cloth headpieces the example link compares, offered only while the site shows both names and tooltips. */
+const EXAMPLE = [22267, 18727] as const;
 
 export const metadata: Metadata = pageMetadata({ title: "WoW Forever Item Compare", description: lede, path: PATH });
 
@@ -116,19 +124,45 @@ function rows(a: Side, b: Side): CompareRow[] {
   ];
 }
 
-function Picker({ a, b }: { a: string; b: string }) {
-  const field = "min-h-11 w-full rounded-control border border-edge bg-canvas px-3 text-fg placeholder:text-muted focus:border-accent";
-  return <form action={PATH} method="get" className="mb-6 flex flex-wrap items-end gap-2">
-    <div className="min-w-0 flex-1 space-y-1">
-      <label htmlFor="compare-a" className="text-sm text-fg">Item A (item ID)</label>
-      <input id="compare-a" name="a" inputMode="numeric" pattern="[1-9][0-9]{0,8}" maxLength={9} required defaultValue={a} className={field} />
-    </div>
-    <div className="min-w-0 flex-1 space-y-1">
-      <label htmlFor="compare-b" className="text-sm text-fg">Item B (item ID)</label>
-      <input id="compare-b" name="b" inputMode="numeric" pattern="[1-9][0-9]{0,8}" maxLength={9} required defaultValue={b} className={field} />
-    </div>
-    <button type="submit" className="btn">Compare</button>
+const SIDES = { a: "Item A", b: "Item B" } as const;
+type SideKey = keyof typeof SIDES;
+
+function Picker({ values }: { values: Record<SideKey, string> }) {
+  const field = "min-h-11 w-full min-w-0 scroll-mt-32 rounded-control border border-edge bg-canvas px-3 text-base text-fg placeholder:text-muted focus:border-accent";
+  return <form action={PATH} method="get" className="mb-6 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-2">
+    {(["a", "b"] as const).map((side) => (
+      // Keyed by what it was drawn with, so picking from the list below the form changes the field too.
+      <SuggestField key={`${side}-${values[side]}`} id={`compare-${side}`} name={side} label={`${SIDES[side]} (name or item ID)`} labelClassName="mb-1 block text-sm text-fg"
+        placeholder="Type an item name" defaultValue={values[side]} scope="item" pick required className={field} />
+    ))}
+    <button type="submit" className="btn min-h-11">Compare</button>
   </form>;
+}
+
+/** What one side still needs before the two can be compared, with a way back to its field; nothing once an item is picked. */
+function SideNote({ side, picked, href }: { side: SideKey; picked: PickedItem; href: (id: number) => string }) {
+  if (picked.state === "empty" || picked.state === "item") return null;
+  const field = <a href={`#compare-${side}`} className="lnk inline-flex min-h-11 items-center sm:min-h-0">{SIDES[side]}</a>;
+  if (picked.state !== "choose") {
+    return <p className="break-words text-fg-2">{field}: {picked.state === "unread" ? NAMES_UNREAD : `No item found for “${picked.text}”. Try another name or an item ID.`}</p>;
+  }
+  return <section aria-labelledby={`pick-${side}`} className="space-y-2">
+    <h2 id={`pick-${side}`} className="break-words text-base text-fg">{`Pick ${SIDES[side].replace("Item", "item")} for “${picked.text}”`}</h2>
+    <ul role="list" className="flex flex-wrap gap-2">
+      {picked.choices.map((c) => <li key={c.id} className="min-w-0">
+        <Link href={href(c.id)} className="inline-flex min-h-11 items-center gap-2 rounded-control border border-line bg-canvas px-3 text-sm hover:border-edge">
+          <span className={`min-w-0 break-words ${typeof c.quality === "number" && c.quality <= 5 ? QUALITY_TEXT[qualityOf(c.quality)] : "text-fg"}`}>{c.label}</span>
+          <span className="shrink-0 text-muted">{`Item ${c.id}`}</span>
+        </Link>
+      </li>)}
+    </ul>
+  </section>;
+}
+
+function Example({ names }: { names: SearchShown | null }) {
+  const [a, b] = EXAMPLE.map((id) => (names?.showsTip(id) ? names.names.items.get(id) : undefined));
+  if (!a || !b) return null;
+  return <p className="text-fg-2">Example: <Link href={`${PATH}?a=${EXAMPLE[0]}&b=${EXAMPLE[1]}`} className="lnk">{`compare ${a} with ${b}`}</Link></p>;
 }
 
 function Heading({ side, label }: { side: Side; label: string }) {
@@ -141,14 +175,21 @@ function Heading({ side, label }: { side: Side; label: string }) {
 export default async function ItemComparePage(props: { searchParams: Promise<Search> }) {
   const s = await props.searchParams;
   const rawA = first(s.a), rawB = first(s.b);
-  const ia = idOf(rawA), ib = idOf(rawB);
   const pilot = first(s.mode) === "mage-head";
+  const names = pilot ? null : await loadPickNames();
+  const pickedA = await pickItem(pilot ? "" : rawA, names), pickedB = await pickItem(pilot ? "" : rawB, names);
+  const idFrom = (raw: string, picked: PickedItem) => (pilot ? idOf(raw) : picked.state === "item" ? picked.id : null);
+  const ia = idFrom(rawA, pickedA), ib = idFrom(rawB, pickedB);
+  /** This page with these two sides, each an ID or the text still to be settled, on the same realm. */
+  const pairHref = (a: string, b: string) => `${PATH}?${new URLSearchParams(Object.entries({ a, b, realm: first(s.realm), house: first(s.house) }).filter(([, v]) => v))}`;
+  // A comparison keeps its short address, by ID, whatever was typed: an item's name can change, its ID cannot.
+  if (!pilot && ia !== null && ib !== null && (rawA !== String(ia) || rawB !== String(ib))) redirect(pairHref(String(ia), String(ib)));
   const shown = ia !== null && (pilot || ib !== null) ? await loadShownNames() : null;
   const gear = pilot && shown && ia !== null
     ? await gearAlternatives("mage", "head", ia, ib, first(s.q).slice(0, 60), shown, async (ids) => loadItemLevels(await loadSiteAssets(), ids))
     : null;
   const compareB = pilot ? gear?.chosen?.id ?? null : ib;
-  const invalid = (rawA !== "" && ia === null) || (rawB !== "" && ib === null);
+  const fieldText = (raw: string, picked: PickedItem) => (picked.state === "item" ? itemText(picked.id, picked.name) : raw);
   const [a, b] = ia !== null && compareB !== null ? await loadPair(ia, compareB, shown) : [null, null];
   const trail = trailFor(PATH)!;
 
@@ -161,9 +202,15 @@ export default async function ItemComparePage(props: { searchParams: Promise<Sea
           : <p className="text-sm text-fg-2">This headpiece is unavailable for the Mage pilot. <Link href={ia === null ? PATH : `${PATH}?a=${ia}`} className="underline">Open item compare</Link></p>}
         {gear && rawB && !gear.chosen && <p className="text-sm text-fg-2">Choose an eligible Mage headpiece from the results.</p>}
       </> : <>
-        <Picker a={rawA} b={rawB} />
-        {invalid && <p className="text-fg-2">Each side needs an item ID, a whole number such as 2589.</p>}
-        {(!a || !b) && <p className="text-meta"><Link href="/database/items" className="text-fg underline decoration-edge underline-offset-4">Find an item ID in the database</Link></p>}
+        <Picker values={{ a: fieldText(rawA, pickedA), b: fieldText(rawB, pickedB) }} />
+        {(!a || !b) && <div className="space-y-4">
+          {(pickedA.state !== "item" || pickedB.state !== "item") && <div role="status" className="space-y-4">
+            <SideNote side="a" picked={pickedA} href={(id) => pairHref(String(id), ib === null ? rawB : String(ib))} />
+            <SideNote side="b" picked={pickedB} href={(id) => pairHref(ia === null ? rawA : String(ia), String(id))} />
+          </div>}
+          {!rawA && !rawB && <Example names={names} />}
+          <p className="text-meta"><Link href="/database/items" className="lnk">Browse the item list</Link></p>
+        </div>}
       </>}
       {a && b && <div className="space-y-8">
         <CompareTable

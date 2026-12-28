@@ -52,10 +52,16 @@ export async function loadCharacterProgression(region: string, slug: string) {
   return { instances, links, summary: dungeonProgress(history), dungeons: kills ? dungeons : { ...dungeons, unavailable: true as const } };
 }
 
-/** Public clears of one instance; null while the switch is off or storage does not answer, so the page leaves the section out. */
+/** Public clears of one instance: null while the switch is off or for an instance with no boss to clear, and `unreachable` when storage does not answer. */
+export async function readInstanceClears(mapId: number) {
+  if (!armoryOn() || !instanceClearsOn() || instanceClears(mapId, []) === null) return null;
+  try { return instanceClears(mapId, await progressionStore().instance(mapId)); } catch { return "unreachable" as const; }
+}
+
+/** The same clears for a caller that treats a failed read as none: null then too. */
 export async function loadInstanceClears(mapId: number) {
-  if (!armoryOn() || !instanceClearsOn()) return null;
-  try { return instanceClears(mapId, await progressionStore().instance(mapId)); } catch { return null; }
+  const read = await readInstanceClears(mapId);
+  return read === "unreachable" ? null : read;
 }
 
 export async function loadLinkedDungeonProgress(ruleset: string, realm: string, name: string) {

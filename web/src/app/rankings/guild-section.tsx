@@ -93,7 +93,7 @@ export default function GuildSection({ search, realms, boards, laddersOpen }: { 
             </select>
           </div>
         )}
-        <button type="submit" className="min-h-11 shrink-0 rounded-control border border-edge px-3 text-control text-fg hover:bg-panel">Find guild</button>
+        <button type="submit" className="btn btn-sm min-h-11 shrink-0">Search</button>
       </form>
       <Results search={search} />
       {!laddersOpen && <p className="text-cell text-fg-2">{LADDER_LINE}</p>}

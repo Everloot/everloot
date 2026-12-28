@@ -4,6 +4,7 @@ import { guildNamePrefix } from "@kb/guild-identity";
 import { ARMORY_BOARDS, ARMORY_METRICS, ARMORY_RECHECK_DAYS, armoryNameQuery, namesFromSlug, SEARCH_RULE, type ArmoryMetricKey } from "./armory";
 import { authQuery, StorageError } from "./supabase/server";
 import { ArmoryDetails, type PlayHistoryRankedKey, type ProfileDetails } from "@kb/armory/details";
+import { LEVEL_FROM_FILES } from "@kb/armory/gear";
 import type { CharacterRow, ItemTipLines } from "@kb/armory/parse";
 
 /**
@@ -15,7 +16,7 @@ import type { CharacterRow, ItemTipLines } from "@kb/armory/parse";
  */
 
 /** `tip`: the tooltip lines Blizzard sent with the item (kb/src/armory/parse.ts), on rows read after they were kept. */
-export interface ArmoryItem { slot: string; itemId: number; name: string; level: number | null; quality: string | null; inventoryType: string | null; tip?: ItemTipLines }
+export interface ArmoryItem { slot: string; itemId: number; name: string; level: number | null; quality: string | null; inventoryType: string | null; tip?: ItemTipLines; /** Set when the stored level is the game files' and not one Blizzard sent. */ levelFromFiles?: true }
 
 export interface ArmoryCharacter {
   region: string; slug: string; characterId: number; name: string; surname: string; level: number;
@@ -174,9 +175,10 @@ const TipLines = z.object({
 
 const ItemRow = z.object({
   slot: z.string(), item_id: num, name: textOrNull.optional(), level: numOrNull.optional(), quality: textOrNull.optional(), inventory_type: textOrNull.optional(),
-  tip: TipLines,
+  level_source: z.string().nullish().catch(null), tip: TipLines,
 }).transform((e): ArmoryItem => ({
   slot: e.slot, itemId: e.item_id, name: e.name ?? `Item ${e.item_id}`, level: e.level ?? null, quality: e.quality ?? null, inventoryType: e.inventory_type ?? null,
+  ...(e.level != null && e.level_source === LEVEL_FROM_FILES ? { levelFromFiles: true as const } : {}),
   ...(e.tip ? { tip: e.tip } : {}),
 }));
 
@@ -598,7 +600,7 @@ export function createMemoryArmoryStore(now: () => Date = () => new Date()): Mem
         faction: row.faction, gender: row.gender, guildSlug: row.guild_slug, guildName: row.guild_name, lastLogin: row.last_login,
         equippedItemLevel: row.equipped_item_level, averageItemLevel: row.average_item_level, itemLevel: row.item_level, gearScore: row.gear_score,
         honorableKills: row.honorable_kills, pvpRank: row.pvp_rank,
-        equipment: row.equipment.map((e) => ({ slot: e.slot, itemId: e.item_id, name: e.name, level: e.level, quality: e.quality, inventoryType: e.inventory_type, ...(e.tip ? { tip: e.tip } : {}) })),
+        equipment: row.equipment.map((e) => ({ slot: e.slot, itemId: e.item_id, name: e.name, level: e.level, quality: e.quality, inventoryType: e.inventory_type, ...(e.level_source === LEVEL_FROM_FILES ? { levelFromFiles: true as const } : {}), ...(e.tip ? { tip: e.tip } : {}) })),
         fetchedAt: at, checkedAt: at,
       });
       // armory_upsert_characters puts the character's guild in the crawler's queue; so does this.

@@ -312,12 +312,31 @@ test("the window losing focus leaves an open dropdown open", async () => {
 });
 
 // QA round 13: the button showed only under keyboard focus, so a mouse user on /database/achievements never saw it.
-test("the name box's Filter button is in the tab order and always shown", () => {
+test("the name box's Search button is in the tab order and always shown", () => {
   const html = renderToStaticMarkup(<FilterBar {...props} />);
-  const button = html.match(/<button type="submit"[^>]*>Filter<\/button>/)![0];
+  const button = html.match(/<button type="submit"[^>]*>Search<\/button>/)![0];
   expect(button).not.toContain("tabindex");
   expect(button).not.toMatch(/\bsr-only\b/);
-  expect(button).toMatch(/class="[^"]*\bborder\b/);
+  expect(button).toMatch(/class="btn\b/);
+});
+
+test("the clear link says how many filters it takes away", () => {
+  expect(renderToStaticMarkup(<FilterBar {...props} />)).toContain(">Clear 1 filter</a>");
+  expect(renderToStaticMarkup(<FilterBar {...props} active={3} />)).toContain(">Clear 3 filters</a>");
+  expect(renderToStaticMarkup(<FilterBar {...props} active={0} />)).not.toContain("Clear");
+});
+
+test("a chosen option carries a tick, not only a colour, and the options not chosen carry none", () => {
+  const picked: FilterBarProps = { ...props, controls: [{ type: "menu", key: "sort", label: "Sort", options: [{ label: "Name", href: "/a", on: false }, { label: "Item level", href: "/b", on: true }] }] };
+  const box = document.createElement("div");
+  box.innerHTML = renderToStaticMarkup(<FilterBar {...picked} />);
+  const option = (name: string) => [...box.querySelectorAll("a.fm-opt")].filter((a) => a.querySelector(".fm-lbl")?.textContent === name);
+  expect(option("Item level").length).toBeGreaterThan(0);
+  for (const a of option("Item level")) {
+    expect(a.getAttribute("aria-current")).toBe("true");
+    expect(a.querySelector("svg")).not.toBeNull();
+  }
+  for (const a of option("Name")) expect(a.querySelector("svg")).toBeNull();
 });
 
 test("a menu's note is a plain line under its choices, not a link, and a menu without one draws none", () => {

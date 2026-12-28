@@ -1,5 +1,6 @@
 import Link from "@/components/Link";
-import { Container, PageHeader, SectionHeading } from "@/components/ui";
+import { Container, PageHeader, SectionHeading, type Column } from "@/components/ui";
+import { phoneFacts } from "@/components/ui/phone-facts";
 import { pageMetadata } from "@/lib/seo";
 import { DARKMOON, DARKMOON_HREF, DARKMOON_STATUS, darkmoonSearchHref } from "@/lib/darkmoon";
 
@@ -8,6 +9,16 @@ export const metadata = pageMetadata({
   description: "Jerome’s community Darkmoon Faire checklist: turn-in quantities, ticket rewards and reported levels, with the details still awaiting verification in Forever.",
   path: DARKMOON_HREF,
 });
+
+const columns: Column<(typeof DARKMOON.turnins)[number]>[] = [
+  { key: "item", header: "Item", cell: (row) => <Link href={darkmoonSearchHref(row.name)} className="underline">{row.name}</Link> },
+  { key: "quantity", header: "Per turn-in", numeric: true, cell: (row) => row.quantity },
+  { key: "tickets", header: "Tickets", numeric: true, cell: (row) => row.tickets },
+  { key: "level", header: "Minimum level", numeric: true, cell: (row) => row.minLevel },
+  { key: "max", header: "Sheet maximum turn-ins", numeric: true, cell: (row) => row.sheetMaxTurnins ?? "Unlimited (sheet claim)" },
+];
+const [item, ...counts] = columns;
+const phoneLine = phoneFacts(columns);
 
 export default function DarkmoonGuide() {
   return (
@@ -23,15 +34,23 @@ export default function DarkmoonGuide() {
       <section className="mt-8 space-y-3" aria-labelledby="turnins">
         <SectionHeading id="turnins">Ticket turn-in checklist</SectionHeading>
         <p className="text-sm text-muted">Every value below is reported by the spreadsheet, read with its current-reputation input set to {DARKMOON.source.currentReputation}. Its reputation caps are disputed in its own notes; the listed maximums depend on that input and are not independent allowances for each item. “Unlimited” is also an unverified sheet claim.</p>
+        {/* Not a DataTable: the item is each row's heading, so a screen reader names it in every column. */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <caption className="sr-only">Community-reported Darkmoon Faire turn-ins, unverified in Forever</caption>
-            <thead className="border-b border-line"><tr>{["Item", "Per turn-in", "Tickets", "Minimum level", "Sheet maximum turn-ins"].map((h) => <th key={h} scope="col" className="p-3">{h}</th>)}</tr></thead>
+            <thead className="border-b border-line">
+              <tr>
+                <th scope="col" className="p-3">{item.header}</th>
+                {counts.map((col) => <th key={col.key} scope="col" className="hidden p-3 sm:table-cell">{col.header}</th>)}
+              </tr>
+            </thead>
             <tbody>{DARKMOON.turnins.map((row) => (
               <tr key={row.name} data-darkmoon-row={row.name} className="border-b border-line">
-                <th scope="row" className="p-3 font-medium"><Link href={darkmoonSearchHref(row.name)} className="underline">{row.name}</Link></th>
-                <td className="p-3 tabular-nums">{row.quantity}</td><td className="p-3 tabular-nums">{row.tickets}</td>
-                <td className="p-3 tabular-nums">{row.minLevel}</td><td className="p-3 tabular-nums">{row.sheetMaxTurnins ?? "Unlimited (sheet claim)"}</td>
+                <th scope="row" className="p-3 font-medium">
+                  {item.cell(row)}
+                  <div className="dt-meta font-normal">{phoneLine(row)}</div>
+                </th>
+                {counts.map((col) => <td key={col.key} className="hidden p-3 tabular-nums sm:table-cell">{col.cell(row)}</td>)}
               </tr>
             ))}</tbody>
           </table>

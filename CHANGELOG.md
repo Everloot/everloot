@@ -22,9 +22,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: with bags and bank shared, ChatGPT and Claude can ask what to sell: Everloot ranks the character's saved bags and bank by public auction value on its realm, in its faction's house and the neutral one, with each value's scan day and reporters. Items with no public value are listed as unpriced, never as zero.
 - Site: the ChatGPT and Claude connector at /mcp/character answers game questions from the whole knowledge base and, after sign-in, reads the character you approve. On the consent page you choose its character sheet (gear, talents, professions, gold, quests, attunements, lockouts and more), its bags and bank, or both. Turning off bag and bank sync removes only that part, and Assistant connections shows what each connection can read.
 - Site: an opt-in hosted character connector lets ChatGPT and Claude sign in to Everloot and read dated bag and bank counts for one item on one approved character. Revoke connections from Account settings.
-- Addon: save complete owned auction snapshots locally and opt into a session-only local gold log feed for Desktop Chat.
 - Site: Chat and the Desktop guide link to no-account sample answers for crafting and Onyxia. Authorized character MCP tools can return a single item's dated bag and bank counts.
-- Addon: new farming sessions belong to the character who started them. The roster records a dated fire-resistance value for local raid prep.
 - Site: the guild board's unfiltered page reads only the snapshot's timestamp instead of the whole corpus, so opening a cold board no longer waits on every upload; the form now asks for a guild and realm there instead of showing the pending empty-state.
 - Site: the Barrow Deeps and Hyjal Summit show Blizzard’s entry facts on the raids card and on their database pages: level, raid size, location, no named attunement (unverified until players enter) and the weekly reset, each linked to its source.
 - Addon: Characters has Details and Progression views with all 20 equipment slots, durability, local stock, quests and saved lockout encounters. Confirmed empty lockout captures replace the previous list.
@@ -385,9 +383,12 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: NPC drops and Farming show loot values for your auction house. Compare open-world mobs and their best drops by observed yield, check available demand estimates, and enter your pace to project an hourly return.
 
 ### Changed
+- Site: a crafting guide with a chosen realm and house can now use recipes other players sell at the auction house. A recipe joins the route when materials plus the recipe cost less than the route without it. The step shows the recipe's price, how many are listed and how old the price is, with a button to plan without it. Recipes with no recent listing that could still help are named under "Could be cheaper if you find this recipe".
+- Site: a profession guide opened without a realm asks for one at the top, and shares the realm and auction house you pick with the Auction House and Disenchanting pages. A link with `faction=` picks the auction house the way `house=` does. Opening a link to a realm no longer replaces the one you picked.
 - Site: Compare builds, Guild board and Inventory value open on a labelled example instead of an empty box. You can use a build you saved, pick a guild from a list, and add items by name.
 - Site: three unfinished pages are offline. The class chooser stays closed until its questions and facts are reviewed, the made-up sample character is gone, and the page about the Olympus guilds now opens the guild search with the name filled in. The guild board links that search too.
 - Site: database pages put the answer first. Vendor prices come before the map, long achievement lists use up to three columns, pet abilities and class spells link their ranks, and set pieces show their quality color. Loot tables show the drop chance on phones, and a chest or object shows percentages only after players have looted it 50 times.
+- Site: New public facts, Coverage and Loot observations are easier to read. New facts are grouped by day with an icon and what each one is. Coverage opens on the zones closest to being confirmed and shows how many facts are confirmed. Loot has one row per creature or object with its most seen items, and a search box.
 - Site: while a player has paused combat history for a character, ChatGPT and Claude connections see that it is paused instead of the saved entries, and the character sheet leaves out the last combat date until it is resumed.
 - Site: database pages we know little about are now short. They show what the game files hold, a "What we still need" box with a way to help, and links to more of the same kind. IDs, the game version and "Copy for AI" sit under "Data details". Merchant's Favor now links to the delivery cost page.
 - Site: pages say plainly what is missing, and leave out what is empty. The raid planner opens on a labelled sample raid and shows its coverage as short scores. The home page, the addon boards and the instance list drop cards and columns with nothing in them. The delivery page says what each Unknown needs. A dungeon's lore says so when its text was written for another level. The email sign-up is gone from the profession pages.
@@ -459,6 +460,9 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: Glint shows the checked game build on flight follow-ups and returns the sourced flight facts if the AI answer names a conflicting build.
+- Site: Glint's label on a flight follow-up names the place it looked up, for example "Lakeshire flight point: game files, unconfirmed."
+- Site: when Blizzard leaves out the level of a worn item, the armory refresh now takes it from the game files, so item level and Gear Score can still be shown. An item the files do not know stays without a level.
 - Site: Glint preserves the game-file uncertainty label when a follow-up resolves a flight destination from an earlier turn.
 - Site: Glint keeps the faction and unlock details when a standalone flight question has a sourced answer.
 - Site: when the knowledge archive does not open on the first try, Everloot's AI tools and the lore pages try again at once instead of saying it is unavailable for up to a minute.
@@ -994,7 +998,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 ## [desktop-v0.1.26] - 2026-12-24
 
-Owned auction answers and the live gold check need the addon release after 0.3.46; everything else works with 0.3.46.
+Owned auction answers, live gold, the fire-resistance check and farming session answers need addon 0.3.47; everything else works with 0.3.46.
 
 ### Added
 
@@ -1007,6 +1011,16 @@ Owned auction answers and the live gold check need the addon release after 0.3.4
 
 - The guild directory refreshes on its own 30-minute timer and keeps a realm's last list when a refresh fails.
 - Report a bug offers the site's report form first, with the app version filled in.
+
+## [0.3.47] - 2026-12-28
+
+- **Your auctions in Desktop Chat**: Everloot keeps a complete snapshot of your own active auctions on your computer, so Everloot Desktop 0.1.26 can answer what you have listed.
+- **Live gold**: `/everloot live-gold on` writes your character's gold to the game's local log every 10 seconds, so Desktop Chat can answer how much gold you have with a fresher figure. It stays off until you turn it on, and ends with `/everloot live-gold off`, a log out or a reload.
+- **Farming sessions**: a new farming session belongs to the character who started it.
+- **Raid prep**: the roster records a dated fire-resistance value, which Desktop Chat uses for Onyxia readiness.
+- **Game data**: built-in disenchanting, flight, dungeon, raid, recipe cooldown and profession leveling data follows game build 71619.
+
+Built for WoW: Forever 1.60.1. These changes passed the addon's automated tests but have not been checked in the live game, on this archive or any other.
 
 ## [0.3.46] - 2026-12-16
 

@@ -45,6 +45,8 @@ export type GuideStep = SkillRange & GuideChoice & {
 type GuideQuery = SkillRange & {
   mode: GuideMode;
   excludedRecipeIds?: readonly number[];
+  /** Kept out of the route, still offered as alternatives. */
+  unroutedRecipeIds?: readonly number[];
   minimumModeledChance?: number;
   omitAlternatives?: boolean;
   rankCaps?: readonly number[];
@@ -126,6 +128,7 @@ export function planProfessionGuide(recipes: readonly GuideRecipe[], query: Guid
   }
 
   const excluded = new Set(query.excludedRecipeIds);
+  const unrouted = new Set(query.unroutedRecipeIds);
   const caps = [...new Set(query.rankCaps)].filter(cap => fromSkill < cap && cap < toSkill).sort((a, b) => a - b);
   const capAt = (skill: number) => caps.find(cap => cap > skill) ?? toSkill;
   const minimumModeledChance = query.minimumModeledChance ?? (mode === "materials" ? 0 : 0.1);
@@ -158,6 +161,7 @@ export function planProfessionGuide(recipes: readonly GuideRecipe[], query: Guid
     const next = best[skill + 1]!;
     let selected: Score & Edge = { ...next, nextSkill: skill + 1, gaps: next.gaps + 1, action: undefined };
     for (const action of actions[skill]!.values()) {
+      if (unrouted.has(action.recipe.id)) continue;
       const nextSkill = Math.min(cap, skill + action.window.points);
       const rest = best[nextSkill]!;
       // A failed attempt leaves skill unchanged, so reaching the next rank takes 1 / p attempts on average.
