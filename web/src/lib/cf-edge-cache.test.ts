@@ -55,7 +55,7 @@ test("only plain GETs without credentials use the shared cache; a cookie or auth
 });
 
 test("the pages that hold a session or the account never reach the shared cache", () => {
-  for (const path of ["/chat", "/chat/abc", "/account", "/settings", "/tools/builds", "/tools/builds/12", "/tools/alts", "/guides/write", "/ops", "/ops/contributors", "/api/ops/summary"]) {
+  for (const path of ["/chat/", "/chat/abc", "/account", "/settings", "/tools/builds", "/tools/builds/12", "/tools/alts", "/guides/write", "/ops", "/ops/contributors", "/api/ops/summary"]) {
     expect(edgeCacheable(new Request(`https://everloot.app${path}`)), path).toBe(false);
     expect(isPrivatePath(path), path).toBe(true);
   }
@@ -886,7 +886,7 @@ test("a public catalog page drops credentials, so a signed-in visitor or one Clo
 test("a route that reads a session, one install or a rate-limited lookup keeps its credentials and bypasses the cache", () => {
   const cookie = { cookie: "a=1" };
   for (const url of [
-    "https://everloot.app/me", "https://everloot.app/account", "https://everloot.app/chat", "https://everloot.app/home",
+    "https://everloot.app/me", "https://everloot.app/account", "https://everloot.app/chat/abc", "https://everloot.app/home",
     "https://everloot.app/search/people", "https://everloot.app/search/people?q=thrall",
     "https://everloot.app/tools/collections", "https://everloot.app/tools/gold-ledger", "https://everloot.app/tools/alts",
     // A protected page inside the public catalog or auction tree keeps its credentials even though its siblings drop theirs.
@@ -1025,7 +1025,7 @@ test("a public catalog page drops an analytics-only cookie too, so a consent tag
     expect(edgeCacheable(prepared), cookie).toBe(true);
   }
   // The routes that read a session keep their credentials, an analytics cookie included.
-  const chat = new Request("https://everloot.app/chat", { headers: { cookie: "_ga=analytics" } });
+  const chat = new Request("https://everloot.app/chat/abc", { headers: { cookie: "_ga=analytics" } });
   expect(withoutCredentials(chat).headers.get("cookie")).toBe("_ga=analytics");
 });
 
@@ -1994,4 +1994,270 @@ test("#1920: a feed drawn without its live posts is kept for the degraded minute
   await h.get("/changes");
   const [copy] = [...h.store.entries.values()];
   expect(copy.headers.get("cache-control")).toBe(`public, max-age=${DEGRADED_TTL}`);
+});
+
+const homeHtml = (stamp: string, extra = "") => `<html><meta name="everloot-hide-revision" content="${stamp}"/>${extra}home</html>`;
+
+test("#2340 AC-1, AC-6: / and /chat are a HIT on repeat, whatever unrelated parameter or cookie comes along", async () => {
+  for (const path of ["/", "/chat"]) {
+    const h = armoryHarness();
+    h.setBody(() => homeHtml("41"));
+    expect(hit(await h.get(path)), path).toBe(false);
+    expect(hit(await h.get(path)), path).toBe(true);
+    expect(hit(await h.get(`${path}?utm_source=x&page=2`)), path).toBe(true);
+    expect(hit(await h.get(path, { headers: { cookie: "_ga=1; cf_clearance=2" } })), path).toBe(true);
+    expect(h.seen, path).toHaveLength(1);
+    expect(h.store.entries.size, path).toBe(1);
+  }
+});
+
+test("#2340 AC-3, AC-6: the page is rendered without the unknown parameters and cookies the key drops", async () => {
+  for (const path of ["/", "/chat"]) {
+    const h = armoryHarness();
+    h.setBody(() => homeHtml("41"));
+    await h.get(`${path}?junk=1`, { headers: { cookie: "_ga=1" } });
+    expect(new URL(h.seen[0].url).search, path).toBe("");
+    expect(h.seen[0].headers.has("cookie"), path).toBe(false);
+  }
+});
+
+test("#2340 AC-3: a session cookie or an Authorization header neither reads nor stores the shared copy", async () => {
+  const signedIn = [...ARMORY_SESSION_COOKIES.map((name) => ({ cookie: `_ga=1; ${name}=abc` })), { authorization: "Bearer evl_x" }];
+  for (const path of ["/", "/chat"]) {
+    for (const headers of signedIn) {
+      const label = `${path} ${JSON.stringify(headers)}`;
+      const h = armoryHarness();
+      h.setBody((req) => (req.headers.has("cookie") || req.headers.has("authorization") ? "<html>mine</html>" : homeHtml("41")));
+      expect(await (await h.get(path, { headers })).text(), label).toBe("<html>mine</html>");
+      expect(h.store.entries.size, label).toBe(0);
+      await h.get(path);
+      expect(hit(await h.get(path)), label).toBe(true);
+      const after = await h.get(path, { headers });
+      expect(hit(after), label).toBe(false);
+      expect(await after.text(), label).toBe("<html>mine</html>");
+      expect(await (await h.get(path)).text(), label).toBe(homeHtml("41"));
+    }
+  }
+});
+
+test("#2340 AC-3: the signed-in answer on / tells every cache in front of the Worker not to keep it", async () => {
+  const h = armoryHarness();
+  h.setBody(() => homeHtml("41"));
+  const mine = await h.get("/", { headers: { cookie: `${ARMORY_SESSION_COOKIES[0]}=abc` } });
+  expect(mine.headers.get("cdn-cache-control")).toBe("private, no-store");
+});
+
+test("#2340 AC-2: only the exact addresses are shared; the pages beside them, router requests and other methods are not", async () => {
+  for (const path of ["/home", "/chat/", "/chat/abc", "/%63hat", "/api/chat/answer", "/me/x", "/account", "/settings"]) {
+    expect(edgeCacheable(new Request(`${ARMORY}${path}`)), path).toBe(false);
+  }
+  for (const path of ["/", "/chat"]) {
+    expect(edgeCacheable(new Request(`${ARMORY}${path}`)), path).toBe(true);
+    expect(edgeCacheable(new Request(`${ARMORY}${path}`, { method: "POST" })), path).toBe(false);
+    for (const headers of [{ rsc: "1" }, { "next-router-prefetch": "1" }, { "next-router-state-tree": "x" }] as Record<string, string>[]) {
+      const h = armoryHarness();
+      await h.get(path, { headers });
+      expect(h.store.entries.size, `${path} ${JSON.stringify(headers)}`).toBe(0);
+    }
+  }
+});
+
+test("#2340: Next's own refresh of a saved page reaches the page and is never answered from the shared copy", async () => {
+  for (const path of ["/", "/chat"]) {
+    const h = armoryHarness();
+    h.setBody(() => homeHtml("41"));
+    await h.get(path);
+    expect(hit(await h.get(path, { method: "HEAD", headers: { "x-prerender-revalidate": "id", "x-isr": "1" } })), path).toBe(false);
+    expect(h.seen, path).toHaveLength(2);
+  }
+});
+
+test("#2340 AC-5: a hide starts a new home page at once, and the older copy is not asked for again", async () => {
+  const h = armoryHarness();
+  h.setBody(() => homeHtml(String(h.revision.value), `guild list ${h.revision.value} `));
+  await h.get("/");
+  h.revision.value = "42";
+  const next = await h.get("/");
+  expect(hit(next)).toBe(false);
+  expect(await next.text()).toContain("guild list 42");
+  expect(await (await h.get("/")).text()).toContain("guild list 42");
+  expect(h.seen).toHaveLength(2);
+});
+
+test("#2340 AC-5: a saved page from before the hide is rendered again, and only the new one is sent and stored", async () => {
+  const h = armoryHarness({ value: null }, { value: "42" });
+  h.setBody(() => homeHtml("41", "hidden guild "));
+  const refresh = vi.fn(async () => cachedPage(homeHtml("42")));
+  Object.assign(h.lookups, { refresh });
+  expect(await (await h.get("/?utm=1")).text()).toBe(homeHtml("42"));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  const again = await h.get("/");
+  expect(hit(again)).toBe(true);
+  expect(await again.text()).toBe(homeHtml("42"));
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+test("#2340 AC-5: when a page that may show a hidden guild cannot be rendered again, no list is sent and nothing is stored", async () => {
+  const cases = {
+    none: undefined, null: async () => null, throws: async () => { throw new Error("down"); },
+    stillOld: async () => cachedPage(homeHtml("41", "hidden guild ")),
+    broken: async () => new Response("hidden guild", { status: 500 }),
+  };
+  for (const stamp of ["41", "unknown"]) {
+    for (const [name, refresh] of Object.entries(cases)) {
+      const h = armoryHarness({ value: null }, { value: "42" });
+      h.setBody(() => homeHtml(stamp, "hidden guild "));
+      Object.assign(h.lookups, { refresh });
+      const res = await h.get("/");
+      const text = await res.text();
+      expect(res.status, name).toBe(503);
+      expect(text, name).not.toContain("hidden guild");
+      expect(text, name).toContain("Try again");
+      expect(res.headers.get("cache-control"), name).toBe("private, no-store");
+      expect(res.headers.get("cdn-cache-control"), name).toBe("private, no-store");
+      expect(res.headers.get("retry-after"), name).toBe("10");
+      expect(h.store.entries.size, name).toBe(0);
+      const head = await h.get("/", { method: "HEAD" });
+      expect([head.status, await head.text()], name).toEqual([503, ""]);
+    }
+  }
+});
+
+test("#2340 AC-5: after a failed refresh the next good one is sent and stored", async () => {
+  const h = armoryHarness({ value: null }, { value: "42" });
+  h.setBody(() => homeHtml("41", "hidden guild "));
+  const refresh = vi.fn(async () => cachedPage(homeHtml("42"))).mockRejectedValueOnce(new Error("down"));
+  Object.assign(h.lookups, { refresh });
+  expect((await h.get("/")).status).toBe(503);
+  expect(await (await h.get("/")).text()).toBe(homeHtml("42"));
+  expect(hit(await h.get("/"))).toBe(true);
+});
+
+/** Next's answer for a saved page: a 304 with no body when the browser's copy is that same page. */
+const nextAnswer = (html: string) => (req: Request) => {
+  const same = req.headers.get("if-none-match") === '"old"' || req.headers.has("if-modified-since");
+  const page = cachedPage(html);
+  page.headers.set("etag", '"old"');
+  return same ? new Response(null, { status: 304, headers: page.headers }) : page;
+};
+
+test("#2340 AC-5: a browser that holds the older page gets the new one, not a 304", async () => {
+  const validators = [{ "if-none-match": '"old"' }, { "if-modified-since": "Mon, 01 Jan 2024 00:00:00 GMT" }] as Record<string, string>[];
+  for (const headers of validators) {
+    for (const method of ["GET", "HEAD"]) {
+      const store = fakeStore(), ctx = fakeContext();
+      const refresh = vi.fn(async (req: Request) => nextAnswer(homeHtml("42"))(req));
+      const res = await cachedResponse(new Request(`${ARMORY}/`, { method, headers }), VERSIONS,
+        async (req) => nextAnswer(homeHtml("41", "hidden guild "))(req), store, ctx, { hideRevision: async () => "42", refresh });
+      await Promise.all(ctx.waits);
+      expect([res.status, await res.text()], method).toEqual([200, method === "GET" ? homeHtml("42") : ""]);
+      expect(refresh, method).toHaveBeenCalledTimes(1);
+      expect(store.entries.size, method).toBe(1);
+      const down = await cachedResponse(new Request(`${ARMORY}/`, { method, headers }), VERSIONS,
+        async (req) => nextAnswer(homeHtml("41", "hidden guild "))(req), fakeStore(), ctx, { hideRevision: async () => "42" });
+      expect(down.status, method).toBe(503);
+    }
+  }
+});
+
+test("#2340 AC-3: a signed-in visitor, a visit without the counter and /chat keep the browser's own check", async () => {
+  const headers = { "if-none-match": '"old"' };
+  const ask = (path: string, extra: Record<string, string>, revision: string | null) =>
+    cachedResponse(new Request(`${ARMORY}${path}`, { headers: { ...headers, ...extra } }), VERSIONS,
+      async (req) => nextAnswer(homeHtml("41"))(req), fakeStore(), fakeContext(), { hideRevision: async () => revision });
+  expect((await ask("/", { cookie: `${ARMORY_SESSION_COOKIES[0]}=abc` }, "42")).status).toBe(304);
+  expect((await ask("/", {}, null)).status).toBe(304);
+  expect((await ask("/chat", {}, "42")).status).toBe(304);
+});
+
+test("#2340 AC-5: a page with a newer list, or none it could read, is served and not stored", async () => {
+  for (const body of [homeHtml("43"), homeHtml("unread")]) {
+    const h = armoryHarness({ value: null }, { value: "42" });
+    h.setBody(() => body);
+    const refresh = vi.fn();
+    Object.assign(h.lookups, { refresh });
+    expect(await (await h.get("/")).text(), body).toBe(body);
+    expect(h.store.entries.size, body).toBe(0);
+    expect(refresh, body).not.toHaveBeenCalled();
+  }
+});
+
+test("#2340 AC-5: a list that names no number is rendered again; that new render is served, and stored only with the number", async () => {
+  for (const [fresh, stored] of [[homeHtml("42"), 1], [homeHtml("43"), 0], [homeHtml("unknown"), 0], [homeHtml("unread"), 0]] as const) {
+    const h = armoryHarness({ value: null }, { value: "42" });
+    h.setBody(() => homeHtml("unknown", "hidden guild "));
+    Object.assign(h.lookups, { refresh: async () => cachedPage(fresh) });
+    const res = await h.get("/");
+    expect([res.status, await res.text()]).toEqual([200, fresh]);
+    expect(h.store.entries.size, fresh).toBe(stored);
+  }
+});
+
+test("#2340 AC-3: a HEAD with an unrelated cookie uses the shared copy; one with a session or Authorization never does", async () => {
+  for (const path of ["/", "/chat"]) {
+    const h = armoryHarness();
+    h.setBody(() => homeHtml("41"));
+    await h.get(path);
+    const head = await h.get(path, { method: "HEAD", headers: { cookie: "cf_clearance=x; theme=dark" } });
+    expect([hit(head), await head.text()], path).toEqual([true, ""]);
+    expect(h.seen, path).toHaveLength(1);
+    const private_ = [...ARMORY_SESSION_COOKIES.map((c) => ({ cookie: `theme=dark; ${c}=abc` })), { authorization: "Bearer x" }] as Record<string, string>[];
+    for (const [i, headers] of private_.entries()) {
+      expect(hit(await h.get(path, { method: "HEAD", headers })), path).toBe(false);
+      expect(h.seen, path).toHaveLength(i + 2);
+      expect(h.seen.at(-1)!.method, path).toBe("HEAD");
+    }
+  }
+});
+
+test("#2340 AC-5: without the counter / is served as before and nothing is stored; /chat needs no counter", async () => {
+  for (const value of [null, new Error("down")]) {
+    const h = armoryHarness({ value: null }, { value });
+    h.setBody(() => homeHtml("41"));
+    expect((await h.get("/")).status).toBe(200);
+    expect(h.store.entries.size).toBe(0);
+    await h.get("/chat");
+    expect(hit(await h.get("/chat"))).toBe(true);
+  }
+});
+
+test("#2340: with the guild pages off the home page has no list to go stale and is shared", async () => {
+  const h = armoryHarness();
+  h.setBody(() => homeHtml("none"));
+  await h.get("/");
+  expect(hit(await h.get("/"))).toBe(true);
+});
+
+test("#2340 AC-7: a page drawn while a read failed is kept for the degraded minute at most", async () => {
+  for (const path of ["/", "/chat"]) {
+    const h = armoryHarness();
+    h.setBody(() => homeHtml("41", '<meta name="everloot-degraded" content="1"/>'));
+    await h.get(path);
+    const [copy] = [...h.store.entries.values()];
+    expect(copy.headers.get("cache-control"), path).toBe(`public, max-age=${DEGRADED_TTL}`);
+  }
+});
+
+test("#2340 AC-3: an answer with a cookie, a redirect or an error on / and /chat is never stored", async () => {
+  const cdn = { "cdn-cache-control": "max-age=300", "content-type": "text/html" };
+  for (const path of ["/", "/chat"]) {
+    for (const answer of [
+      () => new Response(homeHtml("41"), { headers: { ...cdn, "set-cookie": "a=1" } }),
+      () => new Response(null, { status: 307, headers: { ...cdn, location: "/home" } }),
+      () => new Response("error", { status: 500, headers: cdn }),
+    ]) {
+      const store = fakeStore(), ctx = fakeContext();
+      await cachedResponse(new Request(`${ARMORY}${path}`), VERSIONS, async () => answer(), store, ctx, { hideRevision: async () => "41" });
+      await Promise.all(ctx.waits);
+      expect(store.entries.size, path).toBe(0);
+    }
+  }
+});
+
+test("#2340 AC-6: both keys follow the build, and /chat follows the data its icons come from", () => {
+  for (const path of ["/", "/chat"]) {
+    expect(cacheVersionFor(path, { ...VERSIONS, template: "t2" }), path).not.toBe(cacheVersionFor(path, VERSIONS));
+    expect(cacheVersionFor(path, { ...VERSIONS, data: "d2" }), path).not.toBe(cacheVersionFor(path, VERSIONS));
+  }
+  expect([edgePathClass("/"), edgePathClass("/chat"), edgePathClass("/chat/abc")]).toEqual(["home", "chat", "private"]);
 });

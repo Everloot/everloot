@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 const assets = vi.hoisted(() => ({
   loadSiteAssets: vi.fn(),
   classAndProfessionIcons: vi.fn(),
+  siteAssetsFailed: vi.fn((read: unknown) => read === "failed"),
 }));
 vi.mock("@/lib/game-assets", () => assets);
 vi.mock("@/components/chat/ChatClient", () => ({
@@ -63,4 +64,12 @@ test("the switches the client gets are off by default and follow their variables
   vi.stubEnv("EVERLOOT_PROFILES", "1");
   vi.stubEnv("EVERLOOT_CHAT_WORKSPACE", "1");
   expect(clientProps(await render())).toMatchObject({ savedBuilds: true, profiles: true, workspace: true });
+});
+
+test("#2340 AC-7: a failed icon read marks the page, so its shared copy lasts a minute and not an hour", async () => {
+  assets.classAndProfessionIcons.mockReturnValue(icons(null));
+  assets.loadSiteAssets.mockResolvedValue("failed");
+  expect(await render()).toContain('name="everloot-degraded"');
+  assets.loadSiteAssets.mockResolvedValue({});
+  expect(await render()).not.toContain("everloot-degraded");
 });

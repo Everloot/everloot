@@ -10,6 +10,7 @@ import type { Names } from "./names";
 import { loadStoredSearchNames } from "./search-names-store";
 import { shownSearchNamesFromStored } from "./shown-item-names";
 import { loadWikiEntityNames } from "./wiki-entity-names";
+import { armoryHideRevisionLookup } from "./armory-cache-key";
 import { loadStoredGuildLadder } from "./guild-ladder-store";
 import { GUILD_SEARCH_TAG, guildsOn, loadGuildData, raidsOpen, type GuildData } from "./guilds";
 import { loadStoredRankingWeeks } from "./ranking-weeks-store";
@@ -151,14 +152,22 @@ const cachedNewest = unstable_cache(async (): Promise<HomeFact[]> => {
   return newestFacts(entries, tips);
 }, ["home-newest"], { revalidate: KEEP_SECONDS });
 
+/**
+ * The ladder with the hide counter read before it. The page names that number, so the Worker never keeps a ladder from
+ * before a hide as the current one (cf-edge-cache.ts, #2340). Null when the counter could not be read.
+ */
+export type HomeLadderRead = HomeLadder & { hideRevision: string | null };
+
 // Tagged with the guild search tag: recording a guild hide clears it at once, as it clears the guild pages.
-const cachedLadder = unstable_cache(async (): Promise<HomeLadder> => {
+const cachedLadder = unstable_cache(async (): Promise<HomeLadderRead> => {
+  // First, so a hide during the reads below can only leave them under the older number.
+  const hideRevision = (await orNull(async () => armoryHideRevisionLookup(process.env)?.())) ?? null;
   // Only the stored ladder: the landing page never replays the corpus for it (#1354).
   if (!(await loadStoredGuildLadder())) failed("stored guild ladder");
   const data = await loadGuildData();
   if (data.unreachable) failed("guild ladder");
-  return ladderTop(data, raidsOpen());
-}, ["home-ladder"], { revalidate: KEEP_SECONDS, tags: [GUILD_SEARCH_TAG] });
+  return { ...ladderTop(data, raidsOpen()), hideRevision };
+}, ["home-ladder-hide-revision"], { revalidate: KEEP_SECONDS, tags: [GUILD_SEARCH_TAG] });
 
 const cachedWeek = unstable_cache(async (): Promise<HomeWeek> => {
   // Only the stored weeks (20 KB), never the census rows behind them (#1354).
@@ -177,5 +186,5 @@ export async function withPageNames<T extends PublicFact>(entries: readonly T[])
   return entries.some(isFallback) ? pageNamed(entries, await orNull(loadPageNames), bossNames()) : [...entries];
 }
 /** Undefined while the guild pages are off: there is no ladder to show or link to. */
-export const loadHomeLadder = async (): Promise<HomeLadder | null | undefined> => (guildsOn() ? orNull(cachedLadder) : undefined);
+export const loadHomeLadder = async (): Promise<HomeLadderRead | null | undefined> => (guildsOn() ? orNull(cachedLadder) : undefined);
 export const loadHomeWeek = () => orNull(cachedWeek);

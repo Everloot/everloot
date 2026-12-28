@@ -30,6 +30,19 @@ const openNext = () =>
     },
   ));
 
+/**
+ * The home page rendered anew, past Next's saved page and lists: the request Next's own on-demand refresh makes. Its id
+ * is the build's, which the server sets when it loads; without it there is no refresh. Never logged or sent out.
+ */
+async function refreshPage(request, env, ctx) {
+  const next = await openNext();
+  const id = process.env.NEXT_PREVIEW_MODE_ID;
+  if (!id) return null;
+  const headers = new Headers(request.headers);
+  headers.set("x-prerender-revalidate", id);
+  return next.fetch(new Request(request, { headers }), env, ctx);
+}
+
 export default {
   async fetch(request, env, ctx) {
     // First, so a request over PerplexityBot's limit reads no cached page and loads no bundle (src/lib/crawler-limit.ts).
@@ -43,6 +56,7 @@ export default {
     // An Armory character page is keyed on the character's stored checked_at, and a guild page on the site's hide
     // revision, each read with one small row lookup (src/lib/armory-cache-key.ts); a lookup is only made for a page
     // of its kind that may be cached.
+    // The home page carries the hide revision too, and is rendered again when Next's saved page is from before it.
     // Each request logs one line with its cache outcome (HIT, MISS, MOVED or BYPASS:<reason>), so a
     // `wrangler tail` sample puts the outcome next to its CPU time. The line carries the request's shape (query length,
     // known parameter names, header facts, data center) and, on a lookup, the cache key's hash and its redacted query;
@@ -51,6 +65,7 @@ export default {
     return cachedResponse(request, cacheVersions, async (r) => (await openNext()).fetch(r, env, ctx), caches.default, ctx, {
       characterCheckedAt: armoryCheckedAtLookup(env),
       hideRevision: armoryHideRevisionLookup(env),
+      refresh: (r) => refreshPage(r, env, ctx),
       onOutcome: logEdgeOutcome,
       onStore: logEdgeStore,
     });

@@ -42,7 +42,7 @@ describe("PerplexityBot's limit (#2175)", () => {
     for (const [file, name] of [["queue", "DOQueueHandler"], ["sharded-tag-cache", "DOShardedTagCache"], ["bucket-cache-purge", "BucketCachePurge"]]) {
       writeFileSync(join(dir, ".build", "durable-objects", `${file}.js`), `export class ${name} {}\n`);
     }
-    writeFileSync(join(dir, "cache-versions.json"), "{}");
+    writeFileSync(join(dir, "cache-versions.json"), JSON.stringify({ template: "t", data: "d", knowledge: "k", addon: "a" }));
     writeFileSync(join(dir, "worker.js"), "globalThis.__entryTest.loaded();\nexport default { fetch: (...args) => globalThis.__entryTest.openNext(...args) };\n");
     const lib = fileURLToPath(new URL("../src/lib/", import.meta.url)).replaceAll("\\", "/");
     writeFileSync(join(dir, "cf-entry.mjs"), readFileSync(new URL("./cf-entry.mjs", import.meta.url), "utf8").replaceAll("../src/lib/", lib));
@@ -89,5 +89,39 @@ describe("PerplexityBot's limit (#2175)", () => {
     const env = answering(false);
     expect((await get("Mozilla/5.0 Chrome/141.0.0.0", env)).status).toBe(200);
     expect(env.PERPLEXITY_BOT_LIMIT.limit).not.toHaveBeenCalled();
+  });
+
+  // #2340 AC-5: Next keeps the home page for minutes, so a page from before a hide is asked for again as Next's own refresh.
+  describe("the home page after a hide", () => {
+    const REVISION = "2";
+    const stamped = (n: string) => new Response(`<html><meta name="everloot-hide-revision" content="${n}"/></html>`, { headers: { "cdn-cache-control": "max-age=300", "content-type": "text/html" } });
+    const env = { SUPABASE_URL: "https://db.example.test", SUPABASE_SERVICE_ROLE_KEY: "made-up" };
+    beforeEach(() => {
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json([{ revision: Number(REVISION) }])));
+    });
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("is asked for once more with the build's refresh id, and without the mark of the queue's own refresh", async () => {
+      vi.stubEnv("NEXT_PREVIEW_MODE_ID", "refresh-id");
+      openNext.mockResolvedValueOnce(stamped("1")).mockResolvedValueOnce(stamped(REVISION));
+      const response = await get("Mozilla/5.0", env, "/");
+      expect(await response.text()).toContain(`content="${REVISION}"`);
+      expect(openNext).toHaveBeenCalledTimes(2);
+      const [first, second] = openNext.mock.calls.map((call) => (call as unknown as [Request])[0]);
+      expect(first.headers.has("x-prerender-revalidate")).toBe(false);
+      expect(second.headers.get("x-prerender-revalidate")).toBe("refresh-id");
+      expect(second.headers.has("x-isr")).toBe(false);
+      expect([...response.headers.values()].join(" ")).not.toContain("refresh-id");
+    });
+
+    it("is not sent when the build has no refresh id", async () => {
+      vi.stubEnv("NEXT_PREVIEW_MODE_ID", "");
+      openNext.mockResolvedValueOnce(stamped("1"));
+      const res = await get("Mozilla/5.0", env, "/");
+      expect(res.status).toBe(503);
+      expect(await res.text()).not.toContain('content="1"');
+      expect(openNext).toHaveBeenCalledTimes(1);
+      expect(cache.put).not.toHaveBeenCalled();
+    });
   });
 });
