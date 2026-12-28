@@ -253,7 +253,7 @@ function F.SessionView()
   local sum = G.Summary(s)
   local lines = {
     string.format("%s  %s", s.waiting and "Waiting" or s.runningSince and "Running" or "Paused", clock(sum.seconds)),
-    string.format("Total %s  |  %s / hour", E.Coins(sum.total), E.Coins(sum.perHour)),
+    sum.checking and G.CheckingText(s) or string.format("Total %s  |  %s / hour", E.Coins(sum.total), E.Coins(sum.perHour)),
   }
   if s.waiting then
     lines[#lines + 1] = "You were away, so this session waits. Continue it, or save it " .. G.SavedAs(s) .. " and start a new one?"
@@ -273,7 +273,7 @@ end
 
 local function secondButton()
   local s = E.Gph.Current()
-  if s and s.waiting and E.Gph.Stop() then E.Gph.Start() end
+  if s and s.waiting then E.Gph.Stop(E.Gph.Start) end
   F.Refresh()
 end
 

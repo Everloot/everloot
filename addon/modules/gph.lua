@@ -1,7 +1,8 @@
 -- Everloot gold per hour: a session tracker for the player's own farming. It counts the items the player
 -- loots, the money they loot or get from quests and what they sell to vendors, while a session runs
--- (pauses excluded). Items are valued from the Everloot market value (the file the Desktop App or companion
--- writes), else the player's own last scan, else the vendor price, and every value says which it used.
+-- (pauses excluded). Items are valued from the player's own last scan when it is from the shared price's day or
+-- later, else the Everloot market value (the file the Desktop App or companion writes), else the vendor price, and
+-- every value says which it used. While that file is still being checked nothing is valued yet.
 -- Finished sessions stay in EverlootDB.gph.sessions (the last 50) for the Desktop App. They are not
 -- records: no uploader reads them and nothing here is sent anywhere. Display only: nothing here acts.
 
@@ -130,17 +131,33 @@ local function itemName(itemId)
   return ok and (link or name) or ("item " .. itemId)
 end
 
---- One unit's value and where it came from: "market" (the Everloot market value on this realm), "scan"
---- (the player's own last full scan), "vendor" (the game's sell price) or "none". `cut` takes the auction
---- house's 5% from market and scan values: they are prices someone pays, not what the seller keeps.
+--- Whether this house's shared prices are still being checked. Until that ends (it always does, passed or failed)
+--- nothing says which of the shared price and the own scan is the newer.
+function G.Checking()
+  local realm, house = E.CurrentAuctionMarket(), E.MarketHouse and E:MarketHouse()
+  return realm and house and E.PriceFile and E:PriceFile(realm, house).status == "verifying" or false
+end
+
+--- One unit's value and where it came from: "scan" (the player's own last full scan, or a search since, when it is
+--- from the shared price's day or later, as Context:EverlootMarket in crafting.lua has it), "market" (the Everloot
+--- market value on this realm), "vendor" (the game's sell price), "none", or "checking" while the shared prices are
+--- still being checked. `cut` takes the auction house's 5% from market and scan values: they are prices someone pays,
+--- not what the seller keeps.
 function G.Value(itemId, cut)
+  if G.Checking() then return 0, "checking" end
   local realm = E.CurrentAuctionMarket()
   local unit, source = 0, "none"
   local row = realm and E.CommunityPrice and E:CommunityPrice(realm, itemId)
   local own = E.OwnScan and E:OwnScan(realm)
   local scanned = own and own.items[itemId]
-  if row and row.market and row.market > 0 then unit, source = row.market, "market"
-  elseif scanned and scanned[5] and scanned[5] > 0 then unit, source = scanned[5], "scan" end
+  local shared = row and row.market and row.market > 0
+  if scanned and scanned[5] and scanned[5] > 0 then
+    -- An item searched since the scan (auction_seen.lua) is dated by its own time.
+    local day = shared and E.DayNumber(row.day)
+    local at = scanned[6] or own.scanAt or own.at
+    if not day or (at and math.floor(at / 86400) >= day) then unit, source = scanned[5], "scan" end
+  end
+  if source == "none" and shared then unit, source = row.market, "market" end
   if source == "none" then
     local sell = vendorPrice(itemId)
     if sell then unit, source = sell, "vendor" end
@@ -150,10 +167,11 @@ function G.Value(itemId, cut)
 end
 
 --- The session's numbers now: items valued and sorted by value, totals and gold per hour. `cut`
---- defaults to the player's setting (/everloot gph cut on|off).
+--- defaults to the player's setting (/everloot gph cut on|off). While the shared prices are still being checked
+--- (`checking`) a session with items has no itemValue, total or perHour.
 function G.Summary(s, cut)
   if cut == nil then cut = data().cut end
-  local items, itemValue, sources = {}, 0, { market = 0, scan = 0, vendor = 0, none = 0 }
+  local items, itemValue, sources = {}, 0, { market = 0, scan = 0, vendor = 0, none = 0, checking = 0 }
   for id, count in pairs(s.counts or {}) do
     local unit, source = G.Value(id, cut)
     items[#items + 1] = { id, count, unit, source }
@@ -168,6 +186,7 @@ function G.Summary(s, cut)
   local money = s.money or {}
   local total = itemValue + (money.loot or 0) + (money.quest or 0)
   local seconds = G.Elapsed(s)
+  if sources.checking > 0 then return { items = items, sources = sources, seconds = seconds, checking = true } end
   return {
     items = items, itemValue = itemValue, sources = sources, total = total, seconds = seconds,
     perHour = seconds > 0 and math.floor(total * 3600 / seconds) or 0,
@@ -238,7 +257,11 @@ local function pause(s)
   s.runningSince = nil
 end
 
+-- The session to save as soon as the shared prices are checked, and what to do after that.
+local saveLater, afterSave
+
 local function resume(s)
+  saveLater, afterSave = nil, nil
   s.waiting, s.leftAt, s.leftUnknown, s.resumeOnLogin = nil, nil, nil, nil
   s.runningSince = time()
   lastMoney = playerMoney()
@@ -299,6 +322,11 @@ local function clock(seconds)
 end
 
 local SOURCE_LABEL = { market = "market", scan = "your scan", vendor = "vendor", none = "no price" }
+G.CHECKING = "Prices are still being checked. The total follows by itself."
+G.SAVE_LATER = "Stopped. It is saved by itself when the prices have been checked."
+
+--- What to say in place of the total while it has none.
+function G.CheckingText(s) return saveLater == s and G.SAVE_LATER or G.CHECKING end
 
 --- What the window shows (and /everloot gph show prints without a window).
 function G.Lines()
@@ -317,8 +345,9 @@ function G.Lines()
   local sum = G.Summary(s, db.cut)
   local lines = {
     string.format("%s  %s  %s", s.runningSince and "Running" or "Paused", clock(sum.seconds), zoneName() or s.zone or ""),
-    string.format("Total %s  |  %s / hour", E.Coins(sum.total), E.Coins(sum.perHour)),
-    string.format("Items %s (market %d, your scan %d, vendor %d, no price %d)", E.Coins(sum.itemValue),
+    sum.checking and G.CheckingText(s) or string.format("Total %s  |  %s / hour", E.Coins(sum.total), E.Coins(sum.perHour)),
+    sum.checking and string.format("Kinds of items: %d", #sum.items)
+      or string.format("Items %s (market %d, your scan %d, vendor %d, no price %d)", E.Coins(sum.itemValue),
       sum.sources.market, sum.sources.scan, sum.sources.vendor, sum.sources.none),
     string.format("Money looted %s, quests %s", E.Coins(s.money.loot), E.Coins(s.money.quest)),
   }
@@ -333,7 +362,8 @@ function G.Lines()
   end
   for i = 1, math.min(G.TOP, #sum.items) do
     local item = sum.items[i]
-    lines[#lines + 1] = string.format("  %s x%d  %s  %s", itemName(item[1]), item[2], E.Coins(item[2] * item[3]), SOURCE_LABEL[item[4]])
+    lines[#lines + 1] = sum.checking and string.format("  %s x%d", itemName(item[1]), item[2])
+      or string.format("  %s x%d  %s  %s", itemName(item[1]), item[2], E.Coins(item[2] * item[3]), SOURCE_LABEL[item[4]])
   end
   lines[#lines + 1] = "Auction cut 5%: " .. (db.cut and "taken from market and scan values" or "off")
   return lines
@@ -430,14 +460,29 @@ function G.Start()
   return true
 end
 
---- Saves the open session and opens no window. Returns the saved session, or nil when there was none to save.
-function G.Stop()
+--- Saves the open session and opens no window. Returns the saved session, or nil when there was none to save. While the
+--- shared prices are still being checked its values are not known: the clock stops now and the session is saved by
+--- itself when the check ends, unless the player resumes or discards it first. `after` runs once it is saved.
+function G.Stop(after)
   if data().current and not current() then otherOwnerText(); return nil end
+  local s = current()
+  if s and G.Summary(s).checking then
+    if s.runningSince then pause(s) end
+    if saveLater ~= s then say("your session has stopped. The prices are still being checked; it is saved by itself when that is done.") end
+    saveLater, afterSave = s, after
+    E.AfterPriceCheck("gph", function()
+      if saveLater and saveLater == current() then G.Stop(afterSave) end
+    end)
+    refresh()
+    return nil
+  end
+  saveLater, afterSave = nil, nil
   local saved = finish()
   if saved then
     say(string.format("session saved: %s in %s, %s/hour over %s. Your sessions stay in this file; nothing is uploaded.",
       E.Coins(saved.total), saved.zone or "?", E.Coins(saved.perHour), clock(saved.seconds)))
   else say("no session to stop.") end
+  if saved and after then after() end
   refresh()
   return saved
 end

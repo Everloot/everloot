@@ -120,13 +120,13 @@ function U.HomeData()
   return d
 end
 
---- The gph session: { running, seconds, perHour }, or nil when the module is missing or no session exists.
+--- The gph session: { running, seconds, perHour, checking }, or nil when the module is missing or no session exists.
 function U.GphData()
   local G = E.Gph
   local s = G and G.Current()
   if not (G and G.Summary and type(s) == "table") then return nil end
   local sum = G.Summary(s)
-  return { running = s.runningSince ~= nil, seconds = sum.seconds, perHour = sum.perHour }
+  return { running = s.runningSince ~= nil, seconds = sum.seconds, perHour = sum.perHour, checking = sum.checking }
 end
 
 --- The character's professions from the game's profession book, with the recipe colours this file holds for each.
@@ -754,6 +754,7 @@ function U.RefreshLive()
   goldStat(f.onHand, copper)
   local g = U.GphData()
   goldStat(f.perHour, g and g.perHour, " |cffc9c3b0/h|r")
+  if g and g.checking then f.perHour:SetText("Checking prices") end
   if g and g.running then
     f.session:SetText("|cff9cf03aRunning|r  " .. minutes(g.seconds))
     f.gphButton:SetText("Pause")

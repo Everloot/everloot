@@ -104,7 +104,7 @@ failures = []
 
 def case(name: str, body: str):
     lua = fresh(api=API, extra=MODULES)
-    for file in ("shuffles.lua", "shuffles_window.lua", "crates.lua", "crates_window.lua"):
+    for file in ("shuffles.lua", "shuffles_window.lua", "crates.lua", "crates_window.lua", "farm.lua"):
         lua.execute((root / "modules" / file).read_text(encoding="utf-8"))
     lua.execute(WORLD)
     try:
@@ -291,6 +291,90 @@ local function text() local t = {}; for _, l in ipairs(tooltipFor(300)) do t[#t 
 has(text(), 'still being checked'); lacks(text(), '38')
 drain(); has(text(), '9s 50c'); lacks(text(), 'still being checked')
 shared({ [300] = 1000 }, true); text(); drain(); lacks(text(), 'still being checked')
+""")
+
+GPH = r"""
+G = E.Gph
+said = {}
+print = function(...) said[#said + 1] = table.concat({ ... }, ' ') end
+function session(counts, money)
+  G.Start()
+  local s = EverlootDB.gph.current
+  s.counts, s.money.loot = counts, money or 0
+  now = now + 1800
+  return s
+end
+function value(id, unit, source) local u, from = G.Value(id, false); eq(from, source, 'source of ' .. id); eq(u, unit, 'value of ' .. id) end
+"""
+
+case("gold per hour: which price counts", GPH + r"""
+EverlootDB.gph = { cut = true, sessions = {} }
+vendor[5], vendor[6] = 30, 4
+shared({ [1] = 100, [3] = 300 }); G.Value(1); drain()
+scan({ [1] = 1000, [2] = 200, [6] = 10 }, 25)
+value(1, 100, 'market'); value(3, 300, 'market')
+value(2, 200, 'scan'); value(5, 30, 'vendor'); value(9, 0, 'none')
+scan({ [1] = 1000, [2] = 200, [6] = 10 }, 1); value(1, 1000, 'scan')
+scan({ [1] = 1000, [2] = 200, [6] = 10 }, 0); value(1, 1000, 'scan')
+now = now + 24 * 3600
+scan({ [1] = 1000, [2] = 200, [6] = 10 }, 0); value(1, 1000, 'scan'); value(3, 300, 'market')
+-- Ten of each: the count per source is of the prices really used, and only prices from the house lose the 5%.
+local s = session({ [1] = 10, [2] = 10, [3] = 10, [5] = 10, [6] = 10, [9] = 10 }, 7)
+local sum = G.Summary(s)
+eq(sum.sources.scan, 3); eq(sum.sources.market, 1); eq(sum.sources.vendor, 1); eq(sum.sources.none, 1)
+eq(sum.itemValue, 9500 + 1900 + 2850 + 300 + 90); eq(sum.total, sum.itemValue + 7)
+eq(sum.perHour, sum.total * 2)
+-- A saved session keeps the values it was saved with.
+local saved = G.Stop()
+eq(saved.total, sum.total)
+scan({ [1] = 5 }, 0); eq(EverlootDB.gph.sessions[1].total, sum.total); eq(EverlootDB.gph.sessions[1].items[1].unit, saved.items[1].unit)
+""")
+
+case("gold per hour while checking", GPH + r"""
+EverlootDB.gph = { cut = false, sessions = {} }
+scan({ [1] = 1000 }); shared({ [1] = 100 })
+local s = session({ [1] = 5 }, 7)
+local sum = G.Summary(s)
+eq(sum.total, nil, 'no total'); eq(sum.perHour, nil); eq(sum.itemValue, nil); eq(sum.checking, true); eq(sum.seconds, 1800)
+assert(checking(), 'still running')
+local text = table.concat(G.Lines(), '\n')
+has(text, 'still being checked'); lacks(text, '/ hour'); lacks(text, 'your scan'); has(text, 'x5')
+eq(E.Window.GphData().checking, true); eq(E.Window.GphData().perHour, nil)
+drain()
+eq(G.Summary(s).total, 507); lacks(table.concat(G.Lines(), '\n'), 'still being checked')
+-- Money alone needs no price.
+s.counts = {}; shared({ [1] = 100 }); eq(G.Summary(s).total, 7)
+""")
+
+case("gold per hour stopped while checking", GPH + r"""
+EverlootDB.gph = { cut = false, sessions = {} }
+scan({ [1] = 1000 }); shared({ [1] = 100 })
+local s = session({ [1] = 5 })
+eq(G.Stop(), nil, 'nothing is saved with half-checked values'); eq(G.Stop(), nil)
+eq(#EverlootDB.gph.sessions, 0); eq(EverlootDB.gph.current, s, 'nothing is lost either'); eq(s.runningSince, nil, 'the clock stops at once')
+has(table.concat(said, '\n'), 'saved by itself'); has(table.concat(G.Lines(), '\n'), 'saved by itself')
+now = now + 60; drain()
+eq(EverlootDB.gph.current, nil); eq(#EverlootDB.gph.sessions, 1); eq(EverlootDB.gph.sessions[1].total, 500); eq(EverlootDB.gph.sessions[1].seconds, 1800)
+-- A damaged file ends the wait too; the own scan answers.
+shared({ [1] = 100 }, true); session({ [1] = 5 }); G.Stop(); drain()
+eq(#EverlootDB.gph.sessions, 2); eq(EverlootDB.gph.sessions[2].total, 5000); eq(EverlootDB.gph.sessions[2].items[1].source, 'scan')
+-- Resumed or discarded before the check ends: nothing is saved behind the player's back.
+shared({ [1] = 100 }); s = session({ [1] = 5 }); G.Stop(); G.Start(); drain()
+eq(#EverlootDB.gph.sessions, 2); eq(EverlootDB.gph.current, s); assert(s.runningSince)
+shared({ [1] = 100 }); G.Stop(); SlashCmdList.EVERLOOT('gph reset'); session({ [1] = 1 }); drain()
+eq(#EverlootDB.gph.sessions, 2); assert(EverlootDB.gph.current.runningSince, 'the new session runs on')
+-- What follows the save waits for it.
+shared({ [1] = 100 }); s = EverlootDB.gph.current; G.Stop(G.Start); eq(EverlootDB.gph.current, s); drain()
+eq(#EverlootDB.gph.sessions, 3); assert(EverlootDB.gph.current ~= s and EverlootDB.gph.current.runningSince, 'a new session after the save')
+""")
+
+case("farm window while checking", GPH + r"""
+EverlootDB.gph = { cut = false, sessions = {} }
+scan({ [1] = 1000 }); shared({ [1] = 100 })
+session({ [1] = 5 })
+E.gphHooked = true
+has(E.Farm.SessionView()[2], 'still being checked')
+drain(); has(E.Farm.SessionView()[2], '5s 0c')
 """)
 
 assert not failures, "\n" + "\n".join(failures)

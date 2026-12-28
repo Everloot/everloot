@@ -1,8 +1,8 @@
 """Run with: uv run --with lupa --with jsonschema python addon/tests/gph_contract.py
 
 Gold per hour: a session counts the player's own looted items and money, quest money and vendor sales
-while it runs (pauses and logouts left out), values items from the Everloot market value, else the
-player's own scan, else the vendor price (saying which), takes the 5% auction cut from market and scan
+while it runs (pauses and logouts left out), values items from the player's own scan when it is
+from the Everloot market value's day or later, else that market value, else the vendor price (saying which), takes the 5% auction cut from market and scan
 values when asked, and keeps the last 50 finished sessions outside the uploaded records.
 """
 from pathlib import Path
@@ -243,4 +243,4 @@ source = (root / "modules" / "gph.lua").read_text(encoding="utf-8")
 for forbidden in ["SendAddonMessage", "SendChatMessage", "C_ChatInfo", "UseContainerItem", "PickupContainerItem", "records"]:
     code = "\n".join(line.split("--")[0] for line in source.splitlines())
     assert forbidden not in code, f"gph.lua uses {forbidden}"
-print("Lua 5.1 gold per hour: own loot and money by source, pauses and logouts left out, market > own scan > vendor values with the 5% cut, 50 sessions kept, never a record")
+print("Lua 5.1 gold per hour: own loot and money by source, pauses and logouts left out, own scan from the shared price's day or later > market > vendor values with the 5% cut, 50 sessions kept, never a record")

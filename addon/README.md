@@ -404,9 +404,13 @@ open and close the window, `gph history` prints the last five, `gph cut on|off` 
   time, and the window says so, when the game did not note that moment).
 - A session counts at most 200 kinds of items. At that limit the chat says once, and the window says for as long
   as the session is open, that new kinds are no longer counted and the total may be too low.
-- Each item is valued from the Everloot market value on your realm (the file the Everloot Desktop App
-  writes), else your own last full scan, else the vendor price, and the window says which. With the cut on
-  (the default) 5% is taken from market and scan values, as the faction houses take it.
+- Each item is valued from your own last full scan of this auction house (or a search since) when it is from the
+  day of the Everloot market value or later, else from that market value (the file the Everloot Desktop App writes).
+  When only one of the two has the item, that one counts; with neither, the vendor price. The window says which. With
+  the cut on (the default) 5% is taken from market and scan values, as the faction houses take it.
+- While the shared price file is still being checked after a login or reload, a session with items shows no total. The
+  window says so and fills in by itself. Stopping then stops the clock at once and saves the session when the check
+  ends. Finished sessions keep the values they were saved with.
 - Total = item values + looted money + quest money. Vendor sales are shown apart and not added: the items
   sold are already in the item values.
 - The window shows the clock, total, gold per hour, the value by source, the top five items and the zone.
