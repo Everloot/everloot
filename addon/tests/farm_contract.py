@@ -33,6 +33,8 @@ INDEXED = {
     "U.COLORS", "UISpecialFrames",
 }
 CONSTANTS = {"KIND_NAME", "WIDTH", "HEIGHT", "ROW_HEIGHT", "E", "F", "G", "U"}
+# Widget methods an older client may lack: named without a call only to test that they are there.
+TESTED = {"f.SetBackdrop", "f.EnableMouseWheel", "row.label.SetWordWrap"}
 # Tables whose members the lists above name. Alone they may only be tested, so no other name can stand for one.
 TABLES = {
     "C_Map": r" and C_Map\.| and read\(C_Map\.", "G": r" or not E\.gphHooked", "U": r" and U\.",
@@ -41,7 +43,9 @@ TABLES = {
 
 
 def scan(source: str) -> None:
-    """Fails on any call or read of the game in `source` that is not on the lists above."""
+    """Fails on a call or read of the game in `source` that is not on the lists above, also when it is only named.
+
+    It reads text, so it catches a slip in a later change, not code written to hide from it."""
     code = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', source)
     code = re.sub(r"--[^\n]*", "", code)
     assert "'" not in code and "[[" not in code and "[=" not in code, "the scan reads double-quoted strings only"
@@ -53,6 +57,7 @@ def scan(source: str) -> None:
     assert not spaced, f"farm.lua reads a member in a way the scan cannot follow: {spaced and spaced.group()!r}"
     indexed = set(re.findall(r"([\w.]+|[)\]\"])\s*\[", code))
     assert indexed <= INDEXED, f"farm.lua indexes {indexed - INDEXED}"
+    assert not re.search(r'\[\s*"', code), "farm.lua names a member in brackets"
     for table, after in TABLES.items():
         for use in re.finditer(rf"(?<![\w.]){re.escape(table)}(?![\w.])", code):
             defines = re.search(r"local $", code[:use.start()]) and code[use.end():].startswith(" = ")
@@ -65,6 +70,15 @@ def scan(source: str) -> None:
     for owner, method in re.findall(r"([\w.]*|[)\]]):(\w+)", code):
         allowed = f"{owner}:{method}" in ADDON_METHODS if owner == "E" else method in WIDGET_METHODS | {"sub", "gsub"}
         assert allowed, f"farm.lua calls {owner}:{method}, which is not on its list"
+    # A widget method can also be handed on without a call, as in read(f.GetAlpha, f). The game's names start with a
+    # capital and the file's own fields do not, so a capital after a dot is allowed only as a listed test.
+    for use in re.finditer(r"(?<![\w.:])[a-z]\w*(?:\.\w+)+", code):
+        if re.search(r"\.[^a-z]", use.group()):
+            tested = use.group() in TESTED and code[use.end():].startswith(" then")
+            assert tested, f"farm.lua names {use.group()} other than to test for it"
+    # The file's own table holds what the file defines on it, and nothing is reached through those.
+    defined = set(re.findall(r"(?m)^(?:function )?(F\.\w+)(?=\(| = )", code))
+    assert {c for c in chains if c.startswith("F.")} <= defined, {c for c in chains if c.startswith("F.")} - defined
     # A call through a lower-case table is Lua's own library.
     dotted = set(re.findall(r"(?<![\w.:])([a-z]\w*)(?:\.\w+)+\s*[({\"]", code))
     assert dotted <= {"math", "string", "table"}, dotted
@@ -86,9 +100,21 @@ for bad in [
     "C_Map and C_Map\n  mapId = read(mapId.GetMapChildren, 1)", 'E["Store"](E, "loot", {})', 'E:Store("loot", {})', 'E\n  mapId:Store("loot", {})',
     'E.Gph["Reset"]()', "E.Gph.Reset()", 'CastSpellByName("Mining")', 'panel:Click()', 'panel.Click(panel)', 'panel["Click"](panel)',
     'UIParent["GetParent"](UIParent)', 'EverlootDB["records"]', "EverlootDB.records", '_G["C_Map"]',
+    "read(panel.GetAlpha, panel)", "read(panel.main.GetAlpha, panel.main)", "read(panel.SetBackdrop, panel)", "panel.GetAlpha\n  mapId = read(mapId, panel)",
+    "read(panel\n.GetAlpha, panel)", "{ panel.GetAlpha }", "read(F.Frame.GetAlpha, F.Frame)", "read(F.GetAlpha, panel)",
+    'notes\n  local list = panel\n  mapId = read(list["GetAlpha"], panel)',
 ]:
     try:
         scan(source.replace(READ, bad + "\n  if type(mapId)"))
+    except AssertionError:
+        continue
+    raise SystemExit(f"the call scan accepts: {bad}")
+# The same in the code that builds the frame, where the listed tests stand.
+BUILD = "  f:Hide()\n  f:SetSize(WIDTH, HEIGHT)"
+assert source.count(BUILD) == 1
+for bad in ["local alpha = read(f.GetAlpha, f)", "local alpha = f.GetAlpha(f)", "local alpha = f.GetAlpha", "read(f.SetBackdrop, f)", "if f.GetAlpha then f:Hide() end"]:
+    try:
+        scan(source.replace(BUILD, f"{BUILD}\n  {bad}"))
     except AssertionError:
         continue
     raise SystemExit(f"the call scan accepts: {bad}")
@@ -272,7 +298,7 @@ gather(ORE, '', 3)
 assert(#spots() == 2 and spots()[1].name == 'Copper Vein' and spots()[1].visits == 2)
 """)
 
-# --- Realms: the server id decides, so a blank realm name neither hides a realm's spots nor mixes two realms.
+# --- Realms: only the server id decides, so a blank or shared realm name neither hides a realm's spots nor mixes two.
 BLANK = "GetRealmName = function() return '' end\n"
 SECOND = "guid = 'Player-5252-0000000B'; UnitName = function() return 'Secondchar' end\n"
 lua = world(api=BLANK)
@@ -289,16 +315,34 @@ lua.execute("at(100, 100); gather(ORE, 'Copper Vein'); assert(#spots() == 2 and 
 lua.execute("EverlootDB.realmNames = nil")
 lua = again(lua, 600, BLANK)
 lua.execute("assert(#Everloot.Farm.Groups() == 1 and Everloot.Farm.Groups()[1].spots[1] == spots()[1])")
-# Two servers that give the same name are still two. With no id on one side the name decides.
+# Two servers that give the same name are still two.
 lua = again(lua, 600, SECOND)
 lua.execute("assert(#Everloot.Farm.Groups() == 1 and Everloot.Farm.Groups()[1].spots[1] == spots()[2])")
-lua = world(api="guid = nil\n")
-lua.execute("at(100, 100); gather(ORE, 'Copper Vein'); assert(#spots() == 1 and spots()[1].realmId == nil and spots()[1].realm == 'Forever')")
-lua = again(lua, 600)
-lua.execute("at(100, 100); gather(ORE, 'Copper Vein'); assert(#spots() == 1 and spots()[1].visits == 2 and spots()[1].realmId == '4242')")
-# Neither a name nor an id: nothing is saved or shown, and the window says so. It clears when the game answers.
-lua = again(lua, 600, BLANK + "guid = nil\n")
+# A login with that name and no id could be either one: a node between their spots joins nothing, one on a spot does
+# not touch it, and a group switched off on the first server stays on on the second.
+NO_ID = "guid = nil\n"
+lua = world()
+lua.execute("at(100, 100); gather(ORE, 'Copper Vein')")
+lua = again(lua, 600, SECOND)
+lua.execute("at(200, 100); gather(ORE, 'Copper Vein'); assert(#spots() == 2 and spots()[1].realm == spots()[2].realm)")
+lua = again(lua, 600, NO_ID)
 lua.execute(r"""
+local before = dump(EverlootDB.farm)
+assert(#Everloot.Farm.Groups() == 0)
+at(150, 100); gather(ORE, 'Copper Vein')
+at(101, 100); gather(ORE, 'Copper Vein')
+assert(dump(EverlootDB.farm) == before, 'a login without a server id changed the saved spots')
+""")
+lua = again(lua, 600)
+lua.execute("Everloot.Farm.SetGroup(spots()[1].group, false); assert(#Everloot.Farm.Groups() == 0)")
+lua = again(lua, 600, SECOND)
+lua.execute("assert(#Everloot.Farm.Groups() == 1 and Everloot.Farm.Groups()[1].spots[1] == spots()[2])")
+# In that login the window says why, with a realm name or without. It clears when the game gives the id.
+for name in ["", BLANK]:
+    lua = world()
+    lua.execute("at(100, 100); gather(ORE, 'Copper Vein')")
+    lua = again(lua, 600, name + NO_ID)
+    lua.execute(r"""
 gph('farm')
 assert(rowsText() == '' and win().note.text:find('not said which realm you are on'), win().note.text)
 at(300, 300); gather(ORE, 'Copper Vein')

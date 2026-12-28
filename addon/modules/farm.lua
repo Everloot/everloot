@@ -84,18 +84,17 @@ local function yards(a, b)
   return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) * F.YARDS_PER_PERCENT
 end
 
--- A node is where it is on one realm only, so spots of another realm are neither matched nor listed. The server id
--- says which realm it is, also on a login where the client gives a blank name; the name counts only when one side
--- has no id. Nil when the game gives neither: then nothing is saved or listed, since it could be any realm's.
+-- A node is where it is on one realm only, so spots of another realm are neither matched nor listed. Only the server
+-- id says which realm it is: the name can be blank, and two servers can share one, so it is kept but never compared.
+-- Nil when the game gives no id: then nothing is saved, listed or switched, since it could be any realm's.
 local function thisRealm()
   local name, id = E.RealmIdentity()
-  if not id and not name then return nil end
+  if not id then return nil end
   return { id = id, name = name }
 end
 
 local function onRealm(spot, realm)
-  if spot.realmId and realm.id then return spot.realmId == realm.id end
-  return spot.realm ~= nil and spot.realm == realm.name
+  return spot.realmId == realm.id
 end
 
 local function dropOldest(db)
@@ -158,7 +157,7 @@ local function save(kind, name, objectId)
     if math.abs(now - found.last) > F.VISIT_SECONDS then found.visits = found.visits + 1 end
     found.last = now
     found.name = name or found.name
-    found.realm, found.realmId = realm.name or found.realm, realm.id or found.realmId
+    found.realm = realm.name or found.realm
     return
   end
   while #db.spots >= F.MAX_SPOTS do dropOldest(db) end

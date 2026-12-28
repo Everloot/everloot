@@ -415,8 +415,8 @@ of each other form a group, and each spot shows how long ago you last gathered t
 switch it on again. When a session is open on another character, the window names that character.
 
 The spots live in `EverlootDB.farm` (at most 2,000; the one not visited for the longest time makes room), are
-shown on the realm they were found on (by server id, so also on a login where the game gives no realm name), and
-never leave your file. The helper only shows things: it never moves you,
+shown on the realm they were found on (by server id; on a login where the game gives none, nothing is shown or
+saved and the window says so), and never leave your file. The helper only shows things: it never moves you,
 targets, casts or gathers. **Farm helper** on the Helpers settings page switches it off: then it draws nothing and
 saves no new spots.
 
