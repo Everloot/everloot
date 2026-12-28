@@ -1,6 +1,7 @@
 import { AwsClient } from "aws4fetch";
 import { defaultEdgeStore, edgeGeneration, logGameDataRead, readEdgeFile, writeEdgeFile, type GameDataCaller, type GameDataOutcome } from "@/lib/game-data-edge-cache";
 import type { EdgeCacheStore } from "@/lib/cf-edge-cache";
+import { joinRead, NO_SHARED_READ, readShared, shareRead, type SharedReads } from "@/lib/shared-read";
 import { z } from "zod";
 import { CLASSES } from "@/design/tokens";
 import type { BuffTable } from "@/data/game-data/raid";
@@ -191,32 +192,35 @@ export function parseSiteManifest(json: unknown, base: string): SiteAssets | nul
 }
 
 const siteAssets = new Map<string, { at: number; value: SiteAssets }>();
-const pendingSiteAssets = new Map<string, Promise<SiteAssets | null>>();
+/** Manifest reads in progress. Exported for tests, which put a dead one in. */
+export const pendingSiteAssets: SharedReads<SiteAssets | null> = new Map();
 /** For tests: forget manifest reads. */
 export const forgetSiteAssets = () => { siteAssets.clear(); pendingSiteAssets.clear(); };
 
-/** Fetches and reads one manifest per build URL and hour. Failures stay retryable and never throw. */
+/**
+ * Fetches and reads one manifest per build URL and hour. Failures stay retryable and never throw. Pages that ask while
+ * another page reads it share that read, but never depend on it (shared-read.ts): each answers within FETCH_TIMEOUT_MS.
+ */
 export async function loadSiteAssets(base: string | null = assetsBaseUrl(), fetcher: typeof fetch = fetch): Promise<SiteAssets | null> {
   if (!base) return null;
-  const hit = siteAssets.get(base);
-  if (hit && Date.now() - hit.at < REVALIDATE_SECONDS * 1000) return hit.value;
-  const pending = pendingSiteAssets.get(base);
-  if (pending) return pending;
-  const read = (async () => {
+  const kept = () => {
+    const hit = siteAssets.get(base);
+    return hit && Date.now() - hit.at < REVALIDATE_SECONDS * 1000 ? hit.value : undefined;
+  };
+  return readShared(pendingSiteAssets, base, FETCH_TIMEOUT_MS, kept, async (timeoutMs) => {
+    let value: SiteAssets | null = null;
     try {
       const res = await fetcher(`${base}/manifest.json`, {
-        headers: { accept: "application/json" }, next: { revalidate: REVALIDATE_SECONDS }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        headers: { accept: "application/json" }, next: { revalidate: REVALIDATE_SECONDS }, signal: AbortSignal.timeout(timeoutMs),
       });
-      if (!res.ok) return null;
-      const value = parseSiteManifest(await res.json(), base);
-      if (value) siteAssets.set(base, { at: Date.now(), value });
-      return value;
+      if (res.ok) value = parseSiteManifest(await res.json(), base);
     } catch {
-      return null;
+      value = null;
     }
-  })().finally(() => { pendingSiteAssets.delete(base); });
-  pendingSiteAssets.set(base, read);
-  return read;
+    if (value) siteAssets.set(base, { at: Date.now(), value });
+    // Another page's read may have found it while this one failed.
+    return value ?? kept() ?? null;
+  });
 }
 
 /** Whether `loadSiteAssets` answered null because its read failed, not because no asset URL is set. */
@@ -256,25 +260,15 @@ const kept = new Map<string, { at: number; value: unknown | null; distrusted?: b
 // item pages on a new instance downloads and parses the 1.3 MB names file once instead of once per page (20 copies at
 // once ran the isolate out of memory). The value is then the same object, and a names file is parsed once.
 // A file read through `readParsed` is kept, and read, under its URL with PARSED after it.
-const reading = new Map<string, Promise<unknown | null>>();
+// Exported for tests, which put a dead read in.
+export const privateReads: SharedReads<unknown | null> = new Map();
 const PARSED = "#parsed";
 const RETRY_MS = 60_000;
 // The shared copy of a file with a broken record is under its path with BROKEN after it, with the time it was read. The
 // file's own shared copy is then `null`, which no reader accepts as a file.
 const BROKEN = "#broken";
 /** For tests: forget what the private bucket returned. */
-export const forgetPrivateReads = () => { kept.clear(); reading.clear(); forgetItemLevels(); };
-
-export const WAITED_TOO_LONG: unique symbol = Symbol("waited too long");
-/**
- * Another page's read, or WAITED_TOO_LONG after `ms`: a Worker drops the work of a request that was canceled, so a read
- * that page started may never settle, and the waiting page then reads the file itself.
- */
-export async function waitAtMost<T>(read: Promise<T>, ms: number): Promise<T | typeof WAITED_TOO_LONG> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([read, new Promise<typeof WAITED_TOO_LONG>((resolve) => { timer = setTimeout(() => resolve(WAITED_TOO_LONG), ms); })])
-    .finally(() => clearTimeout(timer));
-}
+export const forgetPrivateReads = () => { kept.clear(); privateReads.clear(); forgetItemLevels(); };
 
 /** A shared copy under BROKEN: the file's text and when it was read. Null when there is none. */
 function brokenCopy(copy: string | null): { at: number; text: string } | null {
@@ -309,14 +303,14 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
     // A miss, a failed read or a file of the wrong shape is kept a minute, so it is not asked for on every page view.
     const short = hit?.value === null || hit?.value === PRIVATE_UNREACHABLE || hit?.value === PRIVATE_MALFORMED || hit?.distrusted;
     if (hit && Date.now() - hit.at < (short ? RETRY_MS : REVALIDATE_SECONDS * 1000)) return hit.value;
-    const other = reading.get(key);
-    if (other) {
-      const value = await waitAtMost(other, FETCH_TIMEOUT_MS);
-      if (value !== WAITED_TOO_LONG) return value;
+    // The whole fetch timeout, not half as for the manifest: these files are large, so a slow read is worth waiting for.
+    if (privateReads.has(key)) {
+      const joined = await joinRead(privateReads, key, FETCH_TIMEOUT_MS);
+      if (joined !== NO_SHARED_READ) return joined;
     }
     // A file that holds only `null` is there, so it goes through `parse` too: null is kept for a file that is not.
     const parsed = (value: unknown) => (parse ? parse(value) : value);
-    const read: Promise<unknown | null> = (async () => {
+    return shareRead(privateReads, key, (async () => {
       let value: unknown | null = null;
       // The location's shared copy first (game-data-edge-cache.ts): another isolate here may already have read the file.
       const generation = edgeGeneration();
@@ -361,9 +355,7 @@ export function privateStoreFromEnv(env: Record<string, string | undefined> = pr
       if (edge) logGameDataRead(path, outcome, caller);
       kept.set(key, brokenAt === undefined ? { at: Date.now(), value } : { at: brokenAt, value, distrusted: true });
       return value;
-    })().finally(() => { if (reading.get(key) === read) reading.delete(key); });
-    reading.set(key, read);
-    return read;
+    })());
   }
   return {
     read: (path, caller) => get(path, undefined, caller),

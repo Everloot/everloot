@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { forgetRenders, loadRenders, parseRenders, rendersRoot } from "./game-renders";
+import { FETCH_TIMEOUT_MS, forgetRenders, loadRenders, parseRenders, pendingRenders, rendersRoot } from "./game-renders";
 
 const BASE = "https://assets.example.test/wow_classic_beta-71139-abc";
 const PIC_A = `renders/${"a".repeat(32)}.webp`;
@@ -72,4 +72,48 @@ test("no asset URL, a missing file, a failed or bad read: no pictures, never a t
   expect(await loadRenders(BASE, ok({ schema: "something else" }))).toBeNull();
   forgetRenders();
   expect(await loadRenders(BASE, vi.fn(async () => new Response("{not json", { status: 200 })))).toBeNull();
+});
+
+test("a renders.json read whose request has ended never settles: other pages answer within the fetch timeout from one new read", async () => {
+  vi.useFakeTimers();
+  try {
+    void loadRenders(BASE, vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch);
+    const fetcher = ok(manifest);
+    let values: (Awaited<ReturnType<typeof loadRenders>>)[] | undefined;
+    void Promise.all(Array.from({ length: 5 }, () => loadRenders(BASE, fetcher))).then((v) => { values = v; });
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS);
+    expect(values?.map((v) => v?.items.size)).toEqual([1, 1, 1, 1, 1]);
+    expect(await loadRenders(BASE, fetcher)).toBe(values![0]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a shared renders.json read that rejects: the page reads the file itself", async () => {
+  const read = Promise.reject(new Error("its request has ended"));
+  read.catch(() => {});
+  pendingRenders.set(BASE, { at: Date.now(), read });
+  const fetcher = ok(manifest);
+  const value = await loadRenders(BASE, fetcher);
+  expect(value?.items.size).toBe(1);
+  expect(await loadRenders(BASE, fetcher)).toBe(value);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test("an old renders.json read that fails late does not replace the pictures a newer read found", async () => {
+  vi.useFakeTimers();
+  try {
+    let fail!: (e: Error) => void;
+    const old = loadRenders(BASE, vi.fn(() => new Promise<Response>((_, reject) => { fail = reject; })) as unknown as typeof fetch);
+    const newer = loadRenders(BASE, ok(manifest));
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS);
+    fail(new Error("late"));
+    const value = await newer;
+    expect(value?.items.size).toBe(1);
+    expect(await old).toBe(value);
+    expect(await loadRenders(BASE, ok(manifest))).toBe(value);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { CURRENT_BUILD, TABLES } from "@/data/game-data/raid";
 import { CLIENT_BAGS } from "@/data/game-data/client-bags";
 import {
+  pendingSiteAssets, privateReads,
   assetUrl, BANNER_MAP, buildFolder, classAndProfessionIcons, continentArt, creditWhat, emblems, FETCH_TIMEOUT_MS, forgetItemLevels, forgetPrivateReads, forgetSiteAssets, iconUrl,
   instanceThumbs, isItemNamesFile, itemIconUrl, itemShard, itemTip, gameNameFor, launchArt, loadingArt, loadItemNames, loadItemLevels, readItemLevels, loadItemSetNames, loadItemTips,loadQuestNames, loadSpellNames, loadSiteAssets, parseSiteManifest, poiIcons, PRIVATE_MALFORMED, PRIVATE_UNREACHABLE, privateStoreFromEnv, raidArt, readItemTips, readQuestNames, readSpellNames, type ItemNames,
 } from "./game-assets";
@@ -17,6 +18,11 @@ const FOLDER = "wow_classic_beta-70450-84bea423";
 const privateFiles = { [`${FOLDER}/items.json`]: itemIndex, [`${FOLDER}/items/0.json`]: shard0 };
 
 beforeEach(() => { forgetPrivateReads(); forgetSiteAssets(); });
+
+/** A shared read as another request left it. The rejection is handled here, so only the code under test can miss it. */
+const shared = <T,>(read: Promise<T>) => { read.catch(() => {}); return { at: Date.now(), read }; };
+/** A read's value once it has one, for a test that must not wait on a read that hangs. */
+const answered = <T,>(read: Promise<T>) => { const out: { value?: T } = {}; void read.then((value) => { out.value = value; }); return out; };
 afterEach(() => vi.unstubAllEnvs());
 
 test("URL builders put every file under the build's folder", () => {
@@ -779,6 +785,75 @@ test("manifest reads share one fetch and reuse the same Maps until expiry, separ
     expect(refreshed).toEqual(expected);
     expect(refreshed).not.toBe(values[0]);
     expect(fetcher).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a manifest read whose request has ended never settles: a second page answers within the fetch timeout, and the next one starts afresh", async () => {
+  vi.useFakeTimers();
+  try {
+    void loadSiteAssets(BASE, vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch);
+    const fetcher = vi.fn(async () => Response.json(siteManifest));
+    const waiting = answered(Promise.all(Array.from({ length: 5 }, () => loadSiteAssets(BASE, fetcher))));
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS);
+    expect(waiting.value?.map((a) => a?.version)).toEqual(Array(5).fill("1.60.1.70450"));
+    // The five share the one read that replaced the dead one, and its value is kept for the pages after them.
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(await loadSiteAssets(BASE, fetcher)).toBe(waiting.value![0]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("when every manifest read hangs, a waiting page still gets the no-assets answer at the fetch timeout, and no dead read is left", async () => {
+  vi.useFakeTimers();
+  try {
+    // The fake timers do not drive AbortSignal.timeout.
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => { const c = new AbortController(); setTimeout(() => c.abort(new DOMException("timed out", "TimeoutError")), ms); return c.signal; });
+    const dead = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    void loadSiteAssets(BASE, dead);
+    const hang = vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason))));
+    const waiting = answered(Promise.all([1, 2, 3].map(() => loadSiteAssets(BASE, hang as unknown as typeof fetch))));
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS + 1);
+    expect(waiting.value).toEqual([null, null, null]);
+    const fetcher = vi.fn(async () => Response.json(siteManifest));
+    expect((await loadSiteAssets(BASE, fetcher))?.version).toBe("1.60.1.70450");
+  } finally {
+    vi.mocked(AbortSignal.timeout).mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+test("a shared manifest read that rejects: the page reads the manifest itself", async () => {
+  pendingSiteAssets.set(BASE, shared(Promise.reject(new Error("its request has ended"))));
+  const fetcher = vi.fn(async () => Response.json(siteManifest));
+  const value = await loadSiteAssets(BASE, fetcher);
+  expect(value?.version).toBe("1.60.1.70450");
+  expect(await loadSiteAssets(BASE, fetcher)).toBe(value);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test("a shared private read that rejects: the page reads the file itself, and the next one gets the kept value", async () => {
+  const env = { GAME_DATA_S3_ENDPOINT: "https://r2.example.test", GAME_DATA_BUCKET: "everloot-game-data", GAME_DATA_ACCESS_KEY_ID: "id", GAME_DATA_SECRET_ACCESS_KEY: "secret" };
+  privateReads.set(`https://r2.example.test/everloot-game-data/${FOLDER}/items.json`, shared(Promise.reject(new Error("its request has ended"))));
+  const fetcher = vi.fn(async () => Response.json(itemIndex));
+  const store = privateStoreFromEnv(env, fetcher as unknown as typeof fetch)!;
+  expect(await store.read(`${FOLDER}/items.json`)).toEqual(itemIndex);
+  expect(await store.read(`${FOLDER}/items.json`)).toEqual(itemIndex);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test("a private read that never settles holds up only the pages that arrive while it could still answer", async () => {
+  vi.useFakeTimers();
+  try {
+    const env = { GAME_DATA_S3_ENDPOINT: "https://r2.example.test", GAME_DATA_BUCKET: "everloot-game-data", GAME_DATA_ACCESS_KEY_ID: "id", GAME_DATA_SECRET_ACCESS_KEY: "secret" };
+    void privateStoreFromEnv(env, vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch)!.read(`${FOLDER}/items.json`);
+    await vi.advanceTimersByTimeAsync(FETCH_TIMEOUT_MS * 4);
+    const late = privateStoreFromEnv(env, vi.fn(async () => Response.json(itemIndex)) as unknown as typeof fetch)!.read(`${FOLDER}/items.json`);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(await late).toEqual(itemIndex);
   } finally {
     vi.useRealTimers();
   }
