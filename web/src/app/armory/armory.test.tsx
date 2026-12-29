@@ -758,6 +758,7 @@ describe("the hub", () => {
     expect(out).toContain('href="/armory/rankings/gear-score"');
     expect(out).toContain('href="/armory/rankings/honorable-kills"');
     expect(out).toContain('href="/armory/hide"');
+    expect(out).toContain("No account is needed. Once we confirm your hide, new visits to the armory leave your character out, and we do not read it again. Rows are kept");
     expect(out).toContain('href="/armory/submit"');
     expect(out).toContain('href="/players"');
     expect(out).toContain('href="/rankings#guilds"');
