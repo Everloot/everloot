@@ -475,14 +475,16 @@ only herbs, and **Show both** brings back the full list.
   only in a zone where you have gathered herbs yourself.
 
 **The arrow**: while a session runs, an arrow on your screen points to your next spot, with its name and the
-distance in yards. Drag it to move it.
+distance in yards. It starts above your character, below the game's red messages. Drag it to move it: it stays
+where you put it, also after `/reload` (`EverlootDB.farm.arrowAt`).
 - It uses the spots of the farm you picked: ore for Mining, herbs for Herbs. With no farm picked it uses your ore
   and herb spots in the zone you are in. A group you switched off is left out.
 - The next spot is the one that has waited longest for the way there: the seconds since you last gathered at it,
   for each yard you have to go. A spot nearer than 60 yards counts as 60 yards away. One you were at in the last
   two minutes comes after every other one, so the arrow moves on once you have mined a spot. When you come within
   15 yards of a spot and gather nothing, it counts as found empty and the arrow moves on too; the spot's saved time
-  does not change. The order is one function, `A.Order` in `modules/farm_arrow.lua`.
+  does not change. The arrow never points to a spot you are standing at. The order is one function, `A.Order` in
+  `modules/farm_arrow.lua`.
 - It ranks places you gathered at. It is not a planned route, and it does not know when a node returns.
 - The window names the same spot below the session's numbers, with the direction in words: "Next spot: Copper
   Vein, 120 yd north-east, mined 12 min ago".
@@ -494,6 +496,8 @@ distance in yards. Drag it to move it.
   `EverlootDB.farm.arrowOff`.
 - While it shows it reads your position and facing ten times a second, and once a second while it has nothing to
   point to. With no session running it reads nothing.
+- If the arrow fails it hides and `/everloot status` says why on the `farmarrow` line. It looks again a second
+  later and comes back by itself when that works; the session and what the addon records go on meanwhile.
 
 **Your zones** is your own gold per hour in each zone, best first, with the time each number rests on.
 - It reads your finished sessions that are known to be from this realm, all your characters together, at the values each session was saved

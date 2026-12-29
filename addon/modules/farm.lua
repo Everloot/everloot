@@ -349,6 +349,20 @@ function F.ArrowOn()
   return not (db and db.arrowOff)
 end
 
+--- Where the player dragged the arrow to, right and up from the middle of the screen. Nothing when it was never moved.
+function F.ArrowPlace()
+  local db = data()
+  local at = db and db.arrowAt
+  if type(at) == "table" and type(at.x) == "number" and type(at.y) == "number" then return at.x, at.y end
+end
+
+--- Keeps the place the player dragged the arrow to, so that it stands there after a reload. Only that drag does this.
+function F.PlaceArrow(x, y)
+  if type(x) ~= "number" or type(y) ~= "number" then return end
+  local db = data(true)
+  db.arrowAt = { x = x, y = y }
+end
+
 --- What stands at the top about the picked farm: the lines, and true when one is picked. Where to go when the player is
 --- elsewhere, and that spots are still to come when none is known. It never guesses a place.
 function F.PickView()

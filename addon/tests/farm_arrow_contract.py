@@ -5,8 +5,9 @@ herb spot, with the distance. The order of the spots is one function without a g
 distance counted. The arrow uses the picked farm's spots, or the zone the player is in when none is picked, never a
 group that is switched off, and it goes on after a spot is mined or found empty. It hides in an instance, without a
 position and outside the picked farm, says the direction in words when the game gives no facing, reads the game no
-more often than its two constants say, and does nothing while no session runs. It saves nothing, and it makes no game
-call that is not on the list below.
+more often than its two constants say, and does nothing while no session runs. It never points to the spot the player
+stands at, a failure hides it until a look works again, and the place the player drags it to is kept. It saves nothing
+else, and it makes no game call that is not on the list below.
 """
 import math
 import re
@@ -20,16 +21,18 @@ GAME_NAMES = {"CreateFrame", "UIParent", "IsInInstance", "GetPlayerFacing", "Eve
 LUA_NAMES = {"type", "pcall", "ipairs", "tostring", "time", "math", "string", "table"}
 ADDON_NAMES = {"E.FarmArrow", "E.Farm", "E.Gph", "E.Readable", "E.gphHooked", "E.frame", "E.Farm.Ago"}
 ADDON_METHODS = {"E:IsEnabled", "E:SetNote", "E:RegisterModule"}
-# What it reads of the farm helper and of the session. It never starts, stops or changes either.
-FARM = {"F.Yards", "F.Here", "F.Route", "F.ArrowOn", "F.VISIT_SECONDS"}
+# What it reads of the farm helper and of the session. It never starts, stops or changes either; F.PlaceArrow keeps
+# only the place the player dragged the arrow to.
+FARM = {"F.Yards", "F.Here", "F.Route", "F.ArrowOn", "F.VISIT_SECONDS", "F.ArrowPlace", "F.PlaceArrow"}
 GPH = {"G.Current"}
 WIDGET_METHODS = {
     "Hide", "Show", "SetShown", "SetText", "SetSize", "SetPoint", "SetWidth", "SetScript", "HookScript", "RegisterEvent",
     "CreateFontString", "CreateTexture", "SetTexture", "SetVertexColor", "SetRotation",
     "SetMovable", "EnableMouse", "SetClampedToScreen", "RegisterForDrag", "StartMoving", "StopMovingOrSizing",
+    "SetUserPlaced", "GetCenter", "GetWidth", "GetHeight", "ClearAllPoints",
 }
 INDEXED = {"COMPASS", "KIND_NAME", "KIND_DONE", "seen", "seenAt", "list", "order"}
-CONSTANTS = {"KIND_NAME", "KIND_DONE", "COMPASS", "E", "A", "F", "G"}
+CONSTANTS = {"KIND_NAME", "KIND_DONE", "COMPASS", "READY", "E", "A", "F", "G"}
 # A widget method an older client may lack: named without a call only to test that it is there.
 TESTED = {"frame.arrow.SetRotation"}
 
@@ -103,18 +106,25 @@ assert "modules\\farm.lua\nmodules\\farm_arrow.lua\n" in toc.replace("\r\n", "\n
 assert '"farm_arrow_contract.py"' in (root / "tests" / "run_all.py").read_text(encoding="utf-8")
 
 # The arrow's picture is the addon's own file: stored as the crest is, and all of it inside the circle that stays whole
-# when a texture is turned, with a clear rim.
+# when a texture is turned. A white shape, which the addon tints, with a black rim, so that it reads on light ground too.
 tga = (root / "media" / "arrow.tga").read_bytes()
 kind, width, height, depth, flags = struct.unpack("<2xB9xHHBB", tga[:18])
 assert (kind, width, height, depth, flags) == (2, 64, 64, 32, 8) and len(tga) == 18 + 64 * 64 * 4
-drawn = 0
+drawn = white = black = 0
 for row in range(64):
     for col in range(64):
-        if tga[18 + (row * 64 + col) * 4 + 3]:
+        blue, green, red, alpha = tga[18 + (row * 64 + col) * 4:][:4]
+        if alpha:
             drawn += 1
             assert math.hypot(col + 0.5 - 32, row + 0.5 - 32) <= 30, (col, row)
-assert 600 < drawn < 2000, drawn
+            assert blue == green == red, "the picture is grey only: the addon gives it its colour"
+            white += alpha >= 200 and red >= 215
+            black += alpha >= 200 and red <= 40
+assert 600 < drawn < 2000 and white > 400 and black > 150, (drawn, white, black)
 assert 'A.TEXTURE = "Interface\\\\AddOns\\\\Everloot\\\\media\\\\arrow"' in source
+# The two lines use the game's outlined fonts. The test world keeps no font, so their names are checked as text.
+assert 'CreateFontString(nil, "OVERLAY", "GameFontNormalOutline")' in source
+assert 'CreateFontString(nil, "OVERLAY", "GameFontHighlightOutline")' in source
 
 # --- A world with a zone map of 1000 yards on each side, as the game lays it out: on the map x runs east and y south,
 # in the world x runs north and y west. Elwynn Forest has a cave with a map of its own; Westfall is another zone.
@@ -282,23 +292,26 @@ local A, F, G = Everloot.FarmArrow, Everloot.Farm, Everloot.Gph
 assert(#spots() == 3 and arrow() == nil, 'no session: no arrow, and none is built')
 assert(A.TURN_SECONDS == 0.1 and A.LOOK_SECONDS == 1 and A.ARRIVE_YARDS == 15)
 -- Start: the arrow points to the spot that waited longest for the way, with its name and distance.
-at(500, 520); G.Start(); turns(); tick(1.2)
+at(500, 540); G.Start(); turns(); tick(1.2)
 assert(shown() and running() and arrow().arrow:IsShown() and arrow().arrow.path == A.TEXTURE)
-assert(arrow().name.text == 'Copper Vein' and arrow().where.text == '20 yd', arrow().where.text)
+assert(arrow().name.text == 'Copper Vein' and arrow().where.text == '40 yd', arrow().where.text)
 assert(arrow().arrow.rotation == 0, 'the spot lies north and the player faces north')
 -- It turns with the player, and with the way to the spot.
 facing = math.pi / 2; tick(0.2)
 assert(sameTurn(arrow().arrow.rotation, -math.pi / 2), 'facing west, north is to the right')
-facing = 0; at(780, 500); tick(1.2)
-assert(arrow().name.text == 'Copper Vein' and arrow().where.text == '20 yd', arrow().where.text)
+facing = 0; at(760, 500); tick(1.2)
+assert(arrow().name.text == 'Copper Vein' and arrow().where.text == '40 yd', arrow().where.text)
 assert(sameTurn(arrow().arrow.rotation, -math.pi / 2), 'C, to the east: beside it now')
-at(520, 500); tick(1.2)
-assert(arrow().where.text == '20 yd' and sameTurn(arrow().arrow.rotation, math.pi / 2), 'A again, to the west')
+at(540, 500); tick(1.2)
+assert(arrow().where.text == '40 yd' and sameTurn(arrow().arrow.rotation, math.pi / 2), 'A again, to the west')
 -- The distance follows between two choices of the spot.
-at(540, 500); tick(0.2)
-assert(arrow().where.text == '40 yd', arrow().where.text)
--- At the spot and nothing mined: found empty, so the arrow goes on. The saved time of the spot stays.
+at(560, 500); tick(0.2)
+assert(arrow().where.text == '60 yd', arrow().where.text)
+-- From 16 yards it is still the next spot; at 14 the player is there. Nothing mined: found empty, so the arrow goes
+-- on. The saved time of the spot stays.
 local last = spots()[1].last
+at(516, 500); tick(1.2); assert(arrow().where.text == '16 yd', arrow().where.text)
+at(514, 500); tick(1.2); assert(arrow().name.text == 'Tin Vein', 'riding through it counts')
 at(505, 500); tick(1.2)
 assert(arrow().name.text == 'Tin Vein' and arrow().where.text == '200 yd' and spots()[1].last == last, arrow().name.text)
 -- Mined: the arrow moves to the next one (AC-11), and not back to the spot just left.
@@ -314,10 +327,15 @@ GetPlayerFacing = function() return 1.25 end; SECRET[1.25] = true; tick(0.2)
 assert(not arrow().arrow:IsShown() and arrow().where.text == '361 yd south-east')
 SECRET[1.25] = nil; tick(0.2)
 assert(arrow().arrow:IsShown() and arrow().where.text == '361 yd')
--- A client whose textures cannot turn: words too.
+-- A client whose textures cannot turn: words too. The empty square then lets clicks through to the world.
+local mouse = {}
+arrow().EnableMouse = function(_, on) mouse[#mouse + 1] = on end
 arrow().arrow.SetRotation = false; tick(0.2)
 assert(not arrow().arrow:IsShown() and arrow().where.text == '361 yd south-east')
+assert(#mouse == 1 and mouse[1] == false, 'the mouse is let go once')
+tick(2); assert(#mouse == 1, 'and not asked for again every time it draws')
 turns(); GetPlayerFacing = function() return facing end; tick(0.2)
+assert(#mouse == 2 and mouse[2] == true and arrow().arrow:IsShown(), 'the arrow is back, and can be dragged')
 
 -- A dungeon or raid, or no position: nothing shows, and it comes back by itself.
 instance = true; A.Update(false)
@@ -356,7 +374,7 @@ lua.execute(r"""
 local F, G = Everloot.Farm, Everloot.Gph
 local routes, real = 0, F.Route
 F.Route = function(...) routes = routes + 1; return real(...) end
-at(500, 520)
+at(500, 540)
 assert(not running())
 reads = 0; tick(10); assert(reads == 0 and routes == 0, 'no session: nothing is read')
 G.Start()
@@ -387,14 +405,14 @@ lua.execute(r"""
 local F, G = Everloot.Farm, Everloot.Gph
 at(200, 800); mine('Peacebloom', 'herb'); now = now + 300
 mapId = 1436; at(500, 500); mine('Tin Vein'); now = now + 300
-mapId = 1429; at(500, 520); G.Start(); turns(); tick(1.2)
+mapId = 1429; at(500, 540); G.Start(); turns(); tick(1.2)
 gph('farm')
 -- None picked: this zone's spots, ore and herbs alike. Westfall's are not used from here.
 assert(arrow().name.text == 'Copper Vein' and win().farm.text:find('No farm picked'))
-at(200, 770); tick(1.2); assert(arrow().name.text == 'Peacebloom' and arrow().where.text == '30 yd')
+at(200, 760); tick(1.2); assert(arrow().name.text == 'Peacebloom' and arrow().where.text == '40 yd')
 -- A farm picked for herbs: only the herb spots there, also when an ore spot is nearer and waited longer.
 F.Pick(1429, 'Elwynn Forest', 'herb')
-at(500, 520); tick(1.2)
+at(500, 540); tick(1.2)
 assert(arrow().name.text == 'Peacebloom' and win().session.text:find('Next spot: Peacebloom, .* picked %d+ min ago'), win().session.text)
 F.Pick(1429, 'Elwynn Forest', 'ore'); tick(1.2)
 assert(arrow().name.text == 'Copper Vein')
@@ -413,11 +431,11 @@ F.Pick(1436, 'Westfall', 'herb'); tick(1.2)
 assert(not shown() and win().farm.text:find('No herb spots of yours there yet', 1, true))
 -- Picking and clearing never touched the session.
 assert(G.Current().runningSince and #EverlootDB.gph.sessions == 0)
-F.ClearPick(); mapId = 1429; at(500, 520); tick(1.2)
+F.ClearPick(); mapId = 1429; at(500, 540); tick(1.2)
 -- A group switched off leaves the arrow (AC-7).
-assert(arrow().name.text == 'Copper Vein' and arrow().where.text == '20 yd')
+assert(arrow().name.text == 'Copper Vein' and arrow().where.text == '40 yd')
 F.SetGroup(spots()[1].group, false); tick(1.2)
-assert(arrow().name.text ~= 'Copper Vein' or arrow().where.text ~= '20 yd', 'the group is off')
+assert(arrow().name.text ~= 'Copper Vein' or arrow().where.text ~= '40 yd', 'the group is off')
 for _, spot in ipairs(spots()) do if spot.mapId == 1429 then F.SetGroup(spot.group, false) end end
 tick(1.2); assert(not shown() and not win().session.text:find('Next spot'))
 -- Another realm's spots are not this one's.
@@ -430,7 +448,7 @@ guid = 'Player-5252-0000000A'; tick(1.2); assert(not shown())
 lua = world()
 lua.execute(SPOTS)
 lua.execute(r"""
-at(500, 520); Everloot.Gph.Start(); tick(1.2); assert(shown())
+at(500, 540); Everloot.Gph.Start(); tick(1.2); assert(shown())
 switch(false); assert(not shown() and not running())
 local before = reads; tick(5); assert(reads == before)
 switch(true); assert(shown() and running(), 'on again at once')
@@ -474,24 +492,117 @@ press(win().main); assert(shown() and running())
 lua = again(lua, 60, "guid = 'Player-4242-0000000B'; UnitName = function() return 'Secondchar' end\n")
 lua.execute("assert(not shown() and not running())")
 
-# --- A failing arrow stops itself, says so in /everloot status, and leaves the session and the recording alone.
+# --- Never to the spot the player stands at. With one spot, or with every spot just visited, the arrow shows nothing
+# there, and the best one that is a way off as soon as there is one.
+lua = world()
+lua.execute(r"""
+local A, G = Everloot.FarmArrow, Everloot.Gph
+at(500, 500); mine('Copper Vein'); now = now + 600
+G.Start(); turns(); tick(1.2)
+assert(running() and not shown() and A.Line() == nil, 'the only spot is where the player stands')
+gph('farm'); assert(not win().session.text:find('Next spot'))
+at(500, 515); tick(1.2); assert(not shown(), '15 yards is still at the spot')
+at(500, 560); tick(1.2)
+assert(shown() and arrow().name.text == 'Copper Vein' and arrow().where.text == '60 yd' and arrow().arrow.rotation == 0)
+-- Two spots 20 yards apart, both just mined: neither, while the player stands between them.
+at(500, 480); mine('Tin Vein'); at(500, 490); tick(1.2)
+assert(#spots() == 2 and not shown() and A.Line() == nil)
+-- Away from both, and both visited a moment ago: the one that waited a little longer for the way.
+now = now + 60; at(500, 600); tick(1.2)
+assert(shown() and arrow().name.text == 'Copper Vein' and arrow().where.text == '100 yd', arrow().name.text .. ' ' .. arrow().where.text)
+""")
+
+# --- A spot 25 yards from the one being mined is not at the player's feet: it keeps its wait and is named next.
+lua = world()
+lua.execute(r"""
+local G = Everloot.Gph
+at(500, 500); mine('Copper Vein'); now = now + 600
+at(500, 475); mine('Peacebloom', 'herb'); now = now + 3600
+at(500, 700); G.Start(); turns(); tick(1.2)
+assert(arrow().name.text == 'Copper Vein' and arrow().where.text == '200 yd', arrow().name.text)
+at(500, 500); tick(1.2)
+assert(shown() and arrow().name.text == 'Peacebloom' and arrow().where.text == '25 yd', 'the herb beside the vein')
+mine('Copper Vein'); tick(1.2)
+assert(arrow().name.text == 'Peacebloom' and arrow().where.text == '25 yd')
+""")
+
+# --- Where it stands: above the middle of the screen, below the game's red messages. A drag moves it, the place is
+# kept in the farm helper's saved table and is the same after a reload. The game is told not to keep a second copy.
+lua = world()
+lua.execute(SPOTS)
+lua.execute(r"""
+local A, F = Everloot.FarmArrow, Everloot.Farm
+assert(A.PLACE_X == 0 and A.PLACE_Y == 140 and F.ArrowPlace() == nil)
+at(500, 540); Everloot.Gph.Start(); tick(1.2)
+local f = arrow()
+assert(f.point[1] == 'CENTER' and f.point[2] == UIParent and f.point[3] == 'CENTER' and f.point[4] == 0 and f.point[5] == 140)
+-- The red messages are 60 high and start 122 below the top; the smallest screen is 768 high, so they end 202 above
+-- the middle. The arrow's square is 64 high.
+assert(A.PLACE_Y + 32 < 768 / 2 - 122 - 60)
+assert(EverlootDB.farm.arrowAt == nil, 'showing it saves no place')
+local calls = {}
+f.StartMoving = function() calls[#calls + 1] = 'move' end
+f.StopMovingOrSizing = function() calls[#calls + 1] = 'stop' end
+f.SetUserPlaced = function(_, on) calls[#calls + 1] = 'placed ' .. tostring(on) end
+f.ClearAllPoints = function(self) calls[#calls + 1] = 'clear'; self.point = nil end
+f.GetCenter = function() return 1160, 440 end  -- the screen of the test world is 1920 by 1080
+f.scripts.OnDragStop(f); assert(#calls == 0, 'no drag: nothing to end')
+f.scripts.OnDragStart(f); f.scripts.OnDragStop(f)
+assert(table.concat(calls, ', ') == 'move, stop, placed false, clear', table.concat(calls, ', '))
+f.scripts.OnDragStop(f); f.scripts.OnHide(f); assert(#calls == 4, 'a drag ends once')
+assert(f.point[1] == 'CENTER' and f.point[2] == UIParent and f.point[4] == 200 and f.point[5] == -100)
+assert(EverlootDB.farm.arrowAt.x == 200 and EverlootDB.farm.arrowAt.y == -100)
+local x, y = F.ArrowPlace(); assert(x == 200 and y == -100)
+-- The arrow hides while it is held, as when the player rides onto the spot: the drag ends there and the place is kept.
+calls = {}
+f.GetCenter = function() return 660, 840 end
+f.scripts.OnDragStart(f); f.scripts.OnHide(f)
+assert(table.concat(calls, ', ') == 'move, stop, placed false, clear' and EverlootDB.farm.arrowAt.x == -300 and EverlootDB.farm.arrowAt.y == 300)
+-- The same when the arrow gives way to words while it is held.
+calls = {}
+f.GetCenter = function() return 1160, 440 end
+f.scripts.OnDragStart(f); GetPlayerFacing = function() return nil end; tick(0.2)
+assert(calls[2] == 'stop' and EverlootDB.farm.arrowAt.x == 200 and EverlootDB.farm.arrowAt.y == -100, table.concat(calls, ', '))
+GetPlayerFacing = function() return facing end; tick(0.2)
+-- A place the game cannot give is not kept, and one that is no number is not taken.
+f.GetCenter = function() return nil end
+f.scripts.OnDragStart(f); f.scripts.OnDragStop(f); F.PlaceArrow('left', 3); F.PlaceArrow(nil, nil)
+assert(EverlootDB.farm.arrowAt.x == 200 and EverlootDB.farm.arrowAt.y == -100)
+""")
+lua = again(lua, 60)
+lua.execute(r"""
+assert(shown() and arrow().point[4] == 200 and arrow().point[5] == -100, 'the same place after a reload')
+EverlootDB.farm.arrowAt = { x = 'left' }
+assert(Everloot.Farm.ArrowPlace() == nil, 'a saved place this version cannot read counts as none')
+""")
+
+# --- A failing arrow hides, says so in /everloot status, looks again once a second, and leaves the session and the
+# recording alone. When a look works again it is back by itself.
 lua = world()
 lua.execute(SPOTS)
 lua.execute(r"""
 local A, G = Everloot.FarmArrow, Everloot.Gph
-at(500, 520); G.Start(); tick(1.2); assert(shown())
-local real = A.Order
-A.Order = function() error('broken') end
+at(500, 540); G.Start(); tick(1.2); assert(shown())
+local real, tries = A.Order, 0
+A.Order = function() tries = tries + 1; error('broken') end
 tick(1.2)
-assert(not shown() and not running(), 'it stops, and does not fail ten times a second')
-SlashCmdList.EVERLOOT('status'); assert(said('farmarrow: error'))
+assert(not shown() and running(), 'it hides and goes on looking')
+tries = 0; tick(10); assert(tries >= 9 and tries <= 11, 'once a second, not ten times: ' .. tries)
+SlashCmdList.EVERLOOT('status'); assert(said('farmarrow: error') and not said('farmarrow: ready'))
+A.Order = real; tick(1.2)
+assert(shown() and arrow().where.text == '40 yd', 'back by itself')
+SlashCmdList.EVERLOOT('status'); assert(said('farmarrow: ready'), 'and the status says so')
+A.Order = function() error('broken') end; tick(1.2); assert(not shown())
 gph('farm'); assert(win():IsShown() and win().session.text:find('Running', 1, true) and not win().session.text:find('Next spot'))
 fire('CHAT_MSG_MONEY', 'You loot 5 Silver'); press(win().main)
 assert(EverlootDB.gph.sessions[1].total == 500, 'the session is saved as ever')
 A.Order = real; press(win().main); assert(shown(), 'the next start tries again')
--- The position failing between two choices.
-Everloot.Farm.Here = function() error('broken') end
-tick(0.2); assert(not shown() and not running())
+-- The position failing between two choices: hidden at once, and no more reads until the next look.
+local here, fails = Everloot.Farm.Here, 0
+Everloot.Farm.Here = function() fails = fails + 1; error('broken') end
+tick(0.2); assert(not shown() and running() and fails >= 1, fails)
+local before = fails; tick(0.5); assert(fails - before <= 1, 'it waits for the next look: ' .. fails - before)
+Everloot.Farm.Here = here; tick(1.2); assert(shown())
 """)
 # What the addon records for upload is the same with the arrow showing, switched off or failing (AC-20).
 PLAY = r"""
