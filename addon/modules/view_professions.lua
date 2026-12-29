@@ -1,4 +1,8 @@
--- Everloot window, Professions, with a shortcut to the on-screen cooldown tracker.
+-- Everloot window, Professions, in three sections, each opened by its own button at the bottom right:
+--   Level up: the screens Professions (with Training), Leveling (view_profession_leveling.lua) and Gathering.
+--   Make gold: Crafting costs.
+--   Cooldowns: every character's profession cooldowns and the switch for the on-screen cooldown tracker.
+-- What the screens show:
 --   Professions: each profession in the character's profession book with its rank bar, how many recipes the addon
 --     has recorded for it in each difficulty colour (professions.lua writes them, read here through Everloot:Rows),
 --     the day they were last read, and one line for the next recipe a trainer teaches. Under the blocks, every other
@@ -10,6 +14,8 @@
 --   Crafting costs: each recorded recipe of the character's professions with its reagents' cost, its product's
 --     market value and an estimated profit per craft, and what to buy for a chosen recipe and count, which a button
 --     adds to the active shopping list (modules/shopping.lua, saved in this install's file).
+--   Cooldowns: the rows the tracker panel shows (cooldowns.lua), grouped by character, and a line for each roster
+--     character with none saved.
 -- Otherwise display only: it registers no events and records nothing; the window builds it the first time
 -- Professions is opened.
 
@@ -38,17 +44,22 @@ local NONE_LEARNED = "No professions learned yet."
 local FOOTER = "Planner: everloot.app"
 local FALLBACK_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 
--- The two screens the navigation buttons open from each screen, left then right.
+-- The page's three sections, in the order of their buttons, and the screens of the first one. A screen is p.mode;
+-- one that is not named here belongs to Level up.
 local TO_LIST, TO_CRAFTING = "Professions", "Crafting costs"
-local SCREENS = { list = TO_LIST, crafting = TO_CRAFTING }
-local GO = { list = { nil, "crafting" }, crafting = { "list" },
-  leveling = { "list", "crafting" }, gather = { "list", "crafting" } }
-local NAV_W = 112
--- The cooldown tracker control sits above the profession cards, labelled, so it is found where cooldowns are looked
--- for; its button names what a click does, so a shown tracker is never hidden by surprise. Its row is as thin as
--- the slack under five cards allows, so the other characters' line still fits.
-local TRACKER_H = 12
+local SECTIONS = { { "level", "Level up" }, { "gold", "Make gold" }, { "cooldowns", "Cooldowns" } }
+local SECTION_OF = { crafting = "gold", cooldowns = "cooldowns" }
+local SECTION_W, NAV_GAP, NAV_SPLIT = 66, 4, 12
+local LIST_W, LEVELING_W, GATHER_W = 74, 58, 64
+-- The cooldown tracker's button names what a click does, so a shown tracker is never hidden by surprise.
+local TRACKER_H = 20
 local SHOW_TRACKER, HIDE_TRACKER = "Show", "Hide"
+
+-- The Cooldowns page: one line per character and per cooldown, under the tracker's switch.
+local COOL_ROWS, COOL_ROW_H, COOL_TOP = 18, 16, TRACKER_H + 8
+local NOT_READ = "No cooldowns seen yet. Log in here and open the profession window to read them."
+local ROSTER_OFF = "\"Your characters\" is off, so no cooldowns are kept. Turn it on in Settings."
+local NO_CHARACTERS = "No characters seen yet. Log in on a character and open its profession window to list its cooldowns here."
 
 -- The training panel shows one profession at a time.
 local TRAIN_ROWS, TRAIN_HEAD, SECTION_HEAD, ROW_H = 5, 20, 26, 16
@@ -1077,49 +1088,144 @@ local function drawGather(g)
   g.more:SetShown(g.offset + SPOT_ROWS < #spots)
 end
 
+-- Cooldowns ---------------------------------------------------------------------------------------------------
+
+local function characterName(c)
+  local name = type(c.name) == "string" and c.name or "Unknown character"
+  return type(c.surname) == "string" and (name .. " " .. c.surname) or name
+end
+
+--- The page's lines: each roster character, the current one first, then those with cooldowns, then by name; under it
+--- its cooldowns in the tracker's order, or the line that says none were seen.
+local function cooldownEntries()
+  local byKey = {}
+  for _, row in ipairs(E.Cooldowns and E.Cooldowns.Rows() or {}) do
+    byKey[row.key] = byKey[row.key] or {}
+    table.insert(byKey[row.key], row)
+  end
+  local me = E.Roster and E.Roster.Current() or nil
+  local characters, realm, realms = {}, nil, false
+  for _, c in ipairs(E.Roster and E.Roster.Rows() or {}) do
+    characters[#characters + 1] = { key = c.key, name = characterName(c), class = c.class, rows = byKey[c.key],
+      realm = type(c.realm) == "string" and c.realm or nil }
+    if characters[#characters].realm then
+      realm = realm or c.realm
+      realms = realms or c.realm ~= realm
+    end
+  end
+  table.sort(characters, function(a, b)
+    if (a.key == me) ~= (b.key == me) then return a.key == me end
+    if (a.rows ~= nil) ~= (b.rows ~= nil) then return a.rows ~= nil end
+    if a.name ~= b.name then return a.name < b.name end
+    return a.key < b.key
+  end)
+  local entries = {}
+  for _, c in ipairs(characters) do
+    local head = { kind = "header", class = c.class, name = c.name .. (realms and c.realm and (" · " .. c.realm) or "") }
+    entries[#entries + 1] = head
+    for _, row in ipairs(c.rows or {}) do entries[#entries + 1] = { kind = "cooldown", row = row, head = head } end
+    if not c.rows then entries[#entries + 1] = { kind = "none", head = head } end
+  end
+  return entries
+end
+
+--- The lines split into pages. No character's name ends a page, and a page that starts inside a character's list
+--- names the character again.
+local function cooldownPages(entries)
+  local pages, page = { {} }, 1
+  for _, entry in ipairs(entries) do
+    if #pages[page] >= COOL_ROWS - (entry.kind == "header" and 1 or 0) then
+      page = page + 1
+      pages[page] = entry.kind ~= "header" and { entry.head } or {}
+    end
+    table.insert(pages[page], entry)
+  end
+  return pages
+end
+
+local function drawCooldowns(c)
+  local on = E:IsEnabled("roster")
+  local entries = on and cooldownEntries() or {}
+  local pages = cooldownPages(entries)
+  c.index = math.max(1, math.min(c.index, #pages))
+  c.empty:SetText(on and NO_CHARACTERS or ROSTER_OFF)
+  c.empty:SetShown(#entries == 0)
+  for i, line in ipairs(c.lines) do
+    local entry = pages[c.index][i]
+    line.entry = entry or false
+    line:SetShown(entry ~= nil)
+    if entry then
+      local row = entry.row
+      line.icon:SetShown(row ~= nil)
+      line.state:SetShown(row ~= nil)
+      line.name:SetPoint("LEFT", entry.kind == "header" and 8 or 32, 0)
+      line.name:SetWidth(row and W - 144 or W - 44)
+      if row then
+        line.icon:SetTexture(E.Cooldowns.RecipeIcon(row))
+        line.name:SetText((row.name:gsub("|", "||")))
+        line.name:SetTextColor(unpack(COLORS.text))
+        line.state:SetText(E.Cooldowns.Status(row))
+        line.state:SetTextColor(unpack(row.state == "ready" and COLORS.accent or COLORS.muted))
+      elseif entry.kind == "header" then
+        line.name:SetText((entry.name:gsub("|", "||")))
+        line.name:SetTextColor(U.ClassColor(entry.class))
+      else
+        line.name:SetText(NOT_READ)
+        line.name:SetTextColor(unpack(COLORS.muted))
+      end
+    end
+  end
+  c.previous:SetShown(c.index > 1)
+  c.more:SetShown(c.index < #pages)
+  c.place:SetText(("Page %d of %d"):format(c.index, #pages))
+  c.place:SetShown(#pages > 1)
+end
+
 function refresh(f)
   local p = f.professions
-  local go = GO[p.mode]
-  if go[1] then p.nav:SetText(SCREENS[go[1]]); p.nav:Show() else p.nav:Hide() end
-  if go[2] then p.toggle:SetText(SCREENS[go[2]]); p.toggle:Show() else p.toggle:Hide() end
-  local tracker = E.Cooldowns and E.Cooldowns.tracker
-  p.trackerButton:SetText(tracker and tracker.panel:IsShown() and HIDE_TRACKER or SHOW_TRACKER)
-  p.trackerRow:Hide()
+  local section = SECTION_OF[p.mode] or "level"
+  if section == "level" then p.levelScreen = p.mode end
+  for name, control in pairs(p.sections) do
+    if name == section then control:LockHighlight() else control:UnlockHighlight() end
+  end
+  for mode, control in pairs(p.screens) do
+    control:SetShown(section == "level")
+    if mode == p.mode then control:LockHighlight() else control:UnlockHighlight() end
+  end
   if p.mode ~= "list" then p.trainingName = nil end
   for _, block in ipairs(p.blocks) do block:Hide() end
   p.empty:Hide(); p.others:Hide()
   for _, line in ipairs(p.other) do line:Hide() end
-  p.craft.page:Hide(); p.trainers.page:Hide(); p.gather.page:Hide()
+  p.craft.page:Hide(); p.trainers.page:Hide(); p.gather.page:Hide(); p.cooldowns.page:Hide()
   if p.leveling and p.mode ~= "leveling" then p.leveling.page:Hide() end
-  p.gatherButton:SetShown(p.mode ~= "gather" and p.mode ~= "leveling")
+  p.footer:SetShown(p.mode ~= "gather" and p.mode ~= "leveling")
   if p.mode == "gather" then
-    p.footer:Hide()
-    if p.levelingButton then p.levelingButton:Show() end
     p.gather.page:Show()
     drawGather(p.gather)
     return
   end
-  p.footer:Show()
-  if p.leveling then
-    p.levelingButton:SetShown(p.mode ~= "leveling")
-    p.footer:SetShown(p.mode ~= "leveling")
-    if p.mode == "leveling" then
-      p.leveling.page:Show()
-      E.ProfessionLevelingView.Refresh(p.leveling)
-      return
-    end
+  if p.leveling and p.mode == "leveling" then
+    p.leveling.page:Show()
+    E.ProfessionLevelingView.Refresh(p.leveling)
+    return
   end
   if p.mode == "crafting" then
     p.craft.page:Show()
     refreshCrafting(p.craft)
     return
   end
-  p.trackerRow:Show()
+  if p.mode == "cooldowns" then
+    local tracker = E.Cooldowns and E.Cooldowns.tracker
+    p.trackerButton:SetText(tracker and tracker.panel:IsShown() and HIDE_TRACKER or SHOW_TRACKER)
+    p.cooldowns.page:Show()
+    drawCooldowns(p.cooldowns)
+    return
+  end
   local list = U.Professions()
   local empty = list == nil and NO_BOOK or (#list == 0 and NONE_LEARNED) or nil
   if empty then p.empty:SetText(empty); p.empty:Show() end
   local names = trainerNames()
-  local y, focused, cardTop = TRACKER_H, nil, nil
+  local y, focused, cardTop = 0, nil, nil
   for i, block in ipairs(p.blocks) do
     local prof = list and list[i]
     if prof then
@@ -1130,7 +1236,7 @@ function refresh(f)
       block:Show()
     end
   end
-  drawOthers(p, empty and (TRACKER_H + 32) or y + 4)
+  drawOthers(p, empty and 32 or y + 4)
   if focused then showTraining(p.trainers, focused, names, cardTop) end
 end
 
@@ -1505,11 +1611,14 @@ local function buildGather(parent)
   return g
 end
 
-local function build(f, parent)
-  local p = { blocks = {} }
-  f.professions = p
-  -- The cooldown tracker control: a labelled line above the profession cards, on the list screen only.
-  p.trackerRow = CreateFrame("Frame", nil, parent)
+--- The Cooldowns page: the tracker's switch, then the lines. p.trackerButton and its row stay on p.
+local function buildCooldowns(p, parent)
+  local c = { lines = {}, index = 1 }
+  local page = CreateFrame("Frame", nil, parent)
+  page:SetPoint("TOPLEFT", 0, 0)
+  page:SetSize(W, PAGE_H)
+  c.page = page
+  p.trackerRow = CreateFrame("Frame", nil, page)
   p.trackerRow:SetPoint("TOPLEFT", 0, 0)
   p.trackerRow:SetSize(W, TRACKER_H)
   p.trackerLabel = text(p.trackerRow, 12, nil, COLORS.gold)
@@ -1518,12 +1627,67 @@ local function build(f, parent)
   p.trackerHint = text(p.trackerRow, 11, nil, COLORS.muted)
   p.trackerHint:SetPoint("LEFT", p.trackerLabel, "RIGHT", 8, 0)
   p.trackerHint:SetText("the panel under the minimap; /everloot tracker does the same")
-  p.trackerButton = U.Control(p.trackerRow, SHOW_TRACKER, 48, TRACKER_H, 11)
+  p.trackerButton = U.Control(p.trackerRow, SHOW_TRACKER, 48, TRACKER_H)
   p.trackerButton:SetPoint("RIGHT", -8, 0)
   p.trackerButton:SetScript("OnClick", function()
     if E.Cooldowns then E.Cooldowns.ToggleTracker() end
     redraw()
   end)
+  c.empty = text(page, 12, nil, COLORS.muted)
+  c.empty:SetPoint("TOPLEFT", 8, -(COOL_TOP + 4))
+  c.empty:SetWidth(W - 16)
+  for i = 1, COOL_ROWS do
+    local line = CreateFrame("Frame", nil, page)
+    line:SetPoint("TOPLEFT", 0, -(COOL_TOP + (i - 1) * COOL_ROW_H))
+    line:SetSize(W, COOL_ROW_H)
+    line:EnableMouse(true)
+    line.icon = line:CreateTexture(nil, "ARTWORK")
+    line.icon:SetSize(14, 14)
+    line.icon:SetPoint("LEFT", 12, 0)
+    line.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    line.name = text(line, 12)
+    if line.name.SetWordWrap then line.name:SetWordWrap(false) end
+    line.state = text(line, 12, NARROW)
+    line.state:SetPoint("RIGHT", -12, 0)
+    line.state:SetWidth(90)
+    line.state:SetJustifyH("RIGHT")
+    -- The whole name on hover, for one too long for its line.
+    line:SetScript("OnEnter", function(self)
+      local entry = self.entry
+      if not (entry and GameTooltip) then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:AddLine(((entry.head or entry).name:gsub("|", "||")))
+      if entry.row then
+        GameTooltip:AddLine((entry.row.name:gsub("|", "||")), COLORS.text[1], COLORS.text[2], COLORS.text[3], true)
+      end
+      GameTooltip:Show()
+    end)
+    line:SetScript("OnLeave", function(self)
+      if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    end)
+    c.lines[i] = line
+  end
+  c.previous = button(page, "Previous", 80, function() c.index = c.index - 1 end)
+  c.previous:SetPoint("BOTTOMLEFT", 8, 8)
+  c.more = button(page, "Next", 80, function() c.index = c.index + 1 end)
+  c.more:SetPoint("BOTTOMLEFT", 92, 8)
+  c.place = text(page, 12, nil, COLORS.muted)
+  c.place:SetPoint("BOTTOMLEFT", 184, 12)
+  -- The times count down while the page is on screen.
+  local wait = 0
+  page:SetScript("OnUpdate", function(_, elapsed)
+    wait = wait + elapsed
+    if wait < 1 then return end
+    wait = 0
+    redraw()
+  end)
+  page:Hide()
+  return c
+end
+
+local function build(f, parent)
+  local p = { blocks = {} }
+  f.professions = p
   for i = 1, BLOCKS do
     local b = CreateFrame("Frame", nil, parent)
     b:SetPoint("TOPLEFT", 0, -(i - 1) * (BLOCK_H + GAP))
@@ -1566,7 +1730,7 @@ local function build(f, parent)
     p.blocks[i] = b
   end
   p.empty = text(parent, 12, nil, COLORS.muted)
-  p.empty:SetPoint("TOPLEFT", 8, -(TRACKER_H + 12))
+  p.empty:SetPoint("TOPLEFT", 8, -12)
   p.empty:SetWidth(W - 16)
   p.others = text(parent, 12)
   p.others:SetPoint("TOPLEFT", 8, -8)
@@ -1582,28 +1746,41 @@ local function build(f, parent)
   p.footer = text(parent, 12, nil, COLORS.muted)
   -- At the bottom of the view, under every screen.
   p.footer:SetPoint("BOTTOMLEFT", 8, 8)
-  p.footer:SetWidth(W - 2 * NAV_W - 20)
   if p.footer.SetWordWrap then p.footer:SetWordWrap(false) end
   p.footer:SetText(FOOTER)
-  -- Beside the footer: the other two screens, named on the buttons (GO).
-  p.mode = "list"
-  p.nav = button(parent, TO_LIST, NAV_W, function() p.mode = GO[p.mode][1] end)
-  p.nav:SetPoint("BOTTOMRIGHT", -(NAV_W + 4), 2)
-  p.toggle = button(parent, TO_CRAFTING, NAV_W, function() p.mode = GO[p.mode][2] end)
-  p.toggle:SetPoint("BOTTOMRIGHT", 0, 2)
+  p.mode, p.levelScreen = "list", "list"
   p.craft = buildCrafting(parent)
   p.trainers = buildTrainers(parent, function() p.trainingName = nil end)
   p.gather = buildGather(parent)
-  local gatherRight = 2 * (NAV_W + 4)
-  p.gatherButton = button(parent, "Gathering", 86, function() p.mode = "gather" end)
-  p.gatherButton:SetPoint("BOTTOMRIGHT", -gatherRight - (E.ProfessionLevelingView and 90 or 0), 2)
-  p.footer:SetWidth(W - gatherRight - 106)
-  if E.ProfessionLevelingView then
-    p.leveling = E.ProfessionLevelingView.Build(parent, redraw)
-    p.levelingButton = button(parent, "Leveling", 86, function() p.mode = "leveling" end)
-    p.levelingButton:SetPoint("BOTTOMRIGHT", -gatherRight, 2)
-    p.footer:SetWidth(W - gatherRight - 196)
+  p.cooldowns = buildCooldowns(p, parent)
+  if E.ProfessionLevelingView then p.leveling = E.ProfessionLevelingView.Build(parent, redraw) end
+  -- Beside the footer, placed from the right: the three sections, then the screens of Level up. Level up opens the
+  -- screen of it that was open last.
+  local right = 0
+  local function place(control, w, gap)
+    control:SetPoint("BOTTOMRIGHT", -right, 2)
+    right = right + w + gap
   end
+  p.sections, p.screens = {}, {}
+  for i = #SECTIONS, 1, -1 do
+    local name = SECTIONS[i][1]
+    p.sections[name] = button(parent, SECTIONS[i][2], SECTION_W, function()
+      p.mode = name == "gold" and "crafting" or name == "cooldowns" and "cooldowns" or p.levelScreen
+    end)
+    place(p.sections[name], SECTION_W, i == 1 and NAV_SPLIT or NAV_GAP)
+  end
+  p.gatherButton = button(parent, "Gathering", GATHER_W, function() p.mode = "gather" end)
+  place(p.gatherButton, GATHER_W, NAV_GAP)
+  p.screens.gather = p.gatherButton
+  if p.leveling then
+    p.levelingButton = button(parent, "Leveling", LEVELING_W, function() p.mode = "leveling" end)
+    place(p.levelingButton, LEVELING_W, NAV_GAP)
+    p.screens.leveling = p.levelingButton
+  end
+  p.listButton = button(parent, TO_LIST, LIST_W, function() p.mode = "list" end)
+  place(p.listButton, LIST_W, NAV_GAP)
+  p.screens.list = p.listButton
+  p.footer:SetWidth(W - right - 16)
 end
 
 U.Views.professions = { build = build, refresh = refresh }
@@ -1612,6 +1789,12 @@ function U.RefreshCrafting()
   local frame = U.frame
   local professions = frame and frame.professions
   if frame and U.view == "professions" and frame:IsShown() and professions and professions.mode == "crafting" then redraw() end
+end
+
+--- Home's "Recipes to read": the profession cards, whichever section was open last.
+function U.OpenRecipes()
+  if U.frame.views.professions then U.frame.professions.mode = "list" end
+  U.Select("professions")
 end
 
 function U.OpenCrafting()

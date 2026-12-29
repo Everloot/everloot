@@ -194,7 +194,7 @@ function lacks(text, unwanted) assert(not text:find(unwanted, 1, true), 'unexpec
 function craftingPage()
   assert(Everloot.Window.Open('professions') == true)
   local wp = EverlootWindow.professions
-  if not wp.craft.page.shown then wp.toggle.scripts.OnClick() end
+  if not wp.craft.page.shown then wp.sections.gold.scripts.OnClick() end
   return wp.craft
 end
 function rowNamed(c, name)

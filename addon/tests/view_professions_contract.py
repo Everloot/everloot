@@ -77,18 +77,18 @@ assert(m.next.shown and m.next.text == 'At your rank: Copper Bar · ' .. U.Money
 assert(m.next.color[2] == U.COLORS.text[2] and m.next.color[1] == U.COLORS.text[1], 'a recipe at your rank is plain, not lit')
 assert(rawget(m, 'trainer') == nil, 'no wall of trainer lines in the list')
 assert(m.height == 60, m.height)
-assert(m.point[1] == 'TOPLEFT' and m.point[3] == -12, 'the first card sits under the cooldown tracker line')
+assert(m.point[1] == 'TOPLEFT' and m.point[3] == 0, 'the first card sits at the top')
 local fi = p.blocks[2]
 assert(fi.name.text == 'Fishing' and fi.rank.text == '20 / 75')
 assert(fi.next.text == "Nothing from a trainer yet. Open a trainer's window.", fi.next.text)
 assert(fi.next.color[2] == U.COLORS.muted[2])
-assert(fi.height == 60 and fi.point[3] == -76, 'the next block sits under the previous one: ' .. fi.point[3])
+assert(fi.height == 60 and fi.point[3] == -64, 'the next block sits under the previous one: ' .. fi.point[3])
 local c = p.blocks[3]
 assert(c.name.text == 'Cooking' and c.rank.text == '1 / 75')
 -- Each colour's count in the game's own difficulty colour; colours with no recipe are left out.
 assert(c.recipes.text == '2 recipes: |cffff80401 orange|r · |cffffff001 yellow|r', c.recipes.text)
 assert(c.last.shown and c.last.text == 'Last read: 2026-11-07', c.last.text)
-assert(c.point[3] == -140, c.point[3])
+assert(c.point[3] == -128, c.point[3])
 -- Nothing truncates: every line fits its width (the stub world's 6 px a character).
 for i = 1, 3 do
   local b = p.blocks[i]
@@ -101,18 +101,27 @@ assert(not p.blocks[4].shown, 'only the learned professions show')
 assert(p.empty.shown == false)
 -- Other characters, by realm then name, this character left out, professions with ranks.
 assert(p.others.shown and p.others.text == 'Other characters')
-assert(p.others.point[1] == 'TOPLEFT' and p.others.point[3] == -(12 + 3 * 64 + 4), p.others.point[3])
+assert(p.others.point[1] == 'TOPLEFT' and p.others.point[3] == -(3 * 64 + 4), p.others.point[3])
 assert(p.other[1].shown and p.other[1].text == 'Alt · Forever: Cooking 40, Fishing 5', p.other[1].text)
 assert(p.other[2].shown and p.other[2].text == 'Mage · Nightfall: no professions read yet', p.other[2].text)
 assert(not p.other[3].shown)
 assert(p.footer.text == 'Planner: everloot.app')
 assert(p.footer.point[1] == 'BOTTOMLEFT' and p.footer.point[2] == 8 and p.footer.point[3] == 8, 'the footer sits at the bottom of the view')
-assert(#p.footer.text * 6 <= p.footer.width, 'the footer fits beside the two buttons')
+assert(#p.footer.text * 6 <= p.footer.width, 'the footer fits beside the buttons')
 -- The overview offers crafting and keeps training on the applicable profession cards.
-assert(not p.nav.shown and p.toggle.text == 'Crafting costs' and m.training.shown)
+assert(p.sections.level.text == 'Level up' and p.sections.gold.text == 'Make gold' and p.sections.cooldowns.text == 'Cooldowns')
+assert(p.sections.level.shown and p.sections.gold.shown and p.sections.cooldowns.shown and m.training.shown)
 assert(not fi.training.shown and not c.training.shown)
-assert(p.toggle.point[1] == 'BOTTOMRIGHT' and p.nav.point[1] == 'BOTTOMRIGHT')
-assert(8 + p.footer.width <= 604 + p.nav.point[2] - p.nav.width, 'the footer ends before the buttons')
+-- The row of buttons, right to left: none overlaps the next, the last clears the footer and every name fits.
+local edge = 604
+for _, b in ipairs({ p.sections.cooldowns, p.sections.gold, p.sections.level, p.gatherButton, p.levelingButton or false, p.listButton }) do
+  if b then
+    assert(b.point[1] == 'BOTTOMRIGHT' and 604 + b.point[2] <= edge, b.text .. ' overlaps its neighbour')
+    assert(#b.text * 6 <= b.width, b.text .. ' does not fit')
+    edge = 604 + b.point[2] - b.width
+  end
+end
+assert(8 + p.footer.width <= edge, 'the footer ends before the buttons')
 assert(#p.blocks == 5, 'one block per profession book slot')
 assert(f.shown and not U.failed)
 """)
@@ -127,7 +136,7 @@ local p = EverlootWindow.professions
 local last = p.blocks[5]
 assert(last.shown and -last.point[3] + last.height <= 390 - 24, 'the last block ends above the footer')
 -- 332 of the view's 366 are the tracker line and blocks; one other-character row fits above the footer, the second is left out.
-assert(p.others.shown and p.others.point[3] == -(12 + 5 * 64 + 4), p.others.point[3])
+assert(p.others.shown and p.others.point[3] == -(5 * 64 + 4), p.others.point[3])
 assert(p.other[1].shown and p.other[1].text == 'Alt · Forever: Cooking 40, Fishing 5' and not p.other[2].shown, 'only the rows that fit')
 assert(EverlootWindow.shown and not U.failed)
 """)
@@ -144,8 +153,8 @@ local p = EverlootWindow.professions
 p.blocks[1].training.scripts.OnClick()
 local t = p.trainers
 assert(t.page.shown and not p.craft.page.shown and p.blocks[1].shown and p.others.shown and p.other[1].shown)
-assert(not p.nav.shown and p.toggle.text == 'Crafting costs')
-assert(t.page.point[3] == -76, 'training is anchored below its profession card')
+assert(p.listButton.shown and p.gatherButton.shown)
+assert(t.page.point[3] == -64, 'training is anchored below its profession card')
 assert(t.head.rank.text == 'Rank' and t.head.recipe.text == 'Recipe' and t.head.cost.text == 'Cost'
   and t.head.where.text == 'Trainer', t.head.where.text)
 -- The columns never run together, and each heading fits its column.
@@ -256,9 +265,9 @@ assert(p.blocks[5].shown and -t.page.point[3] + t.page.height <= 366)
 p.blocks[4].training.scripts.OnClick()
 assert(t.page.shown and t.section.name.text == 'Alchemy' and t.section.rows[5].shown)
 assert(-t.page.point[3] + t.page.height < -p.blocks[4].point[3])
-p.toggle.scripts.OnClick()
+p.sections.gold.scripts.OnClick()
 assert(not t.page.shown and p.craft.page.shown)
-p.nav.scripts.OnClick()
+p.sections.level.scripts.OnClick()
 assert(not t.page.shown and p.blocks[5].shown and not U.failed)
 """)
 # No profession book: the overview says so.
@@ -365,14 +374,14 @@ local U, E = Everloot.Window, Everloot
 local M = U.MoneyShort
 assert(U.Open('professions') == true)
 local p = EverlootWindow.professions
-assert(p.toggle.text == 'Crafting costs' and not p.craft.page.shown, 'the blocks show first')
+assert(not p.craft.page.shown, 'the blocks show first')
 -- Each item's price is looked up once per redraw, however many recipes use it.
 local calls = {}
 local real = E.CommunityPrice
 E.CommunityPrice = function(self, realm, id) calls[id] = (calls[id] or 0) + 1; return real(self, realm, id) end
-p.toggle.scripts.OnClick()
+p.sections.gold.scripts.OnClick()
 local c = p.craft
-assert(c.page.shown and not p.toggle.shown and p.nav.text == 'Professions' and not p.blocks[1].shown and not p.others.shown)
+assert(c.page.shown and not p.listButton.shown and not p.gatherButton.shown and not p.blocks[1].shown and not p.others.shown)
 for id, n in pairs(calls) do assert(n == 1, 'item ' .. id .. ' priced ' .. n .. ' times in one redraw') end
 assert(calls[2678] == 1 and calls[2840] == 1)
 -- One dedicated source line below the buttons; the full sentence is in its hover.
@@ -512,8 +521,8 @@ c.sortButton.scripts.OnClick()
 -- No product price: after Herb Baked Egg by name.
 assert(row(4) == 'Smelt Tin' and c.rows[4].cost.text == M(60) and c.rows[4].value.text == 'no price', tostring(row(4)))
 -- Return directly to the profession cards.
-p.nav.scripts.OnClick()
-assert(not c.page.shown and p.blocks[1].shown and p.toggle.text == 'Crafting costs')
+p.sections.level.scripts.OnClick()
+assert(not c.page.shown and p.blocks[1].shown and p.listButton.shown)
 assert(EverlootWindow.shown and not U.failed)
 assert(U.Open('gold'))
 EverlootWindow.gold.crafting.scripts.OnClick()
@@ -527,7 +536,7 @@ lua.execute("""
 local U = Everloot.Window
 assert(U.Open('professions') == true)
 local p = EverlootWindow.professions
-p.toggle.scripts.OnClick()
+p.sections.gold.scripts.OnClick()
 local c = p.craft
 assert(c.age.text == 'No price file: vendor prices only', c.age.text)
 assert(c.ageDetail:find('^No price file in the game yet'), c.ageDetail)
@@ -543,7 +552,7 @@ lua.execute("""
 local U = Everloot.Window
 assert(U.Open('professions') == true)
 local p = EverlootWindow.professions
-p.toggle.scripts.OnClick()
+p.sections.gold.scripts.OnClick()
 local c = p.craft
 assert(c.age.text == 'Old price file: 2026-10-20 (10 days ago)', c.age.text)
 assert(c.ageDetail == 'OLD FILE: market values from 2026-10-20 (10 days ago). The Everloot Desktop App refreshes it, then /reload.', c.ageDetail)
@@ -569,7 +578,7 @@ local M = U.MoneyShort
 assert(Everloot.ItemIdFrom('Copper Ore') == 2770, 'the client would name one id')
 assert(U.Open('professions') == true)
 local p = EverlootWindow.professions
-p.toggle.scripts.OnClick()
+p.sections.gold.scripts.OnClick()
 local c = p.craft
 local smelt
 for i = 1, 6 do if c.rows[i].shown and c.rows[i].name.text == 'Smelt Copper' then smelt = c.rows[i] end end
@@ -602,7 +611,7 @@ local U = Everloot.Window
 local M = U.MoneyShort
 assert(U.Open('professions') == true)
 local p = EverlootWindow.professions
-p.toggle.scripts.OnClick()
+p.sections.gold.scripts.OnClick()
 local c = p.craft
 c.sortButton.scripts.OnClick()
 local seven
@@ -642,7 +651,7 @@ lua.execute("""
 local U = Everloot.Window
 assert(U.Open('professions') == true)
 local p = EverlootWindow.professions
-p.toggle.scripts.OnClick()
+p.sections.gold.scripts.OnClick()
 local c = p.craft
 assert(c.rows.empty.shown and c.rows.empty.text:find('^No recipes with reagents recorded'), c.rows.empty.text)
 assert(not c.rows[1].shown and c.buy.total.text == 'Choose a recipe in the list.' and not U.failed)
@@ -685,7 +694,7 @@ def change_world(records=CHANGE_RECORDS, prices=CHANGE_FILE):
                   + ", houseScans = { Forever = { Alliance = { scanId = 'latest', at = 1793350800 } } } }",
                   CHANGE_API + prices)
     world.execute("unitEvidence({ [990103] = 10 })")
-    world.execute("assert(Everloot.Window.Open('professions')); EverlootWindow.professions.toggle.scripts.OnClick(); "
+    world.execute("assert(Everloot.Window.Open('professions')); EverlootWindow.professions.sections.gold.scripts.OnClick(); "
                   "r = EverlootWindow.professions.craft.rows[1]; assert(not Everloot.Window.failed)")
     return world
 
@@ -871,7 +880,7 @@ proven(2963)
 assert(E.CharacterKey() == ME)
 assert(U.Open('professions') == true)
 local p = EverlootWindow.professions
-p.toggle.scripts.OnClick()
+p.sections.gold.scripts.OnClick()
 local c, b = p.craft, p.craft.buy
 c.rows[2].scripts.OnClick()
 assert(b.title.text == 'What to buy: 1 × Spiced Wolf Meat', b.title.text)
