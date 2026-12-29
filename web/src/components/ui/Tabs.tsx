@@ -27,11 +27,21 @@ export function tabFromHash(hash: string, ids: string[]): string | null {
   return ids.includes(id) ? id : null;
 }
 
+/** The element a hash names, or null. */
+function hashTarget(hash: string): HTMLElement | null {
+  try {
+    return document.getElementById(decodeURIComponent(hash.replace(/^#/, "")));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Tabs whose state is in the URL hash, so `/database/items/7960#sold-by` opens on that tab and the
  * address can be shared. Arrow keys, Home and End move between tabs (WAI-ARIA tabs pattern, automatic
  * activation). Only the tabs with rows are drawn, so the strip starts with one and it is open on the server and
  * without JavaScript. When no tab has rows there is no strip: `empty`, or else the first tab's panel (its one line).
+ * A hash that names an element inside one of the panels opens that tab and goes to the element.
  * `wrap`: a long strip wraps onto a second line on a narrow screen instead of scrolling, so no tab hides past the edge.
  */
 export default function Tabs({ label, tabs: all, empty, inFrame = false, wrap = false, className = "" }: { label: string; tabs: TabItem[]; empty?: ReactNode; inFrame?: boolean; wrap?: boolean; className?: string }) {
@@ -40,17 +50,32 @@ export default function Tabs({ label, tabs: all, empty, inFrame = false, wrap = 
   const ids = tabs.map((t) => t.id);
   const [selected, setSelected] = useState(() => ids[0]);
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const waiting = useRef<HTMLElement | null>(null);
   const idsKey = ids.join(" ");
 
   useEffect(() => {
     const sync = () => {
-      const fromHash = tabFromHash(window.location.hash, idsKey.split(" "));
-      if (fromHash) setSelected(fromHash);
+      const ids = idsKey.split(" ");
+      const fromHash = tabFromHash(window.location.hash, ids);
+      if (fromHash) return setSelected(fromHash);
+      const target = hashTarget(window.location.hash);
+      const holder = target && ids.find((id) => document.getElementById(`${uid}-panel-${id}`)?.contains(target));
+      // In the open tab the browser has gone there itself.
+      if (!holder || !document.getElementById(`${uid}-panel-${holder}`)?.hidden) return;
+      waiting.current = target;
+      setSelected(holder);
     };
     sync();
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
-  }, [idsKey]);
+  }, [idsKey, uid]);
+
+  // The element cannot be scrolled to while its panel is hidden, and on the first load this runs once before it opens.
+  useEffect(() => {
+    if (!waiting.current || waiting.current.closest('[role="tabpanel"][hidden]')) return;
+    waiting.current.scrollIntoView();
+    waiting.current = null;
+  }, [selected]);
 
   function choose(id: string, focus = false) {
     setSelected(id);

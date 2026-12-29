@@ -394,6 +394,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: NPC drops and Farming show loot values for your auction house. Compare open-world mobs and their best drops by observed yield, check available demand estimates, and enter your pace to project an hourly return.
 
 ### Changed
+- Site: the armory character page shows more at once. The portrait, item level, Gear Score, honorable kills and their ranks sit together at the top, one row of tabs follows, and the gear comes right after. The date of the last read stays in view, and the notes on the numbers open with "How we count".
 - Site: Auction House Activity shows your top-selling products beside your peak sale hours, now drawn as a chart, and market timing. After you choose a file, the drop area shrinks to one line. A product you pick changes the peak hours only, and the list keeps every product, ten at first.
 - Site: the Blizzard price page of an item opens a new region or auction house as soon as it is chosen, draws the last 30 days as a chart with a price scale, shows the newest days beside it, and compares every house of that region with the cheapest one marked.
 - Site: the Gear alternatives page of an Armory character says whose gear it is, with a link back, shows the nine slots as tiles with the equipped item's icon, and lists the other items as rows with their item level and the difference from the equipped one. On a phone the list comes first, then the alternative, then the equipped item.
