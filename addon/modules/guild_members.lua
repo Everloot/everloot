@@ -2,19 +2,19 @@
 -- It reads only while that list is open and drops the names when it closes: nothing here writes to EverlootDB, and
 -- nothing is uploaded or shared. The game's roster order and its "show offline" setting are never changed, because
 -- the guild snapshot (guild.lua) reads the same roster. The window's pages register no events, so the listener is here.
+-- It never asks the game for the roster: the answer would be the same event an ordinary change fires, and guild.lua and
+-- roster.lua save on that event. It shows what the game already holds, and reads again when the game says it changed.
 
 local E = Everloot
 
-local ASK_SECONDS = 10 -- the game answers a roster request at most about this often
 local READ_SECONDS = 2 -- a burst of roster events is one read
-local ANSWER_SECONDS = 60 -- how long an answer to this list's own request is waited for
 local NO_GUILD = "This character is not in a guild. Join one and its members show here."
 local NO_ROSTER = "This version of the game gives addons no member list."
-local WAITING = "The game has not sent the member list yet. It shows here by itself once it does."
+local WAITING = "The game has not sent the member list yet. Open your guild in the game, and it shows here."
 
 -- rows: the members read; message: why there are none; hidden: the game's own setting leaves offline members out.
 local G = { rows = {}, online = 0, total = 0, hidden = false, message = false, guild = false,
-  open = false, dirty = false, since = 0, askedAt = false, quietUntil = false }
+  open = false, dirty = false, since = 0 }
 E.GuildMembers = G
 local events
 
@@ -53,25 +53,6 @@ local function lastOnline(index)
   local total = y * 365 + m * 30 + (days or 0)
   if total == 0 then return "Under a day", 0 end
   return ((y > 0 or m > 0) and "~" or "") .. total .. (total == 1 and " day ago" or " days ago"), total
-end
-
-local function request()
-  local now = time()
-  if G.askedAt and now - G.askedAt < ASK_SECONDS then return end
-  if not (C_GuildInfo and type(C_GuildInfo.GuildRoster) == "function") then return end
-  G.askedAt, G.quietUntil = now, now + ANSWER_SECONDS
-  pcall(C_GuildInfo.GuildRoster)
-end
-
---- Whether a roster update belongs to this list's own request, also when the answer comes after the list closed. The
---- recorder (guild.lua) asks once per update and stores nothing for these, so opening the list saves nothing. The first
---- update that is the answer (the game says true only for newer data it has not sent) ends the wait after its burst.
-function G.Answers(again)
-  local now = time()
-  local left = G.quietUntil and G.quietUntil - now
-  if not left or left < 0 or left > ANSWER_SECONDS then G.quietUntil = false; return false end
-  if again ~= true then G.quietUntil = math.min(G.quietUntil, now + READ_SECONDS) end
-  return true
 end
 
 local function read()
@@ -124,14 +105,11 @@ function G.Sort(field, down)
   end)
 end
 
-local function onEvent(_, _, again)
-  if not G.open then return end
-  G.dirty = true
-  -- The game says true when it has newer data to ask for (its own guild window asks again then too).
-  if again == true then request() end
+local function onEvent()
+  if G.open then G.dirty = true end
 end
 
---- Reads what the game already holds and asks it for a fresh list; Tick reads the answer.
+--- Reads what the game already holds; Tick reads again after a roster event.
 function G.Open()
   G.open = true
   if not events then
@@ -141,8 +119,7 @@ function G.Open()
   pcall(events.RegisterEvent, events, "GUILD_ROSTER_UPDATE")
   pcall(events.RegisterEvent, events, "PLAYER_GUILD_UPDATE")
   read()
-  if G.message ~= NO_GUILD then request() end
-  G.since = READ_SECONDS -- the first answer shows at once
+  G.since = READ_SECONDS -- the first change shows at once
 end
 
 --- Stops listening and forgets the members and the guild.
@@ -155,11 +132,7 @@ end
 --- Called while the list shows. True when the members were read again.
 function G.Tick(dt)
   G.since = G.since + (dt or 0)
-  if G.since < READ_SECONDS then return false end
-  if G.dirty then read(); return true end
-  if G.message == WAITING then
-    G.since = 0
-    request()
-  end
-  return false
+  if G.since < READ_SECONDS or not G.dirty then return false end
+  read()
+  return true
 end

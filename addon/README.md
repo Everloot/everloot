@@ -541,9 +541,9 @@ never larger than the screen); right-click the grip for the normal size. The siz
 - **Guilds** shows your characters' guilds and the realm's guild directory. **Member list** opens the members of the
   guild of the character you are playing: name, rank, level, class and last online. Click a column to sort by it and
   again to reverse it; hover a member for the full text. Your own row is marked, and last online is in whole days.
-  The game sends the list, so it can take a moment, and it
-  leaves offline members out while the game's guild window hides them. The list is only shown: it is not saved,
-  uploaded or shared, and officer and public notes are never shown.
+  The list is what the game already holds, and it updates when the game reports a change; opening your guild in the
+  game brings it up to date. Offline members are left out while the game's guild window hides them. The list is only
+  shown: it is not saved, uploaded or shared, and officer and public notes are never shown.
 - **Attunements** opens on a chooser: one card per tracked chain with what it unlocks, your progress and whether this
   character can start it now (level, class, faction or a quest that comes first). Click a card to see the chain as a
   graph of its steps, done ones ticked and the next one lit; click a step for where it is, what to do, its level and

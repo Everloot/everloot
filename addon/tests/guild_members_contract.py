@@ -86,12 +86,11 @@ assert(U.Open('guilds'), U.failed)
 local v = U.frame.guilds
 click(v.mine)
 assert(v.detail.memberList.shown and v.detail.shown and not v.members.shown)
-same(asked, 0, 'the game is asked only once the list opens')
 local before, named = dump(EverlootDB), v.detail.name.text
 click(v.detail.memberList)
 local m = page()
 assert(m.shown and not v.detail.shown and not v.list.shown)
-same(asked, 1)
+same(asked, 0, 'the list reads what the game holds and never asks for more')
 same(m.title.text, 'Mining Club')
 same(m.status.text, '5 members  ·  1 online')
 same(m.note.text, ''); same(m.empty.text, '')
@@ -167,27 +166,27 @@ leave()
 assert(#G.rows == 0 and not G.open)
 local held = reads
 fire('GUILD_ROSTER_UPDATE', true); tick(5)
-same(reads, held, 'a closed list reads nothing'); same(asked, 1)
+same(reads, held, 'a closed list reads nothing'); same(asked, 0)
 openList()
 same(#G.rows, 5, 'the window opens on the list again')
 same(dump(EverlootDB), before, 'the saved file')
 assert(not U.failed, U.failed)
 """)
 
-# Bursts of events are one read, and the game is asked at most every ten seconds.
+# Bursts of events are one read, and nothing is ever asked of the game.
 lua = world()
 lua.execute("""
 local m = openList()
-same(reads, 5); same(asked, 1)
+same(reads, 5)
 for _ = 1, 50 do fire('GUILD_ROSTER_UPDATE', true) end
-same(asked, 1); same(reads, 5, 'an event alone reads nothing')
-tick(0.1); same(reads, 10, 'the answer shows at once')
+same(reads, 5, 'an event alone reads nothing')
+tick(0.1); same(reads, 10, 'the first change shows at once')
 for _ = 1, 50 do fire('GUILD_ROSTER_UPDATE', false) end
 tick(0.1); same(reads, 10); tick(2); same(reads, 15)
-tick(30); same(reads, 15, 'nothing new, nothing read'); same(asked, 1)
-fire('GUILD_ROSTER_UPDATE', true); same(asked, 2)
+tick(30); same(reads, 15, 'nothing new, nothing read')
+fire('GUILD_ROSTER_UPDATE', true)
 for _ = 1, 20 do click(U.frame.guilds.mine); click(U.frame.guilds.detail.memberList) end
-same(asked, 2, 'many opens are one request')
+tick(30); same(asked, 0, 'neither an event, an open nor the wait asks the game')
 -- Leaving the guild with the list open.
 inGuild = false
 fire('PLAYER_GUILD_UPDATE', 'player'); tick(3)
@@ -206,7 +205,8 @@ lua = world("full = roster; roster = {}")
 lua.execute("""
 local m = openList()
 assert(m.empty.text:find('has not sent the member list yet', 1, true), m.empty.text)
-tick(3); same(asked, 1); tick(8); same(asked, 2, 'asks again while it waits')
+assert(m.empty.text:find('Open your guild in the game', 1, true), m.empty.text)
+tick(3); tick(60); same(asked, 0, 'waiting asks nothing')
 roster = full
 fire('GUILD_ROSTER_UPDATE', false); tick(3)
 same(#G.rows, 5); same(m.empty.text, '')
@@ -238,7 +238,7 @@ openList()
 same(column('name'), 'Bravotest|Deltatest|Alphatest|Zulutest|Echotest')
 same(column('last'), 'Under a day|1 day ago|3 days ago|3 days ago|~430 days ago')
 """)
-# A client without the setting, the request or the times, and values an addon may not read.
+# A client without the setting or the times, and values an addon may not read.
 lua = world("GetGuildRosterShowOffline, GetGuildRosterLastOnline, C_GuildInfo = nil, nil, nil; SECRET['Officer'] = true")
 lua.execute("""
 local m = openList()
@@ -263,61 +263,86 @@ end
 same(snapshots(), 1, 'forty opens in forty minutes')
 same(dump(EverlootDB.records.guild_snapshot[1]), row)
 now = now + 6 * 3600
-openList(); fire('GUILD_ROSTER_UPDATE', false)
-same(snapshots(), 1, 'the answer to the list is not a reason to store')
-now = now + 60; fire('GUILD_ROSTER_UPDATE', false)
-same(snapshots(), 2, 'a changed roster after six hours is stored as before')
+openList()
+same(snapshots(), 1, 'opening the list is not a reason to store')
+fire('GUILD_ROSTER_UPDATE', false)
+same(snapshots(), 2, 'a changed roster after six hours is stored as before, also with the list open')
 now = now + 7 * 3600
 for _ = 1, 5 do openList(); fire('GUILD_ROSTER_UPDATE', false); leave() end
 same(snapshots(), 2, 'an unchanged one is not')
 """)
 
-# The list's own request, answered by the game: the real snapshot and attendance handlers store nothing for it, whether
-# the answer comes at once, after a pause, twice, or after the list closed. The game's own updates are stored as before.
-for when in ("at once", "later", "after closing", "never"):
-    lua = world("""
+# The real recorders beside the list: guild.lua (snapshot, raid lineup) and roster.lua (this character's guild). The game
+# here answers every roster request with the event an ordinary change fires, at once or later.
+RECORDERS = """
+math.random = function(low) return low or 0.5 end -- the same made-up install every time, so two saved files compare
+UnitGUID = function(unit) if unit == 'player' then return 'Player-1-0000MADE' end end
 raid = { 'Alphatest', 'Bravotest' }
 IsInRaid = function() return true end
 GetNumGroupMembers = function() return #raid end
 GetRaidRosterInfo = function(i) return raid[i] end
 GetInstanceInfo = function() return 'Made Up Hall', 'raid' end
-answering = false
-C_GuildInfo.GuildRoster = function() asked = asked + 1; if answering then fire('GUILD_ROSTER_UPDATE', false) end end
-""", extra=("modules/guild.lua",))
-    lua.execute(f"when = '{when}'")
-    lua.execute("""
-local function rows(kind) return #(EverlootDB.records[kind] or {}) end
-local function visit(why)
-  local before = dump(EverlootDB)
-  answering = when == 'at once'
-  now = now + 60
-  local count = asked
-  openList(); same(asked, count + 1, 'the list asks')
-  if when == 'later' then
-    tick(5); fire('GUILD_ROSTER_UPDATE', true); fire('GUILD_ROSTER_UPDATE', false); fire('GUILD_ROSTER_UPDATE', false); tick(1)
-  end
-  same(#G.rows, #roster)
-  leave()
-  if when == 'after closing' then now = now + 5; fire('GUILD_ROSTER_UPDATE', false) end
-  answering = false
-  same(dump(EverlootDB), before, why)
-  now = now + 61
+answer, owed = 'none', false
+C_GuildInfo.GuildRoster = function()
+  asked = asked + 1
+  if answer == 'fails' then error('made-up failure') end
+  if answer == 'at once' then fire('GUILD_ROSTER_UPDATE', false) elseif answer == 'later' then owed = true end
 end
-visit('a first snapshot and a first lineup')
-same(rows('guild_snapshot'), 0); same(rows('attendance'), 0)
-fire('GUILD_ROSTER_UPDATE', false)
-same(rows('guild_snapshot'), 1, 'an update nobody asked for is stored'); same(rows('attendance'), 1)
+function answerNow() if owed then owed = false; fire('GUILD_ROSTER_UPDATE', true); fire('GUILD_ROSTER_UPDATE', false) end end
+"""
+READY = """
+fire('PLAYER_ENTERING_WORLD'); fire('GUILD_ROSTER_UPDATE', false)
+function rows(kind) return #(EverlootDB.records[kind] or {}) end
+function mine() return EverlootDB.roster[Everloot.Roster.Current()].guild end
+same(rows('guild_snapshot'), 1); same(rows('attendance'), 1); same(mine().seen, now, 'the character playing has a saved row')
+-- Seven hours on, everybody is due: a changed roster, a new raid lineup and a newer time on the character's guild.
 now = now + 7 * 3600
 roster[#roster + 1] = { 'Foxtest-Forever', 'Member', 3, 12, 'Priest', true, 'PRIEST' }
 raid[#raid + 1] = 'Foxtest'
-visit('a changed roster after six hours and a new lineup')
-fire('GUILD_ROSTER_UPDATE', true)
-same(rows('guild_snapshot'), 2); same(rows('attendance'), 2)
-raid[#raid + 1] = 'Golftest'
-visit('a new lineup in the same raid')
-fire('PLAYER_ENTERING_WORLD')
-same(rows('attendance'), 3, 'entering the world keeps the lineup as before')
+"""
+
+
+def recorders(answer: str):
+    lua = world(RECORDERS, extra=("modules/guild.lua",))
+    lua.execute(READY)
+    lua.execute(f"answer = '{answer}'")
+    return lua
+
+
+# Opening the list writes nothing to the saved file, whether the game would answer at once, while it is open or after.
+for answer, closed in (("at once", False), ("later", False), ("later", True)):
+    lua = recorders(answer)
+    lua.execute(f"closed = {str(closed).lower()}")
+    lua.execute("""
+local before = dump(EverlootDB)
+openList()
+now = now + 5
+if not closed then answerNow() end
+tick(1); same(#G.rows, #roster)
+for i = 1, 5 do click(page().headers[i]) end
+leave()
+now = now + 5; answerNow()
+same(dump(EverlootDB), before, 'the saved file after opening the list')
 """)
+
+# An ordinary roster change is saved exactly as it is without the list: while a request would be unanswered, after one
+# that fails, and after the list is closed.
+CHANGE = "now = now + 10; fire('GUILD_ROSTER_UPDATE', false)"
+
+
+def ordinary_change(answer: str, visit: str):
+    lua = recorders(answer)
+    lua.execute(visit)
+    lua.execute(CHANGE)
+    lua.execute("same(rows('guild_snapshot'), 2, 'snapshot'); same(rows('attendance'), 2, 'lineup')")
+    lua.execute("same(mine().seen, now, 'the guild on the character')")
+    return lua.eval("dump(EverlootDB)")
+
+
+without = ordinary_change("none", "")
+assert ordinary_change("none", "openList()") == without, "a change while the list waits for an answer"
+assert ordinary_change("fails", "openList()") == without, "a change after a request that fails"
+assert ordinary_change("none", "openList(); leave()") == without, "a change after the list is closed"
 
 # Leaving the list, by any way out, leaves no name behind: not in a hidden label, the reader or the tooltip.
 for way in ("Back", "another list", "another page", "the window closes"):
