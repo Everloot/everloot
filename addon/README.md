@@ -878,6 +878,7 @@ addon/
 │   ├── itemfacts.lua   armor, stats and resistances from the item tooltips you see, once per item and build
 │   ├── guild.lua       roster, attendance, saved lockouts (published only through an officer)
 │   ├── roster.lua      your own characters for the window's Home: name, realm, class, level, gold, professions; local only
+│   ├── todo.lua        a to-do list per character: bosses, quests and your own lines; saved here only, no screen yet
 │   ├── ledger.lua      the gold ledger's local store for the window's Gold tab; never uploaded
 │   ├── auctions.lua    full auction-house scans you start (Forever); listed buyouts on older clients; on in a new install
 │   ├── gold.lua        your own gold: loot, quests, vendors, flights, mailed auction sales, postage, buyouts

@@ -40,6 +40,7 @@ modules\attunements.lua
 modules\owned.lua
 modules\instance_data.lua
 modules\boss_kills.lua
+modules\todo.lua
 modules\census.lua
 modules\players.lua
 modules\player_progress.lua

@@ -358,6 +358,9 @@ OWN_SWITCH_OK = {
     # The auction house events and the Everloot tab: a display that records nothing; every scan path checks the
     # "auctions" switch itself (auction_tab_contract.py: scans off keeps the tab and starts no scan).
     "auctionhouse",
+    # Keeps only the to-do entries the player adds, in this file; it records nothing about the game. Its automatic boss
+    # ticks read what the "completion" switch keeps (todo_contract.py).
+    "todo",
 }
 sources = sorted((root / "modules").glob("*.lua")) + [root / "core.lua"]
 wanted = {}
