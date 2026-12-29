@@ -43,6 +43,9 @@ for chain in catalog:
     assert chain["sources"], chain["id"]
     if not chain["routes"]:
         assert chain["opensAt"] and "entryItem" not in chain, chain["id"]
+    assert not chain.get("noAttunement") or (chain["kind"] == "raid" and not chain["routes"]), chain["id"]
+    # Every raid in the catalog is open, so no line may announce one.
+    assert "opening" not in chain["unlocks"].lower() and "opens" not in chain["unlocks"].lower(), chain["unlocks"]
     for route in chain["routes"]:
         seen = set()
         for step in route["steps"]:
@@ -68,6 +71,8 @@ for s in steps:
     assert s.get("action") in {"talk", "deliver", "kill", "collect", "use", "escort"}, s["id"]
 leaders = next(s for s in steps if s["id"] == 914)
 assert all(n in leaders["instruction"] for n in ("Lord Cobrahn", "Lady Anacondra", "Lord Pythas", "Lord Serpentis")), leaders["instruction"]
+
+assert [c["id"] for c in catalog if c.get("noAttunement")] == ["barrow-deeps", "hyjal-summit"]
 
 class_chains = [chain for chain in catalog if chain["kind"] == "class"]
 assert [c["id"] for c in class_chains] == ["warlock-felsteed", "warlock-dreadsteed", "paladin-charger", "hunter-rhokdelar", "priest-benediction", "mage-wand"]

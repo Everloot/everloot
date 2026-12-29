@@ -145,6 +145,7 @@ assert(cards[2].name.text == 'Example dungeon' and cards[2].start.text == 'Requi
 assert(cards[3].name.text == 'Upcoming raid' and cards[3].progress.text:find('Opens', 1, true) and cards[3].start.text == 'Requirements unverified', cards[3].start.text)
 assert(cards[5].name.text == 'Gated chain' and cards[5].start.text == 'Requires a quest first: R', cards[5].start.text)
 assert(not cards[6].shown and not tab.cardUp.shown and not tab.cardDown.shown, 'five chains fit the chooser')
+assert(tab.shownGroup == 'all', 'a class without a chain opens on All')
 completed, level = {}, 42
 f.scripts.OnUpdate(f, 1)
 assert(cards[1].start.text == 'Starts at level 50, you are 42', 'the card says when this character can start')
@@ -238,6 +239,101 @@ local tab = f.attunements
 assert(tab.cards[1].name.text:find('Onyxia', 1, true) and tab.cards[1].unlocks.text:find('40-player raid', 1, true), tab.cards[1].unlocks.text)
 assert(tab.cards[1].start.text == 'You can start now, from level 48', tab.cards[1].start.text)
 assert(tab.cards[2].name.text == 'Wailing Caverns' and tab.cards[2].start.text == 'You can start now, from level 13', tab.cards[2].start.text)
+-- A shaman has no chain, so the page opened on All. The four groups count what they show.
+local want = {
+  class = {}, raid = { 'onyxia', 'barrow-deeps', 'hyjal-summit' }, dungeon = { 'wailing-caverns' },
+  all = { 'onyxia', 'wailing-caverns', 'barrow-deeps', 'hyjal-summit', 'warlock-felsteed', 'warlock-dreadsteed',
+    'paladin-charger', 'hunter-rhokdelar', 'priest-benediction', 'mage-wand' },
+}
+local captions = { class = 'My class', raid = 'Raids', dungeon = 'Dungeons', all = 'All' }
+-- Every chain a group shows, read off the cards while the page scrolls to its end.
+local function shownChains()
+  local seen, list = {}, {}
+  while tab.cardUp.shown do tab.cardUp.scripts.OnClick(tab.cardUp) end
+  while true do
+    for _, card in ipairs(tab.cards) do
+      if card.shown and not seen[card.chain.id] then seen[card.chain.id] = true; list[#list + 1] = card.chain.id end
+    end
+    if not tab.cardDown.shown then break end
+    tab.cardDown.scripts.OnClick(tab.cardDown)
+  end
+  while tab.cardUp.shown do tab.cardUp.scripts.OnClick(tab.cardUp) end
+  return list
+end
+local function group(key) tab.groups[key].scripts.OnClick(tab.groups[key]) end
+local function check(expected)
+  for key, ids in pairs(expected) do
+    group(key)
+    local list = shownChains()
+    assert(tab.shownGroup == key and table.concat(list, ' ') == table.concat(ids, ' '), key .. ': ' .. table.concat(list, ' '))
+    assert(tab.groups[key].text == captions[key] .. ' (' .. #list .. ')', tab.groups[key].text)
+    assert(tab.empty.shown == (#list == 0), key .. ': the empty line shows only for an empty group')
+  end
+end
+assert(tab.shownGroup == 'all', 'a class without a chain opens on All')
+check(want)
+group('class')
+assert(tab.empty.text:find('no attunement chain for the Shaman class', 1, true) and tab.empty.text:find('addon update adds it', 1, true), tab.empty.text)
+-- Each class with a chain sees its own under My class and nobody else's.
+local own = { WARLOCK = { 'warlock-felsteed', 'warlock-dreadsteed' }, PALADIN = { 'paladin-charger' },
+  HUNTER = { 'hunter-rhokdelar' }, PRIEST = { 'priest-benediction' }, MAGE = { 'mage-wand' } }
+for token, ids in pairs(own) do
+  UnitClass = function() return token, token end
+  want.class = ids
+  check(want)
+  tab.group = nil
+  f.scripts.OnUpdate(f, 1)
+  assert(tab.shownGroup == 'class', token .. ' opens on My class')
+end
+UnitClass = function() return nil end
+f.scripts.OnUpdate(f, 1)
+assert(tab.shownGroup == 'all', 'an unread class opens on All')
+group('class')
+assert(tab.empty.shown and tab.empty.text:find('has not said which class', 1, true), tab.empty.text)
+
+-- The two raids without an attunement say so, on the card, in its hover and on their page, and none is announced as
+-- still to open: not before the clock is readable either.
+GameTooltip = { lines = {}, SetOwner = function(self) self.lines = {} end, Show = function(self) self.shown = true end,
+  Hide = function(self) self.shown = false end, AddLine = function(self, text) table.insert(self.lines, text) end }
+UnitClass = function() return 'Shaman', 'SHAMAN' end
+group('raid')
+for _, clock in ipairs({ 1796857200, 1800000000, false }) do
+  now = clock or nil
+  time = function() return now end
+  f.scripts.OnUpdate(f, 1)
+  for i = 1, 3 do
+    assert(not (tab.cards[i].progress.text .. tab.cards[i].unlocks.text):lower():find('open', 1, true), tab.cards[i].progress.text)
+  end
+  for i = 2, 3 do assert(tab.cards[i].start.text == 'No attunement needed' and tab.cards[i].progress.text == '', tab.cards[i].start.text) end
+end
+now = 1800000000
+tab.cards[2].scripts.OnEnter(tab.cards[2])
+assert(GameTooltip.shown and GameTooltip.lines[1] == 'The Barrow Deeps' and table.concat(GameTooltip.lines, '|'):find('Unconfirmed', 1, true), table.concat(GameTooltip.lines, '|'))
+tab.cards[2].scripts.OnClick(tab.cards[2])
+assert(not GameTooltip.shown and tab.title.text == 'The Barrow Deeps' and tab.summary.text == 'No attunement needed', tab.summary.text)
+assert(tab.graphEmpty.shown and tab.graphEmpty.text == 'No attunement needed, so there are no steps.', tab.graphEmpty.text)
+tab.back.scripts.OnClick(tab.back)
+assert(tab.shownGroup == 'raid' and tab.cards[2].name.text == 'The Barrow Deeps', 'Back returns to the group')
+tab.cards[1].scripts.OnEnter(tab.cards[1])
+assert(GameTooltip.lines[2] == E.AttunementData[1].unlocks, 'the hover carries the whole line')
+-- One chain, the same progress and steps from Raids and from All; done is done in both.
+for _, done in ipairs({ { 4182 }, { 6502 } }) do
+  completed = done
+  local seen = {}
+  for _, key in ipairs({ 'raid', 'all' }) do
+    group(key)
+    local card = tab.cards[1]
+    local said = card.progress.text .. '|' .. card.start.text
+    card.scripts.OnClick(card)
+    seen[#seen + 1] = said .. '|' .. tab.summary.text .. '|' .. #E.Attunements.Read(tab.chain).steps
+    assert(not tab.graphEmpty.shown and tab.pane.empty.text:find('Click a step', 1, true), 'the steps draw')
+    tab.back.scripts.OnClick(tab.back)
+  end
+  assert(seen[1] == seen[2] and (done[1] ~= 6502 or seen[1]:find('Chain complete', 1, true)), seen[1] .. ' / ' .. seen[2])
+end
+completed, GameTooltip = { 1 }, nil
+assert(E.Attunements.Group('class')[1] == nil and EverlootDB.attunements == nil, 'the groups save nothing')
+group('all')
 -- The class chains: a shaman sees whose they are; the chooser scrolls to reach them.
 UnitClass = function() return 'Shaman', 'SHAMAN' end
 assert(tab.cardDown.shown, 'ten chains scroll the chooser')

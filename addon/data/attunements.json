@@ -570,8 +570,10 @@
     "name": "The Barrow Deeps",
     "kind": "raid",
     "opensAt": 1796857200,
-    "unlocks": "The Barrow Deeps raid, opening December 9",
+    "noAttunement": true,
+    "unlocks": "The Barrow Deeps, the 10-player raid",
     "sources": [
+      "https://news.blizzard.com/en-us/article/24303009/world-of-warcraft-forever-raid-overviewlocations-raid-sizes-and-attunement",
       "https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9"
     ],
     "routes": []
@@ -581,8 +583,10 @@
     "name": "Hyjal Summit",
     "kind": "raid",
     "opensAt": 1796857200,
-    "unlocks": "Hyjal Summit raid, opening December 9",
+    "noAttunement": true,
+    "unlocks": "Hyjal Summit, the 20-player raid",
     "sources": [
+      "https://news.blizzard.com/en-us/article/24303009/world-of-warcraft-forever-raid-overviewlocations-raid-sizes-and-attunement",
       "https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9"
     ],
     "routes": []

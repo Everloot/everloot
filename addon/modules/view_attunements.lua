@@ -1,4 +1,4 @@
--- Everloot's Attunements tab: a chooser of the tracked chains, then one chain as a clickable graph of its steps
+-- Everloot's Attunements tab: a chooser of the tracked chains in four groups, then one chain as a clickable graph of its steps
 -- with a pane that says where the chosen step is and what to do, and a waypoint when the client allows one.
 local E = Everloot
 local U = E.Window
@@ -6,8 +6,10 @@ if not U then return end
 
 local C = U.COLORS
 local W = 604
--- The chooser: two cards to a row, three rows in view.
-local CARD_W, CARD_H, CARD_GAP, CARD_ROWS, CARD_TOP = 296, 82, 8, 3, 30
+-- The chooser: the groups in a row, then two cards to a row, three rows in view.
+local CARD_W, CARD_H, CARD_GAP, CARD_ROWS, CARD_TOP = 296, 94, 8, 3, 58
+local GROUPS = { { "class", "My class" }, { "raid", "Raids" }, { "dungeon", "Dungeons" }, { "all", "All" } }
+local GROUP_W, GROUP_TOP = 110, 28
 -- The chain page: the graph on the left, the step pane on the right, both under the chain's header lines.
 local PANEL_TOP, PANEL_H, GRAPH_W, PANE_X, PANE_W = 100, 262, 330, 338, 266
 local ROW_H, BOX_H, GRAPH_ROWS, GRAPH_PAD = 34, 24, 7, 10
@@ -19,6 +21,8 @@ local ACTIONS = { talk = "Talk to", kill = "Kill", collect = "Collect", use = "U
 local ENTRY = { carried = "in bags", equipped = "equipped", missing = "not in bags", unknown = "bag state unavailable" }
 local PURPOSE = "Pick a chain to see every step, where it is and what to do."
 local PANE_EMPTY = "Click a step for where it is and what to do."
+local NO_ATTUNEMENT = "No attunement needed"
+local NO_ATTUNEMENT_WHY = "Blizzard names no attunement for this raid. Unconfirmed in the game."
 local DONE_FILL, LIVE_FILL, LATER_FILL = { 0.24, 0.36, 0.12, 1 }, { 0.36, 0.30, 0.13, 1 }, { 0.12, 0.13, 0.14, 1 }
 -- The game's own ready-check tick, inline before a done step's name.
 local CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t"
@@ -104,6 +108,7 @@ end
 -- Words --------------------------------------------------------------------------------------------------------
 
 local function progressText(chain, state)
+  if chain.noAttunement then return NO_ATTUNEMENT end
   if #(chain.routes or {}) == 0 then return "Requirements unverified" end
   if not state.faction then return "Faction route unavailable" end
   if state.complete == nil then return "Quest history unavailable" end
@@ -111,8 +116,9 @@ local function progressText(chain, state)
   return state.done .. " of " .. #state.steps .. " steps"
 end
 
+-- Only while the client's clock says the raid is still closed; a clock that cannot be read announces nothing.
 local function opensText(chain, state)
-  if state.upcoming ~= false and chain.opensAt then return "Opens " .. date("%b %d, %H:%M", chain.opensAt) end
+  if state.upcoming == true and chain.opensAt then return "Opens " .. date("%b %d, %H:%M", chain.opensAt) end
 end
 
 local function whereText(quest)
@@ -166,14 +172,62 @@ end
 
 -- The chooser ----------------------------------------------------------------------------------------------
 
+-- The group in view: the one the player clicked, else My class, else All for a class without a chain.
+local function groupOf(view)
+  return view.group or (#E.Attunements.Group("class") > 0 and "class" or "all")
+end
+
+local function emptyText(key)
+  if key == "class" then
+    local class = E.Attunements.Class()
+    if not class then return "The game has not said which class this character is yet. All shows every chain." end
+    return "Everloot has no attunement chain for the " .. E.Attunements.CLASS_NAMES[class]
+      .. " class yet. One shows here when an addon update adds it. All shows every chain."
+  end
+  local what = key == "raid" and "raid chains" or key == "dungeon" and "dungeon chains" or "chains"
+  return "This copy of the addon has no " .. what .. ". They come with the addon's own data, so an update fills this list."
+end
+
+local function cardProgress(chain, state)
+  local progress, opens = progressText(chain, state), opensText(chain, state)
+  if chain.noAttunement then return opens or "" end
+  if #(chain.routes or {}) == 0 then return opens or progress end
+  return opens and (opens .. "  ·  " .. progress) or progress
+end
+
+-- Everything a card says, in full: a line too long for the card shows whole here.
+local function cardTip(card)
+  local chain = card.chain
+  if not (chain and type(GameTooltip) == "table") then return end
+  GameTooltip:SetOwner(card, "ANCHOR_RIGHT")
+  GameTooltip:AddLine(chain.name, 1, 1, 1, true)
+  if chain.unlocks then GameTooltip:AddLine(chain.unlocks, 0.788, 0.765, 0.69, true) end
+  local state = E.Attunements.Read(chain)
+  local progress = cardProgress(chain, state)
+  local _, start = E.Attunements.StartState(chain, state)
+  if progress ~= "" then GameTooltip:AddLine(progress, C.gold[1], C.gold[2], C.gold[3], true) end
+  if start ~= progress then GameTooltip:AddLine(start, C.accent[1], C.accent[2], C.accent[3], true) end
+  if chain.noAttunement then GameTooltip:AddLine(NO_ATTUNEMENT_WHY, 0.788, 0.765, 0.69, true) end
+  GameTooltip:Show()
+end
+
 local function drawCards(f)
-  local view, catalog = f.attunements, E.AttunementData or {}
+  local view = f.attunements
+  local group, catalog = groupOf(view), {}
+  for _, g in ipairs(GROUPS) do
+    local key, chains = g[1], E.Attunements.Group(g[1])
+    local tab = view.groups[key]
+    tab:SetText(g[2] .. " (" .. #chains .. ")")
+    if key == group then catalog = chains; tab:LockHighlight() else tab:UnlockHighlight() end
+  end
+  view.shownGroup = group
   local rowsTotal = math.ceil(#catalog / 2)
   local limit = math.max(0, rowsTotal - CARD_ROWS)
   view.cardOffset = math.min(limit, math.max(0, view.cardOffset))
   view.cardUp:SetShown(view.cardOffset > 0)
   view.cardDown:SetShown(view.cardOffset < limit)
   view.empty:SetShown(#catalog == 0)
+  if #catalog == 0 then view.empty:SetText(emptyText(group)) end
   for i, card in ipairs(view.cards) do
     local chain = catalog[view.cardOffset * 2 + i]
     card.chain = chain
@@ -183,14 +237,10 @@ local function drawCards(f)
       local key, start = E.Attunements.StartState(chain, state)
       card.name:SetText(chain.name)
       card.unlocks:SetText(chain.unlocks or "")
-      local progress = progressText(chain, state)
-      local opens = opensText(chain, state)
-      if #(chain.routes or {}) == 0 then progress = opens or progress
-      elseif opens then progress = opens .. "  ·  " .. progress end
-      card.progress:SetText(progress)
+      card.progress:SetText(cardProgress(chain, state))
       card.start:SetText(start)
       card.startKey = key
-      local color = (key == "ready" or key == "progress" or key == "complete") and C.accent or C.muted
+      local color = (key == "ready" or key == "progress" or key == "complete" or key == "open") and C.accent or C.muted
       card.start:SetTextColor(unpack(color))
     end
   end
@@ -373,6 +423,8 @@ local function drawChain(f)
   view.summary:SetText(table.concat(lines, "  |  "))
   view.entry:SetShown(chain.entryItem ~= nil)
   if chain.entryItem then view.entry:SetText(chain.entryItem.name .. ": " .. ENTRY[state.entry]) end
+  view.graphEmpty:SetText(chain.noAttunement and (NO_ATTUNEMENT .. ", so there are no steps.") or "No steps published yet.")
+  view.pane.empty:SetText(chain.noAttunement and NO_ATTUNEMENT_WHY or PANE_EMPTY)
   local action = actionText(state)
   view.nextAction:SetShown(action ~= nil)
   if action then view.nextAction:SetText(action) end
@@ -403,7 +455,7 @@ local function redraw(f)
 end
 
 local function build(f, parent)
-  local view = { page = "chooser", cardOffset = 0, rowOffset = 0, cards = {}, boxes = {}, lines = {} }
+  local view = { page = "chooser", cardOffset = 0, rowOffset = 0, groups = {}, cards = {}, boxes = {}, lines = {} }
   f.attunements = view
   view.redraw = function() redraw(f) end
 
@@ -414,7 +466,14 @@ local function build(f, parent)
   view.purpose = label(chooser, 4, -8, W - 8, 12, C.muted)
   view.purpose:SetText(PURPOSE)
   view.empty = label(chooser, 4, -CARD_TOP, W - 8, 12, C.muted)
-  view.empty:SetText("No tracked attunements.")
+  view.empty:SetWordWrap(true)
+  for i, g in ipairs(GROUPS) do
+    view.groups[g[1]] = control(chooser, g[2], 4 + (i - 1) * (GROUP_W + 4), -GROUP_TOP, function()
+      view.group, view.cardOffset = g[1], 0
+      hideTip()
+      redraw(f)
+    end, GROUP_W)
+  end
   for i = 1, CARD_ROWS * 2 do
     local card = U.Surface(CreateFrame("Button", nil, chooser))
     local row, col = math.floor((i - 1) / 2), (i - 1) % 2
@@ -423,10 +482,16 @@ local function build(f, parent)
     if card.SetHighlightTexture then card:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD") end
     card.name = label(card, 10, -8, CARD_W - 20, 14, C.text)
     card.unlocks = label(card, 10, -28, CARD_W - 20, 11, C.muted)
-    card.progress = label(card, 10, -46, CARD_W - 20, 11, C.gold)
-    card.start = label(card, 10, -62, CARD_W - 20, 11, C.accent)
+    card.unlocks:SetWordWrap(true)
+    card.unlocks:SetHeight(28)
+    if card.unlocks.SetJustifyV then card.unlocks:SetJustifyV("TOP") end
+    card.progress = label(card, 10, -60, CARD_W - 20, 11, C.gold)
+    card.start = label(card, 10, -76, CARD_W - 20, 11, C.accent)
+    card:SetScript("OnEnter", cardTip)
+    card:SetScript("OnLeave", hideTip)
     card:SetScript("OnClick", function(self)
       if not self.chain then return end
+      hideTip()
       view.chain, view.page, view.rowOffset, view.selected = self.chain, "chain", nil, nil
       redraw(f)
     end)
@@ -434,6 +499,7 @@ local function build(f, parent)
   end
   local function scrollCards(delta)
     view.cardOffset = view.cardOffset + delta
+    hideTip()
     redraw(f)
   end
   chooser:EnableMouseWheel(true)

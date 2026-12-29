@@ -9,7 +9,7 @@ from pathlib import Path
 INLINE = 240
 STEP_KEYS = ["id", "name", "phase", "action", "minLevel", "questLevel", "location", "coords", "mapId", "npc",
              "instruction", "allOf", "anyOf", "prerequisitesUnverified"]
-CHAIN_KEYS = ["id", "name", "kind", "instanceId", "opensAt", "entryItem", "unlocks", "start", "sources", "routes"]
+CHAIN_KEYS = ["id", "name", "kind", "instanceId", "opensAt", "noAttunement", "entryItem", "unlocks", "start", "sources", "routes"]
 ROUTE_KEYS = ["faction", "start", "finish", "steps"]
 
 
