@@ -1,4 +1,5 @@
-import { it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, it, expect, vi } from "vitest";
 import { runCrawl } from "./crawl.js";
 import { ArmoryStore, StoreError } from "./store.js";
 it("uses the exact contract names, arguments and service authentication", async () => {
@@ -89,7 +90,11 @@ it("names the function when the network fails", async () => {
 });
 
 /** A store on a clock of its own: sleeping and slow answers move it, so a minute of retries takes no real time. */
-function clocked(answer: (name: string, call: number) => Response | Error, answerMs = 0) {
+function clocked(
+  answer: (name: string, call: number) => Response | Error,
+  answerMs: number | ((call: number) => number) = 0,
+  lateMs = 0,
+) {
   let clock = 0;
   const waits: number[] = [];
   const sent: string[] = [];
@@ -99,13 +104,13 @@ function clocked(answer: (name: string, call: number) => Response | Error, answe
     now: () => clock,
     sleep: async (ms) => {
       waits.push(ms);
-      clock += ms;
+      clock += ms + lateMs;
       await new Promise((r) => setImmediate(r));
     },
     fetchImpl: (async (url: string) => {
       const name = url.split("/").at(-1)!;
       sent.push(name);
-      clock += answerMs;
+      clock += typeof answerMs === "number" ? answerMs : answerMs(sent.length);
       const result = answer(name, sent.length);
       if (result instanceof Error) throw result;
       return result;
@@ -170,6 +175,99 @@ it("shortens the last try to the time left", async () => {
   } finally {
     timeout.mockRestore();
   }
+});
+
+/** The request limit of every try of one call, on a database that answers an error after `answerMs`. */
+async function requestLimits(
+  answerMs: number | ((call: number) => number),
+  call: (store: ArmoryStore) => Promise<unknown>,
+  lateMs = 0,
+) {
+  const limits: number[] = [];
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    limits.push(ms);
+    return new AbortController().signal;
+  });
+  try {
+    const t = clocked(down, answerMs, lateMs);
+    await expect(call(t.store)).rejects.toBeInstanceOf(StoreError);
+    return { limits, time: t.time() };
+  } finally {
+    timeout.mockRestore();
+  }
+}
+
+describe("the rank copy's tries", () => {
+  const copy = (s: ArmoryStore) => s.snapshotRanks("us", "2026-12-29");
+  /** How long the database lets the copy run, from the migration that sets it. */
+  const allowed = [
+    ...readFileSync(
+      new URL("../../../supabase/migrations/20261229120000_armory_rank_copy_time_limit.sql", import.meta.url),
+      "utf8",
+    ).matchAll(/set statement_timeout = '(\d+)s'/g),
+  ].map((m) => Number(m[1]) * 1_000);
+
+  it.each<[string, number | ((call: number) => number), number, number]>([
+    ["the database stops the copy at its limit", 45_000, 0, 2],
+    // 50 s is the whole wait of the first try: nothing came back.
+    ["the first answer is lost", 50_000, 0, 2],
+    ["the first answer is lost and the wait ends a little late", 50_000, 1_000, 2],
+    ["the wait ends so late that a full retry no longer fits", 50_000, 10_000, 1],
+    ["short errors use up most of the time", 5_000, 0, 6],
+    ["errors come at once", 0, 0, 7],
+  ])("are each longer than the database's limit when %s", async (_, answerMs, lateMs, tries) => {
+    expect(allowed).toEqual([45_000, 45_000]);
+    const { limits, time } = await requestLimits(answerMs, copy, lateMs);
+    expect(limits).toHaveLength(tries);
+    expect(Math.min(...limits)).toBeGreaterThan(allowed[0]);
+    expect(time).toBeLessThanOrEqual(102_000);
+  });
+
+  it("saves the day on the second try after a lost first answer", async () => {
+    const t = clocked((_, call) => (call === 1 ? new TypeError("terminated") : Response.json(0)), (call) => (call === 1 ? 50_000 : 45_000));
+    expect(await copy(t.store)).toBe(0);
+    expect(t.sent).toHaveLength(2);
+  });
+
+  it.each([
+    ["sends only full retries while the run has time for them", 4, 6],
+    ["sends no retry when the run's retry time is nearly used up", 5, 1],
+  ])("%s", async (_, outages, tries) => {
+    const requests: number[] = [];
+    let fails = true;
+    const t = clocked(() => (fails ? down() : Response.json(1)));
+    // Each outage takes 51 s of the five minutes a run may spend on retries.
+    for (let i = 0; i < outages; i++) {
+      fails = true;
+      await expect(t.store.touch("us", "guild", ["a"])).rejects.toBeInstanceOf(StoreError);
+      fails = false;
+      await t.store.touch("us", "guild", ["a"]);
+    }
+    expect(t.time()).toBe(outages * 51_000);
+    fails = true;
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      requests.push(ms);
+      return new AbortController().signal;
+    });
+    try {
+      await expect(copy(t.store)).rejects.toBeInstanceOf(StoreError);
+    } finally {
+      timeout.mockRestore();
+    }
+    expect(requests).toHaveLength(tries);
+    expect(Math.min(...requests)).toBeGreaterThan(allowed[0]);
+    expect(t.time()).toBeLessThanOrEqual(5 * 60_000);
+  });
+});
+
+it.each<[string, (store: ArmoryStore) => Promise<unknown>]>([
+  ["a write", (s) => s.touch("us", "character", ["a"])],
+  ["a read", (s) => s.guild("us", "a")],
+  ["a call that is sent once", (s) => s.purge()],
+])("keeps the normal wait for %s", async (_, call) => {
+  const { limits, time } = await requestLimits(15_000, call);
+  expect(Math.max(...limits)).toBe(15_000);
+  expect(time).toBeLessThanOrEqual(70_000);
 });
 
 it.each([400, 401, 403, 404, 409, 429])("tries an HTTP %i once", async (status) => {

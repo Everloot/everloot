@@ -758,6 +758,7 @@ describe("the hub", () => {
     expect(out).toContain('href="/armory/rankings/gear-score"');
     expect(out).toContain('href="/armory/rankings/honorable-kills"');
     expect(out).toContain('href="/armory/hide"');
+    expect(out).toContain("No account is needed. Once we confirm your hide, new visits to the armory leave your character out, and we leave it out of future updates. Rows are kept");
     expect(out).toContain('href="/armory/submit"');
     expect(out).toContain('href="/players"');
     expect(out).toContain('href="/rankings#guilds"');
@@ -778,9 +779,9 @@ test("the forms keep their fields, confirm, and say what went wrong", async () =
   const hide = await html(pages.hide({ region: "us", name: "Velkara", surname: "Duskmantle" }));
   expect(hide).toContain('action="/armory/hide/send"');
   expect(hide).toContain('value="Velkara"');
-  expect(hide).toContain("not read it from Blizzard again");
+  expect(hide).toContain("Once we confirm your hide, new visits to the armory leave your character out. We delete its stored data right away. If some of it is in use at that moment, we try again during our hourly cleanup. We leave it out of future updates from Blizzard. If an update was already running when you hid it, that update may still ask Blizzard about your character, but we don&#x27;t save the answer.");
   expect(hide).toContain('pattern="[\\p{L}\\p{M}]{2,24}"');
-  expect(await html(pages.hide({ done: "1" }))).toContain("Done. That character is hidden");
+  expect(await html(pages.hide({ done: "1" }))).toContain("Done. That character is hidden and is left out of future updates.");
   expect(await html(pages.hide({ error: "storage" }))).toContain("We could not save that");
   const submit = await html(pages.submit({ done: "1" }));
   expect(submit).toContain('action="/armory/submit/send"');

@@ -36,11 +36,11 @@ export default async function ArmoryHidePage(props: { searchParams: Promise<Sear
         <PageHeader
           trail={[...trailFor("/armory")!, { name: "Hide a character", path: ARMORY_HIDE_PATH }]}
           title="Hide a character"
-          lede="Enter the character's region, name and surname. Its armory page, its rankings and its place on its guild's roster are deleted as soon as you send it, and Everloot does not read it from Blizzard again. You do not need an account, and we do not ask who you are."
+          lede="Enter the character's region, name and surname. Once we confirm your hide, new visits to the armory leave your character out. We delete its stored data right away. If some of it is in use at that moment, we try again during our hourly cleanup. We leave it out of future updates from Blizzard. If an update was already running when you hid it, that update may still ask Blizzard about your character, but we don't save the answer. You do not need an account, and we do not ask who you are."
           meta={<ArmoryCredit at={counts ? newest(counts.map((c) => c.newest)) : null} />}
         />
 
-        {done && <p role="status" className="rounded-card border border-line bg-panel p-4 text-fg">Done. That character is hidden and will not be read again.</p>}
+        {done && <p role="status" className="rounded-card border border-line bg-panel p-4 text-fg">Done. That character is hidden and is left out of future updates.</p>}
         {counts === null && <FormUnreachable />}
         {error && <p role="alert" className="rounded-card border border-line bg-panel p-4 text-fg">{ERROR[error] ?? ERROR.invalid}</p>}
 

@@ -39,6 +39,7 @@ beforeAll(async () => {
   await db.exec(read("20261216090100_armory_purge_batched"));
   await db.exec(read("20261228090000_armory_take_indexes").replaceAll(/\bconcurrently /g, ""));
   await db.exec(read("20261228090100_armory_rank_day_and_light_take"));
+  await db.exec(read("20261229120000_armory_rank_copy_time_limit"));
 }, 60_000);
 afterAll(() => db.close());
 
@@ -159,4 +160,24 @@ test.each(["- 2", "+ 1", "+ null::integer"])("armory_snapshot_ranks refuses the 
   await expect(
     db.exec(`select public.armory_snapshot_ranks('us', (now() at time zone 'UTC')::date ${offset})`),
   ).rejects.toThrow("Invalid armory rank day");
+});
+
+test("only the rank copy has a longer time limit, and its undo takes just that away", async () => {
+  const functions = async () => (await db.query<{ name: string; config: string[]; rest: string }>(
+    `select p.oid::regprocedure::text as name, p.proconfig as config, md5(p.prosrc || p.proacl::text || p.prosecdef) as rest
+      from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'armory%' order by 1`,
+  )).rows;
+  const limited = await functions();
+  expect(limited.filter((f) => f.config?.some((c) => c.startsWith("statement_timeout"))).map((f) => f.name)).toEqual([
+    "armory_snapshot_ranks(text)", "armory_snapshot_ranks(text,date)",
+  ]);
+  await db.exec(readFileSync(new URL("../../supabase/rollbacks/20261229120000_armory_rank_copy_time_limit.sql", import.meta.url), "utf8"));
+  expect(await functions()).toEqual(limited.map((f) => ({ ...f, config: f.config?.filter((c) => !c.startsWith("statement_timeout")) ?? null })));
+  await db.exec(read("20261229120000_armory_rank_copy_time_limit"));
+  expect(await functions()).toEqual(limited);
+});
+
+test("deleting a character still removes its saved ranks", async () => {
+  await db.exec("select public.armory_snapshot_ranks('us'); delete from public.armory_characters where slug = 'stored'");
+  expect((await rows()).armory_rank_snapshots).toEqual([]);
 });

@@ -81,8 +81,8 @@ export default async function ArmoryPage(props: { searchParams: Promise<{ q?: st
             Guild members are found from their guild&apos;s roster.
           </p>
           <p>
-            Do not want your character here? <Link href={ARMORY_HIDE_PATH} className={link}>Hide it</Link>. No account is needed; it is
-            deleted at once and not read again. Rows are kept {ARMORY_KEPT_DAYS} days at most after their last read. <Link href="/privacy#armory" className={link}>Privacy policy</Link>.
+            Do not want your character here? <Link href={ARMORY_HIDE_PATH} className={link}>Hide it</Link>. No account is needed. Once we
+            confirm your hide, new visits to the armory leave your character out, and we leave it out of future updates. Rows are kept {ARMORY_KEPT_DAYS} days at most after their last read. <Link href="/privacy#armory" className={link}>Privacy policy</Link>.
           </p>
         </Card>
       </article>

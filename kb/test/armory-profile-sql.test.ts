@@ -44,6 +44,7 @@ test("armory profile migration and behavior on a disposable PostgreSQL database"
     for (let run = 0; run < 2; run++) {
       await db.exec(read("migrations/20261228090000_armory_take_indexes.sql").replaceAll(/\bconcurrently /g, ""));
       await db.exec(read("migrations/20261228090100_armory_rank_day_and_light_take.sql"));
+      await db.exec(read("migrations/20261229120000_armory_rank_copy_time_limit.sql"));
     }
     await db.exec(read("tests/armory_request_priority.sql"));
     await db.exec(read("tests/armory_rank_snapshots.sql"));

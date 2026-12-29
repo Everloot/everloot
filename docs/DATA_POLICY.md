@@ -1458,9 +1458,11 @@ These pages are separate from the addon sightings and the linked-character gear 
   read. Nothing on it claims Blizzard endorses Everloot.
 - **One client.** The crawler uses one Blizzard API client. Its client id, client secret and the database
   service key stay in GitHub Actions secrets, never in a file, a test or a log.
-- **Hiding.** Anyone can hide a character at `/armory/hide` with its region, name and surname. Its character
-  row, roster memberships and queued character requests are deleted. The hide is kept so later API
-  reads and rosters cannot put the character back.
+- **Hiding.** Amended 29 December 2026 by the maintainer (#2353). Anyone can hide a character at `/armory/hide` with
+  its region, name and surname. Once the hide is confirmed, new visits to the armory leave the character out. Its
+  character row, roster memberships and queued character requests are deleted right away. If some of them are in use at
+  that moment, deletion is tried again during the hourly cleanup. The hide is kept so later API reads and rosters cannot
+  put the character back.
 
 ## Blizzard auction prices
 

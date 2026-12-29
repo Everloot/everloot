@@ -23,6 +23,10 @@ do $$ begin
       or not has_function_privilege('service_role','public.armory_snapshot_ranks(text,date)','execute') then
     raise exception 'rank copy grants';
   end if;
+  if (select count(*) from pg_proc where pronamespace='public'::regnamespace and proname='armory_snapshot_ranks'
+      and 'statement_timeout=45s'=any(proconfig)) <> 2 then
+    raise exception 'rank copy time limit';
+  end if;
   update public.armory_rank_snapshots set captured_on=captured_on-1;
   update public.armory_characters set item_level=60 where slug='ash-wood';
   if not exists(select 1 from public.armory_rank_history('us','ember-vale') where metric='item_level' and position=1 and population=2) then
