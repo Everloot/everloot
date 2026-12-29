@@ -538,8 +538,8 @@ never larger than the screen); right-click the grip for the normal size. The siz
   Session has neither.
 - **Characters** shows the characters seen on this install, all realms in one list, by the same rule as Home, and opens
   on the one you are playing. Last played and Rested XP sort the list another way. Select one to see their last XP and
-  rested XP, zone, hearthstone, equipped item level, gold and professions. Website dungeon clears appear when
-  Everloot Desktop has a current public summary for that exact character and realm.
+  rested XP, zone, hearthstone, equipped item level, gold and professions. "Dungeons cleared" is the
+  number Collection shows for that character, or "Nothing recorded".
 - **Attunements** opens on a chooser: one card per tracked chain with what it unlocks, your progress and whether this
   character can start it now (level, class, faction or a quest that comes first). Click a card to see the chain as a
   graph of its steps, done ones ticked and the next one lit; click a step for where it is, what to do, its level and
@@ -708,8 +708,9 @@ saved as `playersAsked`, and the question never comes back. `addon/tests/options
 Open Collection → Dungeons & raids to see how many bosses you have killed in each dungeon ("2 of 6 bosses") and which
 ones. A dungeon counts as cleared when you have a recorded kill for every one of its bosses. A dungeon whose boss list
 players have not confirmed in full yet says "list incomplete" instead of a count and never counts as cleared. With no
-kill recorded at all, "Dungeon progress" says "No boss history recorded". The Armory counts on its own list, which can be
-shorter than the one in the addon.
+kill recorded at all, "Dungeon progress" says "No boss history recorded". Characters shows the same cleared number and
+total. Both count only the kills recorded in the game on this computer. The Armory keeps its own count on its own list, so
+it can know a clear the addon has not recorded, and its total can be smaller.
 
 With Everloot Desktop, public progress for a matched player on your realm can appear as a slim green bar on the game's
 player tooltip. Desktop refreshes the file in the background. The addon reads the new data after a UI reload once

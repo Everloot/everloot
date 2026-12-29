@@ -81,36 +81,23 @@ local function number(value, style)
   return tostring(math.floor(value + 0.5))
 end
 
-local WEBSITE_PROGRESS = {
-  identity = "The website needs the character's realm, first name, and surname.",
-  feed = "No Desktop dungeon feed is loaded for this realm.",
-  catalog = "The website and addon use different dungeon checklists.",
-  expired = "The Desktop dungeon feed has expired.",
-  missing = "The website has no public dungeon record for this character.",
-}
-local WEBSITE_BADGE = { identity = "Identity missing", feed = "No website feed", catalog = "Catalog mismatch",
-  expired = "Website feed expired", missing = "No website record" }
+-- The kills recorded in the game, counted on the addon's own dungeon list as Collection does. The website's number is
+-- never mixed in: it has its own list, and one clear could count twice. Nothing recorded is nil, not 0.
+local DUNGEON_SOURCE = "In-game history"
 
 local function dungeonProgress(row)
-  local cleared, total, status
-  if E.PlayerProgress then cleared, total, status = E.PlayerProgress.Dungeons(row.realm, row.name, row.surname) end
-  local source = cleared ~= nil and "Website" or nil
-  if not source and E.InstanceData and U.DungeonKillHistory and U.CountTrackedDungeons then
-    local kills, known = U.DungeonKillHistory({ [row.key] = true })
-    if known then
-      local done, tracked = U.CountTrackedDungeons(E.InstanceData, kills)
-      if tracked > 0 then cleared, total, source = done, tracked, "In-game history" end
-    end
-  end
-  return cleared, total, source, status
+  if not (E.InstanceData and U.DungeonKillHistory and U.CountTrackedDungeons) then return nil end
+  local kills, known = U.DungeonKillHistory({ [row.key] = true })
+  if not known then return nil end
+  local cleared, total = U.CountTrackedDungeons(E.InstanceData, kills)
+  if total > 0 then return cleared, total end
 end
 
 local function refreshDungeons(tile, row)
-  local cleared, total, source, status = dungeonProgress(row)
-  tile.value:SetText(source and (cleared .. " / " .. total) or DASH)
-  tile.source:SetText(source or WEBSITE_BADGE[status] or "No history")
-  tile.fromWebsite = source == "Website"
-  tile.websiteNote = WEBSITE_PROGRESS[status]
+  local cleared, total = dungeonProgress(row)
+  tile.value:SetText(cleared and (cleared .. " / " .. total) or DASH)
+  tile.source:SetText(cleared and DUNGEON_SOURCE or "Nothing recorded")
+  tile.recorded = cleared ~= nil
 end
 
 -- Rows saved before the roster kept the slot are told apart by the game's English names of the secondaries.
@@ -888,8 +875,8 @@ end
 
 local function progressionLines(row, playing, inCombat)
   local lines, titles = {}, {}
-  local cleared, tracked, source = dungeonProgress(row)
-  addLine(lines, "Dungeons", source and (cleared .. " / " .. tracked .. " · " .. source) or "No history recorded")
+  local cleared, total = dungeonProgress(row)
+  addLine(lines, "Dungeons", cleared and (cleared .. " / " .. total .. " · " .. DUNGEON_SOURCE) or "Nothing recorded")
   local count = 0
   for _, fact in ipairs(E:Rows("title_owned")) do
     if fact.characterKey == row.key and type(fact.titleIds) == "table" then
@@ -1024,8 +1011,8 @@ local function refreshCard(view, row)
     if itemLevel ~= DASH then
       fields[#fields + 1] = { row.itemLevelSource == "occupied" and "Avg. worn gear level" or "Equipped item level", itemLevel }
     end
-    local done, tracked, source = dungeonProgress(row)
-    if source then fields[#fields + 1] = { "Dungeons cleared", done .. " / " .. tracked .. " · " .. source } end
+    local cleared, total = dungeonProgress(row)
+    if cleared then fields[#fields + 1] = { "Dungeons cleared", cleared .. " / " .. total .. " · " .. DUNGEON_SOURCE } end
   end
   if view.fields.professions then
     for i = 1, math.min(#row.professions, 5) do
@@ -1196,10 +1183,13 @@ local function buildOverview(body)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:AddLine("Dungeons cleared")
     GameTooltip:AddLine("A dungeon is cleared when each of its bosses has a recorded kill.", 1, 1, 1, true)
-    if self.fromWebsite then
-      GameTooltip:AddLine("This count is from the website, whose dungeon list can be shorter than the one in Collection.", 1, 1, 1, true)
+    if self.recorded then
+      GameTooltip:AddLine("Counted from kills recorded in the game, on the same dungeon list as Collection. "
+        .. "The website keeps its own count, so its number can differ.", 1, 1, 1, true)
+    else
+      GameTooltip:AddLine("Nothing is recorded for this character yet. Boss kills are recorded while the Completion tracker "
+        .. "is on (Settings, Data Sharing).", 1, 1, 1, true)
     end
-    if self.websiteNote then GameTooltip:AddLine(self.websiteNote, 1, 1, 1, true) end
     GameTooltip:Show()
   end)
   v.dungeons:SetScript("OnLeave", function()
