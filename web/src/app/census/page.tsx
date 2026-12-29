@@ -4,7 +4,6 @@ import { pageMetadata } from "@/lib/seo";
 import { dataAgeLabel } from "@/lib/data-age";
 import { loadCensus } from "@/lib/rollup-compute";
 import { REPO_URL } from "@/lib/source";
-import { STORAGE_UNREACHABLE, STORAGE_UNREACHABLE_SHORT } from "@/lib/upload-store";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import CensusRoundingNote from "@/components/CensusRoundingNote";
 import { trailFor } from "@/lib/breadcrumbs";
@@ -310,7 +309,7 @@ export default async function CensusPage({ searchParams }: { searchParams?: Prom
           lede="Explore factions, classes, races and levels seen by Everloot contributors."
           meta={<>
             <span className="font-mono text-xs">
-              {!ready ? STORAGE_UNREACHABLE_SHORT
+              {!ready ? "Temporarily unavailable"
                 : !view.launched ? "Not launched yet"
                 : plural(w.installs, "reporting install", "reporting installs")}
             </span>
@@ -320,7 +319,7 @@ export default async function CensusPage({ searchParams }: { searchParams?: Prom
         />
 
         {!ready ? (
-          <Card><p className="text-fg-2">{STORAGE_UNREACHABLE}</p></Card>
+          <Card><p className="text-fg-2">Census data is temporarily unavailable. Please try again later.</p></Card>
         ) : (
           <div className="space-y-6">
             <div className="space-y-4">
