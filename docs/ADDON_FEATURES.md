@@ -75,7 +75,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | World PvP history | Switch "World PvP history"; Characters, PvP | `world_pvp.lua`, `view_characters.lua` | Unreleased | no | See what you've collected |
 | Action bar cooldown numbers | Switch "Action bar cooldown numbers" (the game's Show Numbers for Cooldowns setting) | `options.lua` | 0.3.36 | no | Planners & everyday helpers |
 | /ask | `/ask <question>` or `/everloot ask <question>`, or Settings, Actions: the **Ask** box | `ask.lua` | 0.2.2 | yes | Planners & everyday helpers |
-| Collection | Window tab Collection | `view_collection.lua`, `completion.lua`, `owned.lua`, `instance_data.lua` | 0.3.22 | for community data (quest catalog) | See what you've collected |
+| Collection | Window tab Collection; switch "Show unreleased raids" | `view_collection.lua`, `completion.lua`, `owned.lua`, `instance_data.lua` | 0.3.22 | for community data (quest catalog) | See what you've collected |
 | Completion tracker | `/everloot completion on`, `off`, `/everloot completion` to read now; switch "Completion tracker" | `completion.lua`, `owned.lua` | 0.3.3 | no | See what you've collected |
 | Boss kills | Recorded with the completion tracker for a linked character | `boss_kills.lua` | unconfirmed | yes | See what you've collected |
 | Player tooltips | Hover a player | `player_progress.lua` | 0.3.30 | yes | See what you've collected |

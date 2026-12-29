@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: Collection's Dungeons & raids lists the three released raids, unconfirmed: Onyxia's Lair, The Barrow Deeps and Hyjal Summit, with Blizzard's raid size and boss number, your recorded kills and this week's lockout. Raids that are not released stay hidden unless you turn on Show unreleased raids in Settings, General. A recorded kill no list has now shows under Other recorded kills, and the page says when boss kills are not being recorded (#2365).
 - Site: the MCP item_page tool now gives an item's quality, item level, required level, binding, vendor sell price and stack size from the game files, labelled found in game files, unconfirmed, for the same items whose page shows the game file tooltip. Assistants such as Grok, Claude and ChatGPT can answer what an item sells to a vendor for.
 - Site: connecting ChatGPT or Claude from an account with no linked character now lists the in-game steps to link one and explains that the request ends after 15 minutes, so the player connects again from the assistant once the character is linked.
 - Site: the Connect AI window and Settings show the ways to get AI answers side by side: Everloot's free AI or your own API key, in English and Spanish. When free AI reaches a limit, a line above the question box says why, and Everloot search keeps answering. An API key typed into the question box is not sent.

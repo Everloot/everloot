@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { renderInstanceData } from "./build-instance-data";
+import { RELEASED_RAIDS, renderInstanceData } from "./build-instance-data";
 import { LOCAL_ONLY_KINDS, prepareUpload } from "../src/lib/upload-batches";
 import { DUNGEON_PROGRESS_CATALOG, trackedDungeons } from "../../kb/src/progression";
 
@@ -8,13 +8,41 @@ test("the shipped Collection table matches the dated agreement snapshot and game
   const lua = readFileSync(new URL("../../addon/modules/instance_data.lua", import.meta.url), "utf8");
   expect(lua.replace(/\r\n/g, "\n")).toBe(renderInstanceData());
   expect(lua).not.toContain("id = 2720,");
-  // Molten Core remains absent from the player-agreed snapshot.
-  expect(lua).not.toContain("id = 409, name =");
   expect(lua).toContain("unconfirmed = true");
   // The addon checks the site's counts against the site's own list, not the longer one Collection shows.
   expect(lua).toContain(`progressCatalog = ${JSON.stringify(DUNGEON_PROGRESS_CATALOG)},`);
   const complete = [...lua.matchAll(/id = (\d+),[^\n]+tracked = true/g)].map((row) => Number(row[1]));
   expect(complete).toEqual(expect.arrayContaining(trackedDungeons().map((row) => row.id)));
+});
+
+// The three lists of the table: what players agreed on, the released raids and the ones behind the spoiler setting.
+const lists = (lua: string) => {
+  const [head, rest] = lua.split("\n  raids = {\n");
+  const [raids, spoilers] = rest.split("\n  spoilerRaids = {\n");
+  return { instances: head.split("\n  instances = {\n")[1], raids, spoilers };
+};
+const raidNames = (part: string) => [...part.matchAll(/^    \{ (?:id = \d+, )?name = "([^"]+)"/gm)].map((row) => row[1]);
+
+test("only the raids added by hand are released, with Blizzard's size and boss number", () => {
+  expect(RELEASED_RAIDS.map(({ name, players, bossCount }) => [name, players, bossCount])).toEqual([
+    ["Onyxia's Lair", 40, 1], ["The Barrow Deeps", 10, 8], ["Hyjal Summit", 20, 13],
+  ]);
+  const { instances, raids, spoilers } = lists(renderInstanceData());
+  expect(raidNames(raids)).toEqual(RELEASED_RAIDS.map((raid) => raid.name));
+  // One boss name in the whole list: no name is invented for the two raids the game files do not have.
+  expect([...raids.matchAll(/^      \{ id = (\d+), name = "([^"]+)"/gm)].map((row) => [row[1], row[2]])).toEqual([["1084", "Onyxia"]]);
+  expect(raids).toContain('{ name = "The Barrow Deeps", players = 10, bossCount = 8, bosses = {\n    } }');
+  expect(raids).toContain('{ name = "Hyjal Summit", players = 20, bossCount = 13, bosses = {\n    } }');
+  expect(raidNames(spoilers)).toEqual(expect.arrayContaining(["Molten Core", "Blackwing Lair", "Naxxramas"]));
+  for (const name of raidNames(spoilers)) expect(instances + raids).not.toContain(JSON.stringify(name));
+  expect(instances).not.toContain('group = "Raids"');
+});
+
+test("players agreeing on a raid does not release it", () => {
+  const { instances, raids, spoilers } = lists(renderInstanceData({ asOf: "2026-12-29T00:00:00.000Z",
+    entrances: [{ instanceMapId: 409, instanceType: "raid" }], bosses: [{ instanceMapId: 409, encounterId: 663 }] }));
+  expect(instances + raids).not.toContain("Molten Core");
+  expect(spoilers).toContain('{ id = 409, name = "Molten Core"');
 });
 
 test("a newer Collection snapshot leaves the site's dungeon totals alone", () => {

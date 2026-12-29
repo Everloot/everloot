@@ -216,9 +216,11 @@ for case in main:
             assert actual.count("tooltipLikelySales") == 1
             # And class training after a level-up (#1937).
             assert actual.count("class_training") == 1
+            # And Collection's switch for raids that are not released (#2365).
+            assert actual.count("showUnreleasedRaids") == 1
             actual = [key for key in actual if key not in {"tooltip", "inventoryCapture", "worldpvp", "tooltipDisenchant", "tooltipPaidNow", "deals", "sellCheck", "flight",
                                                            "nativeCrafting", "sellPrice", "merchantSell", "tooltipVendor", "tooltipLikelySales",
-                                                           "class_training"}]
+                                                           "class_training", "showUnreleasedRaids"}]
         if part == "printed":
             # The feature chooser adds /everloot setup to the command list for every install, independently of pull
             # recording. Keep the historical fixture and compare every other word.

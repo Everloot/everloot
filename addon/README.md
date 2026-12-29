@@ -559,8 +559,14 @@ never larger than the screen); right-click the grip for the normal size. The siz
   done ("3 / 8 (37%)"), an icon on each row, a green check for done and a red cross for missing, and the game's tooltip
   on hover. **Missing only** hides what is done at every level. The mouse wheel scrolls the list; the bar beside it
   shows where you are. Achievement points show only when they are not zero.
-  - **Dungeons & raids** lists the instances players agreed on, their bosses with your kills and this week's
-    lockouts. A boss opens on its drops: the public drop rates (three installs) the Desktop App wrote into the price
+  - **Dungeons & raids** lists the dungeons players agreed on, their bosses with your kills and this week's
+    lockouts. **Raids** lists the released raids, unconfirmed: Onyxia's Lair, The Barrow Deeps and Hyjal Summit, with
+    the size and boss number from [Blizzard's announcement](https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9).
+    The list is kept by hand (`RELEASED_RAIDS` in `web/scripts/build-instance-data.ts`). Onyxia's name comes from the game
+    files; the other two show no boss names until your kills give them, under the name the game reported. Any other
+    raid in the game files stays hidden behind **Show unreleased raids** (Settings, General; off by default). A
+    recorded kill no list has shows under **Other recorded kills**. Raids and world bosses count toward no dungeon
+    total. Under a dungeon, a boss opens on its drops: the public drop rates (three installs) the Desktop App wrote into the price
     file, from the creatures this install saw in that fight or, failing that, from the NPCs the file names as the
     boss is named (the boss's tooltip says which). Each drop shows its rate and loot windows; a drop that is a mount,
     battle pet, toy or appearance is marked with whether this character has it, read from the game. Without the

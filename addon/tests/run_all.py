@@ -12,7 +12,7 @@ TESTS = [
     "disenchant_contract.py", "disenchant_review_contract.py",
     "event_identity.py", "collection_contract.py", "quest_rewards_contract.py", "map_positions_contract.py", "loot_types_contract.py",
     "item_facts_contract.py", "auction_contract.py", "auction_fallback_contract.py", "auction_seen_contract.py", "gold_contract.py",
-    "dungeon_rows_contract.py", "ask_contract.py", "recipes_contract.py", "class_training_contract.py", "crafting_plan_contract.py", "addons_contract.py", "mapbounds_contract.py", "market_contract.py",
+    "dungeon_rows_contract.py", "raids_contract.py", "ask_contract.py", "recipes_contract.py", "class_training_contract.py", "crafting_plan_contract.py", "addons_contract.py", "mapbounds_contract.py", "market_contract.py",
     "drops_contract.py", "scan_prompt_contract.py", "auction_tab_contract.py", "options_contract.py",
     "gph_contract.py", "talents_contract.py", "plan_contract.py", "raid_contract.py", "completion_contract.py",
     "attunement_catalog_contract.py", "attunements_contract.py",
@@ -31,7 +31,7 @@ TESTS = [
 # Run by the workflows' own step; scripts/test_alpha_release.py checks that step names them.
 PLANNER = ["raid_plan_contract.py", "planner_contract.py"]
 # Imported by the tests, not a test itself.
-HELPERS = ["protocol_schema.py", "gate_off_snapshot.py", "window_world.py", Path(__file__).name]
+HELPERS = ["protocol_schema.py", "gate_off_snapshot.py", "window_world.py", "dungeon_rows_helpers.py", Path(__file__).name]
 
 here = Path(__file__).parent
 unlisted = sorted({p.name for p in here.glob("*.py")} - set(TESTS) - set(PLANNER) - set(HELPERS))

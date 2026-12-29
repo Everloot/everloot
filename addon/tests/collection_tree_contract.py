@@ -91,7 +91,7 @@ local function shown(rows) local n = 0; for _, r in ipairs(rows) do if r.shown t
 local function click(b) b.scripts.OnClick(b) end
 local function mark(row) if not row.done.shown then return '' end; return row.done.path end
 local READY, NOT_READY = 'Interface\\RaidFrame\\ReadyCheck-Ready', 'Interface\\RaidFrame\\ReadyCheck-NotReady'
-local TAIL = ' | Raids | No agreed instances yet | World bosses | No agreed instances yet'
+local TAIL = ' | Raids | No raids listed yet | World bosses | No agreed instances yet'
 local function names(rows) local t = {}; for _, r in ipairs(rows) do if r.shown then t[#t + 1] = r.name.text end end; return table.concat(t, ' | ') end
 EverlootDB.toggles.completion = true
 Everloot.InstanceData = { asOf = '2026-11-17', instances = {
