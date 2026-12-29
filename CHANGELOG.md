@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: the combat log button in the Everloot window is now a small icon beside the close button, on every page. It is grey when the log is off, gold when you can record a dungeon run, green while the log is on, and amber while a run waits for you to come back. Point at it to read what a click will do.
 - Site: the MCP item_page tool now gives an item's quality, item level, required level, binding, vendor sell price and stack size from the game files, labelled found in game files, unconfirmed, for the same items whose page shows the game file tooltip. Assistants such as Grok, Claude and ChatGPT can answer what an item sells to a vendor for.
 - Site: connecting ChatGPT or Claude from an account with no linked character now lists the in-game steps to link one and explains that the request ends after 15 minutes, so the player connects again from the assistant once the character is linked.
 - Site: the Connect AI window and Settings show the ways to get AI answers side by side: Everloot's free AI or your own API key, in English and Spanish. When free AI reaches a limit, a line above the question box says why, and Everloot search keeps answering. An API key typed into the question box is not sent.

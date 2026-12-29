@@ -626,7 +626,12 @@ it).
 The window is built the first time it opens and registers no events, so recording never depends on it. An error
 inside it closes it until `/reload` and `/everloot status` names the error. The **Everloot window** switch on the
 settings page turns it off; the minimap button then opens the plan workspace as before. The crest it uses is
-`media/crest.tga`, which the release zip carries beside the code.
+`media/crest.tga`, which the release zip carries beside the code, with the window's small marks in `media/marks.tga`.
+
+The page icon left of the close button is the combat log, on every page. Grey: the log is off. Gold with a ring: you are
+in a five-player dungeon and a click records the run. Green with a dot: the log is on. Amber with two bars: you left the
+dungeon during a run, and it goes on if you return within 2 minutes. Point at the icon to read what a click will do. In
+raids it starts and stops the game's own log only.
 
 The minimap button sits on the minimap's edge like other addons' buttons, at the top-left at first; drag it around the edge to move it, and it stays there. Hovering it shows what its clicks do. The Minimap button switch on the settings page hides it after a `/reload`; `/everloot window` still opens the window.
 
@@ -912,6 +917,7 @@ addon/
 │   ├── gph.lua         gold per hour sessions, kept in your file only
 │   ├── conveniences.lua  sell greys and repair at a merchant, Collect all at the mailbox; each off until enabled, no records
 │   ├── window.lua      the Everloot window: Home from what the file holds; built on first open, no records
+│   ├── look.lua        the window's shared colours, sizes, marks and parts (text, card, button, combat log icon, tabs, row, progress bar); no events, no records
 │   ├── crafting_sources.lua  optional Auctionator or TSM quotes in memory only; source choice and fallback are saved
 │   ├── crafting.lua    shared recipe valuation and price sources for native and Everloot profession views
 │   ├── view_gold.lua   the window's Gold tab: gold by realm, the ledger, auction sales, the gph session; display only
@@ -920,6 +926,7 @@ addon/
 │   ├── native_crafting.lua  recipe estimates, Details, shopping-list controls and trainer hovers
 │   └── native_recipes.lua  the profession window's recipe rows: profit tags and a docked Everloot profit list; display only
 ├── media/crest.tga     the crest, 128 px, packaged beside the code
+├── media/marks.tga     the window's small marks, 256 x 64, white on clear; named in look.lua
 └── tests/              Lua 5.1 contract tests and their fixtures
 ```
 
