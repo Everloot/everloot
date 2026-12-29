@@ -7,13 +7,14 @@ local E = Everloot
 
 local ASK_SECONDS = 10 -- the game answers a roster request at most about this often
 local READ_SECONDS = 2 -- a burst of roster events is one read
+local ANSWER_SECONDS = 60 -- how long an answer to this list's own request is waited for
 local NO_GUILD = "This character is not in a guild. Join one and its members show here."
 local NO_ROSTER = "This version of the game gives addons no member list."
 local WAITING = "The game has not sent the member list yet. It shows here by itself once it does."
 
 -- rows: the members read; message: why there are none; hidden: the game's own setting leaves offline members out.
 local G = { rows = {}, online = 0, total = 0, hidden = false, message = false, guild = false,
-  open = false, dirty = false, since = 0, askedAt = false }
+  open = false, dirty = false, since = 0, askedAt = false, quietUntil = false }
 E.GuildMembers = G
 local events
 
@@ -58,8 +59,19 @@ local function request()
   local now = time()
   if G.askedAt and now - G.askedAt < ASK_SECONDS then return end
   if not (C_GuildInfo and type(C_GuildInfo.GuildRoster) == "function") then return end
-  G.askedAt = now
+  G.askedAt, G.quietUntil = now, now + ANSWER_SECONDS
   pcall(C_GuildInfo.GuildRoster)
+end
+
+--- Whether a roster update belongs to this list's own request, also when the answer comes after the list closed. The
+--- recorder (guild.lua) asks once per update and stores nothing for these, so opening the list saves nothing. The first
+--- update that is the answer (the game says true only for newer data it has not sent) ends the wait after its burst.
+function G.Answers(again)
+  local now = time()
+  local left = G.quietUntil and G.quietUntil - now
+  if not left or left < 0 or left > ANSWER_SECONDS then G.quietUntil = false; return false end
+  if again ~= true then G.quietUntil = math.min(G.quietUntil, now + READ_SECONDS) end
+  return true
 end
 
 local function read()
@@ -133,9 +145,10 @@ function G.Open()
   G.since = READ_SECONDS -- the first answer shows at once
 end
 
---- Stops listening and forgets the members.
+--- Stops listening and forgets the members and the guild.
 function G.Close()
-  G.open, G.dirty, G.rows = false, false, {}
+  G.open, G.dirty, G.rows, G.online, G.total = false, false, {}, 0, 0
+  G.hidden, G.message, G.guild = false, false, false
   if events then events:UnregisterAllEvents() end
 end
 

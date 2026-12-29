@@ -264,10 +264,99 @@ same(snapshots(), 1, 'forty opens in forty minutes')
 same(dump(EverlootDB.records.guild_snapshot[1]), row)
 now = now + 6 * 3600
 openList(); fire('GUILD_ROSTER_UPDATE', false)
+same(snapshots(), 1, 'the answer to the list is not a reason to store')
+now = now + 60; fire('GUILD_ROSTER_UPDATE', false)
 same(snapshots(), 2, 'a changed roster after six hours is stored as before')
 now = now + 7 * 3600
 for _ = 1, 5 do openList(); fire('GUILD_ROSTER_UPDATE', false); leave() end
 same(snapshots(), 2, 'an unchanged one is not')
+""")
+
+# The list's own request, answered by the game: the real snapshot and attendance handlers store nothing for it, whether
+# the answer comes at once, after a pause, twice, or after the list closed. The game's own updates are stored as before.
+for when in ("at once", "later", "after closing", "never"):
+    lua = world("""
+raid = { 'Alphatest', 'Bravotest' }
+IsInRaid = function() return true end
+GetNumGroupMembers = function() return #raid end
+GetRaidRosterInfo = function(i) return raid[i] end
+GetInstanceInfo = function() return 'Made Up Hall', 'raid' end
+answering = false
+C_GuildInfo.GuildRoster = function() asked = asked + 1; if answering then fire('GUILD_ROSTER_UPDATE', false) end end
+""", extra=("modules/guild.lua",))
+    lua.execute(f"when = '{when}'")
+    lua.execute("""
+local function rows(kind) return #(EverlootDB.records[kind] or {}) end
+local function visit(why)
+  local before = dump(EverlootDB)
+  answering = when == 'at once'
+  now = now + 60
+  local count = asked
+  openList(); same(asked, count + 1, 'the list asks')
+  if when == 'later' then
+    tick(5); fire('GUILD_ROSTER_UPDATE', true); fire('GUILD_ROSTER_UPDATE', false); fire('GUILD_ROSTER_UPDATE', false); tick(1)
+  end
+  same(#G.rows, #roster)
+  leave()
+  if when == 'after closing' then now = now + 5; fire('GUILD_ROSTER_UPDATE', false) end
+  answering = false
+  same(dump(EverlootDB), before, why)
+  now = now + 61
+end
+visit('a first snapshot and a first lineup')
+same(rows('guild_snapshot'), 0); same(rows('attendance'), 0)
+fire('GUILD_ROSTER_UPDATE', false)
+same(rows('guild_snapshot'), 1, 'an update nobody asked for is stored'); same(rows('attendance'), 1)
+now = now + 7 * 3600
+roster[#roster + 1] = { 'Foxtest-Forever', 'Member', 3, 12, 'Priest', true, 'PRIEST' }
+raid[#raid + 1] = 'Foxtest'
+visit('a changed roster after six hours and a new lineup')
+fire('GUILD_ROSTER_UPDATE', true)
+same(rows('guild_snapshot'), 2); same(rows('attendance'), 2)
+raid[#raid + 1] = 'Golftest'
+visit('a new lineup in the same raid')
+fire('PLAYER_ENTERING_WORLD')
+same(rows('attendance'), 3, 'entering the world keeps the lineup as before')
+""")
+
+# Leaving the list, by any way out, leaves no name behind: not in a hidden label, the reader or the tooltip.
+for way in ("Back", "another list", "another page", "the window closes"):
+    lua = world("""
+GameTooltip.lines = {}
+GameTooltip.SetOwner = function(self) self.lines = {} end
+GameTooltip.AddLine = function(self, line) self.lines[#self.lines + 1] = line end
+GameTooltip.ClearLines = function(self) self.lines = {} end
+GameTooltip.Hide = function(self) self.hidden = true end
+""")
+    lua.execute(f"way = '{way}'")
+    lua.execute("""
+local function clean(m)
+  for _, key in ipairs({ 'title', 'status', 'note', 'empty', 'range' }) do
+    local text = m[key].text or ''
+    assert(text == '' or text == 'Guild members', key .. ': ' .. text)
+  end
+  for i, row in ipairs(m.lines) do
+    for _, key in ipairs({ 'name', 'rank', 'level', 'class', 'last' }) do same(row[key].text, '', 'row ' .. i .. ' ' .. key) end
+    assert(not row.member and not row.shown and not row.mine.shown, 'row ' .. i)
+  end
+  same(#G.rows, 0); same(G.guild, false); same(G.online, 0); same(G.total, 0); same(G.message, false)
+  same(#GameTooltip.lines, 0, 'the tooltip'); assert(GameTooltip.hidden)
+end
+showOffline = false
+local m = openList()
+same(m.title.text, 'Mining Club'); same(m.lines[1].name.text, 'Alphatest')
+m.lines[2].scripts.OnEnter(m.lines[2]); GameTooltip.hidden = false
+assert(#GameTooltip.lines > 0)
+local v = U.frame.guilds
+if way == 'Back' then
+  for _, made in ipairs(created) do if made.text == 'Back' and made.parent == m then click(made) end end
+elseif way == 'another list' then click(v.find)
+elseif way == 'another page' then assert(U.Open('home')); if m.open then leave() end
+else leave() end
+assert(not U.failed, U.failed)
+clean(m)
+m = openList()
+same(m.title.text, 'Mining Club', 'and it opens again'); same(m.lines[1].name.text, 'Alphatest')
 """)
 
 # A thousand members: one pass over the roster, a fixed number of frames, and no game call to sort or scroll.

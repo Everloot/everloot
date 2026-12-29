@@ -255,9 +255,13 @@ end
 
 local function closeMembers(m)
   if not m.open then return end
-  m.open, m.hover = false, false
-  for _, row in ipairs(m.lines) do row.member = false end
+  if m.hover and type(GameTooltip) == "table" then
+    if GameTooltip.ClearLines then GameTooltip:ClearLines() end
+    GameTooltip:Hide()
+  end
+  m.open, m.hover, m.offset = false, false, 0
   E.GuildMembers.Close()
+  drawMembers(m) -- with nothing to show, so no name stays in a hidden label
 end
 
 local function buildMembers(v, parent, back)

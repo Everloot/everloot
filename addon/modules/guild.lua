@@ -174,7 +174,9 @@ E:RegisterModule("guild", function()
   f:RegisterEvent("GUILD_ROSTER_UPDATE")
   f:RegisterEvent("PLAYER_ENTERING_WORLD")
   f:RegisterEvent("UPDATE_INSTANCE_INFO")
-  f:HookScript("OnEvent", function(_, event)
+  f:HookScript("OnEvent", function(_, event, again)
+    -- The answer to the member list's own request is for the page alone.
+    if event == "GUILD_ROSTER_UPDATE" and E.GuildMembers and E.GuildMembers.Answers(again) then return end
     if event == "GUILD_ROSTER_UPDATE" then pcall(snapshotRoster) end
     if event == "GUILD_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" then
       pcall(raidAttendance)
