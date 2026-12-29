@@ -48,6 +48,7 @@ local function entryFrom(raw)
     if not whole(entry.questId) then return nil end
     entry.name = clean(raw.name)
     entry.held = raw.held == true or nil
+    entry.unsure = raw.unsure == true and not entry.held or nil
   elseif raw.kind == "text" then
     entry.text = clean(raw.text)
     if not entry.text then return nil end
@@ -145,12 +146,29 @@ local function current()
       elseif entry.kind == "quest" and not entry.held then
         if completed == nil then completed = completedQuests() or false end
         finished = completed and completed[entry.questId] == true
+        if completed and entry.unsure then
+          -- The first answer since it was unticked unasked: completed already means by hand from now on.
+          entry.unsure, changed = nil, true
+          if finished then entry.held, finished = true, false end
+        end
       end
       if finished then entry.done, entry.auto, changed = true, true, true end
     end
   end
   if changed then save(key, list) end
   return list, key
+end
+
+--- A quest turned in now was not finished when its entry was unticked, so an unsure entry waits for the game's list.
+local function turnedIn(questId)
+  questId = E.Readable(questId)
+  local key = E.CharacterKey()
+  if not key or type(questId) ~= "number" then return end
+  local list, changed = readList(key), false
+  for _, entry in pairs(list.entries) do
+    if entry.unsure and entry.questId == questId then entry.unsure, changed = nil, true end
+  end
+  if changed then save(key, list) end
 end
 
 --- Whether a boss entry can tick itself: false while kill tracking is off, and until the /reload after it is turned on.
@@ -168,7 +186,7 @@ function T.Add(wanted)
   local count = 0
   for _ in pairs(list.entries) do count = count + 1 end
   if count >= T.MAX_ENTRIES or list.next >= MAX_ID then return nil, "full" end
-  entry.done, entry.auto, entry.held = nil, nil, nil
+  entry.done, entry.auto, entry.held, entry.unsure = nil, nil, nil, nil
   if entry.kind == "boss" then markKills(key, entry) end
   local id = list.next
   list.entries[id], list.next = entry, id + 1
@@ -196,7 +214,7 @@ function T.Tick(id)
 end
 
 --- Unticks an entry by hand. The kill or quest that finished it does not tick it again: a boss waits for a later kill, and
---- a completed quest is ticked by hand from then on. A quest the game could not be asked about counts as completed.
+--- a completed quest is ticked by hand from then on. When the game cannot be asked, its next answer decides which it is.
 function T.Untick(id)
   local list, key = current()
   local entry = list and list.entries[id]
@@ -205,7 +223,8 @@ function T.Untick(id)
     markKills(key, entry)
   elseif entry.kind == "quest" then
     local completed = completedQuests()
-    entry.held = entry.held or entry.auto or not completed or completed[entry.questId] or nil
+    entry.held = entry.held or entry.auto or completed and completed[entry.questId] or nil
+    entry.unsure = not completed and not entry.held or nil
   end
   entry.done, entry.auto = nil, nil
   save(key, list)
@@ -238,11 +257,12 @@ E:RegisterModule("todo", function()
   for _, name in ipairs({ "ENCOUNTER_END", "QUEST_TURNED_IN" }) do
     pcall(function() f:RegisterEvent(name) end)
   end
-  f:HookScript("OnEvent", function(_, event)
+  f:HookScript("OnEvent", function(_, event, questId)
     if event == "ENCOUNTER_END" then
       current()
-    elseif event == "QUEST_TURNED_IN" and C_Timer and C_Timer.After then
-      C_Timer.After(QUEST_DELAY, current)
+    elseif event == "QUEST_TURNED_IN" then
+      turnedIn(questId)
+      if C_Timer and C_Timer.After then C_Timer.After(QUEST_DELAY, current) end
     end
   end)
   return "ready (your to-do lists; kept in this file and never uploaded)"

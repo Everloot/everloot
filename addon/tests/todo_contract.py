@@ -196,6 +196,41 @@ assert(not dump(EverlootDB):find('=number:78'), 'the completed list itself is no
 """)
 assert "completed" not in lua.eval("dump(EverlootDB.todo)")
 
+# Unticked while the game could not be asked: its next answer settles whether the entry waits for the quest or stays by
+# hand, also after a reload, and a quest turned in since then ticks it.
+BLIND = "C_QuestLog = { GetAllCompletedQuestIDs = function() error('no') end }"
+for again in (False, True):
+    lua = world()
+    lua.execute("""
+wait = T.Add({ kind = 'quest', questId = 70 })
+hold = T.Add({ kind = 'quest', questId = 71 })
+since = T.Add({ kind = 'quest', questId = 72 })
+C_QuestLog.GetAllCompletedQuestIDs = function() error('no') end
+for _, id in ipairs({ wait, hold, since }) do assert(T.Tick(id) and T.Untick(id) and not row(id).done) end
+""")
+    if again:
+        ids = lua.eval("wait .. ',' .. hold .. ',' .. since")
+        lua = reload(lua, BLIND)
+        lua.execute(f"wait, hold, since = {ids}")
+    lua.execute("""
+fire('QUEST_TURNED_IN', 72); drain()
+assert(not row(since).done, 'the game still does not answer')
+C_QuestLog.GetAllCompletedQuestIDs = function() return questIds end
+questIds = { 5, 71, 72 }
+assert(not row(wait).done and not row(hold).done)
+assert(row(since).done and row(since).auto, 'turned in after the untick')
+questIds = { 5, 70, 71, 72 }
+fire('QUEST_TURNED_IN', 70); drain()
+local saved = EverlootDB.todo[Everloot.CharacterKey()].entries
+assert(saved[wait].done and saved[wait].auto, 'finished after the untick, so it ticks itself')
+assert(not row(hold).done and T.Tick(hold) and T.Untick(hold) and not row(hold).done, 'completed when unticked: by hand')
+-- Asked and answered: an untick of a quest that is still open waits for it, and the hold of a completed one lasts.
+questIds = { 5, 71 }
+assert(T.Untick(wait) and not row(wait).done and not row(hold).done)
+""")
+    lua = reload(lua, "questIds = { 5, 71 }")
+    lua.execute("for _, e in ipairs(T.List()) do if e.questId == 71 then assert(not e.done) end end")
+
 # --- AC-4: kill tracking off, and turned on without a reload yet.
 OFF = "{ installId = 'aaaa-bbbb-cccc-dddd', version = '0.3.47', records = {}, toggles = { completion = false } }"
 lua = world(OFF)
