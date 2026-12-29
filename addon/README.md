@@ -910,6 +910,7 @@ addon/
 │   ├── gph.lua         gold per hour sessions, kept in your file only
 │   ├── conveniences.lua  sell greys and repair at a merchant, Collect all at the mailbox; each off until enabled, no records
 │   ├── window.lua      the Everloot window: Home from what the file holds; built on first open, no records
+│   ├── look.lua        the window's shared colours, sizes and parts (text, card, button, tabs, row, progress bar); no events, no records
 │   ├── crafting_sources.lua  optional Auctionator or TSM quotes in memory only; source choice and fallback are saved
 │   ├── crafting.lua    shared recipe valuation and price sources for native and Everloot profession views
 │   ├── view_gold.lua   the window's Gold tab: gold by realm, the ledger, auction sales, the gph session; display only
