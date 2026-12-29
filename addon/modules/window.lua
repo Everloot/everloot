@@ -586,20 +586,24 @@ local function combatLogLook(active)
   local phase = D and D.Phase()
   local inDungeon = phase == "Dungeon"
   local run = phase ~= nil and not inDungeon
+  -- A paused run has let go of the log: a click ends the run at once and leaves the log as it is.
+  local paused = phase == "Paused"
   local advanced = readable(C_CVar and C_CVar.GetCVarBool, "advancedCombatLogging")
   -- A dungeon run needs a clear yes from the game; a log started by hand is only held back by a clear no.
   local basic = advanced == false or (phase ~= nil and advanced ~= true)
   local state, title, click = "off", "off", nil
   if type(active) ~= "boolean" then
     title = "status unknown"
-    click = run and "A click ends the dungeon run as soon as the game answers."
+    click = paused and "Click to end the dungeon run now. The game does not say if the log is on, and a click will not change it. Type /combatlog in chat instead."
+      or run and "A click ends the dungeon run as soon as the game answers."
       or "The game does not say if it is on, so a click cannot start or stop it. Type /combatlog in chat instead."
   elseif active then
     state, title = "on", "on"
-    click = run and "Click to stop the dungeon run and the log."
+    click = paused and "Click to end the dungeon run. The log was not started by the run, so a click will not stop it. Stop it where it was started, or type /combatlog in chat."
+      or run and "Click to stop the dungeon run and the log."
       or inDungeon and "It was not started as a dungeon run, so a click will not stop it. Stop it where it was started, or type /combatlog in chat."
       or "Click to stop it."
-  elseif phase == "Paused" then
+  elseif paused then
     state, title = "paused", "paused"
     click = "The run goes on by itself if you return to the dungeon within 2 minutes of leaving. Click to end it now."
   elseif run then
