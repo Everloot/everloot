@@ -231,7 +231,7 @@ test("the armory item shows once the armory is on, dates the page, and says what
     const said = on.slice(on.indexOf('id="armory"')).replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
     expect(on).toContain('href="/armory/hide"');
     expect(said).toContain(
-      "Anyone can hide a character, without an account, on the armory hide form. Once we confirm the hide, new visits to the armory leave the character out. We delete its stored data right away. If some of it is in use at that moment, we try again during our hourly cleanup. We do not read it again.",
+      "Anyone can hide a character, without an account, on the armory hide form. Once we confirm the hide, new visits to the armory leave the character out. We delete its stored data right away. If some of it is in use at that moment, we try again during our hourly cleanup. We leave it out of future updates from Blizzard. If an update was already running when you hid it, that update may still ask Blizzard about your character, but we don't save the answer.",
     );
     expect(on.replace(/<[^>]+>/g, "")).toContain("Last updated: Dec 29, 2026");
     expect(policy).toContain(

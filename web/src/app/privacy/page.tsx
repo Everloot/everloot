@@ -347,7 +347,9 @@ export default function PrivacyPage() {
                 records, the API or any export. The players it names have not been asked. Anyone can hide a character,
                 without an account, on the <Link href="/armory/hide">armory hide form</Link>. Once we confirm the
                 hide, new visits to the armory leave the character out. We delete its stored data right away. If some of it
-                is in use at that moment, we try again during our hourly cleanup. We do not read it again.
+                is in use at that moment, we try again during our hourly cleanup. We leave it out of future
+                updates from Blizzard. If an update was already running when you hid it, that update may still ask Blizzard
+                about your character, but we don&apos;t save the answer.
               </li>}
               {pulls && <li id="boss-pulls">
                 <strong>Boss pulls (on for uploaders, private):</strong> after each boss pull in a dungeon or raid,
