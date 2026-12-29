@@ -18,7 +18,7 @@ local L = {}
 E.Link = L
 
 local MAX_ROWS = 10
-local MAX_LEVEL = 60
+local MAX_LEVEL = E.MAX_LEVEL
 local GUID = "^Player%-%d+%-[%dA-F]+$"   -- upper-case hex only, as the protocol requires
 local RACE = "^%a+$"                       -- 2 to 24 letters, e.g. Scourge
 local CLASS = "^%u+$"                      -- 3 to 16 capitals, e.g. HUNTER

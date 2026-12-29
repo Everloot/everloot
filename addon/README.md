@@ -524,7 +524,8 @@ never larger than the screen); right-click the grip for the normal size. The siz
 - **Home** lists every character this install has seen: level, gold to the copper ("-" for none), professions, raid
   lockouts (a column shown only while some character has one) and when it was last seen ("today", "3d ago", then a
   short date), grouped by realm under its short name ("Realm 4 PvP"), with each realm's total when there is more than
-  one realm and the account's total.
+  one realm and the account's total. The highest level comes first; at the same level, the character with more of the
+  level done, or at the maximum level the one with the higher item level. The realm you are playing on comes first.
   Above it, this character's gold, a "This week" line (gold in and out over seven days) and the account's week when it
   differs, and the gold per hour session with its button. Beside it, what this character is missing (achievements,
   factions, titles, recipes, raids), each count a click from its page; a count of 0 is left out.
@@ -535,8 +536,9 @@ never larger than the screen); right-click the grip for the normal size. The siz
   Hover a paid sale to see earlier purchases of items with that name by the same character.
   Overview, Ledger and Sales can be set to today, 7 days, 30 days or all, and to this character or the account;
   Session has neither.
-- **Characters** shows the characters seen on this install. Select one to see their last XP and rested XP,
-  zone, hearthstone, equipped item level, gold and professions. Website dungeon clears appear when
+- **Characters** shows the characters seen on this install, all realms in one list, by the same rule as Home, and opens
+  on the one you are playing. Last played and Rested XP sort the list another way. Select one to see their last XP and
+  rested XP, zone, hearthstone, equipped item level, gold and professions. Website dungeon clears appear when
   Everloot Desktop has a current public summary for that exact character and realm.
 - **Attunements** opens on a chooser: one card per tracked chain with what it unlocks, your progress and whether this
   character can start it now (level, class, faction or a quest that comes first). Click a card to see the chain as a

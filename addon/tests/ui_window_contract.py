@@ -238,41 +238,41 @@ assert(rows[1].name.text == 'Mining' and rows[1].rank.text == '112 / 150' and ro
 assert(rows[2].name.text == 'Fishing' and rows[3].name.text == 'Cooking', rows[3].name.text)
 assert(rows[4].name.shown == false and rows[4].bar.shown == false, 'unused rows are hidden')
 
--- Home across alts: realm lines and characters sorted realm then name, class colours, totals, lockouts, last seen.
+-- Home across alts: realm lines and characters by realm and highest level first, class colours, totals, lockouts, last seen.
 assert(rawget(f, 'added') == nil and Everloot.Window.ADDED == nil, 'the row counts left the window for Settings')
 local r = f.roster
 local function shownRows() local n = 0; for _, row in ipairs(r.rows) do if row.shown then n = n + 1 end end; return n end
 assert(#r.rows == 10 and shownRows() == 5, 'two realm lines and three characters')
-assert(r.rows[1].name.text:find('^Forever') and r.rows[2].name.text == 'Alt' and r.rows[3].name.text == 'Samplechar'
-  and r.rows[4].name.text:find('^Nightfall') and r.rows[5].name.text == 'Mage', 'realm, then name')
-assert(r.rows[2].name.color[1] == 1 and r.rows[2].name.color[3] == 0.41, 'Alt is rogue yellow')
+assert(r.rows[1].name.text:find('^Forever') and r.rows[2].name.text == 'Samplechar' and r.rows[3].name.text == 'Alt'
+  and r.rows[4].name.text:find('^Nightfall') and r.rows[5].name.text == 'Mage', 'the played realm first, then the highest level')
+assert(r.rows[3].name.color[1] == 1 and r.rows[3].name.color[3] == 0.41, 'Alt is rogue yellow')
 assert(r.rows[5].name.color[1] == 0.25 and r.rows[5].name.color[3] == 0.92, 'Mage is mage blue')
-assert(r.rows[3].name.color[1] < 0.7 and r.rows[3].name.color[2] > 0.9 and r.rows[3].name.color[3] < 0.3, 'this character is marked in the accent colour')
+assert(r.rows[2].name.color[1] < 0.7 and r.rows[2].name.color[2] > 0.9 and r.rows[2].name.color[3] < 0.3, 'this character is marked in the accent colour')
 local mine = EverlootDB.roster[Everloot.CharacterKey()].copper
 assert(mine == money, 'this character reads gold from the client when the window opens')
 assert(r.realmTotals.Forever.text == 'Forever · ' .. Everloot.Window.Money(mine + 500) and r.realmTotals.Forever.copper == mine + 500, r.realmTotals.Forever.text)
 assert(r.realmTotals.Nightfall.text == 'Nightfall' and r.realmTotals.Nightfall.copper == nil, 'a realm with no gold read shows just its name')
 assert(r.accountTotal.text == 'Account: ' .. Everloot.Window.Money(mine + 500), r.accountTotal.text)
 -- The whole amount, every coin, as on the Gold tab's totals; a character with no gold is a dash, not "0c".
-assert(r.rows[3].level.text == '24' and r.rows[3].gold.text == Everloot.Window.Money(mine) and r.rows[2].gold.text == Everloot.Window.Money(500), r.rows[2].gold.text)
+assert(r.rows[2].level.text == '24' and r.rows[2].gold.text == Everloot.Window.Money(mine) and r.rows[3].gold.text == Everloot.Window.Money(500), r.rows[3].gold.text)
 EverlootDB.roster.aaaa0001.copper = 0
 Everloot.Window.Refresh()
-assert(r.rows[2].gold.text == '-', 'no gold, a dash: ' .. r.rows[2].gold.text)
+assert(r.rows[3].gold.text == '-', 'no gold, a dash: ' .. r.rows[3].gold.text)
 -- 100,000 gold and up leaves the copper off, so the amount fits the column (6 px a character, a coin icon 12 px).
 local function cellWidth(s) return 6 * #(s:gsub('|T.-|t', 'xx')) end
 local goldWidth
 for _, c in ipairs(Everloot.Window.ROSTER_COLUMNS) do if c[1] == 'gold' then goldWidth = c[3] end end
 EverlootDB.roster.aaaa0001.copper = 1234567890
 Everloot.Window.Refresh()
-local big = r.rows[2].gold.text
+local big = r.rows[3].gold.text
 assert(cellWidth(big) <= goldWidth, 'fits: ' .. big .. ' in ' .. goldWidth)
 assert(big:find('^123456|T[^|]-UI%-GoldIcon') and big:find(' 78|T[^|]-UI%-SilverIcon') and not big:find('Copper'), big)
 EverlootDB.roster.aaaa0001.copper = 999999999
 Everloot.Window.Refresh()
-assert(r.rows[2].gold.text == Everloot.Window.Money(999999999) and cellWidth(r.rows[2].gold.text) <= goldWidth, 'under 100,000 gold, every coin')
+assert(r.rows[3].gold.text == Everloot.Window.Money(999999999) and cellWidth(r.rows[3].gold.text) <= goldWidth, 'under 100,000 gold, every coin')
 EverlootDB.roster.aaaa0001.copper = 500
 Everloot.Window.Refresh()
-assert(r.rows[3].profs.text == 'Mining 112, Fishing 20, Cooking 1' and r.rows[2].profs.text == '-', r.rows[3].profs.text)
+assert(r.rows[2].profs.text == 'Mining 112, Fishing 20, Cooking 1' and r.rows[3].profs.text == '-', r.rows[2].profs.text)
 -- Columns: Gold is wide enough for gold, silver and copper, and a gap keeps its heading apart from Professions.
 local col = {}
 for _, c in ipairs(Everloot.Window.ROSTER_COLUMNS) do col[c[1]] = c end
@@ -280,25 +280,25 @@ assert(col.gold[3] >= 100, 'the gold column fits "20g 82s 65c"')
 assert(col.profs[2] - (col.gold[2] + col.gold[3]) >= 10, 'Gold and Professions headings stand apart')
 assert(col.seen[2] + col.seen[3] <= 436 and col.lockouts[2] + col.lockouts[3] <= col.seen[2], 'every column inside the row')
 -- No character on the list has a raid lockout (the tracker is off): no Raids column, and Professions takes its room.
-assert(r.heads.lockouts.shown == false and r.rows[3].lockouts.shown == false, 'no lockouts, no Raids column')
-assert(r.rows[3].profs.width == col.seen[2] - col.profs[2] - 4, 'Professions takes the Raids room: ' .. r.rows[3].profs.width)
+assert(r.heads.lockouts.shown == false and r.rows[2].lockouts.shown == false, 'no lockouts, no Raids column')
+assert(r.rows[2].profs.width == col.seen[2] - col.profs[2] - 4, 'Professions takes the Raids room: ' .. r.rows[2].profs.width)
 -- Seen: today, days ago for a week, then a short date.
-assert(r.rows[3].seen.text == 'today' and r.rows[2].seen.text == '-', r.rows[3].seen.text)
+assert(r.rows[2].seen.text == 'today' and r.rows[3].seen.text == '-', r.rows[2].seen.text)
 EverlootDB.roster.aaaa0001.lastSeen = now - 86400
 Everloot.Window.Refresh()
-assert(r.rows[2].seen.text == '1d ago', r.rows[2].seen.text)
+assert(r.rows[3].seen.text == '1d ago', r.rows[3].seen.text)
 EverlootDB.roster.aaaa0001.lastSeen = now - 6 * 86400
 Everloot.Window.Refresh()
-assert(r.rows[2].seen.text == '6d ago', r.rows[2].seen.text)
+assert(r.rows[3].seen.text == '6d ago', r.rows[3].seen.text)
 EverlootDB.roster.aaaa0001.lastSeen = now - 8 * 86400
 Everloot.Window.Refresh()
-assert(r.rows[2].seen.text == os.date('%m-%d', now - 8 * 86400), r.rows[2].seen.text)
+assert(r.rows[3].seen.text == os.date('%m-%d', now - 8 * 86400), r.rows[3].seen.text)
 EverlootDB.roster.aaaa0001.lastSeen = nil
 -- A single known realm needs no group header. Unassigned characters keep an explicit label after the known rows.
 local mage = EverlootDB.roster.bbbb0002
 EverlootDB.roster.bbbb0002 = nil
 Everloot.Window.Refresh()
-assert(r.rows[1].name.text == 'Alt' and r.accountTotal.text == 'Account: ' .. Everloot.Window.Money(mine + 500), r.rows[1].name.text)
+assert(r.rows[1].name.text == 'Samplechar' and r.accountTotal.text == 'Account: ' .. Everloot.Window.Money(mine + 500), r.rows[1].name.text)
 EverlootDB.roster.unknown = { name = 'Unknown', surname = 'Dawn', level = 6 }
 Everloot.Window.Refresh()
 assert(r.rows[3].name.text == 'Realm not recorded' and r.rows[4].name.text == 'Unknown Dawn')
@@ -347,8 +347,8 @@ assert(r.rows[1].name.text == r.realmTotals.Forever.text, 'two realms: each line
 EverlootDB.toggles.completion = true
 Everloot.Window.Refresh()
 -- Magtheridon's and Zul Gurub's reset times have passed: live lockouts only, as the Collection view counts them.
-assert(r.rows[5].lockouts.text == '2 raids' and r.rows[3].lockouts.text == '2 raids' and r.rows[2].lockouts.text == '-', r.rows[5].lockouts.text)
-assert(r.heads.lockouts.shown and r.rows[3].lockouts.shown and r.rows[3].profs.width == col.profs[3], 'a lockout brings the Raids column back')
+assert(r.rows[5].lockouts.text == '2 raids' and r.rows[2].lockouts.text == '2 raids' and r.rows[3].lockouts.text == '-', r.rows[5].lockouts.text)
+assert(r.heads.lockouts.shown and r.rows[2].lockouts.shown and r.rows[2].profs.width == col.profs[3], 'a lockout brings the Raids column back')
 EverlootDB.records.lockout_owned[2].resetAt = '1970-01-03T00:00:00Z'
 Everloot.Window.Refresh()
 assert(r.rows[5].lockouts.text == '1 raid', 'one live, two past their reset: ' .. r.rows[5].lockouts.text)
