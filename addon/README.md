@@ -464,7 +464,8 @@ only herbs, and **Show both** brings back the full list.
 
 **Picking a farm**: press **Pick** beside a zone in Suggested farms, then **Start**, in the same window.
 - The top of the window names the farm (the zone, and Mining or Herbs). Away from it, it says which zone you are in
-  and which to go to. A cave inside the zone counts as the zone. It shows no direction, distance or route.
+  and which to go to, without a direction or distance: the arrow works inside the farm. A cave inside the zone
+  counts as the zone.
 - A farm is a zone, not a list of spots. When you have no spots there yet, the window says so, and each one is added
   as you gather.
 - Start works without a farm, and picking another farm does not change a running session. **Clear** drops the farm.
@@ -472,6 +473,27 @@ only herbs, and **Show both** brings back the full list.
   `/reload`. It is one pick for the account, and it is never uploaded or shared.
 - A zone can be picked only from Suggested farms. No herb zone has 3 installs yet, so today a herb farm can be picked
   only in a zone where you have gathered herbs yourself.
+
+**The arrow**: while a session runs, an arrow on your screen points to your next spot, with its name and the
+distance in yards. Drag it to move it.
+- It uses the spots of the farm you picked: ore for Mining, herbs for Herbs. With no farm picked it uses your ore
+  and herb spots in the zone you are in. A group you switched off is left out.
+- The next spot is the one that has waited longest for the way there: the seconds since you last gathered at it,
+  for each yard you have to go. A spot nearer than 60 yards counts as 60 yards away. One you were at in the last
+  two minutes comes after every other one, so the arrow moves on once you have mined a spot. When you come within
+  15 yards of a spot and gather nothing, it counts as found empty and the arrow moves on too; the spot's saved time
+  does not change. The order is one function, `A.Order` in `modules/farm_arrow.lua`.
+- It ranks places you gathered at. It is not a planned route, and it does not know when a node returns.
+- The window names the same spot below the session's numbers, with the direction in words: "Next spot: Copper
+  Vein, 120 yd north-east, mined 12 min ago".
+- No arrow in a dungeon or raid, where the game gives no position, outside the picked farm, and while the session
+  is paused or waits. Where the game does not say which way you face, the arrow is left out and the direction
+  stands beside the distance in words. Without a world position the distance comes from the zone map and reads
+  "about".
+- **Arrow: on** in the window turns the arrow alone off and on again. The choice is kept in
+  `EverlootDB.farm.arrowOff`.
+- While it shows it reads your position and facing ten times a second, and once a second while it has nothing to
+  point to. With no session running it reads nothing.
 
 **Your zones** is your own gold per hour in each zone, best first, with the time each number rests on.
 - It reads your finished sessions that are known to be from this realm, all your characters together, at the values each session was saved
@@ -487,7 +509,7 @@ only herbs, and **Show both** brings back the full list.
 The spots live in `EverlootDB.farm` (each with the ores or herbs it gave; at most 2,000; the one not visited for the longest time makes room), are
 shown on the realm they were found on (by server id; on a login where the game gives none, nothing is shown or
 saved and the window says so), and never leave your file. The helper only shows things: it never moves you,
-targets, casts or gathers. **Farm helper** on the Helpers settings page switches it off: then it draws nothing and
+targets, casts or gathers. **Farm helper** on the Helpers settings page switches it off: then it draws nothing, the arrow included, and
 saves no new spots and no time per zone.
 
 The running session is `EverlootDB.gph.current` (item counts in `counts`, by item id); `EverlootDB.gph.cut`
@@ -1009,6 +1031,7 @@ addon/
 │   ├── gather_zones.lua  zones where 3 or more installs found ore or herbs (generated; no positions)
 │   ├── farm_suggest.lua  suggested farms: what ore and herbs sell for on your house, and their zones
 │   ├── farm.lua        the farm helper window and your own ore and herb spots, kept in your file only
+│   ├── farm_arrow.lua  the arrow to your next spot while a session runs
 │   ├── conveniences.lua  sell greys and repair at a merchant, Collect all at the mailbox; each off until enabled, no records
 │   ├── window.lua      the Everloot window: Home from what the file holds; built on first open, no records
 │   ├── crafting_sources.lua  optional Auctionator or TSM quotes in memory only; source choice and fallback are saved

@@ -504,6 +504,8 @@ function G.Lines()
 end
 
 local function refresh()
+  -- Every start, pause and stop ends here: the farm helper's arrow shows only while a session runs.
+  if E.FarmArrow then E.FarmArrow.Check() end
   if panel and panel:IsShown() then
     panel.body:SetText(table.concat(G.Lines(), "\n"))
     local s = current()

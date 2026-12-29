@@ -48,7 +48,7 @@ O.ROWS = {
   { key = "class_training", group = "helpers", live = true, label = "Class training after a level-up",
     text = "Remembers what your class trainer lists when you open their window, for your characters of that class. After a level-up, once combat ends, a window lists the skills you can now train and don't know, their total cost and the trainer last seen. /everloot training opens it. Never trains, buys or moves you; records nothing for the site." },
   { key = "farm", group = "helpers", live = true, label = "Farm helper",
-    text = "A small window with your gold per hour session, suggested farms (what ore and herbs sell for on your auction house, and their zones) and your own ore and herb spots: where you mined or picked, grouped when close together, and how long ago. /everloot gph farm opens it. The spots stay in this file and are never uploaded or shared. Off draws nothing and saves no new spots; the ones you have stay. It never moves you, targets or gathers. Applies at once." },
+    text = "A small window with your gold per hour session, suggested farms (what ore and herbs sell for on your auction house, and their zones) and your own ore and herb spots: where you mined or picked, grouped when close together, and how long ago. While a session runs, an arrow points to your next spot with its distance; the window's Arrow button turns it off. /everloot gph farm opens it. The spots stay in this file and are never uploaded or shared. Off draws nothing and saves no new spots; the ones you have stay. It never moves you, targets or gathers. Applies at once." },
   { key = "census", group = "data", command = "census", label = "Census",
     text = "Race, class, level and faction of your characters and of players near you, nameplates included. Never names, guilds, gear or places. Off deletes its rows." },
   { key = "openworld", group = "data", label = "World",
@@ -423,6 +423,7 @@ function O.Set(row, on)
     if row.key == "farm" then
       if not on and E.Farm then E.Farm.Hide() end
       if E.Gph then E.Gph.FollowSwitch() end
+      if E.FarmArrow then E.FarmArrow.Check() end
     end
   end
   O.changed = O.changed or not row.live

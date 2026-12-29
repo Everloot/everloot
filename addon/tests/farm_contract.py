@@ -20,7 +20,7 @@ GAME_NAMES = {
 LUA_NAMES = {"print", "type", "pcall", "ipairs", "pairs", "tostring", "time", "math", "string", "table"}
 ADDON_NAMES = {
     "E.Farm", "E.Gph", "E.Window", "E.Readable", "E.RealmIdentity", "E.Coins", "E.gphHooked", "E.Gph.Current", "E.Gph.Start", "E.Gph.Stop",
-    "E.FarmSuggest", "E.AfterPriceCheck",
+    "E.FarmSuggest", "E.AfterPriceCheck", "E.FarmArrow",
 }
 ADDON_METHODS = {"E:IsEnabled", "E:SetNote", "E:RegisterModule"}
 WIDGET_METHODS = {
@@ -33,15 +33,15 @@ WIDGET_METHODS = {
 # What may be indexed with brackets: the file's own tables. A game table never is, since the name would be hidden.
 INDEXED = {
     "db.spots", "db.groups", "KIND_NAME", "KIND_WORK", "close", "byId", "list", "group.spots", "notes", "lines", "sessions", "rows", "f.rows",
-    "U.COLORS", "UISpecialFrames", "spot.items", "out", "maps", "zones", "here", "made", "inside",
+    "U.COLORS", "UISpecialFrames", "spot.items", "out", "maps", "zones", "here", "made", "inside", "spots",
 }
-CONSTANTS = {"KIND_NAME", "KIND_WORK", "WIDTH", "HEIGHT", "ROW_HEIGHT", "E", "F", "G", "S", "U"}
+CONSTANTS = {"KIND_NAME", "KIND_WORK", "WIDTH", "HEIGHT", "ROW_HEIGHT", "E", "F", "G", "S", "U", "A"}
 # Widget methods an older client may lack: named without a call only to test that they are there.
 TESTED = {"f.SetBackdrop", "f.EnableMouseWheel", "row.label.SetWordWrap"}
 # Tables whose members the lists above name. Alone they may only be tested, so no other name can stand for one.
 TABLES = {
     "C_Map": r" and C_Map\.| and read\(C_Map\.", "G": r" or not E\.gphHooked", "U": r" and U\.",
-    "E.Gph": r"\n", "E.Window": r"\n", "E.FarmSuggest": r"\n", "S": r" and type\(items\)| then return \{", "E": r":", "Everloot": r"\n",
+    "E.Gph": r"\n", "E.Window": r"\n", "E.FarmSuggest": r"\n", "E.FarmArrow": r"\n", "A": r" and A\.| then A\.| ~= nil", "S": r" and type\(items\)| then return \{", "E": r":", "Everloot": r"\n",
 }
 
 
@@ -66,9 +66,11 @@ def scan(source: str) -> None:
             defines = re.search(r"local $", code[:use.start()]) and code[use.end():].startswith(" = ")
             assert defines or re.match(after, code[use.end():]), f"farm.lua uses {table} itself: {code[use.start() - 30:use.end() + 30]!r}"
     chains = set(re.findall(r"(?<![\w.:])([A-Z]\w*(?:\.\w+)*)", code))
-    used = {c for c in chains if c not in CONSTANTS and c.split(".")[0] not in ("F", "G", "S", "U")}
+    used = {c for c in chains if c not in CONSTANTS and c.split(".")[0] not in ("F", "G", "S", "U", "A")}
     assert used - GAME_NAMES - ADDON_NAMES == set(), used - GAME_NAMES - ADDON_NAMES
     assert {c for c in chains if c.startswith("G.")} <= {"G.OtherOwner", "G.Current", "G.Summary", "G.AtItemLimit", "G.SavedAs", "G.CheckingText", "G.StateText", "G.ZoneRates"}
+    # The arrow (farm_arrow.lua): its line for the window, and a word when the helper's own Arrow button is pressed.
+    assert {c for c in chains if c.startswith("A.")} <= {"A.Line", "A.Check"}
     assert {c for c in chains if c.startswith("S.")} <= {"S.Lists", "S.View", "S.Rows", "S.Notes"}
     assert {c for c in chains if c.startswith("U.")} <= {"U.Text", "U.COLORS", "U.Backdrop"}
     for owner, method in re.findall(r"([\w.]*|[)\]]):(\w+)", code):

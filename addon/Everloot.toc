@@ -67,6 +67,7 @@ modules\gph.lua
 modules\gather_zones.lua
 modules\farm_suggest.lua
 modules\farm.lua
+modules\farm_arrow.lua
 modules\conveniences.lua
 modules\target_range.lua
 modules\dungeon_recording.lua

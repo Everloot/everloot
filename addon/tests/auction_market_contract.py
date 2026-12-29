@@ -35,9 +35,8 @@ ELSEWHERE = {
     "MarketChecking": {"core": 1, "auctiontab": 2, "deallists": 1},
     "AuctionPlace": {"core": 1, "auctionmarket": 2, "sell_presets": 1, "shopping": 4, "view_profession_leveling": 4},
     "AuctionMarketsToSave": {"core": 1, "auction_seen": 1},
-    # The realm: characters, rosters, ledgers, labels and the scan's own record. One price is looked up by it, the only
-    # gph.lua reads it for the realm a farming session was on, so that Your zones counts this realm's sessions only. One
-    # price is looked up by it, the only
+    # The realm: characters, rosters, ledgers, labels and the scan's own record. gph.lua reads it for the realm a farming
+    # session was on, so that Your zones counts this realm's sessions only. One price is looked up by it, the only
     # exception to the rule: view_gold's receipt compares a finished sale with the player's own scans of that day. That is
     # a record of the past, so the market prices come from today must not decide where it looks (view_gold_contract.py).
     "CurrentRealm": {"core": 2, "auctionmarket": 2, "disenchant": 1, "flight": 1, "gold": 1, "gph": 2, "ledger": 1,

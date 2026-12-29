@@ -5,6 +5,7 @@
 -- since it was last mined or picked. A spot is where the player stood when the loot window opened, not the node itself, and
 -- the age is all it says: the game does not tell when a node returns, so nothing here guesses it.
 -- Your zones is the player's own gold per hour in each zone, from their finished sessions (gph.lua).
+-- While a session runs, an arrow points to the next spot (farm_arrow.lua); this file says which spots it may use.
 -- Everything stays in EverlootDB.farm. It is not a record: it never goes through E:Store, no uploader reads it and
 -- nothing here is sent or shared. Display only: it moves, targets, casts, uses and gathers nothing. farm_contract.py
 -- lists every game call this file may make. Opened by the Farm helper button in the window's Gold tab (view_gold.lua) or
@@ -91,6 +92,10 @@ local function yards(a, b)
   if a.mapId ~= b.mapId then return nil end
   return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) * F.YARDS_PER_PERCENT
 end
+
+-- For the arrow (farm_arrow.lua): where the player stands, and the yards between two places.
+F.Here = place
+F.Yards = yards
 
 -- A node is where it is on one realm only, so spots of another realm are neither matched nor listed. Only the server
 -- id says which realm it is: the name can be blank, and two servers can share one, so it is kept but never compared.
@@ -318,6 +323,32 @@ local function within(map, zone)
   return false
 end
 
+--- The spots the arrow (farm_arrow.lua) may point to from `here`, a place as F.Here gives it: those of the picked farm,
+--- or with none picked those of the zone the player is in, both kinds. This realm only, without the groups switched
+--- off. None while the player is outside the picked farm.
+function F.Route(here)
+  local db, realm, pick = data(), thisRealm(), picked()
+  local spots, inside = {}, {}  -- by map id, so that the game is asked once for each map
+  if not db or not realm or pick and not within(here.mapId, pick.map) then return spots end
+  for _, spot in ipairs(db.spots) do
+    local group = db.groups[spot.group]
+    if onRealm(spot, realm) and not (group and group.off) and (not pick or spot.kind == pick.kind) then
+      if inside[spot.mapId] == nil then
+        if pick then inside[spot.mapId] = within(spot.mapId, pick.map)
+        else inside[spot.mapId] = within(spot.mapId, here.mapId) or within(here.mapId, spot.mapId) end
+      end
+      if inside[spot.mapId] then spots[#spots + 1] = spot end
+    end
+  end
+  return spots
+end
+
+--- Whether the arrow may show: on until the player turns it off with the window's Arrow button, also after a reload.
+function F.ArrowOn()
+  local db = data()
+  return not (db and db.arrowOff)
+end
+
 --- What stands at the top about the picked farm: the lines, and true when one is picked. Where to go when the player is
 --- elsewhere, and that spots are still to come when none is known. It never guesses a place.
 function F.PickView()
@@ -346,6 +377,13 @@ function F.PickView()
   return lines, true
 end
 
+-- The next spot and its distance, as the arrow has them (farm_arrow.lua), below the session's numbers.
+local function nextSpot(lines)
+  local A = E.FarmArrow
+  local line = A and A.Line()
+  if line then lines[#lines + 1] = line end
+end
+
 --- What the upper part shows: the lines, the main button's text (nil hides it) and the second button's.
 function F.SessionView()
   local G = E.Gph
@@ -366,6 +404,7 @@ function F.SessionView()
     if last then
       lines[2] = string.format("Last: %s, %s / hour over %s", E.Coins(last.total), E.Coins(last.perHour), clock(last.seconds))
     end
+    nextSpot(lines)
     return lines, "Start"
   end
   local sum = G.Summary(s)
@@ -373,6 +412,7 @@ function F.SessionView()
     string.format("%s  %s", G.StateText(s), clock(sum.seconds)),
     sum.checking and G.CheckingText(s) or string.format("Total %s  |  %s / hour", E.Coins(sum.total), E.Coins(sum.perHour)),
   }
+  if not s.waiting then nextSpot(lines) end
   if s.waiting == true then
     lines[#lines + 1] = "You were away, so this session waits. Continue it, or save it " .. G.SavedAs(s) .. " and start a new one?"
   end
@@ -393,6 +433,15 @@ local function secondButton()
   local s = E.Gph.Current()
   if s and s.waiting == true then E.Gph.Stop(true) end
   F.Refresh(true)
+end
+
+-- The window's Arrow button: the arrow alone off or on again. The helper, its spots and the session stay as they are.
+local function arrowButton()
+  local db = data(true)
+  db.arrowOff = not db.arrowOff or nil
+  local A = E.FarmArrow
+  if A then A.Check() end
+  F.Refresh()
 end
 
 -- What the player made in each zone (gph.lua), best first. Empty when it cannot be read.
@@ -527,6 +576,9 @@ local function drawSession()
   if main then panel.main:SetText(main) end
   panel.second:SetShown(second ~= nil)
   if second then panel.second:SetText(second) end
+  local A = E.FarmArrow
+  panel.arrow:SetShown(A ~= nil)
+  panel.arrow:SetText(F.ArrowOn() and "Arrow: on" or "Arrow: off")
 end
 
 local function drawFarms()
@@ -660,6 +712,8 @@ local function build()
   f.main:SetPoint("TOPLEFT", 16, -174)
   f.second = button(f, 130, secondButton)
   f.second:SetPoint("LEFT", f.main, "RIGHT", 6, 0)
+  f.arrow = button(f, 100, arrowButton)
+  f.arrow:SetPoint("TOPRIGHT", -16, -174)
   f.heading = line(13, "gold", -206)
   f.heading:SetWidth(WIDTH - 172)
   f.mode = button(f, 130, function() switchMode(mode == "farms" and "spots" or "farms") end)
