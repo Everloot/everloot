@@ -538,12 +538,14 @@ never larger than the screen); right-click the grip for the normal size. The siz
 - **Characters** shows the characters seen on this install. Select one to see their last XP and rested XP,
   zone, hearthstone, equipped item level, gold and professions. Website dungeon clears appear when
   Everloot Desktop has a current public summary for that exact character and realm.
-- **Attunements** opens on a chooser in four groups, each with its count: My class, Raids, Dungeons and All. It opens
-  on My class, or on All when your class has no chain; other classes' chains are under All only. One card per tracked
-  chain with what it unlocks, your progress and whether this
-  character can start it now (level, class, faction or a quest that comes first). Click a card to see the chain as a
-  graph of its steps, done ones ticked and the next one lit; click a step for where it is, what to do, its level and
-  what comes before it, with Set waypoint and Open map when the client maps the zone. Onyxia's Lair for your faction's
+- **Attunements** opens on a list under four tabs, each with its count: My class, Raids, Dungeons and All. It opens
+  on My class, or on All when your class has no chain; other classes' chains are under All only. One row per tracked
+  chain with what it opens, a progress bar, "x of y steps" and whether this character can start it now (level, class,
+  faction or a quest that comes first). A raid you have started gets a larger card with its current step, and a raid
+  or dungeon you have started also shows under My class. Click a chain to see its steps, numbered and joined by lines:
+  done, now (in your quest log), next, later or unknown, each with its own mark. Finished steps at the start fold into
+  one row. The panel beside them opens on the step to do now and says where it is, from whom, what to do and what
+  comes after, with Show on map when the step has a map position the game accepts, and Open map. Onyxia's Lair for your faction's
   route with the Drakefire Amulet's bag state, Wailing Caverns before, inside and after the run, and the class chains
   (Felsteed, Dreadsteed, Charger, Rhok'delar, Benediction, Mage's Wand) with every step's giver, zone and
   coordinates from the Classic quest data. The Barrow Deeps and Hyjal Summit say "No attunement needed": Blizzard
@@ -917,7 +919,7 @@ addon/
 │   ├── gph.lua         gold per hour sessions, kept in your file only
 │   ├── conveniences.lua  sell greys and repair at a merchant, Collect all at the mailbox; each off until enabled, no records
 │   ├── window.lua      the Everloot window: Home from what the file holds; built on first open, no records
-│   ├── look.lua        the window's shared colours, sizes, marks and parts (text, card, button, combat log icon, tabs, row, progress bar); no events, no records
+│   ├── look.lua        the window's shared colours, sizes, marks and parts (text, card, button, combat log icon, tabs, row, progress bar, step marks); no events, no records
 │   ├── crafting_sources.lua  optional Auctionator or TSM quotes in memory only; source choice and fallback are saved
 │   ├── crafting.lua    shared recipe valuation and price sources for native and Everloot profession views
 │   ├── view_gold.lua   the window's Gold tab: gold by realm, the ledger, auction sales, the gph session; display only

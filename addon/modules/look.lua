@@ -1,5 +1,6 @@
 -- The shared look of the Everloot window: every colour, size and mark in one place, and the parts pages are built
--- from: text, card, button, tabs, row and progress bar. No page uses them yet; the window uses the combat log icon.
+-- from: text, card, button, tabs, row, progress bar, and the cards, marks and lines of a chain of steps. The
+-- Attunements page is built from them; the other pages are not yet. The window uses the combat log icon.
 -- Loading this file draws nothing, and it registers no events and records nothing. A part is made only on request.
 -- Text uses the window's fonts (window.lua), which are the client's own.
 -- Buttons, tabs and rows keep their look in OnEnter, OnLeave, OnEnable, OnDisable, OnShow and OnHide: a page adds to
@@ -136,6 +137,55 @@ function L.Diamond(parent, kind)
   return t
 end
 
+-- What each state of a step looks like: a shape of its own, so nobody needs to tell the colours apart. The page says
+-- the state in words beside it. A state the game did not give ("unknown") has no mark.
+local STEPS = { complete = "check", active = "diamond", next = "ring", blocked = "square", unknown = false }
+
+--- The mark of one step, 18 x 18. Set it with mark:SetState("complete", "active", "next", "blocked" or "unknown").
+function L.StepMark(parent)
+  local m = CreateFrame("Frame", nil, parent)
+  m:SetSize(MARKS.diamond.box, MARKS.diamond.box)
+  m.shapes = { check = L.Mark(m, "check", "done"), diamond = L.Diamond(m, "now"), ring = L.Mark(m, "ring", "heading") }
+  m.shapes.square = CreateFrame("Frame", nil, m)
+  m.shapes.square:SetSize(8, 8)
+  m.shapes.square.edges = newEdges(m.shapes.square, "quiet")
+  for _, shape in pairs(m.shapes) do shape:SetPoint("CENTER") end
+  function m:SetState(state)
+    local want = STEPS[state]
+    assert(want ~= nil, "no such state")
+    for name, shape in pairs(self.shapes) do shape:SetShown(name == want) end
+  end
+  m:SetState("unknown")
+  return m
+end
+
+--- The lines that join a page's cards, drawn on `parent` behind them. Each drawing is lines:Begin(), one lines:Add for
+--- each line from its top left corner, and lines:End(), which hides what an earlier drawing needed and this one not.
+function L.Connectors(parent)
+  local set = { list = {}, used = 0 }
+  function set:Begin() self.used = 0 end
+  function set:Add(x, y, length, across, colorName)
+    self.used = self.used + 1
+    local line = self.list[self.used]
+    if not line then
+      newLine(parent, "BORDER", colorName, SIZES.mark, across)
+      line = parent.lines[#parent.lines]
+      self.list[self.used] = line
+    end
+    line.across = across
+    local thick = thickness(parent, line.units)
+    line.texture:ClearAllPoints()
+    line.texture:SetPoint("TOPLEFT", x, y)
+    line.texture:SetSize(across and length or thick, across and thick or length)
+    line.texture:SetColorTexture(unpack(color(colorName)))
+    line.texture:Show()
+  end
+  function set:End()
+    for i = self.used + 1, #self.list do self.list[i].texture:Hide() end
+  end
+  return set
+end
+
 -- Text and card ----------------------------------------------------------------------------------------------
 
 --- Text in one of L.TEXT's sizes and a colour of L.COLORS ("text" when nil); `number` for the narrow number font.
@@ -150,6 +200,14 @@ function L.Card(parent, width, height)
   card.fill = newFill(card, "card")
   card.edges = newEdges(card, "line")
   return card
+end
+
+--- A picture of the game's own, given by its path, without the frame drawn into its border.
+function L.Icon(parent, size)
+  local t = parent:CreateTexture(nil, "ARTWORK")
+  t:SetSize(size, size)
+  t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  return t
 end
 
 -- What buttons, tabs and rows share --------------------------------------------------------------------------
@@ -186,6 +244,19 @@ local function leave(part)
   part.tip = false
 end
 
+--- A plain frame shows those of `texts` that do not fit in full while the mouse is over it.
+function L.ShowCut(frame, texts)
+  frame.texts, frame.hints, frame.tip = texts, {}, false
+  frame:EnableMouse(true)
+  local function close(self)
+    if self.tip then GameTooltip:Hide() end
+    self.tip = false
+  end
+  frame:SetScript("OnEnter", showCut)
+  frame:SetScript("OnLeave", close)
+  frame:SetScript("OnHide", close)
+end
+
 -- A clickable part with three facts, each kept apart: `over` (the mouse), `selected` (the page's choice) and `off`
 -- (the game's own disabled state, so a part that looks off is one the game does not click). `paint` draws them.
 local function newClickable(parent, width, height, paint)
@@ -206,6 +277,21 @@ local function newClickable(parent, width, height, paint)
   b:SetScript("OnEnable", function(self) self.off = false; self:Paint() end)
   b:SetScript("OnDisable", function(self) self.off = true; self:Paint() end)
   return b
+end
+
+-- Quiet text is hard to read on a lit fill. Other text keeps its colour, also one the page gave it.
+local function paintQuiet(part)
+  local lit = part.selected or part.over
+  for _, s in ipairs(part.quiet) do s:SetTextColor(unpack(color(lit and "second" or "quiet"))) end
+end
+
+-- One text of a row or card, on one line; the page places it and gives it a width. Cut short, it shows on hover.
+local function addText(part, size, colorName, number)
+  local s = L.Text(part, size, colorName, number)
+  s:SetWordWrap(false)
+  part.texts[#part.texts + 1] = s
+  if colorName == "quiet" then part.quiet[#part.quiet + 1] = s; part:Paint() end
+  return s
 end
 
 local function newCaption(b, size, caption)
@@ -352,11 +438,9 @@ end
 local ROWS = { table = SIZES.tableRow, item = SIZES.itemRow, group = SIZES.groupRow, tall = SIZES.tallRow }
 
 local function paintRow(row)
-  local lit = row.selected or row.over
   paintFill(row.fill, row.selected and "selected" or row.over and "hover" or row.alternate and "alternate" or nil)
   row.mark:SetShown(row.selected)
-  -- Quiet text is hard to read on the two lit fills. Other text keeps its colour, also one the page gave it.
-  for _, s in ipairs(row.quiet) do s:SetTextColor(unpack(color(lit and "second" or "quiet"))) end
+  paintQuiet(row)
 end
 
 --- `kind` is "table", "item", "group" or "tall" (a group with two lines). `alternate` tints every other table row.
@@ -364,16 +448,31 @@ function L.Row(parent, width, kind, alternate)
   local row = newClickable(parent, width, assert(ROWS[kind], "no such row"), paintRow)
   row.alternate, row.quiet = alternate and true or false, {}
   row.mark = newLine(row, "ARTWORK", "on", SIZES.mark, false, "TOPLEFT", "BOTTOMLEFT")
-  --- One text of the row, on one line; the page places it and gives it a width. Cut short, it shows on hover.
-  function row:AddText(size, colorName, number)
-    local s = L.Text(self, size, colorName, number)
-    s:SetWordWrap(false)
-    self.texts[#self.texts + 1] = s
-    if colorName == "quiet" then self.quiet[#self.quiet + 1] = s; self:Paint() end
-    return s
-  end
+  row.AddText = addText
   row:Paint()
   return row
+end
+
+-- A card to click ---------------------------------------------------------------------------------------------
+
+local function paintCard(card)
+  paintFill(card.fill, card.selected and "selected" or card.over and "hover" or "card")
+  local edge = card.selected and "on" or (card.over or card.current) and "heading" or "line"
+  for _, t in ipairs(card.edges) do t:SetColorTexture(unpack(color(edge))) end
+  paintQuiet(card)
+end
+
+--- A card the player can click. card:SetCurrent marks the one to do now with a gold edge, card:SetSelected the one the
+--- page shows. card:AddText is a row's.
+function L.CardButton(parent, width, height)
+  local card = newClickable(parent, width, height, paintCard)
+  card.current, card.quiet, card.edges, card.AddText = false, {}, newEdges(card, "line"), addText
+  function card:SetCurrent(current)
+    self.current = current and true or false
+    self:Paint()
+  end
+  card:Paint()
+  return card
 end
 
 -- Progress bar -----------------------------------------------------------------------------------------------

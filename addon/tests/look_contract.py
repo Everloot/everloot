@@ -2,11 +2,12 @@
 
 The shared look of the Everloot window (addon/modules/look.lua). The colours and sizes below are the approved ones,
 written out a second time on purpose: a value that changes by accident fails here. Then every part in every state:
-button, tab, row, card, text and progress bar. Pages do not use the parts yet, so apart from the combat log icon
+button, tab, row, card, text, progress bar and the marks and lines of a chain. Only the Attunements page
+(attunements_contract.py) is built from the parts, so apart from that page and the combat log icon
 (combat_log_icon_contract.py) the window must be the same with and without the file.
 """
 import window_world
-from window_world import fresh, root
+from window_world import API, fresh, root
 
 COLORS = {
     "page": "15171a", "card": "1f2225", "line": "3a3b35", "alternate": "1b1d20", "hover": "2a2e31",
@@ -20,50 +21,6 @@ SIZES = {
     "button": 24, "quietButton": 20, "tab": 25, "bar": 8, "thinBar": 5,
     "tableRow": 22, "itemRow": 24, "groupRow": 26, "tallRow": 40, "line": 1, "mark": 2,
 }
-
-# On top of the shared stub: what the parts need the game to do. A button the game has disabled gets no click, and
-# hooks are kept by the script they belong to.
-API = """
-local Frame = getmetatable(CreateFrame('Frame'))
-function Frame.HookScript(self, script, f)
-  self.hooks[#self.hooks + 1] = f
-  self.hooked = rawget(self, 'hooked') or {}
-  self.hooked[script] = self.hooked[script] or {}
-  table.insert(self.hooked[script], f)
-end
-function run(self, script, ...)
-  if self.scripts[script] then self.scripts[script](self, ...) end
-  for _, f in ipairs((rawget(self, 'hooked') or {})[script] or {}) do f(self, ...) end
-end
-function Frame.Disable(self) if not rawget(self, 'disabled') then self.disabled = true; run(self, 'OnDisable') end end
-function Frame.Enable(self) if rawget(self, 'disabled') then self.disabled = false; run(self, 'OnEnable') end end
-function Frame.SetEnabled(self, on) if on then self:Enable() else self:Disable() end end
-function Frame.SetMotionScriptsWhileDisabled(self, on) self.motion = on end
-function Frame.Click(self) if not rawget(self, 'disabled') then run(self, 'OnClick', 'LeftButton') end end
-function Frame.SetFont(self, path, size) self.font, self.size = path, size; return true end
-function Frame.SetShadowOffset(self, x, y) self.shadow = { x, y } end
-function Frame.SetColorTexture(self, r, g, b, a) self.color = { r, g, b, a } end
-function Frame.SetWordWrap(self, on) self.wrap = on end
-function Frame.SetHeight(self, h) self.height = h end
-function Frame.SetPoint(self, ...) self.point = { ... }; self.points = rawget(self, 'points') or {}; self.points[(...)] = { ... } end
-function Frame.ClearAllPoints(self) self.points = {} end
-function Frame.SetFontString(self, s) self.fontString = s end
-function Frame.SetText(self, t) self.text = t; if rawget(self, 'fontString') then self.fontString.text = t end end
-function Frame.IsTruncated(self) return #(rawget(self, 'text') or '') * 6 > self:GetWidth() end
-function Frame.GetEffectiveScale() return scale end
-scale = 1
-GameTooltip = { lines = {}, shown = false,
-  SetOwner = function(self, owner) self.owner, self.lines = owner, {} end,
-  AddLine = function(self, t, r, g, b, wrap) assert(wrap, 'a long name wraps in the tooltip'); table.insert(self.lines, t) end,
-  Show = function(self) self.shown = true end, Hide = function(self) self.shown = false end }
-
-function hex(c)
-  if not c then return 'none' end
-  return string.format('%02x%02x%02x', math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5))
-end
-function fillOf(part) return part.fill.shown and hex(part.fill.color) or 'none' end
-function is(got, want, what) if got ~= want then error(what .. ': ' .. tostring(got) .. ', expected ' .. tostring(want), 2) end end
-"""
 
 
 def world():
@@ -300,11 +257,77 @@ f.grip.scripts.OnMouseDown(f.grip, 'RightButton')
 assert(windowScale == 1 and card.edges[1].height == 1, 'the grip refits the lines')
 """)
 
+# A card to click: gold for the one to do now, green for the one the page shows, and the hover of a row.
+lua = world()
+lua.execute("""
+local card = L.CardButton(parent, 330, 38)
+local function edges() return hex(card.edges[1].color) end
+is(fillOf(card) .. ' ' .. edges(), '1f2225 3a3b35', 'at rest')
+card:SetCurrent(true)
+is(fillOf(card) .. ' ' .. edges(), '1f2225 f0c75a', 'the one to do now')
+card:SetSelected(true)
+is(fillOf(card) .. ' ' .. edges(), '2c381b 9cf03a', 'the one the page shows')
+card:SetSelected(false); card:SetCurrent(false)
+local name, zone = card:AddText('label'), card:AddText('label', 'quiet')
+name:SetWidth(40); zone:SetWidth(40)
+name:SetText('A name far too long for its card'); zone:SetText('Zone')
+is(zone.wrap, false, 'one line'); is(hex(zone.color), '949081', 'quiet at rest')
+run(card, 'OnEnter')
+is(fillOf(card) .. ' ' .. edges(), '2a2e31 f0c75a', 'under the mouse')
+is(hex(zone.color), 'c9c3b0', 'quiet text is lit under the mouse')
+is(table.concat(GameTooltip.lines, '|'), 'A name far too long for its card', 'a cut name shows in full')
+run(card, 'OnLeave')
+is(GameTooltip.shown, false, 'and goes'); is(fillOf(card), '1f2225', 'back at rest')
+
+-- The five states of a step differ by shape, not only by colour.
+local mark = L.StepMark(parent)
+local function shape()
+  local shown = {}
+  for name, s in pairs(mark.shapes) do if s.shown then shown[#shown + 1] = name end end
+  return table.concat(shown, ' ')
+end
+is(shape(), '', 'nothing before the page says')
+for state, want in pairs({ complete = 'check', active = 'diamond', next = 'ring', blocked = 'square', unknown = '' }) do
+  mark:SetState(state)
+  is(shape(), want, state)
+end
+assert(not pcall(mark.SetState, mark, 'other'), 'an unknown state is an error')
+is(#mark.shapes.square.edges, 4, 'the square is an outline')
+
+-- Lines between cards: used again by the next drawing, and still seen at a small scale.
+local page = CreateFrame('Frame')
+local lines = L.Connectors(page)
+lines:Begin(); lines:Add(10, -20, 30, false, 'done'); lines:Add(10, -50, 80, true, 'line'); lines:End()
+local down, across = lines.list[1].texture, lines.list[2].texture
+is(down.width .. 'x' .. down.height, '2x30', 'down'); is(across.width .. 'x' .. across.height, '80x2', 'across')
+is(hex(down.color) .. ' ' .. hex(across.color), '7fb530 3a3b35', 'the colours')
+is(down.points.TOPLEFT[2] .. ' ' .. down.points.TOPLEFT[3], '10 -20', 'the place')
+lines:Begin(); lines:Add(0, 0, 60, true, 'line'); lines:End()
+is(#lines.list, 2, 'no new line'); is(down.shown, true, 'the first is used again'); is(across.shown, false, 'the other is hidden')
+is(down.width .. 'x' .. down.height, '60x2', 'and lies across now')
+PixelUtil = { GetNearestPixelSize = function(units) return units * 1.5 end }
+L.Refit()
+is(down.width .. 'x' .. down.height, '60x3', 'a new scale changes the weight, not the length')
+
+local icon = L.Icon(parent, 28)
+is(icon.width .. 'x' .. icon.height, '28x28', 'an icon')
+
+-- A plain frame shows its cut texts too, and only those.
+local head = CreateFrame('Frame')
+local long, short = L.Text(head, 'name'), L.Text(head, 'label')
+long:SetWidth(30); short:SetWidth(300); long:SetText('A long chain name'); short:SetText('Short')
+L.ShowCut(head, { long, short })
+run(head, 'OnEnter')
+is(GameTooltip.shown, true, 'it shows'); is(table.concat(GameTooltip.lines, '|'), 'A long chain name', 'the cut one')
+run(head, 'OnLeave')
+is(GameTooltip.shown, false, 'and goes')
+""")
+
 # The file loads right after the window, before the pages.
 toc = (root / "Everloot.toc").read_text(encoding="utf-8").splitlines()
 assert toc.index("modules\\look.lua") == toc.index("modules\\window.lua") + 1, "look.lua follows window.lua"
 
-# Every page is the same with and without the file: the same widgets with the same colours, sizes, places and words.
+# Every page but Attunements is the same with and without the file: the same widgets with the same colours, sizes, places and words.
 # Only the combat log icon, which the window builds from a part, is left out with everything on it.
 OWNERS = """
 local Frame = getmetatable(CreateFrame('Frame'))
@@ -316,10 +339,15 @@ end
 DUMP = """
 Everloot.Window.Open('home')
 assert(Everloot.Window.frame and Everloot.Window.frame:IsShown(), 'the window opens')
-for _, item in ipairs(Everloot.Window.NAV) do
-  Everloot.Window.Select(item.key)
+local function missing()
   local note = Everloot.Window.frame.note
-  assert(not (note.shown and tostring(note.text):find('did not load', 1, true)), item.key .. ' has its real page')
+  return note.shown and tostring(note.text):find('did not load', 1, true) ~= nil
+end
+for _, item in ipairs(Everloot.Window.NAV) do
+  if item.key ~= 'attunements' then
+    Everloot.Window.Select(item.key)
+    assert(not missing(), item.key .. ' has its real page')
+  end
 end
 assert(Everloot.Window.frame:IsShown(), 'every page builds')
 local out = {}
@@ -341,6 +369,8 @@ for _, f in ipairs(created) do if f ~= icon and rawget(f, 'owner') ~= icon then
   out[#out + 1] = table.concat(keys, ' ')
 end end
 dump = table.concat(out, '\\n')
+Everloot.Window.Select('attunements')
+assert(missing() == (Everloot.Window.Look == nil), 'the Attunements page needs the shared look, and says so without it')
 """
 
 

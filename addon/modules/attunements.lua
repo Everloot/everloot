@@ -140,6 +140,27 @@ function A.Read(chain)
   return readChain(chain, history)
 end
 
+--- The step to do now and its number in the route: the first one in the quest log, else the first that can be picked
+--- up. Nil for a finished chain, and when no step is known to be open.
+function A.Current(state)
+  if state.complete then return nil end
+  for _, status in ipairs({ "active", "next" }) do
+    for i, item in ipairs(state.steps) do
+      if item.status == status then return item, i end
+    end
+  end
+end
+
+--- Whether this character is on its way in a chain: a step done or in the quest log, and the chain not finished.
+function A.InProgress(state)
+  if state.complete then return false end
+  if state.done > 0 then return true end
+  for _, item in ipairs(state.steps) do
+    if item.status == "active" then return true end
+  end
+  return false
+end
+
 function A.OnyxiaReadiness()
   for _, chain in ipairs(E.AttunementData or {}) do
     if chain.id == "onyxia" then
