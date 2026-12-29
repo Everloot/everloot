@@ -28,6 +28,8 @@ export const SEARCH_NAMES_REVISION = "names-3";
 const KEEP_MS = 5 * 60_000;
 /** A missing or unreadable file is asked for again after a minute. */
 const RETRY_MS = 60_000;
+/** The longest a page waits for this file, on another page's read and its own together. */
+const WAIT_MS = 5_000;
 
 /** The file as written: id and name pairs per kind, in id order. */
 export interface SearchNamesFile {
@@ -128,11 +130,11 @@ type Deps = { cloud?: R2Config | null; fetch?: typeof fetch; now?: () => number 
  * keeps the maps already read (and every memo keyed on them). A failed re-read keeps the file for another minute; a
  * missing file or an unknown shape drops it, and the search reads the aggregates instead.
  */
-const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ cloud, fetch: doFetch }, kept) => {
+const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ cloud, fetch: doFetch }, kept, _now, signal) => {
   const retry = { keepMs: RETRY_MS };
   try {
     const etag = kept?.value.file ? kept.value.etag : undefined;
-    const res = await doFetch(await r2(cloud).sign(r2Url(cloud), { method: "GET", headers: { "accept-encoding": "identity", ...(etag ? { "if-none-match": etag } : {}) } }));
+    const res = await doFetch(await r2(cloud).sign(r2Url(cloud), { method: "GET", headers: { "accept-encoding": "identity", ...(etag ? { "if-none-match": etag } : {}) } }), { signal });
     if (res.status === 304 && kept?.value.file) return { value: { ...kept.value, failed: false } };
     if (res.ok) {
       const read = parseSearchNames(await res.text());
@@ -145,7 +147,7 @@ const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ clo
   } catch {
     return kept?.value.file ? { value: { ...kept.value, failed: true }, ...retry } : { value: { file: null }, ...retry };
   }
-}, { ttlMs: KEEP_MS });
+}, { ttlMs: KEEP_MS, wait: { ms: WAIT_MS, late: (last) => (last?.value.file ? { ...last.value, failed: true } : { file: null }) } });
 
 /** The stored names, or null when there is no file, no cloud settings, or it cannot be read. Never throws. */
 export async function loadStoredSearchNames(deps: Deps = {}): Promise<SearchNames | null> {

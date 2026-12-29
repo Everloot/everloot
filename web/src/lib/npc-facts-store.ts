@@ -21,6 +21,8 @@ export const NPC_FACTS_KEY = "snapshots/npc-facts.json";
 export const NPC_FACTS_REVISION = "npc-facts-4";
 const KEEP_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
+/** The longest a page waits for this file, on another page's read and its own together. Without it the aggregates count as unread. */
+const WAIT_MS = 10_000;
 
 export interface NpcFactsFile { version: 1; revision: string; dataAsOf: string | null; npcs: Partial<AgreedNpc>[] }
 export interface StoredNpcFacts { dataAsOf: string | null; npcs: ReadonlyMap<number, AgreedNpc> }
@@ -100,11 +102,11 @@ export async function writeNpcFacts(opts: { added: number; rebuild?: boolean; da
 type Read = { file: StoredNpcFacts | null; etag?: string };
 
 /** The file, kept KEEP_MS per server instance; a re-read sends its ETag. A missing or unreadable file retries after a minute. */
-const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ cloud, fetch: doFetch }, kept) => {
+const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ cloud, fetch: doFetch }, kept, _now, signal) => {
   const retry = { keepMs: RETRY_MS };
   try {
     const etag = kept?.value.file ? kept.value.etag : undefined;
-    const res = await doFetch(await r2(cloud).sign(r2Url(cloud), { method: "GET", headers: { "accept-encoding": "identity", ...(etag ? { "if-none-match": etag } : {}) } }));
+    const res = await doFetch(await r2(cloud).sign(r2Url(cloud), { method: "GET", headers: { "accept-encoding": "identity", ...(etag ? { "if-none-match": etag } : {}) } }), { signal });
     if (res.status === 304 && kept?.value.file) return { value: kept.value };
     if (res.ok) {
       // ASCII text (ascii-json.ts): the names reported in other alphabets would make `res.text()` two bytes a character.
@@ -115,7 +117,7 @@ const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ clo
   } catch {
     return kept?.value.file ? { value: kept.value, ...retry } : { value: { file: null }, ...retry };
   }
-}, { ttlMs: KEEP_MS });
+}, { ttlMs: KEEP_MS, wait: { ms: WAIT_MS, late: (last) => (last?.value ?? { file: null }) } });
 
 /** The stored table, or null when there is no file, no cloud settings, or it cannot be read. Never throws. */
 export async function loadStoredNpcFacts(deps: { cloud?: R2Config | null; fetch?: typeof fetch; now?: () => number } = {}): Promise<StoredNpcFacts | null> {
