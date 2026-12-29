@@ -89,8 +89,8 @@ function PhoneSort<Row>({ columns, sort, sortHref }: { columns: Column<Row>[]; s
 }
 
 /** The Drops tab of an NPC page; with `sortHref` the item, count and rate headers sort the rows the caller sorted. */
-export function NpcLootPanel({ table, title, item, dataAsOf, sort, sortHref, pages }: {
-  table: NpcLootTable; title: string; item: (itemId: number) => ReactNode; dataAsOf: string | null;
+export function NpcLootPanel({ table, title, item, itemFromFiles, dataAsOf, sort, sortHref, pages }: {
+  table: NpcLootTable; title: string; item: (itemId: number) => ReactNode; itemFromFiles?: (itemId: number) => boolean; dataAsOf: string | null;
   sort?: { key: string; direction: SortDirection }; sortHref?: (key: string, direction: SortDirection) => string;
   /** Pages a table longer than LOOT_PER_PAGE rows; without it every row shows. */
   pages?: LootPages;
@@ -113,7 +113,7 @@ export function NpcLootPanel({ table, title, item, dataAsOf, sort, sortHref, pag
   const { shown, strip } = lootRows(table.rows, ["item", "items"], "Drop pages", pages);
   return <>
     {sortHref && <PhoneSort columns={columns} sort={sort} sortHref={sortHref} />}
-    <DataTable dense caption={`What ${title} drops`} columns={columns} rows={shown} rowKey={(r) => String(r.itemId)} sort={sort} sortHref={sortHref} nofollow meta={chanceLine} />
+    <DataTable dense caption={`What ${title} drops`} columns={columns} rows={shown} rowKey={(r) => String(r.itemId)} fromFiles={(r) => Boolean(itemFromFiles?.(r.itemId))} sort={sort} sortHref={sortHref} nofollow meta={chanceLine} />
     {strip}
     <Method dataAsOf={dataAsOf} lead={`Out of ${spanPhrase(table.span)}`} />
   </>;
@@ -130,8 +130,8 @@ export type InstanceLootRow = LootTableRow & { encounterId: number };
  * The Loot tab of an instance page: every boss creature's rated rows in one table, highest drop chance first, each
  * with its boss, paged like the NPC Drops tab. Nothing when no row is rated; the caller says why per boss.
  */
-export function InstanceLootPanel({ rows, title, item, boss, bossName, dataAsOf, pages }: {
-  rows: InstanceLootRow[]; title: string; item: (itemId: number) => ReactNode; boss: (encounterId: number) => ReactNode;
+export function InstanceLootPanel({ rows, title, item, itemFromFiles, boss, bossName, dataAsOf, pages }: {
+  rows: InstanceLootRow[]; title: string; item: (itemId: number) => ReactNode; itemFromFiles?: (itemId: number) => boolean; boss: (encounterId: number) => ReactNode;
   bossName?: string; dataAsOf: string | null; pages?: LootPages;
 }) {
   if (rows.length === 0) return null;
@@ -146,7 +146,7 @@ export function InstanceLootPanel({ rows, title, item, boss, bossName, dataAsOf,
   const { shown, strip } = lootRows([...rows].sort(byChance), ["item", "items"], "Drop pages", pages);
   return <>
     <DataTable dense caption={bossName ? `What ${bossName} drops in ${title}` : `What the bosses of ${title} drop`}
-      columns={columns} rows={shown} rowKey={(r) => `${r.encounterId}-${r.sourceNpcId}-${r.itemId}`} nofollow
+      columns={columns} rows={shown} rowKey={(r) => `${r.encounterId}-${r.sourceNpcId}-${r.itemId}`} fromFiles={(r) => Boolean(itemFromFiles?.(r.itemId))} nofollow
       meta={r => <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1 pt-1">
         {!bossName && boss(r.encounterId)}
         <span>{chanceLine(r)}</span>

@@ -8,7 +8,8 @@ import { trailFor } from "@/lib/breadcrumbs";
 import { shownItemName } from "@/lib/items";
 import { loadShownNames } from "@/lib/shown-item-names";
 import { formatCopper } from "@kb/market";
-import { SavedPricesNote, blizzardTime } from "./[id]/blizzard-auctions";
+import { SavedPricesNote } from "./[id]/blizzard-auctions";
+import { utcStamp } from "@/lib/time";
 
 // Same ad-free document boundary and shared-cache exclusion as the item page.
 export const dynamic = "force-dynamic";
@@ -74,7 +75,7 @@ export default async function BlizzardAuctionBrowse({ searchParams }: { searchPa
     {names.degraded && <p className="mb-3 text-meta text-fg-2">Some item names could not be read. Name search may be incomplete; unnamed items show their IDs.</p>}
     {!read.ok ? <p role="status">{read.reason === "unavailable" ? "Blizzard auction house data is not available yet." : "Blizzard auction house data could not be read. Try again in a few minutes."}</p> : <>
       <SavedPricesNote savedAt={read.savedAt} />
-      <p className="mb-3 text-meta text-fg-2">{region.toUpperCase()} · {houseLabel(house, "")}{asOf.map(([kind, at]) => <span key={kind}> · {kind === "items" ? "Items" : "Commodities"} as of <time dateTime={at}>{blizzardTime(at)}</time></span>)}</p>
+      <p className="mb-3 text-meta text-fg-2">{region.toUpperCase()} · {houseLabel(house, "")}{asOf.map(([kind, at]) => <span key={kind}> · {kind === "items" ? "Items" : "Commodities"} as of <time dateTime={at}>{utcStamp(at)}</time></span>)}</p>
       {unquoted.length > 0 && <p className="mb-3 text-meta text-fg-2">{unquoted.length} selected {unquoted.length === 1 ? "item has" : "items have"} no quote in this market.</p>}
       <DataTable caption="Blizzard auction house items" columns={columns} rows={rows.slice((page - 1) * PER_PAGE, page * PER_PAGE)} rowKey={(r) => `${r.itemId}:${r.kind}`} meta={phoneFacts(columns)}
         empty={<p>{q ? "No items match this name." : "No current Blizzard auction house data for this house yet."}</p>} />

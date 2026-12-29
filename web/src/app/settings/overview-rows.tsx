@@ -4,10 +4,11 @@ import { Facts, type Fact } from "@/components/ui";
 import type { AccountOverview } from "@/lib/account-overview";
 import { KEYS_PER_ACCOUNT } from "@/lib/api-keys";
 import { PROVIDER_NAMES } from "@/lib/auth/social";
+import { utcDay } from "@/lib/time";
 
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const count = (n: number) => n.toLocaleString("en-US");
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+const day = (iso: string) => utcDay(iso) ?? iso;
 
 /**
  * Account facts below the profile controls. The name and sign-in methods are available even when the overview read fails.

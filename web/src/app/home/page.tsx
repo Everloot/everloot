@@ -112,7 +112,7 @@ function LinkedHero({ hero, isMain, gold, icon }: {
         {(hero.itemLevel !== null || hasGold) && (
           <div className="shrink-0 space-y-1 border-t border-line pt-3 sm:max-w-[55%] sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
             <dl className="flex flex-wrap gap-x-4 gap-y-2">
-              {hero.itemLevel !== null && <div><dt className="text-meta text-muted">Item level</dt><dd className="font-mono text-lg text-fg">{hero.itemLevel}</dd></div>}
+              {hero.itemLevel !== null && <div><dt className="text-meta text-muted">Item level</dt><dd className="tabular-nums text-lg text-fg">{hero.itemLevel}</dd></div>}
               {acquired !== undefined && <div><dt className="text-meta text-muted">Total gold acquired</dt><dd className="text-lg text-fg"><Coins copper={acquired} /></dd></div>}
               {most !== undefined && <div><dt className="text-meta text-muted">Most gold ever owned</dt><dd className="text-lg text-fg"><Coins copper={most} /></dd></div>}
             </dl>
@@ -331,7 +331,7 @@ export default async function SignedInHome({ searchParams }: { searchParams?: Pr
             <ol className="divide-y divide-line">
               {latest.map((e) => (
                 <li key={e.id} className="py-2">
-                  <p className="text-meta text-muted">{TYPE_LABEL[e.type]} · <time dateTime={e.at}>{e.at.slice(0, 10)}</time></p>
+                  <p className="text-meta text-muted">{TYPE_LABEL[e.type]} · <time dateTime={e.at}>{utcDay(e.at)}</time></p>
                   {postPath(e)
                     ? <Link href={postPath(e)!} className="text-cell text-blue-post [overflow-wrap:anywhere] hover:underline underline-offset-4">{e.title}</Link>
                     : <Link href="/changes" className="text-cell text-fg [overflow-wrap:anywhere] hover:text-accent">{e.title}</Link>}

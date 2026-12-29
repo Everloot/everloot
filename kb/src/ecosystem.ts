@@ -237,8 +237,11 @@ export function starGain(history: readonly StarPoint[] | undefined, current: num
   return base ? { change: current - base.stars, since: base.at } : null;
 }
 
-/** The one label for a star change on the addon pages: "+21 since 2026-10-28". */
-export const starGainLabel = (gain: StarGain) => `${gain.change > 0 ? "+" : ""}${gain.change} since ${gain.since.slice(0, 10)}`;
+/** "Dec 18, 2026": a day as the boards show it, in UTC, the same form as the site's other dates. */
+const boardDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+
+/** The one label for a star change on the addon pages: "+21 since Oct 28, 2026". */
+export const starGainLabel = (gain: StarGain) => `${gain.change > 0 ? "+" : ""}${gain.change} since ${boardDay(gain.since)}`;
 
 const ageDays = (iso: string | null, now: Date) => (iso ? (now.getTime() - Date.parse(iso)) / DAY : null);
 
@@ -461,7 +464,7 @@ export function buildBoards(view: EcosystemView, now: Date): Board[] {
     {
       id: "release", title: "Freshest release",
       rule: "Newest GitHub release by date.",
-      rows: rank(live.filter((v) => v.metrics!.release), (v) => time(v.metrics!.release!.date), (v) => `${v.metrics!.release!.tag}, ${dayOf(v.metrics!.release!.date)}`),
+      rows: rank(live.filter((v) => v.metrics!.release), (v) => time(v.metrics!.release!.date), (v) => `${v.metrics!.release!.tag}, ${boardDay(v.metrics!.release!.date)}`),
     },
     {
       id: "maintained", title: "Best maintained",

@@ -5,13 +5,14 @@ import { useState } from "react";
 import {
   SCREENSHOT_MODERATION_ROUTE, screenshotEntityHref, screenshotFileHref, screenshotReviewHref, type QueuedScreenshot, type ScreenshotModerationAction,
 } from "@/lib/screenshots-shared";
+import { utcStamp } from "@/lib/time";
 
 const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const QUIET = "btn min-h-11 px-4 text-sm";
 const TYPE_LABEL: Record<QueuedScreenshot["entityType"], string> = { item: "Item", quest: "Quest", npc: "NPC", spell: "Spell", zone: "Zone", instance: "Instance", boss: "Boss" };
 const DONE: Record<"approved" | "rejected", string> = { approved: "Approved. It shows on its page within a few minutes.", rejected: "Rejected. Its file is removed." };
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
+const when = (iso: string) => utcStamp(iso) ?? iso;
 const kb = (bytes: number) => `${Math.round(bytes / 1024).toLocaleString("en-US")} KB`;
 
 type Row = Omit<QueuedScreenshot, "status"> & { status: QueuedScreenshot["status"] | "rejected" };

@@ -261,7 +261,7 @@ function PlanItem({ plan, icons, note, onEdit, onCopy, onDelete, onCopied }: {
         <span className="text-meta text-muted"><ClassName slug={plan.classSlug} />{madeOn(plan.code) && ` · game build ${madeOn(plan.code)}`} · updated {day(plan.updatedAt)}</span>
       </div>
       {/* The plan stays as it was saved: opening it shows the calculator's report, and nothing here re-stamps it. */}
-      {note && <p className="text-sm text-fg-2">{note} <a href={openPath(plan)} className="underline decoration-edge underline-offset-4 hover:text-accent">Open in the current calculator</a></p>}
+      {note && <p className="text-sm text-fg-2">{note} <a href={openPath(plan)} className="underline decoration-edge underline-offset-4 hover:decoration-fg">Open in the current calculator</a></p>}
       <p className="text-sm text-fg-2">{setsLine([plan.code, plan.code2], [plan.order, plan.order2])}</p>
       {plan.notes && <p className="whitespace-pre-line text-sm text-fg-2 [overflow-wrap:anywhere]">{plan.notes}</p>}
       <div className="flex flex-wrap items-center gap-x-1">

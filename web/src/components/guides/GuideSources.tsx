@@ -1,5 +1,6 @@
 import { SectionHeading } from "@/components/ui";
 import type { GuideFrontMatter } from "@kb/guides/guide";
+import { utcDay } from "@/lib/time";
 
 // A guide's sources: the Blizzard posts it cites, each linked where the claim it supports is made and listed with the
 // day it was last checked. A guide that cites none says what it rests on instead, rather than leaving the list empty.
@@ -20,7 +21,7 @@ export default function GuideSources({ sources }: { sources: GuideFrontMatter["s
           {sources.map((s) => (
             <li key={s.url}>
               <a href={s.url} rel="noopener" className={LINK}>{s.title}</a>{" "}
-              <span className="text-meta text-muted">· checked on <time dateTime={s.checkedOn}>{s.checkedOn}</time></span>
+              <span className="text-meta text-muted">· checked on <time dateTime={s.checkedOn}>{utcDay(s.checkedOn)}</time></span>
             </li>
           ))}
         </ul>

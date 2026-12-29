@@ -103,7 +103,7 @@ test("Profile: the overview, the profile form and the status, with the handle in
   const profile = section(await render(), "profile");
   expect(profile).toContain("BattleTag</dt><dd");
   expect(profile).toContain("Thrall#1234");
-  expect(profile).toContain("October 3, 2026");
+  expect(profile).toContain("Oct 3, 2026");
   expect(profile).toMatch(/Characters<\/dt><dd[^>]*>2<\/dd>/);
   expect(profile).toMatch(/Saved builds<\/dt><dd[^>]*><a href="\/me"[^>]*>3<\/a>/);
   expect(profile).toMatch(/API keys<\/dt><dd[^>]*><a href="#keys"[^>]*>2 of 5<\/a>/);

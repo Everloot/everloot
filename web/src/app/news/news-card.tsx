@@ -1,6 +1,6 @@
 import Link from "@/components/Link";
-import { longDate } from "@/data/wow-forever";
 import { newsHref, sourceNames, tagLabel, type NewsPost } from "@/lib/news";
+import { utcDay } from "@/lib/time";
 
 /**
  * The /news cards: a 16:9 thumbnail (the post's hero `thumb`, else its `src`, else a branded placeholder),
@@ -51,7 +51,7 @@ function Meta({ post }: { post: CardPost }) {
           {chip}{unconfirmed && <span className="sr-only">, unconfirmed</span>}
         </span>
       )}
-      <time dateTime={post.published}>{longDate(post.published)}</time>
+      <time dateTime={post.published}>{utcDay(post.published)}</time>
       <span aria-hidden>·</span>
       <span>{post.author}</span>
     </div>

@@ -122,8 +122,8 @@ test("the addon and every desktop build are offered with version, date, size and
   expect(html).toContain('href="https://www.curseforge.com/wow/addons/everloot"');
   expect(text).toContain("CurseForge website");
   expect(text).toContain("Opens the CurseForge page. Press Install there to add it in the app.");
-  expect(text).toContain(`Version ${addon.version}, released 2026-10-18`);
-  expect(text).toContain("Version 0.1.0, released 2026-10-19");
+  expect(text).toContain(`Version ${addon.version}, released Oct 18, 2026`);
+  expect(text).toContain("Version 0.1.0, released Oct 19, 2026");
   for (const [label, size] of [["Windows installer", "108 MB"], ["Windows portable", "108 MB"], ["macOS disk image", "125 MB"], ["Linux AppImage", "122 MB"]]) {
     expect(text).toContain(`${label} (${size})`);
   }

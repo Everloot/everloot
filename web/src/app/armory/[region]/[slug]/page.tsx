@@ -207,7 +207,7 @@ export default async function ArmoryCharacterPage(props: { params: Promise<Param
 
         {(associated || addonSeenLately) && <div data-character-links className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           {associated && <Link href={associated.path} className={`inline-flex min-h-11 items-center ${link}`}>{associated.sharesData ? "Shares addon data" : "Linked character"}</Link>}
-          {addonSeenLately && <span className="text-meta text-muted">Seen in addon uploads <span className="font-mono tabular-nums">{c.addonSeen}</span></span>}
+          {addonSeenLately && <span className="text-meta text-muted">Seen in addon uploads <span className="tabular-nums">{c.addonSeen}</span></span>}
         </div>}
 
         {seen && <AddonSighting seen={seen} />}

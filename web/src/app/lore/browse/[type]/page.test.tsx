@@ -121,3 +121,11 @@ test("an unavailable release renders the unavailable copy and is not indexed", a
   const { generateMetadata } = await page(missing);
   expect((await generateMetadata(props("npcs"))).robots).toMatchObject({ index: false });
 });
+
+test("the list has a name search that stays inside its type", async () => {
+  const out = await html("npcs");
+  expect(out).toMatch(/<form role="search"[^>]*action="\/search"/);
+  expect(out).toContain("Search NPCs and characters");
+  expect(out).toContain('name="in" value="lore"');
+  expect(out).toContain('name="type" value="npc"');
+});

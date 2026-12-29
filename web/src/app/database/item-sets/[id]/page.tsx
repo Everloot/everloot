@@ -127,6 +127,7 @@ export default async function ItemSetPage(props: Props) {
             meta={({ item }) => [categoryOf(CLIENT_TAXONOMY, item)?.slot?.name, sourceLabels(item), `ID ${item}`].filter(Boolean).join(" · ")}
             rows={pieces.map((item) => ({ item }))}
             rowKey={({ item }) => String(item)}
+            fromFiles={({ item }) => pieceName(item)?.source === "files"}
           />
           {!sourced && pieces.length > 0 && <p data-no-sources className="py-2 text-meta text-fg-2">No source is confirmed yet for any of these pieces.</p>}
           {leftovers > 0 && <p className="py-2 text-meta text-fg-2">{`${plural(leftovers, "piece")} the game files mark as a development item ${leftovers === 1 ? "is" : "are"} left out.`}</p>}
@@ -148,6 +149,7 @@ export default async function ItemSetPage(props: Props) {
           meta={({ count }) => `${count} pieces`}
           rows={set.bonuses.map(([count, spell]) => ({ count, spell }))}
           rowKey={({ count, spell }) => `${count}-${spell}`}
+          fromFiles={({ spell }) => Boolean(spellName(spell))}
         />
       ) : <EmptyTab message="The game files list no bonus for this set." players={false} action={null} />,
     },
