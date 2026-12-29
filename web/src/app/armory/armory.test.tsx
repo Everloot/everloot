@@ -778,7 +778,7 @@ test("the forms keep their fields, confirm, and say what went wrong", async () =
   const hide = await html(pages.hide({ region: "us", name: "Velkara", surname: "Duskmantle" }));
   expect(hide).toContain('action="/armory/hide/send"');
   expect(hide).toContain('value="Velkara"');
-  expect(hide).toContain("not read it from Blizzard again");
+  expect(hide).toContain("Once we confirm your hide, new visits to the armory leave your character out. We delete its stored data right away. If some of it is in use at that moment, we try again during our hourly cleanup. Everloot does not read it from Blizzard again.");
   expect(hide).toContain('pattern="[\\p{L}\\p{M}]{2,24}"');
   expect(await html(pages.hide({ done: "1" }))).toContain("Done. That character is hidden");
   expect(await html(pages.hide({ error: "storage" }))).toContain("We could not save that");

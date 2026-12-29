@@ -223,6 +223,25 @@ test("the boss pulls item shows once the site collects them, and says what the d
   }
 });
 
+test("the armory item shows once the armory is on, dates the page, and says what a hide does as the data policy does", () => {
+  expect(html).not.toContain('id="armory"');
+  vi.stubEnv("EVERLOOT_ARMORY", "1");
+  try {
+    const on = renderToStaticMarkup(<PrivacyPage />).replace(/&#x27;|&apos;/g, "'");
+    const said = on.slice(on.indexOf('id="armory"')).replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+    expect(on).toContain('href="/armory/hide"');
+    expect(said).toContain(
+      "Anyone can hide a character, without an account, on the armory hide form. Once we confirm the hide, new visits to the armory leave the character out. We delete its stored data right away. If some of it is in use at that moment, we try again during our hourly cleanup. We do not read it again.",
+    );
+    expect(on.replace(/<[^>]+>/g, "")).toContain("Last updated: Dec 29, 2026");
+    expect(policy).toContain(
+      "Once the hide is confirmed, new visits to the armory leave the character out. Its character row, roster memberships and queued character requests are deleted right away. If some of them are in use at that moment, deletion is tried again during the hourly cleanup.",
+    );
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 test("the policy says the site shows no ads and names no ad network", () => {
   expect(text).toContain("Everloot shows no ads and loads no advertising script");
   expect(text).toContain("There are no advertising cookies.");

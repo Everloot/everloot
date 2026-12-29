@@ -756,7 +756,7 @@ export async function cachedResponse(
   if (armory) {
     // Each Armory page carries a freshness token in its key. A character page: its stored checked_at, so a crawl that
     // saves the character starts a new key. A guild page: the site's hide revision, so the next request after any hide
-    // renders without the hidden character ("as soon as you send it", app/armory/hide). No visible character, no
+    // renders without the hidden character ("new visits to the armory leave your character out", app/armory/hide). No visible character, no
     // revision row, a failed read or a timeout renders as before and is never stored, so a stale roster, a "not found"
     // or an "unavailable" page is never kept.
     const token = armory.kind === "character"

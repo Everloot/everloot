@@ -46,7 +46,8 @@ export default function PrivacyPage() {
   // Linked characters, public character pages, the guild item's character page and private sync: 6 November.
   // The census paragraph gained nameplates on 9 November, which dates the page.
   // Private sync narrowed to raids and titles, and Blizzard's data on character pages: 17 November.
-  const updated = combatHistory ? "2026-12-08" : "2026-11-18";
+  // What a hide on the armory does, and when: 29 December.
+  const updated = armory ? "2026-12-29" : combatHistory ? "2026-12-08" : "2026-11-18";
   return (
     <article>
       <Container width="reading">
@@ -344,8 +345,9 @@ export default function PrivacyPage() {
                 20 days, deleted when Blizzard no longer knows the character or guild, and never kept more than{" "}
                 {ARMORY_KEPT_DAYS} days after its last read. It is shown only on our armory pages: it is not in the public
                 records, the API or any export. The players it names have not been asked. Anyone can hide a character,
-                without an account, on the <Link href="/armory/hide">armory hide form</Link>: it is deleted at once and not
-                read again.
+                without an account, on the <Link href="/armory/hide">armory hide form</Link>. Once we confirm the
+                hide, new visits to the armory leave the character out. We delete its stored data right away. If some of it
+                is in use at that moment, we try again during our hourly cleanup. We do not read it again.
               </li>}
               {pulls && <li id="boss-pulls">
                 <strong>Boss pulls (on for uploaders, private):</strong> after each boss pull in a dungeon or raid,

@@ -4,6 +4,10 @@
 -- cleanup reports it as not there. Run this before the undo of 20261229120000.
 begin;
 
+-- The lock armory_hide takes first, held until the commit: no hide can leave rows after the check below. A hide that
+-- waits here goes on afterwards and fails if a row is in use, because it finds armory_purge_hidden gone.
+select pg_advisory_xact_lock(71409120000);
+
 -- Take the leftover rows first, because nothing else removes them once the function is gone. Stop if one is in use.
 do $$ begin
   if to_regprocedure('public.armory_purge_hidden()') is not null then perform public.armory_purge_hidden(); end if;
