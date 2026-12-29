@@ -72,3 +72,16 @@ test("pages that joined a read of the instance facts that then fails still answe
   fail(new Error("the connection was lost"));
   expect(await Promise.all(pages)).toEqual([null, null]);
 });
+
+// The second page's read starts at 2.5 s, half of the wait.
+test.each([["before", 3_000, 200], ["after", 2_600, 1_000]])("a slow read of the instance facts is kept when its replacement gets an error %s it answers", async (_, slowAfter, errorAfter) => {
+  const later = (ms: number, response: () => Response) => new Promise<Response>((r) => { setTimeout(() => r(response()), ms); });
+  const fetch = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
+  fetch.mockImplementationOnce(() => later(slowAfter, () => new Response(JSON.stringify(facts))));
+  fetch.mockImplementationOnce(() => later(errorAfter, () => new Response(null, { status: 503 })));
+  void loadStoredInstanceFacts({ cloud, fetch });
+  void loadStoredInstanceFacts({ cloud, fetch });
+  await vi.advanceTimersByTimeAsync(LONGEST_WAIT_MS);
+  expect(await loadStoredInstanceFacts({ cloud, fetch })).toEqual({ dataAsOf: facts.dataAsOf, instances });
+  expect(fetch).toHaveBeenCalledTimes(2);
+});

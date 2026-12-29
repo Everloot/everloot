@@ -189,3 +189,65 @@ test("with a bounded wait, a failed or stopped read never replaces a fresh value
     expect(k.last()).toBeNull();
   } finally { vi.useRealTimers(); }
 });
+
+/** A read past half its wait and the one that replaced it, both still open. */
+const replaced = async () => {
+  const { k, reads } = waiting();
+  const first = k.get(undefined, 0);
+  const second = k.get(undefined, 1);
+  await vi.advanceTimersByTimeAsync(2_500);
+  expect(reads).toHaveLength(2);
+  const settle = async (i: number, fresh: { value: string; keepMs?: number }) => { reads[i].answer(fresh); await vi.advanceTimersByTimeAsync(0); };
+  return { k, reads, first, second, settle };
+};
+const failed = { value: "failed", keepMs: 60_000 };
+
+test.each([
+  ["the replacement fails first", [1, 0]],
+  ["the replacement fails last", [0, 1]],
+])("with a bounded wait, a replaced read that succeeds is kept when its replacement fails: %s", async (_, order) => {
+  vi.useFakeTimers();
+  try {
+    const { k, reads, first, settle } = await replaced();
+    for (const i of order) await settle(i, i === 0 ? { value: "file" } : failed);
+    expect(await first).toBe("file");
+    expect(await k.get(undefined, 2)).toBe("file");
+    expect(await k.get(undefined, 299_999)).toBe("file");
+    expect(reads).toHaveLength(2);
+  } finally { vi.useRealTimers(); }
+});
+
+test("with a bounded wait, a failed read is kept for its retry time when the other one fails too", async () => {
+  vi.useFakeTimers();
+  try {
+    const { k, reads, settle } = await replaced();
+    await settle(1, failed);
+    await settle(0, { value: "failed too", keepMs: 60_000 });
+    expect(await k.get(undefined, 59_999)).toBe("failed");
+    expect(reads).toHaveLength(2);
+    void k.get(undefined, 60_001);
+    expect(reads).toHaveLength(3);
+  } finally { vi.useRealTimers(); }
+});
+
+test("with a bounded wait, an older read never replaces a newer success or a set, whatever failed in between", async () => {
+  vi.useFakeTimers();
+  try {
+    const later = await replaced();
+    await later.settle(1, failed);
+    void later.k.get(undefined, 60_001);
+    expect(later.reads).toHaveLength(3);
+    await later.settle(2, { value: "newer" });
+    await later.settle(0, { value: "older" });
+    expect(later.k.last()?.value).toBe("newer");
+
+    // A set counts as a set however short it is kept.
+    for (const keepMs of [undefined, 1_000]) {
+      const { k, settle } = await replaced();
+      await settle(1, failed);
+      k.set({ value: "written", keepMs }, 2);
+      await settle(0, { value: "older" });
+      expect(k.last()?.value).toBe("written");
+    }
+  } finally { vi.useRealTimers(); }
+});

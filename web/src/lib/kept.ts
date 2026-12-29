@@ -16,8 +16,9 @@ import { readShared, type SharedReads } from "./shared-read";
  * - `staleWhileRefresh` (default off) answers with the expired value at once and reads again in the background.
  *
  * A `load` that throws keeps nothing and rethrows; the last entry stays for the next `load` to see. A read that
- * finishes after a later-started read or a `set` has kept its value returns its own value but keeps nothing. The stores
- * that must never throw catch inside their `load`.
+ * finishes after a later-started read or a `set` has kept its value returns its own value but keeps nothing; with
+ * `wait`, a later read that failed (kept for less than `ttlMs`) does not count. The stores that must never throw catch
+ * inside their `load`.
  */
 
 export interface Kept<T> {
@@ -117,7 +118,8 @@ export function keep<T, A = void>(load: (arg: A, last: Kept<T> | null, now: numb
       const spare = stop.signal.aborted || (keepMs < opts.ttlMs && kept !== null && now < kept.until);
       if (no > keptNo && !spare) {
         kept = { value: fresh.value, at: now, until: now + keepMs };
-        keptNo = no;
+        // A failed read does not take its number, so a read it replaced that still succeeds is kept over it.
+        if (keepMs >= opts.ttlMs) keptNo = no;
       }
       return fresh.value;
     } finally {
