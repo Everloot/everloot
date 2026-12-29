@@ -72,6 +72,7 @@ local function fitLines(part)
     local size = thickness(part, line.units)
     if line.across then line.texture:SetHeight(size) else line.texture:SetWidth(size) end
   end
+  if part.afterFit then part:afterFit() end
 end
 
 --- Call when the scale of the window changes while it is open. A part also does this whenever it shows.
@@ -84,7 +85,7 @@ local function newLine(part, layer, name, units, across, from, to)
   if from then t:SetPoint(from); t:SetPoint(to) end
   t:SetColorTexture(unpack(color(name)))
   if not parts[part] then
-    part.lines, parts[part] = {}, true
+    part.lines, part.afterFit, parts[part] = {}, false, true
     part:HookScript("OnShow", fitLines)
   end
   part.lines[#part.lines + 1] = { texture = t, units = units, across = across }
@@ -294,7 +295,7 @@ local function layBar(bar)
   bar.tick:SetShown(rested)
   if not rested then return end
   bar.rested:SetWidth(width * bar.restedShare)
-  local x = math.min(width * bar.restedShare, width - SIZES.line)
+  local x = math.min(width * bar.restedShare, width - bar.tick:GetWidth())
   bar.tick:ClearAllPoints()
   bar.tick:SetPoint("TOPLEFT", x, 2)
   bar.tick:SetPoint("BOTTOMLEFT", x, -2)
@@ -325,6 +326,7 @@ function L.Bar(parent, width, thin)
     layBar(self)
   end
   bar:SetScript("OnSizeChanged", layBar)
+  bar.afterFit = layBar -- the tick can be wider at a new scale, and must still end on the bar
   layBar(bar)
   return bar
 end

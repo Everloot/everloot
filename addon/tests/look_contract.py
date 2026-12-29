@@ -270,11 +270,35 @@ is(card.edges[1].height, 1, 'normal size'); is(card.edges[3].width, 1, 'normal s
 scale = 0.4
 run(card, 'OnShow'); is(card.edges[1].height, 2.5, 'one pixel at 0.4'); is(card.edges[3].width, 2.5, 'one pixel at 0.4')
 L.Refit(); is(row.mark.width, 5, 'two pixels at 0.4')
+scale = 1
+local full = L.Bar(parent, 200); full:SetProgress(90, 100, 50)
+is(full.tick.points.TOPLEFT[2] + full.tick.width, 200, 'the tick ends on the bar')
+scale = 0.75; L.Refit()
+assert(full.tick.width > 1, 'the tick is wider at a small scale')
+is(full.tick.points.TOPLEFT[2] + full.tick.width, 200, 'the wider tick still ends on the bar')
 PixelUtil = nil; L.Refit(); is(row.mark.width, 2, 'without the helper a line keeps its units')
 scale = 1
 """)
-window_source = (root / "modules" / "window.lua").read_text(encoding="utf-8")
-assert window_source.count("U.Look.Refit()") == 1, "the window's own grip refits the lines"
+
+# Both ways the open window changes its scale refit a part that stays visible: opening it again, and its grip.
+lua = fresh(api=API)
+lua.execute("""
+local U = Everloot.Window
+PixelUtil = { GetNearestPixelSize = function(units, s, least) return math.max(math.floor(units * s + 0.5), least) / s end }
+assert(U.Open('home'))
+local f = U.frame
+local windowScale = 1
+f.SetScale = function(_, s) windowScale = s end
+f.GetScale = function() return windowScale end
+local card = U.Look.Card(f, 200, 80)
+card.GetEffectiveScale = function() return windowScale end
+EverlootDB.windowScale = 0.75
+assert(U.Open('home'))
+assert(windowScale == 0.75, 'the window opens again at its smaller scale')
+assert(math.abs(card.edges[1].height - 1 / 0.75) < 1e-9, 'opening again refits the lines')
+f.grip.scripts.OnMouseDown(f.grip, 'RightButton')
+assert(windowScale == 1 and card.edges[1].height == 1, 'the grip refits the lines')
+""")
 
 # The file loads right after the window, before the pages.
 toc = (root / "Everloot.toc").read_text(encoding="utf-8").splitlines()
@@ -285,7 +309,11 @@ DUMP = """
 local first = #created
 Everloot.Window.Open('home')
 assert(Everloot.Window.frame and Everloot.Window.frame:IsShown(), 'the window opens')
-for _, item in ipairs(Everloot.Window.NAV) do Everloot.Window.Select(item.key) end
+for _, item in ipairs(Everloot.Window.NAV) do
+  Everloot.Window.Select(item.key)
+  local note = Everloot.Window.frame.note
+  assert(not (note.shown and tostring(note.text):find('did not load', 1, true)), item.key .. ' has its real page')
+end
 assert(Everloot.Window.frame:IsShown(), 'every page builds')
 local out = {}
 local function show(v)
@@ -309,11 +337,12 @@ dump = table.concat(out, '\\n')
 
 
 def pages():
-    lua = fresh(api=API)
+    lua = fresh("{ installId = 'abcd-1234' }", api=API, extra=("modules/attunement_data.lua", "modules/attunements.lua"))
     lua.execute(DUMP)
     return lua.eval("dump"), lua.eval("Everloot.Window.Look ~= nil")
 
 
+window_world.AFTER.append("modules/view_attunements.lua")
 with_look, loaded = pages()
 window_world.AFTER.remove("modules/look.lua")
 without_look, still = pages()

@@ -1079,6 +1079,7 @@ function U.Open(key)
     return false
   end
   pcall(U.frame.SetScale, U.frame, scaleFor(EverlootDB and EverlootDB.windowScale))
+  if U.Look then U.Look.Refit() end
   pcall(restorePosition, U.frame)
   U.frame:Show()
   local shown, why = pcall(U.Select, key or U.view or "home")
