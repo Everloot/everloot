@@ -87,11 +87,17 @@ function D.IsRecording()
   return session ~= nil and session.owns == true and read(LoggingCombat) == true
 end
 
+--- Where the run stands: "Recording", "Pausing", "Paused" or "Stopping"; "Dungeon" in a five-player dungeon with no
+--- run open; nil anywhere else. It only reads.
+function D.Phase()
+  if not session then return dungeon() and "Dungeon" or nil end
+  return session.stopAt and "Stopping" or session.leftAt and (session.owns and "Pausing" or "Paused") or "Recording"
+end
+
 function D.Status()
   if not session then return end
   local seconds = (read(GetServerTime) or session.startedAt) - session.startedAt
-  local state = session.stopAt and "Stopping" or session.leftAt and (session.owns and "Pausing" or "Paused") or "Recording"
-  return string.format("%s · %s · %d:%02d", state, session.name, math.floor(math.max(0, seconds) / 60), math.max(0, seconds) % 60)
+  return string.format("%s · %s · %d:%02d", D.Phase(), session.name, math.floor(math.max(0, seconds) / 60), math.max(0, seconds) % 60)
 end
 
 function D.Action()

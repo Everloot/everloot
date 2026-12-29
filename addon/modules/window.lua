@@ -4,13 +4,16 @@
 -- time it opens (minimap button or /everloot window), never at
 -- load, and it registers no events: recording runs whether this window exists, works or is turned off.
 -- Every build and refresh runs inside pcall; an error closes this window for the session, not the addon.
--- The window reads and displays game state. The combat log button toggles the game's own file writer on click.
+-- The window reads and displays game state. The combat log icon toggles the game's own file writer on click.
 
 local E = Everloot
 local U = { view = "home" }
 E.Window = U
 
 U.CREST = "Interface\\AddOns\\Everloot\\media\\crest"
+-- For look.lua: its marks, and the game's plain white square.
+U.MARKS = "Interface\\AddOns\\Everloot\\media\\marks"
+U.FLAT = "Interface\\Buttons\\WHITE8X8"
 
 -- The client's own fonts, so ruRU and CJK clients draw their letters; the Latin files are the fallback.
 local FRIZ = (type(STANDARD_TEXT_FONT) == "string" and STANDARD_TEXT_FONT) or "Fonts\\FRIZQT__.TTF"
@@ -576,10 +579,50 @@ local function restorePosition(f)
   f:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
 end
 
-local function refreshCombatLog(button)
+-- What the combat log icon shows: its state, the state in words and what a click will do. The words follow what the
+-- click does below and in dungeon_recording.lua.
+local function combatLogLook(active)
+  local D = E.DungeonRecording
+  local phase = D and D.Phase()
+  local inDungeon = phase == "Dungeon"
+  local run = phase ~= nil and not inDungeon
+  local advanced = readable(C_CVar and C_CVar.GetCVarBool, "advancedCombatLogging")
+  -- A dungeon run needs a clear yes from the game; a log started by hand is only held back by a clear no.
+  local basic = advanced == false or (phase ~= nil and advanced ~= true)
+  local state, title, click = "off", "off", nil
+  if type(active) ~= "boolean" then
+    title = "status unknown"
+    click = run and "A click ends the dungeon run as soon as the game answers."
+      or "The game does not say if it is on, so a click cannot start or stop it. Type /combatlog in chat instead."
+  elseif active then
+    state, title = "on", "on"
+    click = run and "Click to stop the dungeon run and the log."
+      or inDungeon and "It was not started as a dungeon run, so a click will not stop it. Stop it where it was started, or type /combatlog in chat."
+      or "Click to stop it."
+  elseif phase == "Paused" then
+    state, title = "paused", "paused"
+    click = "The run goes on by itself if you return to the dungeon within 2 minutes of leaving. Click to end it now."
+  elseif run then
+    click = "Click to end the dungeon run."
+  elseif inDungeon then
+    state, title = "ready", "ready"
+    click = basic and "A click cannot start the dungeon run yet." or "Click to record this dungeon run."
+  else
+    click = basic and "A click cannot start it yet." or "Click to start it. The game writes a file on this computer."
+  end
+  local hints = { { "Combat log: " .. title, "heading" } }
+  if run then hints[#hints + 1] = { D.Status(), "second" } end
+  hints[#hints + 1] = { click }
+  if basic then
+    hints[#hints + 1] = { (advanced == false and "Advanced Combat Logging is off." or "The game does not say if Advanced Combat Logging is on.")
+      .. " Turn it on in Options > Network.", "warning" }
+  end
+  return state, hints
+end
+
+local function refreshCombatLog(icon)
   local active = readable(LoggingCombat)
-  local action = E.DungeonRecording and E.DungeonRecording.Action()
-  button:SetText(action or (active == true and "Stop combat log" or active == false and "Start combat log" or "Combat log unavailable"))
+  if icon.SetState then icon:SetState(combatLogLook(active)) end
   return active
 end
 
@@ -622,7 +665,8 @@ local function build()
   local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -2, -2)
   f.close = close
-  local combatLog = U.Control(f, "Combat log unavailable", 152, 22)
+  -- On every page, left of the close button. Without look.lua a plain button keeps the click.
+  local combatLog = U.Look and U.Look.LogIcon(f) or U.Control(f, "Log", 24, 22)
   combatLog:SetPoint("TOPRIGHT", close, "TOPLEFT", -6, -14)
   combatLog:SetScript("OnClick", function()
     if E.DungeonRecording and E.DungeonRecording.Click() then refreshCombatLog(combatLog); return end
@@ -632,7 +676,7 @@ local function build()
       return
     end
     if not active and readable(C_CVar and C_CVar.GetCVarBool, "advancedCombatLogging") == false then
-      print("Everloot: Enable Advanced Combat Logging in Options > Network, then click Start combat log again.")
+      print("Everloot: Enable Advanced Combat Logging in Options > Network, then click the combat log icon again.")
       return
     end
     local desired = not active

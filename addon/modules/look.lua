@@ -1,6 +1,6 @@
--- The shared look of the Everloot window: every colour and size in one place, and the parts pages are built from:
--- text, card, button, tabs, row and progress bar. No page uses them yet; loading this file draws nothing, and it
--- registers no events and records nothing. A part is made only when a page asks for one.
+-- The shared look of the Everloot window: every colour, size and mark in one place, and the parts pages are built
+-- from: text, card, button, tabs, row and progress bar. No page uses them yet; the window uses the combat log icon.
+-- Loading this file draws nothing, and it registers no events and records nothing. A part is made only on request.
 -- Text uses the window's fonts (window.lua), which are the client's own.
 -- Buttons, tabs and rows keep their look in OnEnter, OnLeave, OnEnable, OnDisable, OnShow and OnHide: a page adds to
 -- those with HookScript, never SetScript. OnClick is the page's own.
@@ -37,7 +37,17 @@ L.SIZES = {
   tableRow = 22, itemRow = 24, groupRow = 26, tallRow = 40,
   line = 1, mark = 2,
 }
-local COLORS, SIZES = L.COLORS, L.SIZES
+-- The marks in media/marks.tga: white shapes in a row of eight cells, coloured here. `box` is the size of the whole
+-- cell on screen, `small` a second size some marks have. "open" is also "sorted down".
+L.MARKS = {
+  check = { cell = 0, box = 12 }, closed = { cell = 1, box = 14 }, open = { cell = 2, box = 14 },
+  sortedUp = { cell = 3, box = 14 }, ring = { cell = 4, box = 16, small = 10 },
+  diamond = { cell = 5, box = 18, small = 12 }, -- only if L.Diamond's turned square looks rough in the game
+  page = { cell = 6, box = 16 }, dot = { cell = 7, box = 10 },
+}
+-- The side of the square that L.Diamond turns: 11 is about 16 wide on screen, 8 about 11.
+L.DIAMONDS = { now = { side = 11, color = "heading" }, playing = { side = 8, color = "on" } }
+local COLORS, SIZES, MARKS = L.COLORS, L.SIZES, L.MARKS
 
 local function color(name) return (assert(COLORS[name], "no such colour")) end
 
@@ -102,6 +112,30 @@ local function newEdges(part, name)
   }
 end
 
+-- Marks ------------------------------------------------------------------------------------------------------
+
+--- One mark of L.MARKS in a colour of L.COLORS. `size` is its box when nil.
+function L.Mark(parent, name, colorName, size, layer)
+  local mark = assert(MARKS[name], "no such mark")
+  local t = parent:CreateTexture(nil, layer or "ARTWORK")
+  t:SetSize(size or mark.box, size or mark.box)
+  t:SetTexture(U.MARKS)
+  t:SetTexCoord(mark.cell / 8, (mark.cell + 1) / 8, 0, 0.5)
+  t:SetVertexColor(unpack(color(colorName)))
+  return t
+end
+
+--- "now" (gold) or "playing" (green): a flat square turned an eighth of a circle, as on the flight bar.
+function L.Diamond(parent, kind)
+  local look = assert(L.DIAMONDS[kind], "no such diamond")
+  local t = parent:CreateTexture(nil, "ARTWORK")
+  t:SetSize(look.side, look.side)
+  t:SetTexture(U.FLAT)
+  t:SetVertexColor(unpack(color(look.color)))
+  if t.SetRotation then pcall(t.SetRotation, t, math.pi / 4) end
+  return t
+end
+
 -- Text and card ----------------------------------------------------------------------------------------------
 
 --- Text in one of L.TEXT's sizes and a colour of L.COLORS ("text" when nil); `number` for the narrow number font.
@@ -126,7 +160,7 @@ local function isCut(s)
   return full ~= nil and full > s:GetWidth()
 end
 
--- Texts that do not fit show in full while the mouse is over the part.
+-- Texts that do not fit show in full while the mouse is over the part, and so do its hints: { text, colour } each.
 local function showCut(part)
   if type(GameTooltip) ~= "table" then return end
   for _, s in ipairs(part.texts) do
@@ -135,6 +169,12 @@ local function showCut(part)
       part.tip = true
       GameTooltip:AddLine(s:GetText(), 1, 1, 1, true)
     end
+  end
+  for _, hint in ipairs(part.hints) do
+    if not part.tip then GameTooltip:SetOwner(part, "ANCHOR_RIGHT") end
+    part.tip = true
+    local c = color(hint[2] or "text")
+    GameTooltip:AddLine(hint[1], c[1], c[2], c[3], true)
   end
   if part.tip then GameTooltip:Show() end
 end
@@ -151,7 +191,7 @@ end
 local function newClickable(parent, width, height, paint)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(width, height)
-  b.texts, b.over, b.selected, b.off, b.tip = {}, false, false, false, false
+  b.texts, b.hints, b.over, b.selected, b.off, b.tip = {}, {}, false, false, false, false
   b.fill = newFill(b)
   b.Paint = paint
   function b:SetSelected(selected)
@@ -211,6 +251,58 @@ function L.Button(parent, caption, width, style)
   b.style = style
   b.edges = newEdges(b, "line")
   newCaption(b, quiet and "label" or "body", caption)
+  b:Paint()
+  return b
+end
+
+-- The combat log icon ----------------------------------------------------------------------------------------
+
+-- Each state has its own shape in the corner, so nobody needs to tell the colours apart.
+local LOG = {
+  off = { tone = "quiet", edge = "line" },
+  ready = { tone = "heading", edge = "heading", ring = true },
+  on = { tone = "on", edge = "on", dot = true },
+  paused = { tone = "warning", edge = "warning", bars = true },
+}
+
+local function paintLog(b)
+  local look = LOG[b.state]
+  local fill = b.over and "buttonHover" or "hover"
+  paintFill(b.fill, fill)
+  for _, edge in ipairs(b.edges) do edge:SetColorTexture(unpack(color(look.edge))) end
+  b.page:SetVertexColor(unpack(color(look.tone)))
+  -- The gap between the page and the shape on its corner.
+  b.gap:SetVertexColor(unpack(color(fill)))
+  b.gap:SetShown(b.state ~= "off")
+  b.ring:SetShown(look.ring == true)
+  b.dot:SetShown(look.dot == true)
+  for _, bar in ipairs(b.bars) do bar:SetShown(look.bars == true) end
+end
+
+--- 24 x 22. Set it with icon:SetState("off", "ready", "on" or "paused", hints); the hints show under the mouse and
+--- follow the state while it stays there.
+function L.LogIcon(parent)
+  local b = newClickable(parent, 24, 22, paintLog)
+  b.state, b.edges = "off", newEdges(b, "line")
+  b.page = L.Mark(b, "page", "quiet", nil, "BORDER")
+  b.page:SetPoint("CENTER", -3, 0)
+  local function corner(t, x) t:SetPoint("CENTER", b, "BOTTOMRIGHT", -7 + (x or 0), 7) return t end
+  b.gap = corner(L.Mark(b, "dot", "hover", MARKS.dot.box + 2, "ARTWORK"))
+  b.ring = corner(L.Mark(b, "ring", "heading", MARKS.ring.small, "OVERLAY"))
+  b.dot = corner(L.Mark(b, "dot", "on", nil, "OVERLAY"))
+  b.bars = {}
+  for i, x in ipairs({ -2, 2 }) do
+    local bar = corner(b:CreateTexture(nil, "OVERLAY"), x)
+    bar:SetSize(2, 7)
+    bar:SetColorTexture(unpack(color("warning")))
+    b.bars[i] = bar
+  end
+  function b:SetState(state, hints)
+    assert(LOG[state], "no such state")
+    self.state, self.hints = state, hints
+    self:Paint()
+    if self.over then self.tip = false; showCut(self) end
+  end
   b:Paint()
   return b
 end
