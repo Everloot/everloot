@@ -1,8 +1,9 @@
 # Character and roster progression
 
 `kb/src/progression.ts` is a pure, lifetime progression model. It reads the same
-checked-in client encounter extract, map names, map entrances and player agreement
-snapshot as the instance table generator. It intentionally keeps entries that the
+checked-in client encounter extract, map names and map entrances as the instance
+table generator. The player agreement snapshot is its own (`addon/data/agreed-instances.json`):
+the addon's Collection ships a newer one (`addon/data/collection-instances.json`). It intentionally keeps entries that the
 addon's agreement filter leaves out, including test maps. This checkout has 41
 encounter-bearing instance IDs, not the 62 described in the original brief.
 

@@ -79,7 +79,7 @@ assert(mark(c.rows[4]) == 'done' and c.rows[4].detail.text:find('Last killed 202
 assert(c.rows[7].detail.text == 'No kill recorded', 'a key outside the roster does not count')
 assert(c.rows[8].detail.text == 'Found in game files, unconfirmed · 0 / 1 (0%)', c.rows[8].detail.text)
 -- Each heading counts the marks under it, as completionist lists do: Velda's kill is Blackfathom Deeps' one of one.
-assert(c.rows[1].detail.text == 'Agreed by players · 1 / 1 (100%)' and c.rows[2].detail.text == '1 / 1 (100%)', c.rows[2].detail.text)
+assert(c.rows[1].detail.text == 'Agreed by players · 1 / 1 (100%)' and c.rows[2].detail.text == '1 of 1 boss · list incomplete', c.rows[2].detail.text)
 -- An instance nobody has agreed on gets no entry of its own, but a live lockout the game reports there is still
 -- this character's: it is listed under "Other lockouts this week", as the Raids section listed every lockout.
 local other, testwerk

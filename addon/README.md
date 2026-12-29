@@ -703,8 +703,10 @@ saved as `playersAsked`, and the question never comes back. `addon/tests/options
 
 ## Dungeon progress
 
-Open Collection → Dungeons & raids to see your tracked dungeon clears and expand the boss checklist. A clear counts
-when you have recorded a kill for every boss on that dungeon's tracked checklist. The Armory uses the same checklist.
+Open Collection → Dungeons & raids to see how many bosses you have killed in each dungeon ("2 of 6 bosses") and which
+ones. A dungeon counts as cleared when you have a recorded kill for every one of its bosses. A dungeon whose boss list
+players have not confirmed in full yet is marked "list incomplete" and never counts as cleared. The Armory counts on its
+own list, which can be shorter than the one in the addon.
 
 With Everloot Desktop, public progress for a matched player on your realm can appear as a slim green bar on the game's
 player tooltip. Desktop refreshes the file in the background. The addon reads the new data after a UI reload once

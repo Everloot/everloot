@@ -622,7 +622,7 @@ GetDodgeChance = function() return 0 end
 window.execute("""
 local E, U = Everloot, Everloot.Window
 EverlootProgressDB = {
-  forever = { catalog = E.InstanceData.build .. '/' .. E.InstanceData.asOf, expiresAt = now + 60,
+  forever = { catalog = E.InstanceData.progressCatalog, expiresAt = now + 60,
     total = 21, players = { ['Samplechar Ironhand'] = 0 } }
 }
 assert(U.Open('characters'), U.failed)

@@ -107,6 +107,7 @@ local function refreshDungeons(tile, row)
   local cleared, total, source, status = dungeonProgress(row)
   tile.value:SetText(source and (cleared .. " / " .. total) or DASH)
   tile.source:SetText(source or WEBSITE_BADGE[status] or "No history")
+  tile.fromWebsite = source == "Website"
   tile.websiteNote = WEBSITE_PROGRESS[status]
 end
 
@@ -1182,8 +1183,11 @@ local function buildOverview(body)
   v.dungeons:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Tracked dungeons")
-    GameTooltip:AddLine("A dungeon counts when its full boss checklist is recorded.", 1, 1, 1, true)
+    GameTooltip:AddLine("Dungeons cleared")
+    GameTooltip:AddLine("A dungeon is cleared when each of its bosses has a recorded kill.", 1, 1, 1, true)
+    if self.fromWebsite then
+      GameTooltip:AddLine("This count is from the website, whose dungeon list can be shorter than the one in Collection.", 1, 1, 1, true)
+    end
     if self.websiteNote then GameTooltip:AddLine(self.websiteNote, 1, 1, 1, true) end
     GameTooltip:Show()
   end)
