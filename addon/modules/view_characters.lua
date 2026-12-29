@@ -5,11 +5,13 @@ if not U then return end
 local colors, text = U.COLORS, U.Text
 local WIDTH, ROWS, DETAIL_W = 604, 10, 414
 local DASH = "—"
+-- "level" is the order Home shares (E.Roster.SortByProgress), and the one the page opens with.
 local SORTS = {
   { "Last played", "lastSeen" },
   { "Rested XP", "rested" },
   { "Level", "level" },
 }
+local LEVEL_SORT = 3
 local TABS = { { "Overview", 67 }, { "Stats", 50 }, { "Guild", 50 }, { "Wealth", 57 }, { "Details", 58 }, { "Progression", 80 } }
 local WEALTH = {
   { "328", "Total gold acquired" }, { "333", "Gold looted" }, { "326", "Quest rewards" },
@@ -1062,20 +1064,27 @@ end
 local function refresh(f)
   local v = f.characters
   local rows, current = E.Roster.Rows(), E.Roster.Current()
-  local sort = SORTS[v.sort][2]
-  table.sort(rows, function(a, b)
-    if v.sort == 1 and (a.key == current) ~= (b.key == current) then return a.key == current end
-    local aa, bb = a[sort] or -1, b[sort] or -1
-    if aa ~= bb then return aa > bb end
-    if a.name ~= b.name then return (a.name or "") < (b.name or "") end
-    return a.key < b.key
-  end)
-  local selected, copper
-  for _, row in ipairs(rows) do
+  if v.sort == LEVEL_SORT then
+    E.Roster.SortByProgress(rows)
+  else
+    local sort = SORTS[v.sort][2]
+    table.sort(rows, function(a, b)
+      local aa, bb = a[sort] or -1, b[sort] or -1
+      if aa ~= bb then return aa > bb end
+      if a.name ~= b.name then return (a.name or "") < (b.name or "") end
+      return a.key < b.key
+    end)
+  end
+  local selected, played, copper
+  local places = {}
+  for i, row in ipairs(rows) do
+    places[row] = i
     if row.key == v.key then selected = row end
+    if row.key == current then played = row end
     if type(row.copper) == "number" then copper = (copper or 0) + row.copper end
   end
-  selected = selected or rows[1]
+  -- Nothing picked yet: the character being played, wherever it stands in the list, and the list scrolls to it.
+  if not selected then selected, v.reveal = played or rows[1], true end
   if v.shareCard.fields then
     if selected and selected.key == v.key then return refreshCard(v.shareCard, selected) end
     closeCard(v)
@@ -1084,6 +1093,8 @@ local function refresh(f)
   v.heading:SetText(#rows .. (#rows == 1 and " character" or " characters"))
   v.balance:SetText(copper and ("Recorded gold  " .. U.MoneyShort(copper)) or "")
   for i, control in ipairs(v.sorts) do if i == v.sort then control:LockHighlight() else control:UnlockHighlight() end end
+  if v.reveal and selected then v.offset = math.max(math.min(v.offset, places[selected] - 1), places[selected] - ROWS) end
+  v.reveal = nil
   v.offset = math.max(0, math.min(v.offset, #rows - ROWS))
   for i, line in ipairs(v.rows) do
     local row = rows[v.offset + i]
@@ -1453,7 +1464,7 @@ local function buildProgression(body, onRefresh)
 end
 
 local function build(f, parent)
-  local v = { sort = 1, tab = 1, offset = 0, rows = {}, sorts = {} }
+  local v = { sort = LEVEL_SORT, tab = 1, offset = 0, rows = {}, sorts = {} }
   f.characters = v
   v.shareCard = buildCard(parent, f, v)
   v.body = CreateFrame("Frame", nil, parent)
@@ -1556,7 +1567,7 @@ function U.OpenCharacter(key)
   if not U.Open("characters") then return end
   local view = U.frame.characters
   if view.shareCard.fields then closeCard(view) end
-  view.key, view.tab = key, 1
+  view.key, view.tab, view.reveal = key, 1, true
   refresh(U.frame)
 end
 

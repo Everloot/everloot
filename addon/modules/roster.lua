@@ -361,6 +361,33 @@ function R.Rows()
   return out
 end
 
+--- How far into the level a character was when last seen (0 to 1), or nil when either number is missing.
+local function levelShare(row)
+  local xp, needed = row.xp, row.xpMax
+  if type(xp) == "number" and type(needed) == "number" and needed > 0 then return xp / needed end
+end
+
+--- Sorts Rows() in place, furthest along first, and returns it: the order Home and Characters share. Highest level;
+--- then the larger share of the level, or at the maximum level the higher item level; then the name. A missing value
+--- goes last in its step. Rows() keeps its own order, which other pages use.
+function R.SortByProgress(rows)
+  local function number(value) return type(value) == "number" and value or -1 end
+  local function progress(row)
+    if number(row.level) >= E.MAX_LEVEL then return number(row.itemLevel) end
+    return number(levelShare(row))
+  end
+  table.sort(rows, function(a, b)
+    local la, lb = number(a.level), number(b.level)
+    if la ~= lb then return la > lb end
+    local pa, pb = progress(a), progress(b)
+    if pa ~= pb then return pa > pb end
+    local na, nb = type(a.name) == "string" and a.name or "", type(b.name) == "string" and b.name or ""
+    if na ~= nb then return nb == "" or (na ~= "" and na < nb) end
+    return a.key < b.key
+  end)
+  return rows
+end
+
 --- Removes one character from the roster.
 function R.Forget(key)
   if E.Inventory then E.Inventory.Forget(key) end
