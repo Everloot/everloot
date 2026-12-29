@@ -46,9 +46,8 @@ lua.execute("""
 EverlootDB.toggles.completion = true
 Everloot.InstanceData = { asOf = '2026-11-10', instances = {
   { id = 48, name = 'Blackfathom Deeps', group = 'Dungeons', bosses = { { id = 2916, name = 'Ghamoo-ra' } } },
-  { id = 409, name = 'Molten Core', group = 'Raids', bosses = { { id = 1, name = 'Boss' } } },
   { id = 2789, name = 'Lord Kazzak', group = 'World bosses', unconfirmed = true, bosses = { { id = 3026, name = 'Lord Kazzak' } } }
-} }
+}, raids = { { id = 409, name = 'Molten Core', released = true, players = 40, bossCount = 1, bosses = { { id = 1, name = 'Boss' } } } } }
 Everloot.Roster.Rows = function() return { { key = 'alt', name = 'Velda' } } end
 EverlootDB.records.boss_kill_owned = {
   { characterKey = 'alt', encounterId = 2916, instanceMapId = 48, lastKillAt = '2026-11-10T12:00:00Z' },
@@ -76,13 +75,14 @@ assert(mark(c.rows[3]) == 'missing' and c.rows[3].name.color[2] ~= 0.82, 'a boss
 click(c.scopes.account)
 assert(c.rows[3].detail.text:find('1 of 6', 1, true) and c.rows[3].detail.text:find('Velda', 1, true))
 assert(mark(c.rows[4]) == 'done' and c.rows[4].detail.text:find('Last killed 2026-11-10', 1, true) and not c.rows[4].detail.text:find('T12', 1, true) and c.rows[4].detail.text:find('Velda', 1, true))
-assert(c.rows[7].detail.text == 'No kill recorded', 'a key outside the roster does not count')
-assert(c.rows[8].detail.text == 'Found in game files, unconfirmed · 0 / 1 (0%)', c.rows[8].detail.text)
+assert(c.rows[9].detail.text == 'No kill recorded', 'a key outside the roster does not count')
+assert(c.rows[10].detail.text == 'Found in game files, unconfirmed · 0 / 1 (0%)', c.rows[10].detail.text)
 -- The group counts the marks under it, as completionist lists do. Blackfathom Deeps' boss list is not complete, so it has no total.
 assert(c.rows[1].detail.text == 'Agreed by players · 1 / 1 (100%)' and c.rows[2].detail.text == 'list incomplete', c.rows[2].detail.text)
 -- An instance nobody has agreed on gets no entry of its own, but a live lockout the game reports there is still
 -- this character's: it is listed under "Other lockouts this week", as the Raids section listed every lockout.
 local other, testwerk
+c.rows[1].parent.scripts.OnMouseWheel(nil, -1000) -- the end of the list
 for _, row in ipairs(c.rows) do
   if row.shown then
     if row.name.text == 'Other lockouts this week' then other = true end
@@ -92,6 +92,7 @@ for _, row in ipairs(c.rows) do
 end
 assert(other and testwerk and testwerk.name.text == 'Testwerk' and testwerk.detail.text:find('Velda', 1, true), 'a lockout off the list is kept, named')
 click(c.scopes.character)
+c.rows[1].parent.scripts.OnMouseWheel(nil, 1000)
 assert(c.rows[3].detail.text == 'No kill recorded')
 """)
 print("Lua 5.1 instance Collection: groups, dates, Account holders, expired lockout and unreported instance PASS")

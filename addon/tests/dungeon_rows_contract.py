@@ -47,6 +47,7 @@ function list()
   return all, byName
 end
 function hover(text)
+  c.rows[1].parent.scripts.OnMouseWheel(nil, 1000)
   for _, row in ipairs(c.rows) do
     if row.shown and row.name.text == text then row.scripts.OnEnter(row); return table.concat(GameTooltip.lines, ' | ') end
   end
