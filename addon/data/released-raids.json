@@ -1,0 +1,9 @@
+{
+  "source": "https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9",
+  "note": "The released raids, in the order Collection shows them. Kept by hand: add a raid here only once Blizzard has released it. Players and bosses are Blizzard's numbers. instanceMapId only where the game files hold the raid. Every other raid in the game files stays behind the spoiler setting.",
+  "raids": [
+    { "name": "Onyxia's Lair", "players": 40, "bosses": 1, "instanceMapId": 249 },
+    { "name": "The Barrow Deeps", "players": 10, "bosses": 8 },
+    { "name": "Hyjal Summit", "players": 20, "bosses": 13 }
+  ]
+}

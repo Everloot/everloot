@@ -565,6 +565,11 @@ never larger than the screen); right-click the grip for the normal size. The siz
     boss is named (the boss's tooltip says which). Each drop shows its rate and loot windows; a drop that is a mount,
     battle pet, toy or appearance is marked with whether this character has it, read from the game. Without the
     price file's drops block the bosses stay plain rows and the summary says why.
+    **Raids** lists the released raids, unconfirmed: Onyxia's Lair, The Barrow Deeps and Hyjal Summit, each with the
+    players and boss number Blizzard announced, this week's raid lockouts first and your recorded kills under their raid.
+    Where no list has the boss's name, a kill shows with what the game reported. Raids found in the game files that are not
+    out yet stay hidden until you click **Show them**; the page remembers that choice. Raids count toward no total.
+    A kill or a lockout in a place that is not listed shows at the end.
   - **Mounts** lists every mount the game lists for this character (the other faction's only once collected), with
     its source. **Pets** (one row per species) and **Toys** list what the Pet Journal and the Toy Box list under their
     own filters; clear those filters in the Collections window to see everything. These three are read from the game
@@ -706,7 +711,8 @@ saved as `playersAsked`, and the question never comes back. `addon/tests/options
 Open Collection → Dungeons & raids to see how many bosses you have killed in each dungeon ("2 of 6 bosses") and which
 ones. A dungeon counts as cleared when you have a recorded kill for every one of its bosses. A dungeon whose boss list
 players have not confirmed in full yet says "list incomplete" instead of a count and never counts as cleared. With no
-kill recorded at all, "Dungeon progress" says "No boss history recorded". The Armory counts on its own list, which can be
+kill recorded at all, "Dungeon progress" says "No boss history recorded". Raids and world bosses never count here. With the
+completion tracker off the tab says that boss kills are not being recorded and how to turn it on. The Armory counts on its own list, which can be
 shorter than the one in the addon.
 
 With Everloot Desktop, public progress for a matched player on your realm can appear as a slim green bar on the game's

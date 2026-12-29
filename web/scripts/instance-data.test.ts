@@ -8,8 +8,8 @@ test("the shipped Collection table matches the dated agreement snapshot and game
   const lua = readFileSync(new URL("../../addon/modules/instance_data.lua", import.meta.url), "utf8");
   expect(lua.replace(/\r\n/g, "\n")).toBe(renderInstanceData());
   expect(lua).not.toContain("id = 2720,");
-  // Molten Core remains absent from the player-agreed snapshot.
-  expect(lua).not.toContain("id = 409, name =");
+  // No raid is in the table the dungeon counts read.
+  expect(lua.split("  raids = {")[0]).not.toMatch(/id = (249|409), name =|group = "Raids"/);
   expect(lua).toContain("unconfirmed = true");
   // The addon checks the site's counts against the site's own list, not the longer one Collection shows.
   expect(lua).toContain(`progressCatalog = ${JSON.stringify(DUNGEON_PROGRESS_CATALOG)},`);
@@ -39,6 +39,21 @@ test("a dungeon is complete on its normal bosses, without the raid copies in the
   expect(render(five.slice(1))).not.toContain(complete);
   // A listed raid copy (2925) could never be killed on a normal run, so the list does not count as complete.
   expect(render([...five, { instanceMapId: 90, encounterId: 2925 }])).not.toContain(complete);
+});
+
+test("only the raids on the hand-kept list are released, with Blizzard's players and bosses", () => {
+  const rows = (lua: string) => lua.split("  raids = {")[1].split("\n").filter((line) => line.startsWith("    { "));
+  const shipped = rows(renderInstanceData());
+  expect(shipped.filter((row) => row.includes("released"))).toEqual([
+    `    { id = 249, name = "Onyxia's Lair", released = true, players = 40, bossCount = 1, bosses = {`,
+    '    { name = "The Barrow Deeps", released = true, players = 10, bossCount = 8, bosses = {',
+    '    { name = "Hyjal Summit", released = true, players = 20, bossCount = 13, bosses = {',
+  ]);
+  // Players agreeing on a raid's bosses neither releases it nor puts it among the dungeons.
+  const agreed = renderInstanceData({ asOf: "2026-12-29T00:00:00.000Z", entrances: [{ instanceMapId: 409, instanceType: "raid" }],
+    bosses: [{ instanceMapId: 409, encounterId: 663 }] });
+  expect(rows(agreed)).toEqual(shipped);
+  expect(agreed.split("  raids = {")[0]).not.toContain("Molten Core");
 });
 
 test("boss kill history stays out of public uploads", () => {
