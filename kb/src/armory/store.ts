@@ -30,6 +30,14 @@ const REQUEST_MS = 15_000;
 const WAITS_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 20_000];
 /** The most one call keeps trying, from its first try on. */
 const CALL_MS = 60_000;
+/**
+ * The rank copy writes a row for every stored character, so it alone may take longer: the database stops it after 45
+ * seconds (supabase/migrations/20261229120000_armory_rank_copy_time_limit.sql). `request` is longer than that, so the
+ * database answers before this side gives up, and `call` has room for two full tries.
+ */
+const RANK_COPY = { request: 50_000, call: 95_000 };
+const limits = (name: string) =>
+  name === "armory_snapshot_ranks" ? RANK_COPY : { request: REQUEST_MS, call: CALL_MS };
 /** A last try shorter than this is not worth sending. */
 const LAST_TRY_MS = 5_000;
 /** The most one run spends on retries in all, so many short outages cannot use up the job's time. */
@@ -87,10 +95,11 @@ export class ArmoryStore {
   private async repeatable<T>(name: string, args: Record<string, unknown>): Promise<T> {
     while (this.retrying) await this.retrying;
     const now = this.cfg.now ?? (() => performance.now());
+    const { request, call } = limits(name);
     const started = now();
     let failure: StoreError;
     try {
-      return await this.send<T>(name, args, REQUEST_MS);
+      return await this.send<T>(name, args, request);
     } catch (error) {
       if (!outage(error)) throw error;
       failure = error;
@@ -102,13 +111,13 @@ export class ArmoryStore {
     this.retrying = new Promise((resolve) => (done = resolve));
     const from = now();
     // Time spent waiting for another call's retries is not this call's own.
-    const deadline = Math.min(Math.max(started, from - REQUEST_MS) + CALL_MS, from + RUN_MS - this.retriedMs);
+    const deadline = Math.min(Math.max(started, from - request) + call, from + RUN_MS - this.retriedMs);
     try {
       for (const wait of WAITS_MS) {
         if (now() + wait + LAST_TRY_MS > deadline) break;
         await (this.cfg.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))))(wait);
         try {
-          return await this.send<T>(name, args, Math.min(REQUEST_MS, deadline - now()));
+          return await this.send<T>(name, args, Math.min(request, deadline - now()));
         } catch (error) {
           if (!outage(error)) throw error;
           failure = error;

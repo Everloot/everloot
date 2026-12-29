@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { it, expect, vi } from "vitest";
 import { runCrawl } from "./crawl.js";
 import { ArmoryStore, StoreError } from "./store.js";
@@ -170,6 +171,45 @@ it("shortens the last try to the time left", async () => {
   } finally {
     timeout.mockRestore();
   }
+});
+
+/** The request limit of every try of one call, on a database that answers an error after `answerMs`. */
+async function requestLimits(answerMs: number, call: (store: ArmoryStore) => Promise<unknown>) {
+  const limits: number[] = [];
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    limits.push(ms);
+    return new AbortController().signal;
+  });
+  try {
+    const t = clocked(down, answerMs);
+    await expect(call(t.store)).rejects.toBeInstanceOf(StoreError);
+    return { limits, time: t.time() };
+  } finally {
+    timeout.mockRestore();
+  }
+}
+
+it("waits longer for the rank copy than the database lets it run, for two full tries", async () => {
+  const sql = readFileSync(
+    new URL("../../../supabase/migrations/20261229120000_armory_rank_copy_time_limit.sql", import.meta.url),
+    "utf8",
+  );
+  const allowed = [...sql.matchAll(/set statement_timeout = '(\d+)s'/g)].map((m) => Number(m[1]) * 1_000);
+  expect(allowed).toEqual([45_000, 45_000]);
+  const { limits, time } = await requestLimits(allowed[0], (s) => s.snapshotRanks("us", "2026-12-29"));
+  expect(limits).toHaveLength(2);
+  expect(Math.min(...limits)).toBeGreaterThanOrEqual(allowed[0]);
+  expect(time).toBeLessThanOrEqual(95_000);
+});
+
+it.each<[string, (store: ArmoryStore) => Promise<unknown>]>([
+  ["a write", (s) => s.touch("us", "character", ["a"])],
+  ["a read", (s) => s.guild("us", "a")],
+  ["a call that is sent once", (s) => s.purge()],
+])("keeps the normal wait for %s", async (_, call) => {
+  const { limits, time } = await requestLimits(15_000, call);
+  expect(Math.max(...limits)).toBe(15_000);
+  expect(time).toBeLessThanOrEqual(70_000);
 });
 
 it.each([400, 401, 403, 404, 409, 429])("tries an HTTP %i once", async (status) => {
