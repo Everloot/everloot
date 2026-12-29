@@ -129,7 +129,7 @@ local boss = rows[3]
 assert(boss.toggle.shown and boss.toggle.path == 'Interface\\Buttons\\UI-PlusButton-Up', 'a closed heading')
 assert(boss.detail.text == 'No kill recorded · 1 / 2 (50%)', boss.detail.text)
 assert(mark(boss) == NOT_READY, 'no kill yet')
-assert(rows[2].detail.text == 'No boss history recorded' and rows[1].detail.text == 'Agreed by players · 1 / 3 (33%)', rows[2].detail.text)
+assert(rows[2].detail.text == 'list incomplete' and rows[1].detail.text == 'Agreed by players · 1 / 3 (33%)', rows[2].detail.text)
 assert(rows[1].toggle.path == 'Interface\\Buttons\\UI-MinusButton-Up' and rows[1].name.color[2] == 0.82, 'an open gold heading')
 click(boss)
 assert(names(rows) == 'Dungeons | Blackfathom Deeps | Ghamoo-ra | Shiny Robe | Reins of the Deep Horse | Murky Scale' .. TAIL, names(rows))

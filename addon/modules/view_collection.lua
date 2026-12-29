@@ -474,20 +474,21 @@ end
 
 local NO_HISTORY = "No boss history recorded"
 
--- A dungeon's row says how many of its listed bosses have a recorded kill, the same kills that mark the bosses under
--- it. A list players have not confirmed in full yet says so, and is never finished.
-local function dungeonRow(row, instance, kills, hasHistory)
+-- A dungeon's row says how many of its bosses have a recorded kill, the same kills that mark the bosses under it. A
+-- list players have not confirmed in full yet says only that: its total is not final, and it is never finished.
+local function dungeonRow(row, instance, kills)
+  row.ownCount = true
+  if not instance.tracked then
+    row.unfinished = true
+    row.detail = "list incomplete"
+    row.tip = "Players have not confirmed every boss here yet, so this dungeon does not count as cleared."
+    return
+  end
   local killed = 0
   for _, boss in ipairs(instance.bosses) do
     if kills[instance.id .. ":" .. boss.id] then killed = killed + 1 end
   end
-  row.ownCount = true
-  row.detail = hasHistory and (killed .. " of " .. #instance.bosses .. (#instance.bosses == 1 and " boss" or " bosses")) or NO_HISTORY
-  if not instance.tracked then
-    row.unfinished = true
-    if hasHistory then row.detail = row.detail .. " · list incomplete" end
-    row.tip = "Players have not confirmed every boss here yet, so this dungeon does not count as cleared."
-  end
+  row.detail = killed .. " of " .. #instance.bosses .. (#instance.bosses == 1 and " boss" or " bosses")
 end
 
 -- The shipped player agreement gates instances; personal kills never change that public catalog.
@@ -516,7 +517,7 @@ local function raids(s)
     for _, instance in ipairs(instances) do
       local row = { name = instance.name, detail = instance.unconfirmed and "Unconfirmed" or "", heading = true,
         key = "instance:" .. instance.id, open = true, depth = 1 }
-      if group == "Dungeons" then dungeonRow(row, instance, kills, hasHistory) end
+      if group == "Dungeons" then dungeonRow(row, instance, kills) end
       items[#items + 1] = row
       for _, r in ipairs(E:Rows("lockout_owned")) do
         if keys[r.characterKey] and (r.instanceId == instance.id or r.instance == instance.name)

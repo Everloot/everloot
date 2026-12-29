@@ -91,7 +91,8 @@ lua.execute(SMALL + r"""
 open()
 local _, rows = list()
 assert(rows['Dungeon progress'].detail == 'No boss history recorded')
-assert(rows['Gnomeregan'].detail == 'No boss history recorded' and rows['Blackfathom Deeps'].detail == 'No boss history recorded')
+assert(rows['Gnomeregan'].detail == '0 of 3 bosses', rows['Gnomeregan'].detail)
+assert(rows['Blackfathom Deeps'].detail == 'list incomplete', rows['Blackfathom Deeps'].detail)
 
 local me = E.CharacterKey()
 E.Roster.Rows = function() return { { key = me, name = 'Mira' }, { key = 'alt', name = 'Velda' } } end
@@ -110,14 +111,15 @@ local function check(scope, gnomer, deeps, progress)
   for _, row in ipairs(all) do
     if row.name == 'Raids' then break end
     if row.detail:find('^%d+ of %d+ boss') then dungeon = row; counted[dungeon] = 0
+    elseif row.detail == 'list incomplete' then dungeon = nil
     elseif dungeon and row.done then counted[dungeon] = counted[dungeon] + 1 end
   end
   for row, n in pairs(counted) do assert(row.detail:find('^' .. n .. ' of '), row.name .. ' marks ' .. n) end
   assert(not rows['Gnomeregan'].marked and not rows['Blackfathom Deeps'].marked, 'a dungeon row has no mark of its own')
   return rows
 end
-check('character', '1 of 3 bosses', '0 of 2 bosses · list incomplete', '0 of 1 cleared')
-check('account', '3 of 3 bosses', '2 of 2 bosses · list incomplete', '1 of 1 cleared')
+check('character', '1 of 3 bosses', 'list incomplete', '0 of 1 cleared')
+check('account', '3 of 3 bosses', 'list incomplete', '1 of 1 cleared')
 assert(hover('Blackfathom Deeps'):find('does not count as cleared', 1, true))
 assert(not hover('Gnomeregan'):find('does not count', 1, true))
 
@@ -128,7 +130,7 @@ assert(rows['Dungeons'] and rows['Blackfathom Deeps'] and not rows['Gnomeregan']
 click(c.missingOnly)
 """)
 
-# --- The shipped list: every dungeon row has its count, and one clear counts only where the list is complete ---
+# --- The shipped list: a count only where the boss list is complete, before and after a full clear ---
 lua = world()
 lua.execute(r"""
 local kills, dungeons, complete = {}, 0, 0
@@ -141,19 +143,32 @@ for _, instance in ipairs(E.InstanceData.instances) do
     end
   end
 end
-EverlootDB.records.boss_kill_owned = kills
+local function want(instance, killed)
+  local n = #instance.bosses
+  return instance.tracked and (killed and n or 0) .. ' of ' .. n .. (n == 1 and ' boss' or ' bosses') or 'list incomplete'
+end
+
+-- Nothing recorded at all: the page says so.
 open()
 local all, rows = list()
+assert(rows['Dungeon progress'].detail == 'No boss history recorded', rows['Dungeon progress'].detail)
+for _, instance in ipairs(E.InstanceData.instances) do
+  if instance.group == 'Dungeons' then
+    assert(rows[instance.name].detail == want(instance, false), instance.name .. ': ' .. rows[instance.name].detail)
+  end
+end
+
+EverlootDB.records.boss_kill_owned = kills
+open()
+all, rows = list()
 local seen = 0
 for _, instance in ipairs(E.InstanceData.instances) do
   if instance.group == 'Dungeons' then
-    local n = #instance.bosses
-    local want = n .. ' of ' .. n .. (n == 1 and ' boss' or ' bosses') .. (instance.tracked and '' or ' · list incomplete')
-    assert(rows[instance.name] and rows[instance.name].detail == want, instance.name .. ': ' .. tostring(rows[instance.name] and rows[instance.name].detail))
+    assert(rows[instance.name] and rows[instance.name].detail == want(instance, true), instance.name .. ': ' .. tostring(rows[instance.name] and rows[instance.name].detail))
     seen = seen + 1
   end
 end
-assert(seen == dungeons and dungeons > 0)
+assert(seen == dungeons and complete > 0 and dungeons > complete)
 assert(rows['Dungeon progress'].detail == complete .. ' of ' .. complete .. ' cleared', rows['Dungeon progress'].detail)
 assert(E.InstanceData.progressCatalog:find('^' .. E.InstanceData.build:gsub('%.', '%%.') .. '/%d%d%d%d%-%d%d%-%d%dT'))
 """)
