@@ -164,7 +164,7 @@ assert(native.profit == 1510 and native.cost == 200 and native.margin == est.mar
   'native estimate: ' .. tostring(native.profit))
 assert(U.Open('professions') == true)
 local p = EverlootWindow.professions
-p.toggle.scripts.OnClick()
+p.sections.gold.scripts.OnClick()
 local row = p.craft.rows[1]
 assert(row.shown and row.name.text == 'Brilliant Smallfish', tostring(row.name.text))
 assert(row.cost.text == U.MoneyShort(200) and row.value.text == U.MoneyShort(900)

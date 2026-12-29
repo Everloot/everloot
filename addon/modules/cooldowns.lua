@@ -264,6 +264,8 @@ local function status(row)
   return string.format("%dd %dh", math.floor(minutes / 1440), math.floor(minutes / 60) % 24)
 end
 
+C.Status = status  -- the same words on the window's Cooldowns page
+
 local function shortName(row)
   return (row.name:gsub("^Transmute:%s*", ""))
 end
@@ -283,6 +285,8 @@ local function recipeIcon(row)
   if type(icon) == "number" or (type(icon) == "string" and icon ~= "") then return icon end
   return BOOK_ICON
 end
+
+C.RecipeIcon = recipeIcon
 
 local function characterIcon(line, row)
   local class = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[row.class]

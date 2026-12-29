@@ -759,7 +759,7 @@ lua.execute("""
 local U = Everloot.Window
 assert(U.Open('professions') == true)
 local p = EverlootWindow.professions
-p.toggle.scripts.OnClick()
+p.sections.gold.scripts.OnClick()
 local c = p.craft
 local b = c.buy
 assert(b.add.shown and b.add.text == 'Add reagents to shopping list', 'the what-to-buy list has the button')
@@ -782,7 +782,7 @@ lua = window_fresh(f"{{ installId = 'abcd-1234', toggles = {{}}, records = {RECO
 lua.execute("""
 assert(Everloot.Window.Open('professions') == true)
 local p = EverlootWindow.professions
-p.toggle.scripts.OnClick()
+p.sections.gold.scripts.OnClick()
 assert(not p.craft.buy.add.shown and not Everloot.Window.failed)
 """)
 

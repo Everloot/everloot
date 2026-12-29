@@ -600,7 +600,7 @@ function craft(saved)
   EverlootDB.recipeOutput = { [9001] = { itemId = 1, minimum = 1, maximum = 1 }, [9002] = { itemId = 3, minimum = 1, maximum = 1 } }
 end
 function open()
-  assert(U.Open('professions')); EverlootWindow.professions.toggle.scripts.OnClick()
+  assert(U.Open('professions')); EverlootWindow.professions.sections.gold.scripts.OnClick()
   c = EverlootWindow.professions.craft; b = c.buy
   assert(not U.failed, tostring(U.failed))
 end

@@ -90,22 +90,31 @@ tracker.title.scripts.OnClick()
 assert(tracker.panel.height == 20 + 21 and not tracker.rows[1].shown and tracker.summary.shown, 'the panel collapses again')
 assert(U.Open('professions'))
 local p = U.frame.professions
--- The control is a labelled line above the profession cards, not one more button in the footer row.
-assert(p.cooldownNav == nil, 'no tracker button in the footer row')
-assert(p.trackerRow.shown and p.trackerLabel.text == 'Cooldown tracker', 'the control is labelled on the list screen')
-assert(p.trackerRow.point[1] == 'TOPLEFT' and p.trackerRow.point[3] == 0 and p.trackerRow.height == 12, 'it sits above the cards, thin')
+-- The tracker's switch sits on the Cooldowns page, above the list of the same cooldowns.
+assert(p.mode == 'list' and not p.cooldowns.page.shown, 'the cards open first')
+p.sections.cooldowns.scripts.OnClick()
+assert(p.cooldowns.page.shown and p.trackerRow.shown and p.trackerLabel.text == 'Cooldown tracker', 'the control is labelled')
+assert(p.trackerRow.point[1] == 'TOPLEFT' and p.trackerRow.point[3] == 0 and p.trackerRow.height == 20, 'it sits above the list')
 assert(p.trackerButton.text == 'Hide', 'a shown tracker offers to hide: ' .. tostring(p.trackerButton.text))
 p.trackerButton.scripts.OnClick()
 assert(not tracker.panel.shown and EverlootDB.professionTrackerShown == false, 'toggle hides the tracker')
 assert(p.trackerButton.text == 'Show', 'a hidden tracker offers to show')
-assert(p.mode == 'list' and p.cooldowns == nil, 'there is no duplicate page')
+-- The page lists what the tracker lists: the same character, cooldowns, order and states.
+local lines = p.cooldowns.lines
+assert(lines[1].name.text == 'Balbic Morning Star' and not lines[1].state.shown and not lines[1].icon.shown)
+for i = 2, 4 do
+  local row = Everloot.Cooldowns.Rows()[i - 1]
+  assert(lines[i].name.text == row.name and lines[i].state.text == tracker.rows[i].status.text and lines[i].icon.shown, lines[i].name.text)
+end
+assert(lines[2].name.text == 'Transmute: Arcanite', 'the page has room for the whole name')
+assert(lines[2].state.color[2] == U.COLORS.muted[2] and lines[4].state.color[2] == U.COLORS.accent[2])
 p.trackerButton.scripts.OnClick()
 assert(tracker.panel.shown and EverlootDB.professionTrackerShown == true, 'toggle reopens the tracker')
 assert(p.trackerButton.text == 'Hide', 'the label follows the tracker back')
-p.toggle.scripts.OnClick()
-assert(p.mode == 'crafting' and not p.trackerRow.shown, 'the control belongs to the list screen')
-p.nav.scripts.OnClick()
-assert(p.mode == 'list' and p.trackerRow.shown)
+p.sections.gold.scripts.OnClick()
+assert(p.mode == 'crafting' and not p.cooldowns.page.shown)
+p.sections.level.scripts.OnClick()
+assert(p.mode == 'list' and not p.cooldowns.page.shown)
 -- `/everloot tracker` is the command path to the same toggle, for players who do not find the button.
 SlashCmdList.EVERLOOT('tracker off')
 assert(not tracker.panel.shown and EverlootDB.professionTrackerShown == false, '/everloot tracker off hides the panel')
@@ -127,7 +136,7 @@ for _, frame in ipairs(created) do
 end
 assert(EverlootDB.professionTrackerPosition.x == -120 and EverlootDB.professionTrackerPosition.y == -280)
 assert(tracker.panel.point[2] == UIParent, 'a manual position overrides the minimap anchor')
-assert(8 + p.footer.width <= 604 + p.gatherButton.point[2] - p.gatherButton.width, 'all buttons clear the footer')
+assert(8 + p.footer.width <= 604 + p.listButton.point[2] - p.listButton.width, 'all buttons clear the footer')
 
 local secret = {}
 SECRET[secret] = true

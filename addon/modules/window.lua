@@ -368,7 +368,7 @@ U.MISSING = {
   { key = "achievements", label = "Achievements left", view = "collection" },
   { key = "factions", label = "Factions not exalted", view = "collection" },
   { key = "titles", label = "Titles not held", view = "collection" },
-  { key = "recipes", label = "Recipes to read", view = "professions", tracker = false },
+  { key = "recipes", label = "Recipes to read", view = "professions", open = "OpenRecipes", tracker = false },
   { key = "raids", label = "Raids not cleared", view = "collection" },
 }
 local MISSING_GAP, MISSING_LINE = 10, 16 -- the gap under the realm line, then one line per count
@@ -431,7 +431,7 @@ local function buildHome(f)
     b.label:SetPoint("LEFT", 4, 0)
     b.label:SetWidth(130)
     if b.label.SetWordWrap then b.label:SetWordWrap(false) end
-    b:SetScript("OnClick", function() U.Select(item.view) end)
+    b:SetScript("OnClick", function() if item.open then U[item.open]() else U.Select(item.view) end end)
     m.lines[i] = b
   end
   m.none = text(who, 12, FRIZ, COLORS.muted)

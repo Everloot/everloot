@@ -263,7 +263,7 @@ mail or alt inventory, automatic buying or crafting, and any paid price service.
 
 ### Crafting market changes
 
-In the Everloot window's Professions view, **Crafting costs** keeps each recipe's cost, value and estimated
+In the Everloot window's Professions view, **Make gold** (crafting costs) keeps each recipe's cost, value and estimated
 profit beside a Scan indicator. Its arrow shows the product's min-buyout direction; the bars show up to three
 kept scans, oldest first. Hover a recipe for its min-buyout percentage and units-listed change since the previous
 scan of this house, the scan interval and older scan's age, the price file's market value vs its 60-day median,
@@ -284,7 +284,7 @@ lookup for the Shopping list page; **Price lookup** swaps back. The page says wh
 "item ×count". Click a list to choose it; **Rename** and **Delete** (a second press confirms) act on the chosen list,
 **Remove** on an item, and **New list** under the lists makes one from the name box. Click an item to put its numbers
 in the search row and press **Save changes**. A list can also be filled from the Everloot window: **Professions**,
-**Crafting costs**, choose a recipe and a count, then **Add to shopping list** adds its reagents to the active list
+**Make gold**, choose a recipe and a count, then **Add to shopping list** adds its reagents to the active list
 (a reagent name seen with two item ids is skipped and said). The results are on the right as Price, Name and
 Available: **Search** with a term searches that one item now; with the term empty, or with **Search list**, every
 item of the chosen list is searched one at a time as the house answers, and the footer counts the answers. A price at
@@ -626,15 +626,19 @@ never larger than the screen); right-click the grip for the normal size. The siz
     and never recorded.
   - **Flight paths** lists the game's flight-map nodes for your faction and neutral ones, by continent, marked found
     or not yet found, read from the game and never recorded.
-- **Professions** shows each profession in the profession book with its rank, the recipes recorded for it by
+- **Professions** has three sections, opened by the buttons at its bottom right: **Level up**, **Make gold** and
+  **Cooldowns**. The page keeps the section you left open until you reload. Level up holds three screens,
+  Professions, Leveling and Gathering, and reopens the one you left.
+  Professions shows each profession in the profession book with its rank, the recipes recorded for it by
   difficulty colour (each count in the game's colour) and one trainer line: the first recipe a trainer you visited
   teaches at your rank ("At your rank", since whether you already trained it is not recorded) or the next rank's.
-  The **Cooldown tracker** line above the cards shows or hides the cooldown panel under the minimap (so does
+  **Cooldowns** lists the same cooldowns as the panel under the minimap, by character, with Ready or the time
+  left; a character with none saved says so. Its **Cooldown tracker** line shows or hides that panel (so does
   `/everloot tracker`); the button says which it will do. The panel lists each character's recipe cooldowns with a
   countdown and Ready, and Dedicated Study, the Legacy perk that raises your lowest tradeskill once a day (a 23-hour
   cooldown in the client files), for each character who has it.
   **Ranks and trainers**, a button at its bottom, lists per profession the recipes trainers you visited teach from
-  your rank up, lowest rank first, with the cost and the trainer and zone. **Crafting costs**, the other button, lists the recipes this install recorded under this
+  your rank up, lowest rank first, with the cost and the trainer and zone. **Make gold** lists the recipes this install recorded under this
   character's profession names (recipe rows carry no character, so an alt's recipes in the same profession show too)
   with what their reagents cost at the price file's market value (a vendor's price instead when a vendor you visited
   sells the reagent for less), what one product item sells for and an estimated profit, sorted by that estimate or by
