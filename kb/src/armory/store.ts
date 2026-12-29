@@ -33,13 +33,13 @@ const CALL_MS = 60_000;
 /**
  * The rank copy writes a row for every stored character, so it alone may take longer: the database stops it after 45
  * seconds (supabase/migrations/20261229120000_armory_rank_copy_time_limit.sql). `request` is longer than that, so the
- * database answers before this side gives up, and `call` has room for two full tries.
+ * database answers before this side gives up. `call` has room for a first try whose answer is lost and a full second
+ * one. `least` is longer than the database's limit too: a try that could end before the database answers is not sent.
  */
-const RANK_COPY = { request: 50_000, call: 95_000 };
-const limits = (name: string) =>
-  name === "armory_snapshot_ranks" ? RANK_COPY : { request: REQUEST_MS, call: CALL_MS };
-/** A last try shorter than this is not worth sending. */
-const LAST_TRY_MS = 5_000;
+const RANK_COPY = { request: 50_000, least: 46_000, call: 102_000 };
+/** `least`: a retry with less time than this left is not worth sending. */
+const NORMAL = { request: REQUEST_MS, least: 5_000, call: CALL_MS };
+const limits = (name: string) => (name === "armory_snapshot_ranks" ? RANK_COPY : NORMAL);
 /** The most one run spends on retries in all, so many short outages cannot use up the job's time. */
 const RUN_MS = 5 * 60_000;
 /**
@@ -95,7 +95,7 @@ export class ArmoryStore {
   private async repeatable<T>(name: string, args: Record<string, unknown>): Promise<T> {
     while (this.retrying) await this.retrying;
     const now = this.cfg.now ?? (() => performance.now());
-    const { request, call } = limits(name);
+    const { request, least, call } = limits(name);
     const started = now();
     let failure: StoreError;
     try {
@@ -114,10 +114,13 @@ export class ArmoryStore {
     const deadline = Math.min(Math.max(started, from - request) + call, from + RUN_MS - this.retriedMs);
     try {
       for (const wait of WAITS_MS) {
-        if (now() + wait + LAST_TRY_MS > deadline) break;
+        if (now() + wait + least > deadline) break;
         await (this.cfg.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))))(wait);
+        // The wait can end late, so the time left is checked again.
+        const left = deadline - now();
+        if (left < least) break;
         try {
-          return await this.send<T>(name, args, Math.min(request, deadline - now()));
+          return await this.send<T>(name, args, Math.min(request, left));
         } catch (error) {
           if (!outage(error)) throw error;
           failure = error;
