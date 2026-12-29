@@ -473,6 +473,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: guild, character and other pages that read a stored data file no longer fail or wait without an end when another visitor's request started that read and ended first.
 - Site: Glint shows the checked game build on flight follow-ups and returns the sourced flight facts if the AI answer names a conflicting build.
 - Site: Glint's label on a flight follow-up names the place it looked up, for example "Lakeshire flight point: game files, unconfirmed."
 - Site: when Blizzard leaves out the level of a worn item, the armory refresh now takes it from the game files, so item level and Gear Score can still be shown. An item the files do not know stays without a level.
