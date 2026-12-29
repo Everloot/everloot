@@ -42,6 +42,8 @@ const WITH_NPC_ROWS_REVISION = "boss-loot-5-npcs";
 const KEEP_MS = 5 * 60_000;
 /** A missing or unreadable file is asked for again after a minute, not after the full KEEP_MS. */
 const RETRY_MS = 60_000;
+/** The longest a page waits for this file, on another page's read and its own together. Long, because the way around it is the whole corpus. */
+const WAIT_MS = 20_000;
 
 /** The uploads bucket's settings, read here rather than through upload-store so a page that mocks the store still renders. */
 function r2FromEnv(env: Record<string, string | undefined> = process.env): R2Config | null {
@@ -145,13 +147,13 @@ type Deps = { cloud?: R2Config | null; fetch?: typeof fetch; now?: () => number;
  * Strict readers (complete hover cards) receive null during a failed re-read, including that retry minute.
  * One shared download/parse (`share`); strictness is applied separately for every waiting reader.
  */
-const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ cloud, fetch: doFetch }, kept) => {
+const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ cloud, fetch: doFetch }, kept, _now, signal) => {
   const retry = { keepMs: RETRY_MS };
   try {
     const etag = kept?.value.set ? kept.value.etag : undefined;
     const res = await doFetch(await r2(cloud).sign(r2Url(cloud), {
       method: "GET", headers: { "accept-encoding": "identity", ...(etag ? { "if-none-match": etag } : {}) },
-    }));
+    }), { signal });
     if (res.status === 304 && kept?.value.set) return { value: { ...kept.value, failed: false } };
     if (res.ok) {
       // ASCII text: one byte per character on the heap while it parses (ascii-json.ts), half what `res.text()` held.
@@ -166,7 +168,7 @@ const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ clo
   } catch {
     return kept?.value.set ? { value: { ...kept.value, failed: true }, ...retry } : { value: { set: null }, ...retry };
   }
-}, { ttlMs: KEEP_MS });
+}, { ttlMs: KEEP_MS, wait: { ms: WAIT_MS, late: (last) => (last?.value.set ? { ...last.value, failed: true } : { set: null }) } });
 
 /** Each read set with the stored NPC table on its world facts, kept while neither file changes, so memos keyed on it hold. */
 const withTable = new WeakMap<AggregateSet, { npcs: StoredNpcFacts["npcs"]; set: AggregateSet }>();

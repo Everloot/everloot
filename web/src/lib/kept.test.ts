@@ -129,3 +129,63 @@ test("a slow read that finishes after a later read or set does not put its older
   await reading;
   expect(later.last()?.value).toBe("written");
 });
+
+/** A keeper with a bounded wait, whose reads the test answers one by one. */
+const waiting = () => {
+  const reads: { answer: (fresh: { value: string; keepMs?: number }) => void; fail: (err: Error) => void; signal?: AbortSignal }[] = [];
+  const k = keep<string>((_arg, _last, _now, signal) => new Promise((answer, fail) => { reads.push({ answer, fail, signal }); }), { ttlMs: 300_000, wait: { ms: 5_000, late: (last) => last?.value ?? "late" } });
+  return { k, reads };
+};
+
+test("with a bounded wait, a shared read that fails is replaced by one new read for everyone waiting", async () => {
+  const { k, reads } = waiting();
+  const starter = k.get(undefined, 0);
+  const pages = [k.get(undefined, 0), k.get(undefined, 0), k.get(undefined, 0)];
+  reads[0].fail(new Error("the request that started this read has ended"));
+  await vi.waitFor(() => expect(reads).toHaveLength(2));
+  reads[1].answer({ value: "file" });
+  expect(await Promise.all(pages)).toEqual(["file", "file", "file"]);
+  expect(await starter).toBe("late");
+  expect(reads).toHaveLength(2);
+  expect(await k.get(undefined, 299_999)).toBe("file");
+});
+
+test("with a bounded wait, a replaced read that answers late never puts its older value over the newer one", async () => {
+  vi.useFakeTimers();
+  try {
+    const { k, reads } = waiting();
+    void k.get(undefined, 0);
+    const page = k.get(undefined, 1);
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(reads).toHaveLength(2);
+    reads[1].answer({ value: "newer" });
+    expect(await page).toBe("newer");
+    reads[0].answer({ value: "older" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await k.get(undefined, 2)).toBe("newer");
+  } finally { vi.useRealTimers(); }
+});
+
+test("with a bounded wait, a failed or stopped read never replaces a fresh value, and a late answer is not kept", async () => {
+  vi.useFakeTimers();
+  try {
+    const { k, reads } = waiting();
+    void k.get(undefined, 0);
+    const page = k.get(undefined, 1);
+    await vi.advanceTimersByTimeAsync(2_500);
+    reads[0].answer({ value: "file" });
+    await vi.advanceTimersByTimeAsync(0);
+    reads[1].answer({ value: "failed", keepMs: 60_000 });
+    await page;
+    expect(await k.get(undefined, 2)).toBe("file");
+
+    k.forget();
+    const slow = k.get(undefined, 0);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await slow).toBe("late");
+    expect(reads[2].signal?.aborted).toBe(true);
+    reads[2].answer({ value: "stopped" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(k.last()).toBeNull();
+  } finally { vi.useRealTimers(); }
+});

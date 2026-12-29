@@ -1,3 +1,5 @@
+import { readShared, type SharedReads } from "./shared-read";
+
 /**
  * One value a server instance keeps between requests: the stored files the cron writes (aggregates, map pins,
  * professions, the item view, auction history, the guild ladder) and the knowledge release. Each store used to
@@ -8,6 +10,9 @@
  *   and says how long its answer stays fresh: `keepMs` defaults to `ttlMs`; a failed read usually asks for less.
  * - `share` (default on) lets callers that arrive during a read wait on that read instead of starting their own.
  *   Off where a Worker would cancel one request's work awaited by another (release.ts says why).
+ * - `wait` bounds that sharing, for a file too large for every waiting page to read its own copy: on Workers a read
+ *   whose request has ended never answers the others, or fails for them, so a page waits on it for half of `wait.ms`,
+ *   then one page reads again and the rest join that read (shared-read.ts). `get` then never rejects.
  * - `staleWhileRefresh` (default off) answers with the expired value at once and reads again in the background.
  *
  * A `load` that throws keeps nothing and rethrows; the last entry stays for the next `load` to see. A read that
@@ -29,9 +34,15 @@ export interface Fresh<T> {
   keepMs?: number;
 }
 
-export interface KeepOptions {
+export interface KeepOptions<T = unknown> {
   ttlMs: number;
   share?: boolean;
+  /**
+   * The longest a `get` takes in all, and what it answers when no read did by then (given the last entry); that answer
+   * is not kept, so the next `get` reads again. `load`'s signal is aborted at the same time. Not for use with
+   * `share: false` or `staleWhileRefresh`.
+   */
+  wait?: { ms: number; late: (last: Kept<T> | null) => T };
   staleWhileRefresh?: boolean;
 }
 
@@ -66,7 +77,7 @@ export function forgetWithKept(forget: () => void): void {
   keepers.add({ forget });
 }
 
-export function keep<T, A = void>(load: (arg: A, last: Kept<T> | null, now: number) => Promise<Fresh<T>>, opts: KeepOptions): Keeper<T, A> {
+export function keep<T, A = void>(load: (arg: A, last: Kept<T> | null, now: number, signal?: AbortSignal) => Promise<Fresh<T>>, opts: KeepOptions<T>): Keeper<T, A> {
   const share = opts.share ?? true;
   let kept: Kept<T> | null = null;
   let pending: Promise<T> | null = null;
@@ -74,7 +85,9 @@ export function keep<T, A = void>(load: (arg: A, last: Kept<T> | null, now: numb
   // it, so a slow read that started before a newer read or set never puts its older value back over theirs.
   let started = 0;
   let keptNo = 0;
-  keepers.add({ forget: () => { kept = null; pending = null; keptNo = 0; } });
+  const reads: SharedReads<T> = new Map();
+  const forget = () => { kept = null; pending = null; keptNo = 0; reads.clear(); };
+  keepers.add({ forget });
 
   const read = (arg: A, now: number): Promise<T> => {
     const no = ++started;
@@ -91,9 +104,34 @@ export function keep<T, A = void>(load: (arg: A, last: Kept<T> | null, now: numb
     return shared;
   };
 
+  /** One read of its own request, stopped after `ms`. */
+  const readWithin = async (arg: A, now: number, ms: number): Promise<T> => {
+    const no = ++started;
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), ms);
+    try {
+      const fresh = await load(arg, kept, now, stop.signal);
+      const keepMs = fresh.keepMs ?? opts.ttlMs;
+      // A read that was stopped says nothing about the file, and a failed one (kept for less) leaves a fresh entry alone:
+      // the read this one replaced can still have answered.
+      const spare = stop.signal.aborted || (keepMs < opts.ttlMs && kept !== null && now < kept.until);
+      if (no > keptNo && !spare) {
+        kept = { value: fresh.value, at: now, until: now + keepMs };
+        keptNo = no;
+      }
+      return fresh.value;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   return {
     get(arg, now = Date.now()) {
       if (kept && now < kept.until) return Promise.resolve(kept.value);
+      if (opts.wait) {
+        const late = opts.wait.late(kept);
+        return readShared(reads, "", opts.wait.ms, late, () => (kept && now < kept.until ? kept.value : undefined), (ms) => readWithin(arg, now, ms));
+      }
       if (share && pending) return opts.staleWhileRefresh && kept ? Promise.resolve(kept.value) : pending;
       if (opts.staleWhileRefresh && kept) {
         const stale = kept.value;
@@ -113,6 +151,6 @@ export function keep<T, A = void>(load: (arg: A, last: Kept<T> | null, now: numb
     reload(arg, now = Date.now()) {
       return read(arg, now);
     },
-    forget() { kept = null; pending = null; keptNo = 0; },
+    forget,
   };
 }

@@ -21,6 +21,8 @@ export const INSTANCE_FACTS_KEY = "snapshots/instance-facts.json";
 export const INSTANCE_FACTS_REVISION = "instance-facts-timing-4";
 const KEEP_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
+/** The longest a page waits for this file, on another page's read and its own together. */
+const WAIT_MS = 5_000;
 
 export interface InstanceFactsFile { version: 1; revision: string; dataAsOf: string | null; instances: InstanceFacts }
 export type StoredInstanceFacts = Pick<InstanceFactsFile, "dataAsOf" | "instances">;
@@ -76,11 +78,11 @@ export async function writeInstanceFacts(opts: { added: number; rebuild?: boolea
 type Read = { file: StoredInstanceFacts | null; etag?: string };
 
 /** The file, kept KEEP_MS per server instance; a re-read sends its ETag. A missing or unreadable file retries after a minute. */
-const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ cloud, fetch: doFetch }, kept) => {
+const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ cloud, fetch: doFetch }, kept, _now, signal) => {
   const retry = { keepMs: RETRY_MS };
   try {
     const etag = kept?.value.file ? kept.value.etag : undefined;
-    const res = await doFetch(await r2(cloud).sign(r2Url(cloud), { method: "GET", headers: { "accept-encoding": "identity", ...(etag ? { "if-none-match": etag } : {}) } }));
+    const res = await doFetch(await r2(cloud).sign(r2Url(cloud), { method: "GET", headers: { "accept-encoding": "identity", ...(etag ? { "if-none-match": etag } : {}) } }), { signal });
     if (res.status === 304 && kept?.value.file) return { value: kept.value };
     if (res.ok) {
       // ASCII text (ascii-json.ts): instance names reported in other alphabets would make `res.text()` two bytes a character.
@@ -91,7 +93,7 @@ const stored = keep<Read, { cloud: R2Config; fetch: typeof fetch }>(async ({ clo
   } catch {
     return kept?.value.file ? { value: kept.value, ...retry } : { value: { file: null }, ...retry };
   }
-}, { ttlMs: KEEP_MS });
+}, { ttlMs: KEEP_MS, wait: { ms: WAIT_MS, late: (last) => (last?.value ?? { file: null }) } });
 
 /** The stored facts, or null when there is no file, no cloud settings, or it cannot be read. Never throws. */
 export async function loadStoredInstanceFacts(deps: { cloud?: R2Config | null; fetch?: typeof fetch; now?: () => number } = {}): Promise<StoredInstanceFacts | null> {
