@@ -41,21 +41,17 @@ local function memberName(full, realm)
   return name and realm and squash(suffix) == realm and name or full
 end
 
-local function ago(count, unit) return count .. " " .. unit .. (count == 1 and "" or "s") .. " ago" end
-
--- What the game says about a member who is offline: the words, and the hours the column sorts by. Nothing when it says
--- nothing: a missing time is not "today".
+-- What the game says about a member who is offline, in whole days: the words, and the days the column sorts by. The
+-- game counts long absences in years and months, so those days are close, not exact ("~"). Nothing when it says nothing:
+-- a missing time is not "today".
 local function lastOnline(index)
   local years, months, days, hours = ask(GetGuildRosterLastOnline, index)
   years, months, days, hours = number(years), number(months), number(days), number(hours)
   if not (years or months or days or hours) then return nil, nil end
-  local y, m, d, h = years or 0, months or 0, days or 0, hours or 0
-  local total = ((y * 365) + (m * 30) + d) * 24 + h
-  if y > 0 then return ago(y, "year"), total end
-  if m > 0 then return ago(m, "month"), total end
-  if d > 0 then return ago(d, "day"), total end
-  if h > 0 then return ago(h, "hour"), total end
-  return hours and "Under an hour" or "Under a day", total
+  local y, m = years or 0, months or 0
+  local total = y * 365 + m * 30 + (days or 0)
+  if total == 0 then return "Under a day", 0 end
+  return ((y > 0 or m > 0) and "~" or "") .. total .. (total == 1 and " day ago" or " days ago"), total
 end
 
 local function request()
@@ -77,6 +73,7 @@ local function read()
   G.total = number((ask(GetNumGuildMembers))) or 0
   local realm = E.LiveRealm()
   realm = realm and squash(realm)
+  local me = words((ask(UnitName, "player")))
   for i = 1, G.total do
     -- The game returns the public and officer notes in the same call; they are dropped here, unread.
     local ok, name, rank, rankIndex, level, class, _, _, _, online, _, classFile = pcall(GetGuildRosterInfo, i)
@@ -85,11 +82,12 @@ local function read()
       name = memberName(name, realm)
       class = words(class) or words(classFile)
       local entry = { index = i, name = name, sortName = name:lower(), rank = words(rank), rankIndex = number(rankIndex),
-        level = number(level), class = class, sortClass = class and class:lower(), classFile = words(classFile) }
+        level = number(level), class = class, sortClass = class and class:lower(), classFile = words(classFile),
+        mine = name == me }
       if E.Readable(online) then
-        entry.last, entry.hours, G.online = "Online", -1, G.online + 1
+        entry.last, entry.days, G.online = "Online", -1, G.online + 1
       else
-        entry.last, entry.hours = lastOnline(i)
+        entry.last, entry.days = lastOnline(i)
       end
       G.rows[#G.rows + 1] = entry
     end
@@ -99,7 +97,7 @@ local function read()
   G.hidden = ask(GetGuildRosterShowOffline) == false and G.online == #G.rows
 end
 
---- Sorts by one field of a row: sortName, rankIndex, level, sortClass or hours. Ties go by name.
+--- Sorts by one field of a row: sortName, rankIndex, level, sortClass or days. Ties go by name.
 function G.Sort(field, down)
   table.sort(G.rows, function(a, b)
     local x, y = a[field], b[field]

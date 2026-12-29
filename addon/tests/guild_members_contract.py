@@ -3,6 +3,7 @@
 The member list on the Guilds page: the guild of the character being played, read from the game while the list is
 open. It shows name, rank, level, class and last online, sorts by each both ways, never shows a note, writes nothing
 to the saved file and leaves the guild snapshot's limit alone. guild_members.lua reads, view_guilds.lua draws. Every member here is made up.
+The player's own row is marked, and last online is in whole days.
 """
 import time
 
@@ -96,7 +97,7 @@ same(m.status.text, '5 members  ·  1 online')
 same(m.note.text, ''); same(m.empty.text, '')
 -- Online first, then the most recent; a time the game did not give is blank and last, never 0 or "today".
 same(column('name'), 'Alphatest|Echotest|bravotest|Charlietest-Nightfall|Deltatest')
-same(column('last'), 'Online|Under an hour|3 days ago|2 months ago|')
+same(column('last'), 'Online|Under a day|3 days ago|~60 days ago|')
 same(column('rank'), 'Guild Master|Initiate|Member|Officer|Member')
 same(column('level'), '60|10|9|24|41')
 same(column('class'), 'Mage|Rogue|Warrior|Shaman|Druid')
@@ -121,6 +122,25 @@ same(column('class'), 'Druid|Mage|Rogue|Shaman|Warrior')
 click(m.headers[4])
 same(column('class'), 'Warrior|Shaman|Rogue|Mage|Druid')
 same(reads, 5, 'sorting reads nothing from the game')
+-- The player's own row is marked wherever the sort puts it, and only that one.
+local function marked()
+  local out = {}
+  for _, row in ipairs(m.lines) do if row.shown and row.mine.shown then out[#out + 1] = row.name.text end end
+  return table.concat(out, '|')
+end
+same(marked(), '')
+UnitName = function() return 'Charlietest' end
+click(m.headers[4]); click(v.mine); click(v.detail.memberList)
+same(marked(), '', 'the same name on another realm is somebody else')
+UnitName = function() return 'Alphatest' end
+click(v.mine); click(v.detail.memberList)
+same(marked(), 'Alphatest')
+click(m.headers[1]); click(m.headers[1])
+same(m.lines[5].name.text, 'Alphatest'); same(marked(), 'Alphatest')
+m.lines[5].scripts.OnEnter(m.lines[5])
+same(table.concat(tip, '|'), 'Alphatest|This is you|Rank: Guild Master|Level: 60|Class: Mage|Last online: Online')
+m.lines[5].scripts.OnLeave(m.lines[5])
+click(m.headers[4]); click(m.headers[4])
 -- The hover gives every value in full, and leaves out what the game did not say.
 m.lines[1].scripts.OnEnter(m.lines[1])
 same(table.concat(tip, '|'), 'bravotest|Rank: Member|Level: 9|Class: Warrior|Last online: 3 days ago')
@@ -202,6 +222,21 @@ lua.execute("""
 local m = openList()
 assert(m.note.text:find('hiding offline members', 1, true), m.note.text)
 same(#G.rows, 1)
+""")
+# Whole days: hours are not shown, members away the same number of days go by name, and one day is one day.
+lua = world("""
+roster = {
+  { 'Zulutest-Forever', 'Member', 3, 9, 'Mage', false, 'MAGE', { 0, 0, 3, 1 } },
+  { 'Alphatest-Forever', 'Member', 3, 9, 'Mage', false, 'MAGE', { 0, 0, 3, 20 } },
+  { 'Bravotest-Forever', 'Member', 3, 9, 'Mage', false, 'MAGE', { 0, 0, 0, 23 } },
+  { 'Deltatest-Forever', 'Member', 3, 9, 'Mage', false, 'MAGE', { 0, 0, 1, 0 } },
+  { 'Echotest-Forever', 'Member', 3, 9, 'Mage', false, 'MAGE', { 1, 2, 5, 0 } },
+}
+""")
+lua.execute("""
+openList()
+same(column('name'), 'Bravotest|Deltatest|Alphatest|Zulutest|Echotest')
+same(column('last'), 'Under a day|1 day ago|3 days ago|3 days ago|~430 days ago')
 """)
 # A client without the setting, the request or the times, and values an addon may not read.
 lua = world("GetGuildRosterShowOffline, GetGuildRosterLastOnline, C_GuildInfo = nil, nil, nil; SECRET['Officer'] = true")

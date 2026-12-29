@@ -194,7 +194,7 @@ local MEMBER_ROWS, MEMBER_ROW_H = 12, 19
 local COLUMNS = {
   { "name", "Name", 9, 190, "sortName" }, { "rank", "Rank", 203, 150, "rankIndex" },
   { "level", "Level", 357, 48, "level", true }, { "class", "Class", 409, 80, "sortClass" },
-  { "last", "Last online", 493, 86, "hours" },
+  { "last", "Last online", 493, 86, "days" },
 }
 local OFFLINE_HIDDEN = "The game is hiding offline members. Show them in its guild window to see everyone here."
 
@@ -204,6 +204,7 @@ local function memberTip(row)
   if not entry then GameTooltip:Hide(); return end
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   GameTooltip:AddLine(plain(entry.name))
+  if entry.mine then GameTooltip:AddLine("This is you", unpack(COLOR.accent)) end
   if entry.rank then GameTooltip:AddLine("Rank: " .. plain(entry.rank), 1, 1, 1) end
   if entry.level then GameTooltip:AddLine("Level: " .. entry.level, 1, 1, 1) end
   if entry.class then GameTooltip:AddLine("Class: " .. plain(entry.class), 1, 1, 1) end
@@ -231,6 +232,7 @@ local function drawMembers(m)
     local entry = G.rows[m.offset + i]
     row.member = entry or false
     row:SetShown(entry ~= nil)
+    row.mine:SetShown(entry ~= nil and entry.mine)
     for _, column in ipairs(COLUMNS) do
       local value = entry and entry[column[1]]
       row[column[1]]:SetText(value and plain(tostring(value)) or "")
@@ -238,7 +240,7 @@ local function drawMembers(m)
     local tint = entry and entry.classFile and type(RAID_CLASS_COLORS) == "table" and RAID_CLASS_COLORS[entry.classFile]
     if type(tint) == "table" and type(tint.r) == "number" then row.class:SetTextColor(tint.r, tint.g, tint.b)
     else row.class:SetTextColor(unpack(COLOR.text)) end
-    row.last:SetTextColor(unpack(entry and entry.hours == -1 and COLOR.accent or COLOR.muted))
+    row.last:SetTextColor(unpack(entry and entry.days == -1 and COLOR.accent or COLOR.muted))
     if m.hover == row then memberTip(row) end
   end
   m.range:SetText(count > MEMBER_ROWS and
@@ -281,6 +283,12 @@ local function buildMembers(v, parent, back)
     local row = CreateFrame("Frame", nil, m)
     row:SetPoint("TOPLEFT", 0, -83 - (i - 1) * MEMBER_ROW_H)
     row:SetSize(588, MEMBER_ROW_H)
+    -- The player's own row.
+    row.mine = row:CreateTexture(nil, "BACKGROUND")
+    row.mine:SetPoint("TOPLEFT", 4, 0)
+    row.mine:SetPoint("BOTTOMRIGHT", -4, 0)
+    row.mine:SetColorTexture(0.612, 0.941, 0.227, 0.12)
+    row.mine:Hide()
     for _, column in ipairs(COLUMNS) do
       row[column[1]] = caption(row, "", column[3], -3, column[4], 11, COLOR.text)
     end
