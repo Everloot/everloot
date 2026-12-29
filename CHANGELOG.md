@@ -474,6 +474,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the Auction House leads with item lookup and market filters, shows the scan date and reporters behind each price and links directly to addon sales and scan sharing. Bag upgrades moves out of the main tool listings.
 
 ### Fixed
+- Site: hiding a character from the Armory while the daily ranks are being saved no longer fails. The hide is saved, and any stored data still in use is removed after the ranks are saved.
 - Site: the daily copy behind the armory rank history has more time to finish, so a day is less likely to be missing from a character's rank history.
 - Site: Glint shows the checked game build on flight follow-ups and returns the sourced flight facts if the AI answer names a conflicting build.
 - Site: Glint's label on a flight follow-up names the place it looked up, for example "Lakeshire flight point: game files, unconfirmed."

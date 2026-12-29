@@ -47,7 +47,8 @@ const RUN_MS = 5 * 60_000;
  * the first try was saved: the answer can be lost after the commit. From the functions in supabase/migrations:
  * - armory_record_run and armory_retry add one to a counter; armory_missing adds one for a row that is not stored.
  * - armory_spider_guilds and armory_purge work through a limited batch: a second call takes the next batch.
- * Every other call either only reads or writes the same rows again (upserts, touches, and the rank copy of a day).
+ * Every other call either only reads or writes the same rows again (upserts, touches, the rank copy of a day, and the
+ * cleanup of hidden characters).
  */
 const SENT_ONCE: ReadonlySet<string> = new Set([
   "armory_record_run",
@@ -181,6 +182,10 @@ export class ArmoryStore {
   /** Save the region's ranks as those of `day` (UTC, YYYY-MM-DD). A day that is already saved stays as it is. */
   snapshotRanks(region: Region, day: string) {
     return this.rpc<number>("armory_snapshot_ranks", { p_region: region, p_day: day });
+  }
+  /** Remove rows a hide had to leave because they were in use, as during the rank copy; returns how many. */
+  purgeHidden() {
+    return this.rpc<number>("armory_purge_hidden");
   }
   /** Queue up to `limit` never-read guilds that stored characters name; returns how many were queued. */
   spiderGuilds(region: Region, limit: number) {

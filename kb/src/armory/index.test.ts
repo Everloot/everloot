@@ -19,7 +19,7 @@ describe("the rank snapshot", () => {
     vi.restoreAllMocks();
   });
   /** One stored character Blizzard says is unchanged: a run with one call and one saved row. */
-  async function run(snapshot: (body: unknown) => Response, actions = "true") {
+  async function run(snapshot: (body: unknown) => Response, actions = "true", cleanup = () => Response.json(0)) {
     vi.stubEnv("GITHUB_ACTIONS", actions);
     for (const key of ["BNET_CLIENT_ID", "BNET_CLIENT_SECRET", "SUPABASE_SERVICE_ROLE_KEY"]) vi.stubEnv(key, "test-key");
     vi.stubEnv("SUPABASE_URL", "https://db.example.test");
@@ -33,6 +33,7 @@ describe("the rank snapshot", () => {
       const name = url.split("/").at(-1)!;
       calls.push(name);
       if (name === "armory_snapshot_ranks") return snapshot(JSON.parse(String(init?.body)));
+      if (name === "armory_purge_hidden") return cleanup();
       if (name === "armory_take")
         return Response.json(
           JSON.parse(String(init?.body)).p_kind === "guild" ? [{ slug: "copper-owls", tries: 0, stored: true }] : [],
@@ -56,8 +57,19 @@ describe("the rank snapshot", () => {
   });
   it("adds nothing to a good run", async () => {
     const { calls, lines } = await run(() => Response.json(12));
-    expect(calls.at(-1)).toBe("armory_snapshot_ranks");
+    expect(calls.slice(-2)).toEqual(["armory_snapshot_ranks", "armory_purge_hidden"]);
     expect(lines).toEqual(["armory eu: finished"]);
+  });
+  it("removes the rows of hidden characters after a failed copy too", async () => {
+    const { calls } = await run(() => Response.json({}, { status: 400 }));
+    expect(calls.slice(-2)).toEqual(["armory_snapshot_ranks", "armory_purge_hidden"]);
+  });
+  it("only warns when the cleanup of hidden characters fails", async () => {
+    const { lines } = await run(() => Response.json(12), "true", () => Response.json({ message: "private data" }, { status: 400 }));
+    expect(lines).toEqual([
+      "::warning::armory eu: hidden character cleanup failed (Armory RPC armory_purge_hidden HTTP 400); the hourly cleanup tries again",
+      "armory eu: finished",
+    ]);
   });
   it("prints the counts of a run outside the public workflow", async () => {
     const { lines } = await run(() => Response.json(12), "");

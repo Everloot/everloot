@@ -76,6 +76,13 @@ export async function armoryCrawl(
         `::warning::armory ${region}: rank snapshot failed (${error instanceof StoreError ? error.message : "unexpected failure"}); the profiles of this run are saved`,
       ),
     );
+    // A character hidden during the copy keeps its rows until the copy ends, also when it failed. Public reads already
+    // leave it out, and the site's hourly cleanup tries again.
+    await store.purgeHidden().catch((error: unknown) =>
+      console.log(
+        `::warning::armory ${region}: hidden character cleanup failed (${error instanceof StoreError ? error.message : "unexpected failure"}); the hourly cleanup tries again`,
+      ),
+    );
   }
   console.log(`armory ${region}: finished`);
 }
