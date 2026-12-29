@@ -113,7 +113,7 @@ failures = []
 
 def world(saved: str = "nil", api: str = ""):
     lua = fresh(saved, api=API + api, extra=MODULES)
-    for file in ("shuffles.lua", "shuffles_window.lua", "crates.lua", "crates_window.lua", "farm.lua"):
+    for file in ("shuffles.lua", "shuffles_window.lua", "crates.lua", "crates_window.lua", "gather_zones.lua", "farm_suggest.lua", "farm.lua"):
         lua.execute((root / "modules" / file).read_text(encoding="utf-8"))
     lua.execute(WORLD)
     return lua
@@ -733,9 +733,22 @@ SCREEN = {
       eq(q.gain, state == 'new' and 1805 or state == 'old' and 3800 - 4750 or nil, 'gain'); eq(q.checking or false, state == 'wait')
     end },
 }
+-- Suggested farms: copper ore by the older own scan and by the newer shared file.
+SCREEN.farms = { own = { [2770] = 1000 }, new = { [2770] = 100 },
+  make = function() end,
+  look = function(state)
+    local list = E.FarmSuggest.View('ore', function() return {}, {} end, 'no spots')
+    local price
+    for _, item in ipairs(list.items) do if item.id == 2770 then price = item.price end end
+    if state == 'wait' then eq(price, nil, 'no price is named'); eq(list.priced, false); eq(list.checking, true)
+    else
+      eq(price and price.unit, state == 'new' and 100 or 1000, 'the price'); eq(price.source, state == 'new' and 'file' or 'scan')
+      eq(list.checking, false)
+    end
+  end }
 function begin(name) screen = SCREEN[name]; screen.make() end
 """
-for screen in ("crates", "shuffles", "merchant", "posting", "disenchant"):
+for screen in ("crates", "shuffles", "merchant", "posting", "disenchant", "farms"):
     start = SCREENS + f"local s = SCREEN['{screen}']; "
     for end, body in {
         "passes": "hide(s.own, { [REGION] = s.new }); begin(NAME); s.look('wait'); eq(E.MarketChecking(), true); drain(); s.look('new'); eq(E.CurrentAuctionMarket(), 'Forever US PvP')",

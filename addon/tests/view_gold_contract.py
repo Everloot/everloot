@@ -246,6 +246,9 @@ click(g.sessionButton)
 assert(EverlootDB.gph.current.runningSince == nil and g.sessionButton.text == 'Resume')
 click(g.stopButton)
 assert(EverlootDB.gph.current == nil and g.sessionButton.text == 'Start' and #EverlootDB.gph.sessions == 1, 'Stop saves the session')
+-- The farm helper is not loaded in this test: its button says so. farm_suggest_contract.py opens the helper with it.
+assert(Everloot.Farm == nil and g.farmButton.shown and g.farmButton.text == 'Farm helper: error' and g.farmNote.text:find('did not load'))
+click(g.farmButton)
 
 -- Two days on, today holds nothing.
 now = now + 2 * 86400

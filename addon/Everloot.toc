@@ -64,6 +64,8 @@ modules\sales_history.lua
 modules\sell_presets.lua
 modules\auctiontab.lua
 modules\gph.lua
+modules\gather_zones.lua
+modules\farm_suggest.lua
 modules\farm.lua
 modules\conveniences.lua
 modules\target_range.lua

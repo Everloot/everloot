@@ -328,7 +328,7 @@ page lists each command beside the control that does the same. `scripts/check_co
 | `/everloot where [item link\|item id\|NPC name]` | Lists drops, vendors and NPC locations from your own saved sightings only. Shift-click an item link, give its id, or an exact NPC name (case-insensitive). Counts are recorded loot windows, not item quantities or drop rates. |
 | `/everloot price [item]` | Prints the price of an item from the files already in the game: shift-click the item into the command, or give its id. |
 | `/everloot bagcheck [bags\|bank]` | Copies item IDs and quantities on request with Local inventory snapshots enabled. Open the bank to copy bank contents. Paste the code at `everloot.app/tools/bags/value`. |
-| `/everloot gph [start\|pause\|stop\|reset\|show\|hide\|cut on\|off\|history\|farm]` | Gold per hour: start, pause or stop a session, reset it, show or hide its window, take the 5% auction cut or not, or list the last five. The sessions stay in your file. `farm` opens and closes the farm helper: the session with one start and stop button, and your own ore and herb spots. |
+| `/everloot gph [start\|pause\|stop\|reset\|show\|hide\|cut on\|off\|history\|farm]` | Gold per hour: start, pause or stop a session, reset it, show or hide its window, take the 5% auction cut or not, or list the last five. The sessions stay in your file. `farm` opens and closes the farm helper: the session with one start and stop button, suggested farms, and your own ore and herb spots. |
 | `/everloot addons on\|off` | The installed addon list, off until enabled; off deletes every recorded addon row. |
 | `/everloot completion [on\|off]` | The completion tracker, on in a new install; older installs keep their choice; bare reads now, off deletes every row it wrote. |
 | `/everloot tracker [on\|off]` | The profession cooldown tracker panel under the minimap: bare shows or hides it, `on` and `off` set it. The same as **Cooldown tracker** on the window's Professions page. |
@@ -436,18 +436,59 @@ and nothing is sent. The last 50 finished sessions are kept in `EverlootDB.gph.s
 | `items` | `{ itemId, count, unit, source }` per item, most valuable first. `unit` is copper per item after the cut; `source` is `market`, `scan`, `vendor` or `none`. At most 200 items. |
 | `itemValue`, `total`, `perHour` | Copper. `total` is `itemValue` + `money.loot` + `money.quest`. |
 | `cut` | The auction cut taken from market and scan values: 0.05, or 0 when off. |
+| `byZone` | What the session measured in each zone, by zone name: `{ seconds, loot, quest, items = { [itemId] = count }, total }`, `total` valued with the units in `items`. Empty when the farm helper was off; missing in sessions started before the version that added it. |
+| `realmId` | The realm's server id, when the game gave one. Comes with `byZone`. |
 
-The farm helper (`/everloot gph farm`) is a small window with the same session, one button to start or stop it, and
-your own ore and herb spots. While the open-world module is on, each vein you mine or herb you pick saves the place
+The farm helper is a small window with the same session, one button to start or stop it, the farm you picked, and
+one of three lists. Open it with the **Farm helper** button on the Gold tab's Session page, or `/everloot gph farm`. The lists: suggested farms, your own ore and herb spots, or your zones. While the open-world module is on, each vein you mine or herb you pick saves the place
 you stood at. The same kind of node within 10 yards is the same spot; tin beside copper is two. Spots within 60 yards
 of each other form a group, and each spot shows how long ago you last gathered there. It does not say when a node returns: the game does not tell. A group you switch off leaves the list until you
 switch it on again. When a session is open on another character, the window names that character.
 
-The spots live in `EverlootDB.farm` (at most 2,000; the one not visited for the longest time makes room), are
+**Suggested farms** is the list the window opens with, also for a player who has gathered nothing yet: what one ore
+or herb sells for on your own auction house, and the zones where it is found. **Mining** lists only ore, **Herbs**
+only herbs, and **Show both** brings back the full list.
+- The price is for one item after the house cut. It is not gold per hour. It comes from your own scan or search of
+  that house or from the price file the Everloot Desktop App brings, whichever is newer; each row says which, how old
+  it is and how many were listed. While the price file is still being checked, no price shows and the rows say so. The
+  other faction's house is never used.
+- The highest price comes first. An item with no known zone waits below those with one, and below that a price that
+  is too thin (5 or fewer listed) or too old (more than 2 days), with the reason. With no price at all the window says
+  how to get one and still shows the zones.
+- "Your spots" in a zone are your own, and **Show** lists them. "Reported by 5 installs" is a zone from
+  `modules/gather_zones.lua`: only zones that 3 or more installs agree on, as the site's gathering pages show them,
+  with the day of that data. The lowest gathering skill seen there is not a requirement. The file holds no position.
+  No zone or price is guessed, so the list is short today: no herb zone has 3 installs yet.
+- To bring the zones up to date, save the site's two gathering pages and run
+  `python scripts/build-gather-zones.py <mining.html> <herbalism.html>`; it stops when a page does not read as expected.
+
+**Picking a farm**: press **Pick** beside a zone in Suggested farms, then **Start**, in the same window.
+- The top of the window names the farm (the zone, and Mining or Herbs). Away from it, it says which zone you are in
+  and which to go to. A cave inside the zone counts as the zone. It shows no direction, distance or route.
+- A farm is a zone, not a list of spots. When you have no spots there yet, the window says so, and each one is added
+  as you gather.
+- Start works without a farm, and picking another farm does not change a running session. **Clear** drops the farm.
+- The pick is kept in `EverlootDB.farm.pick` (the zone's map id and name, and ore or herb), so it is still there after
+  `/reload`. It is one pick for the account, and it is never uploaded or shared.
+- A zone can be picked only from Suggested farms. No herb zone has 3 installs yet, so today a herb farm can be picked
+  only in a zone where you have gathered herbs yourself.
+
+**Your zones** is your own gold per hour in each zone, best first, with the time each number rests on.
+- It reads your finished sessions that are known to be from this realm, all your characters together, at the values each session was saved
+  with. The same number stands below a zone in Suggested farms when you have measured it, and nothing does when you
+  have not.
+- A session measures time, items and money in the zone they came from. Pauses count for no zone, and vendor sales are
+  left out as they are in the total. Measuring ends at the first item the session no longer counts (over 200 kinds)
+  that is picked up while a zone is measured, and an eleventh zone is not measured.
+- A session from before this was added counts when it names one zone. One that names several is left out, because its
+  gold cannot be split. No saved session or total is changed.
+- A zone measured for less than 10 minutes is listed below the others, not ranked.
+
+The spots live in `EverlootDB.farm` (each with the ores or herbs it gave; at most 2,000; the one not visited for the longest time makes room), are
 shown on the realm they were found on (by server id; on a login where the game gives none, nothing is shown or
 saved and the window says so), and never leave your file. The helper only shows things: it never moves you,
 targets, casts or gathers. **Farm helper** on the Helpers settings page switches it off: then it draws nothing and
-saves no new spots.
+saves no new spots and no time per zone.
 
 The running session is `EverlootDB.gph.current` (item counts in `counts`, by item id); `EverlootDB.gph.cut`
 holds the cut setting.
@@ -586,7 +627,8 @@ never larger than the screen); right-click the grip for the normal size. The siz
 - **Gold** has four tabs. **Overview** shows the period's gold earned, spent and profit, every character's gold by realm
   (each realm under its short name, "Realm 4 PvP"), and a chart of gold earned (up) and spent (down) for each day of the period, or each UTC hour for Today; hover a
   day for its earned, spent, net and the gold held at its close. **Ledger** lists the money events by category, by
-  day or by receipt. **Sales** lists auction sales one by one or by item. **Session** is the gold per hour session.
+  day or by receipt. **Sales** lists auction sales one by one or by item. **Session** is the gold per hour session, with a
+  button that opens the farm helper.
   Hover a paid sale to see earlier purchases of items with that name by the same character.
   Overview, Ledger and Sales can be set to today, 7 days, 30 days or all, and to this character or the account;
   Session has neither.
@@ -964,6 +1006,8 @@ addon/
 │   ├── prices.lua      item tooltips: your latest scan, the Everloot Desktop App's community prices and your sale history
 │   ├── drops.lua       item tooltips: where an item drops, from the public rates in the same file
 │   ├── gph.lua         gold per hour sessions, kept in your file only
+│   ├── gather_zones.lua  zones where 3 or more installs found ore or herbs (generated; no positions)
+│   ├── farm_suggest.lua  suggested farms: what ore and herbs sell for on your house, and their zones
 │   ├── farm.lua        the farm helper window and your own ore and herb spots, kept in your file only
 │   ├── conveniences.lua  sell greys and repair at a merchant, Collect all at the mailbox; each off until enabled, no records
 │   ├── window.lua      the Everloot window: Home from what the file holds; built on first open, no records

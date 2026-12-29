@@ -48,7 +48,7 @@ O.ROWS = {
   { key = "class_training", group = "helpers", live = true, label = "Class training after a level-up",
     text = "Remembers what your class trainer lists when you open their window, for your characters of that class. After a level-up, once combat ends, a window lists the skills you can now train and don't know, their total cost and the trainer last seen. /everloot training opens it. Never trains, buys or moves you; records nothing for the site." },
   { key = "farm", group = "helpers", live = true, label = "Farm helper",
-    text = "A small window with your gold per hour session and your own ore and herb spots: where you mined or picked, grouped when close together, and how long ago. /everloot gph farm opens it. The spots stay in this file and are never uploaded or shared. Off draws nothing and saves no new spots; the ones you have stay. It never moves you, targets or gathers. Applies at once." },
+    text = "A small window with your gold per hour session, suggested farms (what ore and herbs sell for on your auction house, and their zones) and your own ore and herb spots: where you mined or picked, grouped when close together, and how long ago. /everloot gph farm opens it. The spots stay in this file and are never uploaded or shared. Off draws nothing and saves no new spots; the ones you have stay. It never moves you, targets or gathers. Applies at once." },
   { key = "census", group = "data", command = "census", label = "Census",
     text = "Race, class, level and faction of your characters and of players near you, nameplates included. Never names, guilds, gear or places. Off deletes its rows." },
   { key = "openworld", group = "data", label = "World",
@@ -420,7 +420,10 @@ function O.Set(row, on)
     EverlootDB.toggles[row.key] = on
     if row.key == "gold" and not on and E.Wealth then E.Wealth.Withdraw() end
     if row.key == "worldpvp" and not on and E.WorldPvP then E.WorldPvP.Withdraw() end
-    if row.key == "farm" and not on and E.Farm then E.Farm.Hide() end
+    if row.key == "farm" then
+      if not on and E.Farm then E.Farm.Hide() end
+      if E.Gph then E.Gph.FollowSwitch() end
+    end
   end
   O.changed = O.changed or not row.live
   O.Refresh()
@@ -1126,6 +1129,7 @@ function O.ApplySetup(name)
     -- Gold off deletes the lifetime statistics, as the switch says, whichever way it was turned off.
     if key == "gold" and not value and E.Wealth then E.Wealth.Withdraw() end
   end
+  if E.Gph then E.Gph.FollowSwitch() end
   local live = {}
   for _, row in ipairs(O.ROWS) do live[row.key] = row.live end
   for key, value in pairs(set.fields) do
