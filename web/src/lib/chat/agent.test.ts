@@ -740,6 +740,10 @@ test.each([
   ["¿Cuál es la tasa confirmada de caída para Colmillo de Lobo?", "Los datos públicos de Everloot no registran una tasa de caída para esa consulta."],
   ["What is the confirmed drop chance for Moonlit Ration or Frost Bat Wing from Tallowfang?", "Everloot's public data has no recorded drop rate for that question."],
   ["What is the confirmed drop chance for Moonlit Ration from him?", "Everloot's public data has no recorded drop rate for that question."],
+  ["Did Tallowfang drop Moonlit Ration?", "Everloot's public data does not establish whether “Moonlit Ration” dropped from “Tallowfang”."],
+  ["Did Tallowfang ever drop Moonlit Ration?", "Everloot's public data does not establish whether “Moonlit Ration” dropped from “Tallowfang”."],
+  ["¿Soltó Tallowfang un Moonlit Ration?", "Los datos públicos de Everloot no permiten confirmar si «Tallowfang» soltó «Moonlit Ration»."],
+  ["Did Tallowfang drop Moonlit Ration in the current build?", "Everloot's public data does not establish whether “Moonlit Ration” dropped from “Tallowfang” in the current build."],
 ])("%s stays unknown without showing unrelated archive results", async (question, expected) => {
   const site = vi.fn(async () => Response.json({
     text: HOGGER.replace("requested location", "requested drop source"),

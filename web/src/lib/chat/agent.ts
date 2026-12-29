@@ -286,7 +286,12 @@ function missingDropRate(question: string, result: ToolResult): ChatReply | null
   const pair = dropRatePair(question);
   if (!pair && !DROP_RATE_QUESTION.test(question)) return null;
   const language = chatLanguage(question);
-  const text = language === "fr" && pair
+  const text = pair?.observation
+    ? chatLabel(language,
+      `Everloot's public data does not establish whether “${pair.item}” dropped from “${pair.source}”${pair.observation === "current-build" ? " in the current build" : ""}.`,
+      `Los datos públicos de Everloot no permiten confirmar si «${pair.source}» soltó «${pair.item}»${pair.observation === "current-build" ? " en la versión actual" : ""}.`,
+      `Les données publiques d’Everloot ne permettent pas de confirmer si « ${pair.source} » a lâché « ${pair.item} »${pair.observation === "current-build" ? " dans la version actuelle" : ""}.`)
+    : language === "fr" && pair
     ? `Les données publiques d\u2019Everloot n\u2019indiquent aucun taux de butin pour « ${pair.item} » auprès de « ${pair.source} ».`
     : language === "es"
     ? pair ? `Los datos públicos de Everloot no registran la tasa de caída de «${pair.item}» de «${pair.source}».`
