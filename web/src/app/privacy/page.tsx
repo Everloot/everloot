@@ -3,12 +3,12 @@ import Link from "@/components/Link";
 import { pageMetadata } from "@/lib/seo";
 import { REVOKED_KEPT_DAYS, USAGE_KEPT_DAYS } from "@/lib/api-keys";
 import { OPERATOR } from "@/lib/jsonld";
-import { longDate } from "@/data/wow-forever";
 import { trailFor } from "@/lib/breadcrumbs";
 import { ARMORY_KEPT_DAYS, armoryOn } from "@/lib/armory";
 import { combatHistoryOn } from "@/lib/character-combat-history-store";
 import { pullSummariesOn } from "@/lib/pull-summaries";
 import { Container, PageHeader, Prose, SectionHeading, ReadingLayout, type TocItem } from "@/components/ui";
+import { utcDay } from "@/lib/time";
 
 export const metadata: Metadata = {
   ...pageMetadata({ title: "Privacy Policy", description: "How Everloot handles your data, cookies and usage statistics, and what happens to the addon files you upload to the WoW: Forever database.", path: "/privacy" }),
@@ -50,7 +50,7 @@ export default function PrivacyPage() {
   return (
     <article>
       <Container width="reading">
-        <PageHeader trail={trailFor("/privacy")!} title="Privacy Policy" meta={<span>Last updated: {longDate(updated)}</span>} />
+        <PageHeader trail={trailFor("/privacy")!} title="Privacy Policy" meta={<span>Last updated: {utcDay(updated)}</span>} />
       </Container>
       <ReadingLayout items={SECTIONS}>
         <Prose>

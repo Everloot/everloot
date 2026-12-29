@@ -1,6 +1,6 @@
 import { ForeverApi } from "./api.js";
 import { runCrawl, type FileLevels } from "./crawl.js";
-import { ArmoryStore, type CrawlStore } from "./store.js";
+import { ArmoryStore, StoreError, type CrawlStore } from "./store.js";
 import { guildSlug } from "../guilds.js";
 
 export { ForeverApi, runCrawl, ArmoryStore };
@@ -61,9 +61,19 @@ export async function armoryCrawl(
       serviceKey: required("SUPABASE_SERVICE_ROLE_KEY"),
     });
   }
-  const summary = await runCrawl({ region, budget, api, store, dryRun, details: true, log: console.log, fileLevels: sources.fileLevels });
+  const summary = await runCrawl({
+    region, budget, api, store, dryRun, details: true, log: console.log, fileLevels: sources.fileLevels,
+    // The workflow's log is public, so the run's counts are printed only on a developer's own machine.
+    report: process.env.GITHUB_ACTIONS ? undefined : (counts) => console.log(JSON.stringify(counts)),
+  });
   if (store instanceof ArmoryStore && summary.calls > 0) {
-    // An optional history snapshot should never fail a finished profile refresh.
-    await store.snapshotRanks(region).catch((error: unknown) => console.warn("Armory rank snapshot failed", error));
+    // An optional history snapshot should never fail a finished profile refresh, whose rows are already saved. A
+    // GitHub Actions warning, as for a failed purge: shown on the run, so a missing day is not hidden in a green job.
+    await store.snapshotRanks(region).catch((error: unknown) =>
+      console.log(
+        `::warning::armory ${region}: rank snapshot failed (${error instanceof StoreError ? error.message : "unexpected failure"}); the profiles of this run are saved`,
+      ),
+    );
   }
+  console.log(`armory ${region}: finished`);
 }

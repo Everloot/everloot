@@ -6,6 +6,7 @@ import CopyButton from "@/components/ui/CopyButton";
 import {
   DEFAULT_EXPIRY_DAYS, EXPIRY_DAYS, KEY_SCOPES, MAX_EXPIRY_DAYS, NO_LIVE_KEY, PURPOSE_MAX, daysUntil, expiryFrom, keyExpired, type KeyRow,
 } from "@/lib/api-key-policy";
+import { utcDay } from "@/lib/time";
 
 interface Ready { status: "ready"; keys: KeyRow[]; limit: number; ownScope: boolean; records: boolean; scopes: string[] }
 type State = { status: "loading" } | { status: "signed-out" } | { status: "off" } | { status: "error"; message: string } | Ready;
@@ -19,7 +20,7 @@ const pillPrimary = "btn btn-primary min-h-11 px-3 text-sm";
 const input = "min-h-11 w-full rounded-control border border-line bg-canvas px-3 text-sm text-fg aria-[invalid=true]:border-accent";
 const DAY_MS = 86_400_000;
 const EXPIRY_LABEL: Record<number, string> = { 7: "7 days", 30: "30 days", 90: "90 days", 365: "1 year" };
-const day = (iso: string | null) => (iso ? iso.slice(0, 10) : "Never");
+const day = (iso: string | null) => utcDay(iso) ?? "Never";
 const scopeLabel = (id: string) => KEY_SCOPES.find((s) => s.id === id)?.label ?? id;
 
 function expiresText(k: KeyRow, now: number): string {
@@ -248,7 +249,7 @@ function CreateForm({ ready, onMade, onCancel }: { ready: Ready; onMade: (fresh:
               {fieldError("date")}
             </div>
           ) : (
-            <p className="text-xs text-muted">Expires on {new Date(today.getTime() + Number(expiry) * DAY_MS).toISOString().slice(0, 10)}. You can roll it for a new secret before then.</p>
+            <p className="text-xs text-muted">Expires on {day(new Date(today.getTime() + Number(expiry) * DAY_MS).toISOString())}. You can roll it for a new secret before then.</p>
           )}
         </fieldset>
       )}

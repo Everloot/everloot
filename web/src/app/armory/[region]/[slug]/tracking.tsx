@@ -75,12 +75,12 @@ export function ProgressionSummary({ data, instances, now, thumbnailFor, links =
 }) {
   // Nothing public to count: one line and the link, not a row of cards that each say nothing. A failed read is not an
   // empty history, so it says only that.
-  if (!data.synced) return <Card as="section" padding="custom" className="flex flex-wrap items-center justify-between gap-x-3 px-3 py-2 sm:px-4" aria-labelledby="armory-tracking" data-armory-progression-summary>
-    <h2 id="armory-tracking" className="text-base font-semibold text-fg">Progression</h2>
-    <p className="min-w-0 flex-1 basis-64 text-sm text-fg-2">{data.unavailable ? KILLS_UNREAD
+  if (!data.synced) return <section className="flex flex-wrap items-center gap-x-3 text-meta" aria-labelledby="armory-tracking" data-armory-progression-summary>
+    <h2 id="armory-tracking" className="font-semibold text-fg">Progression</h2>
+    <p className="text-fg-2">{data.unavailable ? KILLS_UNREAD
       : <>No public kill history. Dungeon and raid kills are shared by a character&apos;s owner through the Everloot Desktop App.</>}</p>
-    <a href="#progress" className={`inline-flex min-h-11 items-center text-sm ${link}`}>Every dungeon &amp; raid</a>
-  </Card>;
+    <a href="#progress" className={`inline-flex min-h-11 items-center ${link}`}>Every dungeon &amp; raid</a>
+  </section>;
   const upcoming = now.toISOString().slice(0, 10) < OPENING_DAY;
   const raidRows = OPENING_RAIDS.map((raid) => {
     const row = instances.find((r) => r.group === "Raids" && ("id" in raid ? r.id === raid.id : r.name.replace(/^The /, "") === raid.name));
@@ -92,7 +92,8 @@ export function ProgressionSummary({ data, instances, now, thumbnailFor, links =
   const dungeonRows = dungeons.map((dungeon) => ({
     ...dungeon, row: instances.find((r) => r.id === dungeon.id), thumbnail: thumbnailFor?.(dungeon.id),
   }));
-  const count = (cleared: number | null, total: number) => <span className="ml-1 font-mono tabular-nums">{cleared ?? "—"} / {total || "—"}</span>;
+  const count = (cleared: number | null, total: number) => cleared === null ? <span className="ml-1 text-muted">Not tracked yet</span>
+    : <span className="ml-1 font-mono tabular-nums">{cleared} / {total || "—"}</span>;
   const history = (id: number) => data.instances.find((entry) => entry.id === id);
   const dungeonNote = data.summary ? "Tracked dungeons · Lifetime clears" : "Dungeon checklist unavailable";
   const raidNote = upcoming ? "Opening tier · Opens Dec 9" : !completeCatalog ? "Some boss lists are unverified" : "Opening tier · Lifetime clears";
@@ -109,7 +110,7 @@ export function ProgressionSummary({ data, instances, now, thumbnailFor, links =
             thumbnail={thumbnail} bosses={bosses} row={row} history={history(id)} href={links[id]} />)}
         </ul>
       </div> },
-      { id: "progress-raids", label: <>Current-tier raids cleared {count(raidClears, OPENING_RAIDS.length)}</>, panel: <div className="space-y-2">
+      { id: "progress-raids", label: <>{raidClears === null ? "Current-tier raids" : "Current-tier raids cleared"} {count(raidClears, OPENING_RAIDS.length)}</>, panel: <div className="space-y-2">
         <p className="text-meta text-fg-2">{raidNote}</p>
         <ul aria-label="Current raid tier" className="grid grid-cols-2 items-start gap-2 sm:grid-cols-3">
           {raidRows.map(({ name, players, bosses, counted, row, thumbnail }) => <InstanceCard key={name} name={name}
@@ -120,7 +121,7 @@ export function ProgressionSummary({ data, instances, now, thumbnailFor, links =
         </ul>
       </div> },
     ]} />
-    {[...dungeonRows, ...raidRows].some((r) => r.thumbnail) && <p className="text-meta text-muted">Loading art © Blizzard Entertainment</p>}
+    {[...dungeonRows, ...raidRows].some((r) => r.thumbnail) && <p className="text-meta text-muted">Art © Blizzard Entertainment</p>}
   </Card>;
 }
 
@@ -135,7 +136,7 @@ export function CharacterCompletion({ character }: { character: ArmoryCharacter 
   ];
   return <Card as="section" padding="custom" className="space-y-2 px-3 py-2.5 sm:px-4" aria-labelledby="armory-completion-title" data-armory-completion>
     <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-      <h2 id="armory-completion-title" className="text-base font-semibold text-fg">Completionist</h2>
+      <h2 id="armory-completion-title" className="scroll-mt-24 text-base font-semibold text-fg">Completionist</h2>
       <Link href="/tools/collections" className={`inline-flex min-h-11 items-center text-sm ${link}`}>Collections</Link>
     </div>
     <ul className="divide-y divide-line border-t border-line">

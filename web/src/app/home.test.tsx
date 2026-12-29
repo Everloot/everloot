@@ -35,7 +35,7 @@ test("the home page says what is new, with the kind and the date of each entry",
   expect(html).toContain('id="whats-new"');
   // The newest entries carry their kind and their date.
   expect(html).toMatch(/(Blue post|Hotfix|Build)<\/span>/);
-  expect(text).toMatch(/· (January|February|March|April|May|June|July|August|September|October|November|December) \d+, \d{4}/);
+  expect(text).toMatch(/· (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d+, \d{4}/);
 });
 test("the panel links each blue post to its page on Everloot, in blue, never to Blizzard's site", async () => {
   const start = html.indexOf('id="whats-new"');

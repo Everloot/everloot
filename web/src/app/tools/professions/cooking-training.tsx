@@ -4,6 +4,7 @@ import { mapHref } from "@/lib/map-view";
 import { artisanCooking, COOKING_INGREDIENTS, DIRGE } from "@kb/cooking-training";
 import { PROFESSION_TRAINER_SOURCE_URL, type ProfessionRankStop } from "@/lib/profession-guide-data";
 import ProfessionItemLink from "./item-link";
+import { utcDay } from "@/lib/time";
 
 const relation = "underline decoration-edge underline-offset-4 hover:decoration-fg";
 
@@ -47,7 +48,7 @@ export default function CookingTraining({ rankStops }: { rankStops: readonly Pro
             </ul>
             <p className="mt-3 text-meta text-fg-2">
               Quest requirements from <a href={PROFESSION_TRAINER_SOURCE_URL} className={relation}>Efficient Games</a> ·{" "}
-              <time dateTime={quest.asOf}>{quest.asOf}</time> · build {quest.build}
+              <time dateTime={quest.asOf}>{utcDay(quest.asOf)}</time> · build {quest.build}
             </p>
           </div>
         </div>

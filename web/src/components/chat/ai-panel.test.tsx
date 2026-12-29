@@ -169,6 +169,34 @@ describe.each(LANGUAGES)("the notice above the box in %s", (_, spanish) => {
   });
 });
 
+test.each([
+  ["en", "Groq", "groq", "gsk_exampleexampleexample", "Groq accepted the key."],
+  ["es", "Groq", "groq", "gsk_exampleexampleexample", "Groq aceptó la clave."],
+  ["en", "Ollama", "ollama", "", "Ollama answered and has qwen3:4b."],
+  ["es", "Ollama", "ollama", "", "La conexión con Ollama funciona."],
+])("a passed test in %s says what %s confirmed: a key only when there is one", async (lang, name, kind, key, line) => {
+  const spanish = lang === "es";
+  sessionStorage.setItem(PROVIDERS, JSON.stringify([{ kind, model: "qwen3:4b", key }]));
+  api();
+  const send = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ data: [{ id: "qwen3:4b" }] }));
+  vi.stubGlobal("fetch", send);
+  await render(<ChatKeys names={[]} state="off" mode="provider" spanish={spanish} onFree={() => {}} onSearch={() => {}} onUse={() => {}} />);
+  await click(aiText(spanish, "key.manage"));
+  await click(`${spanish ? "Probar" : "Test"} ${name}`);
+  expect(text()).toContain(line);
+  if (!key) expect(text()).not.toMatch(/accepted the key|aceptó la clave/);
+  const asked = send.mock.calls.at(-1)!;
+  expect(new Headers(asked[1]?.headers).get("authorization")).toBe(key ? `Bearer ${key}` : null);
+});
+
+test("before the site says whether free AI is on, the Spanish line calls it by the name used everywhere else", async () => {
+  vi.spyOn(navigator, "language", "get").mockReturnValue("es-PR");
+  api({ names: null });
+  await render(<ChatClient />);
+  expect(text()).toContain("Si la IA gratis está activa, puede enviar tu chat y el contexto adjunto a su proveedor.");
+  expect(text()).not.toContain("IA gratuita");
+});
+
 test("the busy notice belongs to its own answer", async () => {
   let busy = true;
   api({ free: () => (busy ? stops("busy") : says("Humanoids drop it."))() });

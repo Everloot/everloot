@@ -30,10 +30,10 @@ test("each instance with a kill lists its bosses, cleared or not, with kill coun
   expect(t.indexOf("Ragefire Chasm")).toBeLessThan(t.indexOf("Molten Core"));
   const rfc = html.split('data-dungeon-instance="389"')[1]!.split("data-dungeon-instance")[0]!;
   expect(text(rfc)).toContain("|Cleared|");
-  expect(text(rfc)).toContain("First cleared |2026-11-14| UTC");
+  expect(text(rfc)).toContain("First cleared |Nov 14, 2026| UTC");
   // Each fact is its own unbreakable piece, so a phone never wraps inside a date.
-  expect(text(rfc)).toContain("Oggleflint|3 kills| · |first 2026-11-10| · |last 2026-11-20|");
-  expect(rfc).toContain('<span class="whitespace-nowrap">first 2026-11-10</span>');
+  expect(text(rfc)).toContain("Oggleflint|3 kills| · |first Nov 10, 2026| · |last Nov 20, 2026|");
+  expect(rfc).toContain('<span class="whitespace-nowrap">first Nov 10, 2026</span>');
   const mc = html.split('data-dungeon-instance="409"')[1]!;
   expect(text(mc)).toMatch(/\|2 \/ 11 bosses\|/);
   expect(text(mc)).toMatch(/Ragnaros\|Not killed/);

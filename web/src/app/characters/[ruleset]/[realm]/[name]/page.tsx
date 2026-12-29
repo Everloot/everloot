@@ -25,6 +25,7 @@ import DungeonProgressSummary from "@/components/progression/DungeonProgressSumm
 import { armoryCharacterPath } from "@/lib/armory";
 import { loadLinkedDungeonProgress } from "@/lib/progression";
 import { armoryMatch } from "@/lib/character-match";
+import { utcDay } from "@/lib/time";
 
 /**
  * Read on every request and never cached, so a page switched off, or a character hidden, is gone at once. The
@@ -97,7 +98,7 @@ function SightingPart({ seen, guildHref }: { seen: Player; guildHref?: string })
   const faction = raceFaction(seen.race);
   return (
     <section aria-labelledby="character-sighting" data-part="sighting">
-      <SectionHeading id="character-sighting" note={<>Last seen <span className="font-mono">{seen.lastSeen}</span></>}>Seen in game</SectionHeading>
+      <SectionHeading id="character-sighting" note={<>Last seen {utcDay(seen.lastSeen) ?? seen.lastSeen}</>}>Seen in game</SectionHeading>
       <div className="space-y-4">
         <Facts
           label="Seen in game"
@@ -254,7 +255,7 @@ export default async function CharacterPage(props: { params: Promise<Params> }) 
   const sources = [
     ...(c ? [{ label: "Linked player's upload", value: <span className="font-mono">{c.lastUpload}</span> }] : []),
     ...(armory ? [{ label: "Blizzard's API", value: armoryHeading(armory.character.fetchedAt).replace("From Blizzard's API, ", "") }] : []),
-    ...(sighted ? [{ label: "Last seen by the addon", value: <span className="font-mono">{sighted.lastSeen}</span> }] : []),
+    ...(sighted ? [{ label: "Last seen by the addon", value: utcDay(sighted.lastSeen) ?? sighted.lastSeen }] : []),
     ...(guild ? [{ label: "Guild data", value: dataAgeLabel(guild.dataAsOf) }] : []),
   ];
 
@@ -262,7 +263,7 @@ export default async function CharacterPage(props: { params: Promise<Params> }) 
     <Container width="wide">
       <ReadingLayout
         items={contents.length > 1 ? contents : []}
-        meta={<div className="space-y-2" data-rail="sources"><p className="font-mono text-xs text-muted">Where this comes from</p><RailFacts items={sources} /></div>}
+        meta={<div className="space-y-2" data-rail="sources"><p className="text-xs text-muted">Where this comes from</p><RailFacts items={sources} /></div>}
       >
         <article className="space-y-8">
           {showcase

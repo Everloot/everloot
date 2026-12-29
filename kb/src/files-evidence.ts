@@ -86,6 +86,12 @@ export interface FilesIndex {
   zones?: Readonly<Record<number, string>>;
   /** Each dungeon and raid with the level its entrance gives, for "what dungeon at level 30". */
   instances?: readonly { name: string; level: number; raid: boolean }[];
+  /**
+   * Every boss name the encounter file lists, on any map, each once. The boss facts above cover only maps with an
+   * entrance, since an answer names the instance; a boss on a map the files give no name is still a game-file
+   * subject, so the question eval resolves boss names against this list. Names only, unconfirmed like the rest.
+   */
+  bosses?: readonly string[];
   flightMap?: FlightMap;
   professions?: readonly {
     name: string; items: number[]; build: string; asOf: string | null;
@@ -241,7 +247,11 @@ export function buildFilesIndex(files: GameDataFiles): FilesIndex {
   }
   const flightMap = mapSource?.product === "wowf" && str(mapSource.version) ? FlightMap.safeParse(map) : undefined;
   const professions = buildProfessions(files);
-  return { build, extractedAt, facts, zones: Object.fromEntries(zoneName), instances, ...(professions.length ? { professions } : {}), ...(flightMap?.success ? { flightMap: flightMap.data } : {}) };
+  const bosses = [...new Set(Object.values(encounters ?? {}).flatMap((list) => arr(list).map((b) => str(rec(b)?.name)).filter(Boolean)))];
+  return {
+    build, extractedAt, facts, zones: Object.fromEntries(zoneName), instances,
+    ...(bosses.length ? { bosses } : {}), ...(professions.length ? { professions } : {}), ...(flightMap?.success ? { flightMap: flightMap.data } : {}),
+  };
 }
 
 const readJson = (path: string): unknown => (existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined);

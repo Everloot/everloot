@@ -74,5 +74,7 @@ export default function TerrainGearTable({ gear, names, caption, zone, empty }: 
     { key: "how", header: "How", cell: (g) => triggerLabel(g) },
     { key: "where", header: "Works in", cell: (g) => <Where gear={g} names={names} zone={zone} /> },
   ];
-  return <DataTable dense caption={caption} columns={columns} rows={[...gear]} rowKey={(g) => (g.set ? `set-${g.set.setId}-${g.spellId}` : `${g.itemId}-${g.spellId}`)} meta={phoneFacts(columns)} empty={empty} />;
+  const named = (id: number) => names.item(id).name?.source === "files";
+  const fromFiles = (g: TerrainGear) => Boolean(names.spell(g.spellId)) || (g.set ? Boolean(names.set(g.set.setId)) || g.set.pieces.some(named) : named(g.itemId));
+  return <DataTable dense fromFiles={fromFiles} caption={caption} columns={columns} rows={[...gear]} rowKey={(g) => (g.set ? `set-${g.set.setId}-${g.spellId}` : `${g.itemId}-${g.spellId}`)} meta={phoneFacts(columns)} empty={empty} />;
 }

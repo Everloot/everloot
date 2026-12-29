@@ -13,7 +13,6 @@ import { latestAddonRelease } from "@/lib/addon-release";
 import { loadTimeline, oneRowPerTitleDay, timelineDegraded } from "@/lib/changes";
 import { TYPE_LABEL, postDay, postPath } from "@kb/changes";
 import EdgeDegraded from "@/components/EdgeDegraded";
-import { longDate } from "@/data/wow-forever";
 import { organizationJsonLd, websiteJsonLd } from "@/lib/jsonld";
 import { FEED } from "@/lib/seo";
 import { launchArt, loadSiteAssets, siteAssetsFailed } from "@/lib/game-assets";
@@ -25,6 +24,7 @@ import { keepBriefly } from "@/lib/degraded-render";
 import { armoryOn } from "@/lib/armory";
 import { guildsOn } from "@/lib/guild-switch";
 import { playerPagesOn } from "@/lib/player-pages";
+import { utcDay } from "@/lib/time";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/", types: FEED },
@@ -113,7 +113,7 @@ export default async function Home() {
                   <span className="text-fg">{e.title}</span>
                 )}
                 {posts > 1 && <span className="text-muted">· {posts} posts</span>}
-                <span className="text-muted">· {longDate(postDay(e))}</span>
+                <span className="text-muted">· {utcDay(postDay(e))}</span>
               </li>
             ))}
           </ul>

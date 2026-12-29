@@ -2,7 +2,8 @@
 
 import Link from "@/components/Link";
 import { useEffect, useState } from "react";
-import { LAUNCH, LAUNCH_AT, longDate } from "@/data/wow-forever";
+import { LAUNCH, LAUNCH_AT } from "@/data/wow-forever";
+import { utcDay } from "@/lib/time";
 
 /** Days, hours and minutes until `at`, or null once it has passed. */
 export function timeLeft(now: number, at = Date.parse(LAUNCH_AT)): { days: number; hours: number; minutes: number } | null {
@@ -33,10 +34,10 @@ export default function LaunchCountdown({ initialNow }: { initialNow?: number })
 
   const left = now === null ? undefined : timeLeft(now);
   if (left === null) return null;
-  const when = left ? `in ${waitText(left)}` : `on ${longDate(LAUNCH.date)}, 3:00 p.m. PST`;
+  const when = left ? `in ${waitText(left)}` : `on ${utcDay(LAUNCH.date)}, 3:00 p.m. PST`;
   return (
     // fg-2, not muted: the line sits on the hero's art.
-    <p className="font-mono text-xs text-fg-2">
+    <p className="tabular-nums text-xs text-fg-2">
       <Link href="/wow-forever" className="hover:text-accent transition-colors">
         WoW: Forever launches <time dateTime={LAUNCH_AT} className="text-fg">{when}</time>
       </Link>

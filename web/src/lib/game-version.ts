@@ -1,5 +1,6 @@
 import build from "@/data/game-data/build-version.json";
 import { LAUNCH } from "@/data/wow-forever";
+import { utcDay } from "./time";
 
 /**
  * The game versions the site knows, Live / PTR / Beta as on WoWDB. One list: the header label, the
@@ -28,7 +29,7 @@ export const GAME_VERSIONS: readonly GameVersion[] = [
   { id: "live", label: "Live", product: layer.product, build: layer.version, available: true, note: null },
   { id: "ptr", label: "PTR", product: null, build: null, available: false, note: "None running" },
   // The beta was WoW: Forever's own product (wowf) before launch, the same product Live reads now.
-  { id: "beta", label: "Beta", product: null, build: null, available: false, note: `None running since launch, ${LAUNCH.date}` },
+  { id: "beta", label: "Beta", product: null, build: null, available: false, note: `None running since launch, ${utcDay(LAUNCH.date)}` },
 ];
 
 /** The version the site shows its game-file data for: the first available one, in Live, PTR, Beta order. */

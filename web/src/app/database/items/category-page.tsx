@@ -6,7 +6,7 @@ import Link from "@/components/Link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { describe, filterItems, QUALITIES, resolveClass, resolveLegacyClass, resolveSubclass, slotOf, type ItemClass, type ItemRow, type ItemSubclass } from "@kb/item-taxonomy";
 import { matchItemNames,
-  activeFilters, BINDINGS, CLIENT_TAXONOMY as T, categoryNamedEnough, categoryQuery, developmentLeftovers, itemFacetCounts, itemFacets, ITEM_LEVEL_BRACKETS, itemsHref,
+  activeFilters, BINDINGS, CLIENT_TAXONOMY as T, categoryNamedEnough, categoryQuery, DEFAULT_GROUPS, defaultGroup, developmentLeftovers, itemFacetCounts, itemFacets, ITEM_LEVEL_BRACKETS, itemsHref,
   listItems, matchingItems, NAME_FROM, slotOrder, SOURCES, shownItemName, subclassLabel, toggled, UNRECORDED, type CategoryQuery, type ItemSort, type NameSource,
 } from "@/lib/items";
 import { itemListIndex, loadListNames, loadListSeen } from "@/lib/item-view";
@@ -21,9 +21,10 @@ import { CLIENT_CLASS_GEAR } from "@/data/game-data/client-class-gear";
 import Badge, { UNCONFIRMED_TITLE } from "@/components/ui/Badge";
 import { Container, DataTable, DataTitle, FilterBar, filledColumns, QUALITY_TEXT, ResultStrip, qualityOf, type FilterControl, type SparseColumn, stripBelow } from "@/components/ui";
 import type { Crumb } from "@/lib/jsonld";
-import { LAUNCH, LAUNCH_AT, longDate } from "@/data/wow-forever";
+import { LAUNCH, LAUNCH_AT } from "@/data/wow-forever";
 import { Respelled, LEVEL_BRACKETS, NameCell, paged, PER_PAGE, twinDetails, TwinDetail } from "../list-parts";
 import { itemListMove } from "@/lib/database-cache-key";
+import { utcDay } from "@/lib/time";
 
 type Search = Record<string, string | string[] | undefined>;
 
@@ -163,7 +164,7 @@ const ITEM_SORT_MENU: [ItemSort, string, boolean][] = [
 ];
 
 /** Why a row has no name, and when that changes: names come from the addon once players see the items. */
-const namesArrive = () => (Date.now() < Date.parse(LAUNCH_AT) ? `Their names arrive from the addon after launch on ${longDate(LAUNCH.date)}.` : "Their names arrive from the addon as players see them.");
+const namesArrive = () => (Date.now() < Date.parse(LAUNCH_AT) ? `Their names arrive from the addon after launch on ${utcDay(LAUNCH.date)}.` : "Their names arrive from the addon as players see them.");
 /** A small bordered toggle, as the filter bar's yes-only filters draw. */
 const TOGGLE = "inline-flex h-6 items-center rounded-full border border-edge px-2 text-cell-2 text-fg-2 hover:border-fg-2 hover:text-fg";
 const plural = (n: number) => `${n.toLocaleString("en-US")} item${n === 1 ? "" : "s"}`;
@@ -252,6 +253,9 @@ export async function CategoryPage({ classSlug, subclassKey, search }: { classSl
   // The rows a class context keeps without the files deciding, for the line under the chip.
   const undecided = usable ? rows.reduce((n, row) => n + Number(usable(row) === "unknown"), 0) : 0;
   const { shown, pages, per } = paged(rows, q);
+  // The default order is A to Z inside each group (seen by players first), so the list says where it starts over: over
+  // the whole result, so a later page still names the group it is in. Not when what players saw is out of reach.
+  const groups = order || q.q || seen.unreachable ? 0 : new Set(rows.map((row) => defaultGroup(row[0], ctx))).size;
   const shownIds = shown.map((row) => row[0]).filter(showsTip);
   // With a wide read, the manifest as that read had it (so the icon column is drawn as before); else this page's own.
   const assets = wide ? wideAssets : shownIds.length ? await loadSiteAssets() : null;
@@ -498,10 +502,11 @@ export async function CategoryPage({ classSlug, subclassKey, search }: { classSl
         {match.respelled && rows.length > 0 && <Respelled q={match.respelled} />}
         {/* The order a quality filter brings is named, since a phone shows only the name column and no header arrow. */}
         {qualityFirst && rows.length > 1 && <p data-sort-note className="mt-2 text-cell-2 text-muted">Sorted by item level, highest first.</p>}
-        {/* Where wiki names come from, once for the page rather than under every row it names. */}
+        {/* Where wiki names come from, once for the page rather than under every row it names. The table's own line explains
+            the mark on a name from the game files alone. */}
         {shown.some((row) => names.get(row[0])?.source === "wiki") && (
           <p data-name-note className="mt-2 text-cell-2 text-muted">
-            {`Names players have not confirmed yet are from the Warcraft Wiki${shown.some((row) => names.get(row[0])?.source === "files") ? "; a name marked unconfirmed is from the game files alone" : ""}.`}
+            {`${shown.some((row) => names.get(row[0])?.source === "files") ? "Other names" : "Names"} players have not confirmed yet are from the Warcraft Wiki.`}
           </p>
         )}
         <div className="mt-2">
@@ -512,12 +517,14 @@ export async function CategoryPage({ classSlug, subclassKey, search }: { classSl
             // read over the category, not the filtered result, so it does not come and go from page to page or under a filter.
             columns={filledColumns(columns, pool)}
             rows={shown}
+            fromFiles={(row) => names.get(row[0])?.source === "files"}
             rowKey={(row) => String(row[0])}
             // The default order (named items first) is no one column, so no header shows an arrow for it.
             sort={order ? { key: order.key, direction: order.desc ? "desc" : "asc" } : undefined}
             sortHref={(key, dir) => here({ sort: { key: key as NonNullable<CategoryQuery["sort"]>["key"], desc: dir === "desc" } })}
             meta={(row) => [sub ? null : describe(T, row).subclass?.name, slotOf(row[3])?.name, tips.get(row[0])?.level ? `Item level ${tips.get(row[0])!.level}` : null, sourceOf(row)].filter(Boolean).join(" · ")}
             empty={empty}
+            group={groups > 1 ? (row) => DEFAULT_GROUPS[defaultGroup(row[0], ctx)] : undefined}
           />
         </div>
         {pages > 1 && <div className="mt-2">{stripBelow(strip)}</div>}

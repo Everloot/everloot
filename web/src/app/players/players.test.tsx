@@ -232,9 +232,16 @@ describe("player directory", () => {
     // A custom range is its own choice in the level menu; the name and guild boxes keep the menu filters.
     expect(html).toContain("40–60");
     expect(html).toContain('type="hidden" name="class" value="HUNTER"');
-    expect(html).toContain("Clear filters");
+    // The name is not a filter to clear, and neither is the order: the link keeps both.
+    expect(html).toMatch(/<a href="\/players\?q=Vel&amp;sort=item-level"[^>]*>Clear 7 filters<\/a>/);
     // Searching resets the page because the form has no page field.
     expect(html).not.toContain('name="page"');
+  });
+
+  test("clearing the filters keeps the name, the order and the page size", async () => {
+    vi.spyOn(armory, "directory").mockResolvedValue({ rows: [armoryCharacter()], total: 160 });
+    const html = await page({ q: "Vel", class: "HUNTER", sort: "item-level", per: "100" });
+    expect(html).toMatch(/<a href="\/players\?q=Vel&amp;sort=item-level&amp;per=100"[^>]*>Clear 1 filter<\/a>/);
   });
 
   test("pages 50 profiles at a time by default, 25 or 100 from ?per=, and a page beyond the end keeps the total", async () => {

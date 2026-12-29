@@ -27,7 +27,8 @@ import { loadSiteAssets, loadSpellNames, type SiteAssets } from "@/lib/game-asse
 import gameBuild from "@/data/game-data/build-version.json";
 import { ITEM_SETS } from "@/lib/item-sets";
 import { datasetJsonLd } from "@/lib/jsonld";
-import { LAUNCH, LAUNCH_AT, longDate } from "@/data/wow-forever";
+import { LAUNCH, LAUNCH_AT } from "@/data/wow-forever";
+import { utcDay } from "@/lib/time";
 
 const TITLE = "WoW Forever Database";
 const description = "Loot-window observations, NPC sightings, quests and vendors for WoW: Forever, from addon uploads. Public facts need corroborated install reports.";
@@ -180,7 +181,7 @@ export default async function DatabasePage() {
               {g.key === "world" && (
                 <p className="mt-1 text-meta text-muted">
                   {beforeLaunch
-                    ? `The addon starts recording when the game launches on ${longDate(LAUNCH.date)}.`
+                    ? `The addon starts recording when the game launches on ${utcDay(LAUNCH.date)}.`
                     : <>NPCs, objects, vendors and quests come from players: a row fills when 3 installs agree. <Link href="/addon" className="text-fg underline decoration-edge underline-offset-4 hover:decoration-fg">Get the addon</Link>.</>}
                 </p>
               )}
