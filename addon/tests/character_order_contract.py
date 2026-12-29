@@ -141,4 +141,27 @@ assert(U.Open('characters'))
 assert(listed() == 'Nowhere Topmost Zulu Elder Samplechar* Second', listed())
 assert(f.characters.key == current, 'the played character is selected')
 """)
+# Roster recording is off and the played character has no saved row: the realm the game names still leads, and after a
+# login without a name the one remembered for this server does. With neither, the realms stay by name.
+UNSAVED = """{ roster = {
+  a = { name = 'Topmost', realm = 'Alpha', level = 60 },
+  b = { name = 'Second', realm = 'Alpha', level = 12 },
+  c = { name = 'Elder', realm = ' Forever ', level = 40 },
+  d = { name = 'Zulu', realm = 'Zeta', level = 59 },
+  e = { name = 'Nowhere', level = 60 },
+}, %stoggles = { roster = false } }"""
+NAMELESS = GUID + "; GetRealmName = function() return '' end"
+FOREVER = "[Forever] Elder [Alpha] Topmost Second [Zeta] Zulu [Realm not recorded] Nowhere"
+BY_NAME = "[Alpha] Topmost Second [Forever] Elder [Zeta] Zulu [Realm not recorded] Nowhere"
+for saved, api, want in (
+    ("", GUID, FOREVER),
+    ("realmNames = { ['1'] = 'Forever' }, ", NAMELESS, FOREVER),
+    ("", NAMELESS, BY_NAME),
+    ("", GUID + "; GetRealmName = function() return 'Elsewhere' end", BY_NAME),
+):
+    lua = fresh(UNSAVED % saved, api)
+    lua.execute(PAGES + f"""
+assert(not EverlootDB.roster[current], 'the played character is not saved')
+assert(home() == '{want}', home())
+""")
 print("character order contracts: PASS")

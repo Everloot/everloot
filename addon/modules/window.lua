@@ -903,6 +903,11 @@ function U.RefreshRoster()
     lockouts[c] = lockoutText(c.key)
     raids = raids or lockouts[c] ~= "-"
   end
+  -- With roster recording off the played character may have no row here: its realm is the one the game names.
+  if not playedRealm then
+    local realm = E.RealmIdentity()
+    playedRealm = realm and groups[realm:match("^%s*(.-)%s*$")]
+  end
   table.sort(realms, function(a, b)
     if (a == playedRealm) ~= (b == playedRealm) then return a == playedRealm end
     return a.realm < b.realm
