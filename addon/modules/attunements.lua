@@ -67,6 +67,17 @@ function A.Class()
   return type(token) == "string" and CLASS_NAMES[token] and token or nil
 end
 
+--- The catalog's chains in one of the window's groups, in catalog order: "class" (the chains of the player's own
+--- class), "raid", "dungeon" or "all". Another class's chain is in "all" only.
+function A.Group(key)
+  local class, list = key == "class" and A.Class() or nil, {}
+  for _, chain in ipairs(E.AttunementData or {}) do
+    local mine = chain.kind == "class" and class ~= nil and chain.start ~= nil and chain.start.class == class
+    if key == "all" or (key == "class" and mine) or (key ~= "class" and chain.kind == key) then list[#list + 1] = chain end
+  end
+  return list
+end
+
 --- The route this character follows in a chain, by faction; nil when the chain has none for it.
 function A.Route(chain)
   return factionRoute(chain.routes or {}, read(UnitFactionGroup, "player"))
@@ -184,7 +195,7 @@ end
 --- Whether this character can begin a chain now, in words, from what the client says. `state` is A.Read(chain).
 --- Returns a key and the line the chooser shows: "complete", "progress" (steps done), "ready", "level" (too low),
 --- "class" (another class's chain), "faction" (no route for this faction), "quest" (a quest comes first),
---- "unverified" (nothing published) or "unknown" (the client could not say).
+--- "open" (a raid with no attunement), "unverified" (nothing published) or "unknown" (the client could not say).
 function A.StartState(chain, state)
   state = state or A.Read(chain)
   local start = chain.start or {}
@@ -192,6 +203,7 @@ function A.StartState(chain, state)
   if start.class and classToken and start.class ~= classToken then
     return "class", "Requires: " .. (CLASS_NAMES[start.class] or start.class)
   end
+  if chain.noAttunement then return "open", "No attunement needed" end
   if #(chain.routes or {}) == 0 then return "unverified", "Requirements unverified" end
   local faction = read(UnitFactionGroup, "player")
   local route = factionRoute(chain.routes, faction)
