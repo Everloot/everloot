@@ -443,7 +443,7 @@ local DROPS_STATUS = { absent = { "none yet", "Drop rates: not in the price file
   verifying = { "checking", "Drop rates: checking the price file." },
   bad = { "failed check", "Drop rates: the price file failed its checksum." } }
 
--- Both Collection and the character detail count against the same tracked boss lists.
+-- Both Collection and the character detail count against the same boss lists.
 function U.DungeonKillHistory(keys)
   local kills, hasHistory = {}, false
   for _, row in ipairs(E:Rows("boss_kill_owned")) do
@@ -456,6 +456,7 @@ function U.DungeonKillHistory(keys)
   return kills, hasHistory
 end
 
+-- Only a dungeon with a complete boss list (`tracked`) can count as cleared.
 function U.CountTrackedDungeons(data, kills)
   local cleared, tracked = 0, 0
   for _, instance in ipairs(data.instances) do
@@ -471,6 +472,25 @@ function U.CountTrackedDungeons(data, kills)
   return cleared, tracked
 end
 
+local NO_HISTORY = "No boss history recorded"
+
+-- A dungeon's row says how many of its bosses have a recorded kill, the same kills that mark the bosses under it. A
+-- list players have not confirmed in full yet says only that: its total is not final, and it is never finished.
+local function dungeonRow(row, instance, kills)
+  row.ownCount = true
+  if not instance.tracked then
+    row.unfinished = true
+    row.detail = "list incomplete"
+    row.tip = "Players have not confirmed every boss here yet, so this dungeon does not count as cleared."
+    return
+  end
+  local killed = 0
+  for _, boss in ipairs(instance.bosses) do
+    if kills[instance.id .. ":" .. boss.id] then killed = killed + 1 end
+  end
+  row.detail = killed .. " of " .. #instance.bosses .. (#instance.bosses == 1 and " boss" or " bosses")
+end
+
 -- The shipped player agreement gates instances; personal kills never change that public catalog.
 local function raids(s)
   local data = E.InstanceData or { instances = {}, asOf = "unknown" }
@@ -482,9 +502,9 @@ local function raids(s)
   local cleared, tracked = U.CountTrackedDungeons(data, kills)
   if tracked > 0 then
     items[#items + 1] = { name = "Dungeon progress", color = COLORS.accent,
-      detail = hasHistory and (cleared .. "/" .. tracked .. " tracked dungeons") or "No boss history recorded",
+      detail = hasHistory and (cleared .. " of " .. tracked .. " cleared") or NO_HISTORY,
       bar = hasHistory and { 0, tracked, cleared } or nil,
-      tip = "A tracked dungeon counts when every boss on its supported checklist is recorded." }
+      tip = "A dungeon is cleared when each of its bosses has a recorded kill. Dungeons with an incomplete boss list are not counted." }
   end
   for _, group in ipairs({ "Dungeons", "Raids", "World bosses" }) do
     items[#items + 1] = { name = group, detail = group == "World bosses" and "Found in game files, unconfirmed" or "Agreed by players",
@@ -495,8 +515,10 @@ local function raids(s)
     end
     table.sort(instances, byName)
     for _, instance in ipairs(instances) do
-      items[#items + 1] = { name = instance.name, detail = instance.tracked and "Tracked dungeon" or (instance.unconfirmed and "Unconfirmed" or ""), heading = true,
+      local row = { name = instance.name, detail = instance.unconfirmed and "Unconfirmed" or "", heading = true,
         key = "instance:" .. instance.id, open = true, depth = 1 }
+      if group == "Dungeons" then dungeonRow(row, instance, kills) end
+      items[#items + 1] = row
       for _, r in ipairs(E:Rows("lockout_owned")) do
         if keys[r.characterKey] and (r.instanceId == instance.id or r.instance == instance.name)
           and type(r.resetAt) == "string" and r.resetAt > now then
@@ -832,8 +854,10 @@ local READ = { achievements = achievements, reputation = reputation, titles = ti
 local EMPTY = { quests = NO_CHAINS, mounts = NO_MOUNTS, pets = NO_PETS, toys = NO_TOYS, flights = NO_FLIGHTS }
 
 -- Each heading's count of the marked items under it, as completionist lists show it ("3 / 8 (37%)"), added to its
--- detail. A heading's own mark (a boss's kill) counts for the headings above it, not its own. Returns the count over
--- the whole list, done and total, as a heading above everything would show it.
+-- detail, unless its detail is a count already (`ownCount`). A heading's own mark (a boss's kill) counts for the
+-- headings above it, not its own. An `unfinished` heading (a boss list still incomplete) always leaves something
+-- missing, for the headings above it too. Returns the count over the whole list, done and total, as a heading above
+-- everything would show it.
 local function count(items)
   local all, got = 0, 0
   for _, item in ipairs(items) do
@@ -848,8 +872,10 @@ local function count(items)
       local h = table.remove(stack)
       if h.total > 0 then
         local tally = h.done_ .. " / " .. h.total .. percent(h.done_, h.total)
-        h.item.detail = (h.item.detail ~= "" and h.item.detail and (h.item.detail .. " · ") or "") .. tally
-        h.item.left = h.total - h.done_
+        if not h.item.ownCount then
+          h.item.detail = (h.item.detail ~= "" and h.item.detail and (h.item.detail .. " · ") or "") .. tally
+        end
+        h.item.left = h.total - h.done_ + (h.more and 1 or 0)
         if h.item.progress then h.item.bar = { 0, h.total, h.done_ } end
       end
     end
@@ -863,7 +889,10 @@ local function count(items)
         if item.done then h.done_ = h.done_ + 1 end
       end
     end
-    if item.heading then stack[#stack + 1] = { item = item, depth = depth, total = 0, done_ = 0 } end
+    if item.heading then
+      stack[#stack + 1] = { item = item, depth = depth, total = 0, done_ = 0 }
+      if item.unfinished then for _, h in ipairs(stack) do h.more = true end end
+    end
   end
   close(-1)
   return got, all

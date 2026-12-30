@@ -19,8 +19,9 @@ function P.Dungeons(realm, name, surname)
     or realm == "" or name == "" or surname == "" then return nil, nil, "identity" end
   local snapshot = type(EverlootProgressDB) == "table" and EverlootProgressDB[realmKey(realm)]
   if type(snapshot) ~= "table" then return nil, nil, "feed" end
-  local catalog = E.InstanceData
-  if not catalog or snapshot.catalog ~= catalog.build .. "/" .. catalog.asOf then return nil, nil, "catalog" end
+  -- The site counts on its own dungeon list, which can be older than the one Collection shows.
+  local catalog = E.InstanceData and E.InstanceData.progressCatalog
+  if not catalog or snapshot.catalog ~= catalog then return nil, nil, "catalog" end
   if type(snapshot.expiresAt) ~= "number" or snapshot.expiresAt <= time() then return nil, nil, "expired" end
   if type(snapshot.total) ~= "number" or snapshot.total < 1 or snapshot.total > 100
     or type(snapshot.players) ~= "table" then return nil, nil, "feed" end

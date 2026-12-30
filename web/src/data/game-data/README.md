@@ -67,10 +67,15 @@ npx tsx scripts/build-instance-data.ts --snapshot /path/to/complete-corpus.json
 ```
 
 This commits only the agreed instance/encounter ids and agreed entrance types to
-`addon/data/agreed-instances.json`, using `instanceBosses` and `confirmedEntrances` from `kb/src/instances.ts`,
+`addon/data/collection-instances.json`, using `instanceBosses` and `confirmedEntrances` from `kb/src/instances.ts`,
 the same functions used by the open-data export. No personal kills, install ids or invented reports are shipped.
-The current snapshot is as of **2026-11-10T20:10:17.037Z**. Entrance agreement is currently empty; the game-file
-type supplies grouping until players agree an entrance. Only bosses meeting the agreement rule are listed.
+The file's `asOf` is the date of the snapshot. Where no entrance is agreed yet, the game-file type supplies the grouping.
+Only bosses meeting the agreement rule are listed. An instance with agreed bosses and no name in the game files is left
+out, and the Lua file says so.
+
+The site's dungeon totals do not read this file. `kb/src/progression.ts` uses `addon/data/agreed-instances.json`, which
+the script never writes: a longer list there changes every character's share on the site, so it is updated on its own.
+The Lua file's `progressCatalog` names that list, and the addon shows a count from the site only when it matches.
 
 Regenerate Lua from the committed snapshot with `npx tsx scripts/build-instance-data.ts` in `web/`.
 Encounter names/order come from `client-encounters.json` (build 1.60.1.70862); instance names/types come from

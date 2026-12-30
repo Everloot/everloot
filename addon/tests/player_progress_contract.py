@@ -30,7 +30,7 @@ end
 lua.execute("""
 local c = Everloot.InstanceData
 EverlootProgressDB = { ['forever us1 pve'] = { expiresAt = 200,
-  total = 3, catalog = c.build .. '/' .. c.asOf, players = { ['Mira Dawn'] = 1, ['Mira Vale'] = 0 } } }
+  total = 3, catalog = c.progressCatalog, players = { ['Mira Dawn'] = 1, ['Mira Vale'] = 0 } } }
 hover(GameTooltip)
 hover(GameTooltip)
 assert(#lines == 1 and lines[1] == 'Everloot  1/3 dungeons')
