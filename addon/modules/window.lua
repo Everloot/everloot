@@ -619,6 +619,9 @@ local function combatLogLook(active)
   end
   if run and not timed then
     click = "The game does not give the time right now, so a click cannot end the dungeon run yet. Try again in a moment."
+  elseif phase == "Stopping" then
+    -- The game has not stopped the log yet. The next try comes from the timer in dungeon_recording.lua, not from a click.
+    click = "The dungeon run is ending. Everloot is waiting for the game to stop the log and will try again by itself."
   elseif state == "ready" and not basic and not timed then
     click = "The game does not give the time right now, so a click cannot start the dungeon run yet. Try again in a moment."
   end

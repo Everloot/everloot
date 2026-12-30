@@ -243,6 +243,24 @@ enter('party'); click(); tick(5); refuse = true; click(); is(D.Phase(), 'Stoppin
 refuse = false; tick(11); looks('ready', 'stopped after all'); is(next(EverlootDB.records), nil, 'nothing for the uploader')
 enter('none')
 
+-- Until Everloot asks the game again, a click cannot stop the log. The hover is read in that wait, before the timer.
+local function waits(what)
+  is(D.Phase(), 'Stopping', what)
+  local t = hints('Stopping · Test dungeon', 'waiting for the game to stop the log', 'will try again by itself')
+  assert(not t:lower():find('click', 1, true), what .. ': no word about a click: ' .. t)
+end
+local function refused() enter('party'); click(); tick(5); refuse = true; click(); refuse = false; return now, #changes, #EverlootDB.dungeonRecordings end
+local ended, asked, runs = refused()
+waits('just refused'); tick(4); waits('4 seconds later')
+is(log, true, 'the log is still on'); is(#changes, asked, 'the game is not asked during the wait'); is(#EverlootDB.dungeonRecordings, runs, 'the run is not closed yet')
+tick(7); is(log, false, 'Everloot stops the log by itself'); is(#changes, asked + 1, 'asked once more'); is(D.Status(), nil, 'the run is over')
+is(#EverlootDB.dungeonRecordings, runs + 1, 'the run is kept'); is(EverlootDB.dungeonRecordings[runs + 1].endedAt, ended, 'with the time of the first click')
+looks('ready', 'after the wait'); hints('Click to record this dungeon run'); enter('none')
+-- A click in the wait asks nothing of the game, and the hover stays the same. So it does without an answer.
+ended, asked = refused(); tick(4); click(); is(log, true, 'the click does not stop the log'); is(#changes, asked, 'the click asks nothing'); waits('after a click')
+log = nil; tick(0); waits('no answer'); log = true
+tick(11); is(log, false, 'stopped by itself'); is(D.Status(), nil, 'over'); enter('none')
+
 -- Another logger in a dungeon: the hover says a click does not stop it, and it does not.
 log = true; enter('party'); looks('on', 'other logger'); hints('a click will not stop it', '/combatlog')
 writes = #changes; click(); assert(log and #changes == writes, 'left alone'); looks('on', 'other logger')
