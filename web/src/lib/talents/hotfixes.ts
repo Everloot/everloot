@@ -29,15 +29,20 @@ export const CLASS_HOTFIX_NOTES: Readonly<Record<string, readonly ClassNote[]>> 
     { date: "2026-12-01", text: "Blizzard checks Fingers of Frost once per wave. Clearcasting rolls from Blizzard, the Arcane Blast bonus to Frostfire Bolt and back-to-back Pyroblast’s Heating Up stacks also received fixes." },
   ],
   paladin: [
+    { date: "2026-12-15", text: "Holy Shock’s base healing doubled. Oath of Light costs no mana, and at max level adds 600 to Holy Shock (was 345) and 350 to Flash of Light (was 175). Infusion of Light has no charges and makes Holy Light cast 1 second faster for its full 15 seconds. Illumination refunds 70% of base mana cost (was 50%). Light’s Vigil costs 20% less mana." },
     { date: "2026-12-03", text: "Eye for an Eye retaliates against the attacker and skips critical heal-over-time ticks. Sanctified Judgements no longer grants excess mana with Benediction." },
     { date: "2026-11-25", text: "Oath of Light lasts 60 minutes. Judgement refresh and Exorcism critical strikes received fixes." },
   ],
-  priest: [{ date: "2026-12-01", text: "Shadow Focus affects Mana Burn’s chance to land. Soulstone can resurrect the priest after Spirit of Redemption ends." }],
+  priest: [
+    { date: "2026-12-15", text: "Penance’s base healing doubled. Soul Warding cuts the mana cost of Power Word: Shield by 60% (was 15%). Power Infusion always applies to the priest as well as the target, and Power Word: Shield benefits from it." },
+    { date: "2026-12-01", text: "Shadow Focus affects Mana Burn’s chance to land. Soulstone can resurrect the priest after Spirit of Redemption ends." },
+  ],
   rogue: [
     { date: "2026-12-03", text: "Relentless Strikes uses the purchased rank. Preparation resets Shank." },
     { date: "2026-12-01", text: "Hack and Slash reapplies after resurrection in battlegrounds." },
   ],
   shaman: [
+    { date: "2026-12-15", text: "Riptide has an 8 second cooldown (was 12), heals once on application, gains 20% of spell power per tick (was 10%) and adds 50% to Chain Heal (was 25%). Purification also cuts the cast time of Healing Wave and Chain Heal by 0.1/0.2/0.3/0.4/0.5 seconds. Tidal Focus cuts the mana cost of healing spells by 2/4/6/8/10% (was 1/2/3/4/5%). Mana Tide Totem grants 25% more mana." },
     { date: "2026-12-01", text: "Windfury Totem applies its bonus attack power to the attack." },
     { date: "2026-11-25", text: "Chain Lightning consumes Clearcasting when used at five Maelstrom Weapon stacks." },
   ],
@@ -46,7 +51,11 @@ export const CLASS_HOTFIX_NOTES: Readonly<Record<string, readonly ClassNote[]>> 
     { date: "2026-12-03", text: "Demon Skin and Demon Armor persist when crossing instance boundaries with Demonic Aegis." },
     { date: "2026-12-01", text: "Demonic Sacrifice persists when logging in with a Demonic Pact pet active. Wrack’s action-bar behavior and Bane of Havoc when a target dies or despawns received fixes." },
   ],
-  warrior: [{ date: "2026-11-25", text: "Weaponmaster reapplies after death in battlegrounds." }],
+  warrior: [
+    { date: "2026-12-16", text: "Enrage grants the correct damage increase after a critical strike hits the warrior." },
+    { date: "2026-12-15", text: "Mortal Strike deals 150% weapon damage (was 100%). Spearing Strike generates 15 Rage (was a 15 Rage cost), has a 15 second cooldown (was 20) and deals its increased damage to targets with an active physical absorb. Enrage has a 30% chance to add 2/4/6/8/10% physical damage after any damaging attack, and always adds 5/10/15/20/25% after a critical strike, for 12 seconds. Iron Will is a 3-point talent that shortens fears and stuns by 5/10/15% (was 5 points for up to 15%)." },
+    { date: "2026-11-25", text: "Weaponmaster reapplies after death in battlegrounds." },
+  ],
 };
 
 // Build 71309 carries Blizzard's Nov 25 Balance changes in its own files: the names Starlight Wrath and Moon and
