@@ -354,7 +354,7 @@ const CORPUS = {
   "wow-forever-raids-live-dec-9-hotfix-recap": "4c1385868c569e34b343041b5cf427cab6583b9e9447767ed268be362c5ddaf6",
   "wow-forever-most-played-class-race-census": "8980a050678605a82c3ddedfb17b52e85d9a61e596169722bb0b34197ca716c7",
   "wow-forever-drakefire-amulet-onyxia-attunement-guide": "f3d9126d1989423bbd1e58d171d651c0bc8c8568ea3b8e961bdf6117863a5d7b",
-  "wow-forever-raid-nerfs-loot-buffs-healer-tuning": "579d429df12c60364441adf7d2e89b71bb31a47d7a764bb0500f378694efafa0",
+  "wow-forever-raid-nerfs-loot-buffs-healer-tuning": "593a94ca363c5d54d5cd5e892cd205f5e4983386688f7824c4fae44cd6a681d5",
   "wow-forever-mining-guide-pyrite-drop-rates": "c0bf1025ed71f4f557320f2db2093027e417c97fd9fd890ad6674ecf0ef2e26f",
   "wow-forever-level-60-census-leveling-pace": "47449ed931e1ef296b7b4ef85d9df39da8f6a2514e5aa43b78ed3f19dfdb522e",
   "wow-forever-mage-buffs-dec-22-hotfix-recap": "de2b6ebdd6ade2de901efc00c199afb8c667280ca2080a6c2009324d37a2a052"
