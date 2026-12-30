@@ -269,8 +269,11 @@ export async function answerSources(
     return { evidence: [evidence].slice(0, args.limit), furtherReading: [], dataAsOf };
   }
   const pair = dropRatePair(asked);
-  if (pair && facts) {
-    const evidence = observedDropRate(facts.items, pair.item, pair.source, dataAsOf).slice(0, args.limit);
+  if (pair && (facts || pair.observation)) {
+    // Aggregate loot windows do not establish whether a drop happened on the current build.
+    const evidence = facts && pair.observation !== "current-build"
+      ? observedDropRate(facts.items, pair.item, pair.source, dataAsOf).slice(0, args.limit)
+      : [];
     const unavailable = evidence.length ? undefined : { predicate: "drop source", message: unavailableMessage("drop source") };
     return { evidence, ...(unavailable ? { unavailable } : {}), furtherReading: [], dataAsOf };
   }
