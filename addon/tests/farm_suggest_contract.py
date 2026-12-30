@@ -7,6 +7,7 @@ no game call that is not on the list below, and it saves, records and sends noth
 flow: the Gold tab's button, Mining or Herbs, a farm picked from the list, Start and Stop.
 """
 import re
+import zlib
 from calendar import timegm
 
 from window_world import fresh, root
@@ -666,8 +667,9 @@ assert(win().heading.text == 'Suggested farms: ' .. work)
 assert(dump(EverlootDB.farm) == before, 'looking and choosing a kind save nothing')
 assert(not picks():find('Picked', 1, true) and picks():find(zone, 1, true), picks())
 pick(zone)
-local kept = EverlootDB.farm.pick
+local kept = EverlootDB.farm.picks[Everloot.CharacterKey()]
 assert(kept.map == zoneId and kept.kind == kind and kept.zone == zone)
+assert(EverlootDB.farm.pick == nil, 'kept under the character, not as one pick for all')
 farmText('Picked farm: |cfff0c75a' .. zone .. '|r (' .. work .. ')')
 farmText('You are in The Barrens. Go to ' .. zone .. '.')
 assert((win().farm.text:find('No ore spots of yours there yet. Each one is added as you gather.', 1, true) ~= nil) == (kind == 'ore'), win().farm.text)
@@ -696,7 +698,30 @@ end
 -- Another farm, or none, does not stop, restart or split the session.
 local session = dump(EverlootDB.gph)
 Everloot.Farm.Pick(1443, 'Desolace', 'ore'); farmText('Desolace')
-press(win().clear); farmText('No farm picked'); assert(EverlootDB.farm.pick == nil and not picks():find('Picked', 1, true))
+local me = Everloot.CharacterKey()
+press(win().clear); farmText('No farm picked'); assert(EverlootDB.farm.picks[me] == nil and not picks():find('Picked', 1, true))
+assert(dump(EverlootDB.gph) == session and EverlootDB.gph.current == s)
+-- Each character has its own farm: another one starts with none, and its pick and its Clear leave this one's alone.
+Everloot.Farm.Pick(1443, 'Desolace', 'ore')
+local guid = UnitGUID
+UnitGUID = function(unit) if unit == 'player' then return 'Player-4242-0000000B' end end
+local other = Everloot.CharacterKey()
+assert(other and other ~= me)
+Everloot.Farm.Refresh(true); farmText('No farm picked'); assert(not win().clear:IsShown() and not picks():find('Picked', 1, true))
+Everloot.Farm.Pick(1411, 'Durotar', 'ore'); farmText('Durotar')
+assert(EverlootDB.farm.picks[me].map == 1443 and EverlootDB.farm.picks[other].map == 1411)
+Everloot.Farm.ClearPick(); farmText('No farm picked')
+assert(EverlootDB.farm.picks[other] == nil and EverlootDB.farm.picks[me].map == 1443, 'Clear drops this character\'s farm only')
+-- The game does not say which character this is: no farm is shown, none is saved and none is dropped.
+UnitGUID = function() end
+assert(Everloot.CharacterKey() == nil)
+Everloot.Farm.Refresh(true); farmText('No farm picked')
+local saved = dump(EverlootDB.farm)
+Everloot.Farm.Pick(1411, 'Durotar', 'ore'); Everloot.Farm.ClearPick()
+assert(dump(EverlootDB.farm) == saved)
+UnitGUID = guid
+Everloot.Farm.Refresh(true); farmText('Desolace')
+press(win().clear); farmText('No farm picked'); assert(EverlootDB.farm.picks[me] == nil)
 assert(dump(EverlootDB.gph) == session and EverlootDB.gph.current == s)
 pick(zone)
 press(win().main)
@@ -770,13 +795,17 @@ EverlootDB.toggles.openworld = false
 Everloot.Farm.Refresh(); farmText('none can be saved now'); assert(not win().farm.text:find('added as you gather'))
 """)
 
-# --- A saved pick that cannot be read counts as none, and the window works on.
-for bad in ("5", "'x'", "{}", "{ map = 'x', kind = 'ore' }", "{ map = 1411 }", "{ map = -5, kind = 'ore' }", "{ map = 0, kind = 'ore' }", "{ map = 1411.5, kind = 'ore' }", "{ map = 1411, kind = 'fish' }", "{ kind = 'ore' }"):
-    lua = flow(f"{{ installId = 'abcd-1234', toggles = {{}}, records = {{}}, farm = {{ pick = {bad} }} }}")
+# --- A saved pick that cannot be read counts as none, and the window works on. So does the one pick for all characters
+# that a test build kept, and a pick kept under another character.
+ME = "%08x" % zlib.adler32(b"abcd-1234:Player-4242-0000000A")  # E.CharacterKey() of the flow's character
+BAD = ["5", "'x'", "{}", "{ map = 'x', kind = 'ore' }", "{ map = 1411 }", "{ map = -5, kind = 'ore' }", "{ map = 0, kind = 'ore' }", "{ map = 1411.5, kind = 'ore' }", "{ map = 1411, kind = 'fish' }", "{ kind = 'ore' }"]
+GOOD = "{ map = 1411, kind = 'ore' }"
+for farm in [f"picks = {{ ['{ME}'] = {bad} }}" for bad in BAD] + ["picks = 5", f"pick = {GOOD}", f"picks = {{ ['0000beef'] = {GOOD} }}"]:
+    lua = flow(f"{{ installId = 'abcd-1234', toggles = {{}}, records = {{}}, farm = {{ {farm} }} }}")
     lua.execute("open(); farmText('No farm picked'); pick('Durotar'); farmText('Durotar')")
 # One without a zone name shows the game's.
-lua = flow("{ installId = 'abcd-1234', toggles = {}, records = {}, farm = { pick = { map = 1411, kind = 'ore' } } }")
-lua.execute("open(); farmText('Durotar'); C_Map.GetMapInfo = nil; Everloot.Farm.Refresh(); farmText('Map 1411')")
+lua = flow(f"{{ installId = 'abcd-1234', toggles = {{}}, records = {{}}, farm = {{ picks = {{ ['{ME}'] = {GOOD} }} }} }}")
+lua.execute("assert(Everloot.CharacterKey() == '" + ME + "'); open(); farmText('Durotar'); C_Map.GetMapInfo = nil; Everloot.Farm.Refresh(); farmText('Map 1411')")
 
 # --- Switched off, the button says so and what to do, opens nothing and saves nothing; back on, it opens.
 lua = flow()

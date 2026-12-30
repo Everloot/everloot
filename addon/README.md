@@ -469,8 +469,11 @@ only herbs, and **Show both** brings back the full list.
 - A farm is a zone, not a list of spots. When you have no spots there yet, the window says so, and each one is added
   as you gather.
 - Start works without a farm, and picking another farm does not change a running session. **Clear** drops the farm.
-- The pick is kept in `EverlootDB.farm.pick` (the zone's map id and name, and ore or herb), so it is still there after
-  `/reload`. It is one pick for the account, and it is never uploaded or shared.
+- The pick is kept in `EverlootDB.farm.picks` (the zone's map id and name, and ore or herb), so it is still there after
+  `/reload`. Each character has its own, under the character's key and never its name, and it is never uploaded or
+  shared.
+- A session measures at most 10 zones. A zone you only crossed, where nothing was earned, makes room for a new one,
+  so travel does not use them up.
 - A zone can be picked only from Suggested farms. No herb zone has 3 installs yet, so today a herb farm can be picked
   only in a zone where you have gathered herbs yourself.
 

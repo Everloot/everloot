@@ -222,8 +222,10 @@ end
 
 -- Follows the player's zone while the session runs, so that time, items and money go to the zone they came from. It is
 -- also asked before each loot, for a border the game has not announced yet. While the farm helper is switched off, the
--- zone has no name or the session has its MAX_ZONES, nothing is measured, neither time nor gold. A session without
--- `byZone` was started by an older version and is not measured at all.
+-- zone has no name or the session has its MAX_ZONES, nothing is measured, neither time nor gold. A zone the player
+-- only crossed, where nothing was earned, makes room for a new one, the shortest stay first, so that travel does not
+-- use up the zones of a long session. A session without `byZone` was started by an older version and is not measured
+-- at all.
 local function followZone(s)
   if not s or not s.runningSince then return end
   addZone(s)
@@ -233,9 +235,18 @@ local function followZone(s)
   leaveZone(s)
   if not zone then return end
   if not s.byZone[zone] then
-    local known = 0
-    for _ in pairs(s.byZone) do known = known + 1 end
-    if known >= G.MAX_ZONES then return end
+    local known, crossed = 0, nil
+    for name, z in pairs(s.byZone) do
+      known = known + 1
+      if z.loot == 0 and z.quest == 0 and not next(z.items) then
+        local least = crossed and s.byZone[crossed]
+        if not least or z.seconds < least.seconds or (z.seconds == least.seconds and name < crossed) then crossed = name end
+      end
+    end
+    if known >= G.MAX_ZONES then
+      if not crossed then return end
+      s.byZone[crossed] = nil
+    end
     s.byZone[zone] = { seconds = 0, loot = 0, quest = 0, items = {} }
   end
   measured, measuredSince = zone, time()

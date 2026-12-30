@@ -290,10 +290,13 @@ local function isMap(map)
   return type(map) == "number" and map > 0 and map % 1 == 0
 end
 
--- The farm the player picked, or nil: { map, zone, kind }. A saved pick this version cannot read counts as none.
+-- The farm this character picked, or nil: { map, zone, kind }. Each character has its own, kept under its key
+-- (E.CharacterKey, never the name), so one character's farm does not send another one there. A saved pick this
+-- version cannot read counts as none, and so does any while the game does not say which character this is.
 local function picked()
-  local db = data()
-  local pick = db and db.pick
+  local db, who = data(), E.CharacterKey()
+  local picks = db and db.picks
+  local pick = who and type(picks) == "table" and picks[who]
   if type(pick) ~= "table" or not isMap(pick.map) or not KIND_WORK[pick.kind] then return nil end
   return pick
 end
@@ -301,15 +304,18 @@ end
 --- Picks a farm: the zone `map`, for "ore" or "herb". Only a click on Pick does this. The session is not touched.
 function F.Pick(map, zone, kind)
   if not E:IsEnabled("farm") or not isMap(map) or not KIND_WORK[kind] then return end
+  local who = E.CharacterKey()
+  if not who then return end
   local db = data(true)
-  db.pick = { map = map, zone = zone, kind = kind }
+  if type(db.picks) ~= "table" then db.picks = {} end
+  db.picks[who] = { map = map, zone = zone, kind = kind }
   F.Refresh(true)
 end
 
---- No farm picked any more. The spots there and the session stay.
+--- No farm picked any more on this character. The spots there and the session stay.
 function F.ClearPick()
-  local db = data()
-  if db then db.pick = nil end
+  local db, who = data(), E.CharacterKey()
+  if db and who and type(db.picks) == "table" then db.picks[who] = nil end
   F.Refresh(true)
 end
 

@@ -19,7 +19,7 @@ GAME_NAMES = {
 }
 LUA_NAMES = {"print", "type", "pcall", "ipairs", "pairs", "tostring", "time", "math", "string", "table"}
 ADDON_NAMES = {
-    "E.Farm", "E.Gph", "E.Window", "E.Readable", "E.RealmIdentity", "E.Coins", "E.gphHooked", "E.Gph.Current", "E.Gph.Start", "E.Gph.Stop",
+    "E.Farm", "E.Gph", "E.Window", "E.Readable", "E.RealmIdentity", "E.CharacterKey", "E.Coins", "E.gphHooked", "E.Gph.Current", "E.Gph.Start", "E.Gph.Stop",
     "E.FarmSuggest", "E.AfterPriceCheck", "E.FarmArrow",
 }
 ADDON_METHODS = {"E:IsEnabled", "E:SetNote", "E:RegisterModule"}
@@ -36,6 +36,8 @@ INDEXED = {
     "U.COLORS", "UISpecialFrames", "spot.items", "out", "maps", "zones", "here", "made", "inside", "spots",
     # The settings of the marks (farm_marks.lua): the lists a value may come from, and the saved ones.
     "F.MARK_SETTINGS", "choices", "marks", "db.marks",
+    # The farm each character picked, by its key.
+    "picks", "db.picks",
 }
 CONSTANTS = {"KIND_NAME", "KIND_WORK", "WIDTH", "HEIGHT", "ROW_HEIGHT", "E", "F", "G", "S", "U", "A"}
 # Widget methods an older client may lack: named without a call only to test that they are there.
@@ -721,6 +723,50 @@ lua.execute(r"""
 gph('start'); now = now + 50; gph('stop')
 local s = EverlootDB.gph.sessions[6]
 assert(s.byZone['Zone 1'].seconds == s.seconds and s.seconds == 50, s.byZone['Zone 1'].seconds .. ' ' .. s.seconds)
+""")
+
+# A zone the player only crossed makes room for a new one, the shortest stay first, so travel does not use up a session's
+# zones. A zone something was earned in never makes room: with MAX_ZONES of those, a later zone is not measured.
+lua = world(api=ZONE)
+lua.execute(r"""
+local MAX = Everloot.Gph.MAX_ZONES
+local function zones(s)
+  local count = 0
+  for _ in pairs(s.byZone) do count = count + 1 end
+  return count
+end
+gph('start')
+for i = 1, MAX do travel('Road ' .. i); now = now + 10 * i end
+travel('Farm'); loot(2589); now = now + 600; coins(40); gph('stop')
+local s = EverlootDB.gph.sessions[1]
+assert(zones(s) == MAX, zones(s))
+assert(s.byZone['Farm'].seconds == 600 and s.byZone['Farm'].items[2589] == 1 and s.byZone['Farm'].loot == 40)
+assert(not s.byZone['Elwynn Forest'] and not s.byZone['Road 1'], 'the two shortest stays made room')
+assert(s.byZone['Road 2'].seconds == 20 and s.byZone['Road ' .. MAX].seconds == 10 * MAX)
+assert(s.seconds == 10 * MAX * (MAX + 1) / 2 + 600 and s.total == 50, 'the session itself is whole')
+-- Of two stays equally short, the same one makes room every time.
+gph('start')
+for i = 1, MAX do travel('Road ' .. i); now = now + 10 end
+travel('Farm'); now = now + 10; gph('stop')
+s = EverlootDB.gph.sessions[2]
+assert(zones(s) == MAX and s.byZone['Farm'] and not s.byZone['Road 1'] and s.byZone['Road 10'] and s.byZone['Road 2'])
+-- Something was earned in each: none makes room, and the zone that came too late is not measured.
+gph('start')
+for i = 1, MAX do travel('Mine ' .. i); coins(5); now = now + 10 end
+travel('Late'); loot(2589); now = now + 600; gph('stop')
+s = EverlootDB.gph.sessions[3]
+assert(zones(s) == MAX and not s.byZone['Late'] and not s.byZone['Farm'])
+for i = 1, MAX do assert(s.byZone['Mine ' .. i].loot == 5 and s.byZone['Mine ' .. i].seconds == 10, i) end
+assert(s.total == 5 * MAX + 10 and s.seconds == 10 * MAX + 600)
+-- An item is earning too, also one the session has no price for, and so is a quest's money: both zones stay, though
+-- they were the shortest stays.
+gph('start'); loot(424242); now = now + 5
+travel('Quest'); fire('QUEST_TURNED_IN', 1, 0, 7); now = now + 5
+for i = 1, MAX do travel('Pass ' .. i); now = now + 10 end
+gph('stop')
+s = EverlootDB.gph.sessions[4]
+assert(zones(s) == MAX and s.byZone['Late'].items[424242] == 1 and s.byZone['Quest'].quest == 7)
+assert(not s.byZone['Pass 1'] and not s.byZone['Pass 2'] and s.byZone['Pass 3'])
 """)
 
 # A session measured nothing with the helper off: it is not taken for an older session, and it stays in the history.

@@ -100,7 +100,8 @@ assert(win().heading.text == 'Suggested farms: ' .. work)
 
 step(3, 'Pick beside a zone')
 pick(zone)
-assert(EverlootDB.farm.pick.map == zoneId and EverlootDB.farm.pick.kind == kind)
+local kept = EverlootDB.farm.picks[Everloot.CharacterKey()]
+assert(kept.map == zoneId and kept.kind == kind)
 has('Picked farm: |cfff0c75a' .. zone .. '|r (' .. work .. ')'); has('You are in The Barrens. Go to ' .. zone .. '.')
 assert(G.Current() == nil and not arrowShown() and none(), 'a pick starts nothing')
 
