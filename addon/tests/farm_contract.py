@@ -34,6 +34,8 @@ WIDGET_METHODS = {
 INDEXED = {
     "db.spots", "db.groups", "KIND_NAME", "KIND_WORK", "close", "byId", "list", "group.spots", "notes", "lines", "sessions", "rows", "f.rows",
     "U.COLORS", "UISpecialFrames", "spot.items", "out", "maps", "zones", "here", "made", "inside", "spots",
+    # The settings of the marks (farm_marks.lua): the lists a value may come from, and the saved ones.
+    "F.MARK_SETTINGS", "choices", "marks", "db.marks",
 }
 CONSTANTS = {"KIND_NAME", "KIND_WORK", "WIDTH", "HEIGHT", "ROW_HEIGHT", "E", "F", "G", "S", "U", "A"}
 # Widget methods an older client may lack: named without a call only to test that they are there.

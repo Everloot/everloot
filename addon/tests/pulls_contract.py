@@ -217,9 +217,12 @@ for case in main:
             assert actual.count("tooltipLikelySales") == 1
             # And class training after a level-up (#1937).
             assert actual.count("class_training") == 1
+            # And the four settings of the farm helper's map and minimap marks (#2300).
+            marks = {"farmMarksMap", "farmMarksMinimap", "farmMarkSize", "farmMarkOpacity"}
+            assert all(actual.count(key) == 1 for key in marks)
             actual = [key for key in actual if key not in {"tooltip", "inventoryCapture", "worldpvp", "farm", "tooltipDisenchant", "tooltipPaidNow", "deals", "sellCheck", "flight",
                                                            "nativeCrafting", "sellPrice", "merchantSell", "tooltipVendor", "tooltipLikelySales",
-                                                           "class_training"}]
+                                                           "class_training"} | marks]
         if part == "printed":
             # The feature chooser adds /everloot setup to the command list for every install, independently of pull
             # recording. Keep the historical fixture and compare every other word.

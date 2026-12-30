@@ -49,6 +49,15 @@ O.ROWS = {
     text = "Remembers what your class trainer lists when you open their window, for your characters of that class. After a level-up, once combat ends, a window lists the skills you can now train and don't know, their total cost and the trainer last seen. /everloot training opens it. Never trains, buys or moves you; records nothing for the site." },
   { key = "farm", group = "helpers", live = true, label = "Farm helper",
     text = "A small window with your gold per hour session, suggested farms (what ore and herbs sell for on your auction house, and their zones) and your own ore and herb spots: where you mined or picked, grouped when close together, and how long ago. While a session runs, an arrow points to your next spot with its distance; the window's Arrow button turns it off. /everloot gph farm opens it. The spots stay in this file and are never uploaded or shared. Off draws nothing and saves no new spots; the ones you have stay. It never moves you, targets or gathers. Applies at once." },
+  -- The farm helper's marks (farm_marks.lua): `mark` names the setting farm.lua keeps. They follow the Farm helper switch.
+  { key = "farmMarksMap", group = "helpers", mark = "map", live = true, label = "Farm marks on the world map",
+    text = "While a gold per hour session runs, your ore and herb spots are marked on the world map: the ones on the map you are looking at, of the farm you picked or of the zone you are in. Ore and herbs have a colour each. Not in a dungeon or raid. Applies at once." },
+  { key = "farmMarksMinimap", group = "helpers", mark = "minimap", live = true, label = "Farm marks on the minimap",
+    text = "The same spots on the minimap while a session runs. They follow its zoom, and your facing when the minimap turns with you. A spot outside the minimap is not shown. Applies at once." },
+  { key = "farmMarkSize", group = "helpers", mark = "size", live = true, choices = { "medium", "large", "small" }, choiceWidth = 94,
+    label = "Farm mark size", text = "Click to choose Medium, Large or Small. One size for the marks on the world map and the minimap. Applies at once." },
+  { key = "farmMarkOpacity", group = "helpers", mark = "opacity", live = true, choices = { "100%", "75%", "50%" }, choiceWidth = 94,
+    label = "Farm mark opacity", text = "Click to choose 100%, 75% or 50%: how solid the marks are on the world map and the minimap. Applies at once." },
   { key = "census", group = "data", command = "census", label = "Census",
     text = "Race, class, level and faction of your characters and of players near you, nameplates included. Never names, guilds, gear or places. Off deletes its rows." },
   { key = "openworld", group = "data", label = "World",
@@ -275,8 +284,19 @@ function O.AddedRows()
   return rows
 end
 
+-- A row of the farm helper's marks (row.mark names the setting): farm.lua keeps it, and the marks follow at once.
+local function markValue(row)
+  return E.Farm and E.Farm.Mark(row.mark)
+end
+
+local function setMark(row, value)
+  if E.Farm then E.Farm.SetMark(row.mark, value) end
+  if E.FarmMarks then E.FarmMarks.Check() end
+end
+
 function O.Choice(row)
   local value = EverlootDB[row.key]
+  if row.mark then value = markValue(row) end
   for _, choice in ipairs(row.choices) do if choice == value then return value end end
   return row.choices[1]
 end
@@ -392,6 +412,7 @@ end
 function O.IsOn(row)
   if row.key == "actionCooldownNumbers" then return cooldownNumbers() == true end
   if row.choices then return O.Choice(row) ~= "off" end
+  if row.mark then return markValue(row) == true end
   if row.perCharacter then
     local choice = O.NativeCraftingChoice()
     if choice == nil then return not O.CraftProfitLoaded() end
@@ -411,6 +432,8 @@ function O.Set(row, on)
   elseif row.key == "actionCooldownNumbers" then
     local ok, changed = pcall(C_CVar and C_CVar.SetCVar, COOLDOWN_NUMBERS, on and "1" or "0")
     if not ok or changed ~= true then print("Everloot: the game could not update action bar cooldown numbers.") end
+  elseif row.mark then
+    setMark(row, on)
   elseif row.perCharacter then
     O.SetNativeCrafting(on)
   elseif row.field then
@@ -424,6 +447,7 @@ function O.Set(row, on)
       if not on and E.Farm then E.Farm.Hide() end
       if E.Gph then E.Gph.FollowSwitch() end
       if E.FarmArrow then E.FarmArrow.Check() end
+      if E.FarmMarks then E.FarmMarks.Check() end
     end
   end
   O.changed = O.changed or not row.live
@@ -661,7 +685,7 @@ local function build(frameName, name, introText, rows, added, branded, actions, 
         for i, choice in ipairs(row.choices) do
           if choice == value then
             local nextChoice = row.choices[i % #row.choices + 1]
-            if row.apply then row.apply(nextChoice) else EverlootDB[row.key] = nextChoice end
+            if row.apply then row.apply(nextChoice) elseif row.mark then setMark(row, nextChoice) else EverlootDB[row.key] = nextChoice end
             break
           end
         end

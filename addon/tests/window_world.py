@@ -145,6 +145,96 @@ function tooltipFor(itemId)
 end
 """
 
+# The world map and the minimap, for the tests of the farm helper's marks (farm_marks.lua). Not part of WORLD: a test
+# adds it to its own API. A frame also keeps its alpha, its tint and what it lies over, and says whether it is on the
+# screen; the two maps answer the calls the marks read and count them.
+MAP_WORLD = r"""
+do
+  local Frame = getmetatable(CreateFrame('Frame'))
+  function Frame.SetAlpha(self, alpha) self.alpha = alpha end
+  function Frame.SetVertexColor(self, r, g, b) self.tint = { r, g, b } end
+  function Frame.SetAllPoints(self, over) self.over = over end
+  function Frame.GetScale(self) return rawget(self, 'scale') or 1 end
+  mouse = {}
+  function Frame.EnableMouse(self, on) mouse[#mouse + 1] = { frame = self, on = on } end
+  -- On the screen: shown, and so is every frame it stands on.
+  function Frame.IsVisible(self)
+    if not self.shown then return false end
+    local parent = rawget(self, 'parent')
+    if type(parent) == 'table' and getmetatable(parent) == Frame then return parent:IsVisible() end
+    return true
+  end
+  -- The textures made on a layer of marks are counted, and none may be made in combat.
+  local texture = Frame.CreateTexture
+  textures = 0
+  function Frame.CreateTexture(self, ...)
+    if rawget(self, 'marks') then
+      assert(not combat, 'a mark was made in combat')
+      textures = textures + 1
+    end
+    return texture(self, ...)
+  end
+  -- How often a layer of marks was given a level.
+  local setLevel = Frame.SetFrameLevel
+  function Frame.SetFrameLevel(self, level)
+    if rawget(self, 'marks') then levelSets = levelSets + 1 end
+    return setLevel(self, level)
+  end
+end
+combat = false
+InCombatLockdown = function() return combat end
+-- The world map: closed at first. Its canvas is 1000 wide and 600 high and shows the map `shownMap`.
+WorldMapFrame = CreateFrame('Frame', 'WorldMapFrame')
+WorldMapFrame.shown = false
+canvas = CreateFrame('Frame', nil, WorldMapFrame)
+canvas.width, canvas.height, canvas.scale = 1000, 600, 1
+shownMap, mapReads = nil, 0
+WorldMapFrame.GetCanvas = function() return canvas end
+WorldMapFrame.GetMapID = function() mapReads = mapReads + 1; return shownMap end
+-- The levels at which the map draws its pins: its points of interest at `poiLevel`, a name it does not know at 2000.
+poiLevel, levelReads, levelSets = 2031, 0, 0
+levels = { GetValidFrameLevel = function(self, name)
+  assert(self == levels)
+  levelReads = levelReads + 1
+  if name == 'PIN_FRAME_LEVEL_AREA_POI' then return poiLevel end
+  return 2000
+end }
+WorldMapFrame.GetPinFrameLevelsManager = function(self) assert(self == WorldMapFrame); return levels end
+function openMap(id) shownMap = id; WorldMapFrame.shown = true end
+function closeMap() WorldMapFrame.shown = false end
+-- The minimap: 140 wide, showing `viewRadius` yards from its middle; north is up until `rotate` is true.
+Minimap = CreateFrame('Frame', 'Minimap')
+Minimap.width, Minimap.height = 140, 140
+viewRadius, rotate, radiusReads = 100, false, 0
+C_Minimap = { GetViewRadius = function() radiusReads = radiusReads + 1; return viewRadius end }
+C_CVar = { GetCVarBool = function(name) if name == 'rotateMinimap' then return rotate end end }
+-- The marks a layer shows now, and where they stand: 'x,y' in whole numbers, sorted as text.
+function marksOf(layer)
+  local out = {}
+  if layer and layer:IsVisible() then
+    for _, mark in ipairs(layer.marks) do if mark:IsShown() then out[#out + 1] = mark end end
+  end
+  return out
+end
+function mapMarks() return marksOf(EverlootFarmMapMarks) end
+function miniMarks() return marksOf(EverlootFarmMinimapMarks) end
+function places(list)
+  local out = {}
+  for i, mark in ipairs(list) do out[i] = string.format('%d,%d', math.floor(mark.point[4] + 0.5), math.floor(mark.point[5] + 0.5)) end
+  table.sort(out)
+  return table.concat(out, ' ')
+end
+function marksRunning() return EverlootFarmMarksFrame ~= nil and EverlootFarmMarksFrame:IsShown() end
+-- The game's own clock, a tenth of a second at a time: a driver's script runs only while the driver is shown.
+function tick(seconds)
+  for _ = 1, math.floor(seconds * 10 + 0.5) do
+    if marksRunning() then EverlootFarmMarksFrame.scripts.OnUpdate(EverlootFarmMarksFrame, 0.1) end
+    local arrow = EverlootFarmArrowFrame
+    if arrow and arrow.driver:IsShown() then arrow.driver.scripts.OnUpdate(arrow.driver, 0.1) end
+  end
+end
+"""
+
 BEFORE = ["core.lua", "modules/auctions.lua", "modules/gold.lua", "modules/roster.lua", "modules/ledger.lua",
           "modules/prices.lua", "modules/drops.lua", "modules/gph.lua", "modules/options.lua"]
 AFTER = ["modules/crafting_sources.lua", "modules/crafting.lua", "modules/view_gold.lua", "modules/view_characters.lua", "modules/view_guilds.lua", "modules/view_collection.lua",

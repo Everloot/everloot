@@ -499,6 +499,30 @@ where you put it, also after `/reload` (`EverlootDB.farm.arrowAt`).
 - If the arrow fails it hides and `/everloot status` says why on the `farmarrow` line. It looks again a second
   later and comes back by itself when that works; the session and what the addon records go on meanwhile.
 
+**The marks**: while a session runs, your spots are marked on the world map and on the minimap, ore in amber and
+herbs in green.
+- They are the spots the arrow may use: those of the farm you picked, of its kind, or with no farm picked your ore
+  and herb spots in the zone you are in. A group you switched off is left out.
+- The world map marks the spots that are on the map it shows, each where you stood when you gathered. A spot in a
+  cave with a map of its own is on that map, not on the zone's. The marks keep their size when you zoom the map.
+- The minimap marks the spots within its reach, by their distance and direction from you. They follow its zoom
+  and, when you have the minimap turn with you, your facing. A spot outside the minimap is not shown: no mark is
+  moved onto its edge. The minimap counts as round. When another addon says through `GetMinimapShape` that it is
+  square, or which of its corners are, marks show in the square corners too.
+- No marks in a dungeon or raid, where the game gives no position, outside the picked farm, and while the session
+  is paused or waits. The minimap shows none where the game gives no world position, and none while it turns
+  with you and the game does not say which way you face. Nothing is guessed.
+- Four settings on the Helpers settings page: **Farm marks on the world map**, **Farm marks on the minimap**,
+  **Farm mark size** (Medium, Large or Small) and **Farm mark opacity** (100%, 75% or 50%). The size and the
+  opacity are for both. They apply at once and are kept in `EverlootDB.farm.marks`.
+- The marks are plain pictures on two frames of the addon's own that take no mouse, so you click the map and
+  the minimap through them. They are not map pins. No new mark is made in combat: the ones there are stay in
+  use, and the rest come when combat ends.
+- While a session runs they are placed again five times a second. A closed world map or a hidden minimap is not
+  read at all, and with no session running nothing runs.
+- If the marks fail they hide and `/everloot status` says why on the `farmmarks` line. They try again a second
+  later and come back by themselves; the arrow, the session and what the addon records go on meanwhile.
+
 **Your zones** is your own gold per hour in each zone, best first, with the time each number rests on.
 - It reads your finished sessions that are known to be from this realm, all your characters together, at the values each session was saved
   with. The same number stands below a zone in Suggested farms when you have measured it, and nothing does when you
@@ -513,7 +537,7 @@ where you put it, also after `/reload` (`EverlootDB.farm.arrowAt`).
 The spots live in `EverlootDB.farm` (each with the ores or herbs it gave; at most 2,000; the one not visited for the longest time makes room), are
 shown on the realm they were found on (by server id; on a login where the game gives none, nothing is shown or
 saved and the window says so), and never leave your file. The helper only shows things: it never moves you,
-targets, casts or gathers. **Farm helper** on the Helpers settings page switches it off: then it draws nothing, the arrow included, and
+targets, casts or gathers. **Farm helper** on the Helpers settings page switches it off: then it draws nothing, the arrow and the marks included, and
 saves no new spots and no time per zone.
 
 The running session is `EverlootDB.gph.current` (item counts in `counts`, by item id); `EverlootDB.gph.cut`
@@ -1036,6 +1060,7 @@ addon/
 │   ├── farm_suggest.lua  suggested farms: what ore and herbs sell for on your house, and their zones
 │   ├── farm.lua        the farm helper window and your own ore and herb spots, kept in your file only
 │   ├── farm_arrow.lua  the arrow to your next spot while a session runs
+│   ├── farm_marks.lua  the marks for your spots on the world map and the minimap while a session runs
 │   ├── conveniences.lua  sell greys and repair at a merchant, Collect all at the mailbox; each off until enabled, no records
 │   ├── window.lua      the Everloot window: Home from what the file holds; built on first open, no records
 │   ├── crafting_sources.lua  optional Auctionator or TSM quotes in memory only; source choice and fallback are saved

@@ -5,7 +5,8 @@
 -- since it was last mined or picked. A spot is where the player stood when the loot window opened, not the node itself, and
 -- the age is all it says: the game does not tell when a node returns, so nothing here guesses it.
 -- Your zones is the player's own gold per hour in each zone, from their finished sessions (gph.lua).
--- While a session runs, an arrow points to the next spot (farm_arrow.lua); this file says which spots it may use.
+-- While a session runs, an arrow points to the next spot (farm_arrow.lua) and the spots are marked on the world map and
+-- the minimap (farm_marks.lua); this file says which spots they may use and keeps their settings.
 -- Everything stays in EverlootDB.farm. It is not a record: it never goes through E:Store, no uploader reads it and
 -- nothing here is sent or shared. Display only: it moves, targets, casts, uses and gathers nothing. farm_contract.py
 -- lists every game call this file may make. Opened by the Farm helper button in the window's Gold tab (view_gold.lua) or
@@ -361,6 +362,34 @@ function F.PlaceArrow(x, y)
   if type(x) ~= "number" or type(y) ~= "number" then return end
   local db = data(true)
   db.arrowAt = { x = x, y = y }
+end
+
+-- The marks on the world map and the minimap (farm_marks.lua). The player sets four things on the Helpers settings
+-- page: each of the two on or off, and one size and one opacity for both. The first of each list is what a new
+-- install has, and what a saved value this version cannot read counts as.
+F.MARK_SETTINGS = { map = { true, false }, minimap = { true, false }, size = { "medium", "large", "small" }, opacity = { "100%", "75%", "50%" } }
+
+--- One setting of the marks: "map" or "minimap" (true or false), "size" or "opacity" (one of its list).
+function F.Mark(name)
+  local db, choices = data(), F.MARK_SETTINGS[name]
+  local marks = db and db.marks
+  local saved
+  if type(marks) == "table" then saved = marks[name] end
+  for _, choice in ipairs(choices) do
+    if choice == saved then return saved end
+  end
+  return choices[1]
+end
+
+--- Keeps one setting of the marks, so that it is the same after a reload. Only the settings page does this.
+function F.SetMark(name, value)
+  for _, choice in ipairs(F.MARK_SETTINGS[name] or {}) do
+    if choice == value then
+      local db = data(true)
+      if type(db.marks) ~= "table" then db.marks = {} end
+      db.marks[name] = value
+    end
+  end
 end
 
 --- What stands at the top about the picked farm: the lines, and true when one is picked. Where to go when the player is
