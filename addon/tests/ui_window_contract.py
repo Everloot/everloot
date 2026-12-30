@@ -133,27 +133,27 @@ LoggingCombat = function(desired)
   return active
 end
 local log = f.combatLogButton
-assert(type(log) == 'table', 'the Everloot window has a combat log button')
+assert(type(log) == 'table', 'the Everloot window has a combat log icon')
 f.scripts.OnUpdate(f, 1)
-assert(log.text == 'Start combat log' and changes == 0, 'opening and refreshing never starts a log')
+assert(log.state == 'off' and changes == 0, 'opening and refreshing never starts a log')
 log.scripts.OnClick(log)
-assert(changes == 0 and said('Enable Advanced Combat Logging'), 'explain why the game would write an unsupported log')
+assert(changes == 0 and said('Enable Advanced Combat Logging in Options > Network, then click the combat log icon again'), 'explain why the game would write an unsupported log')
 advanced = true
 log.scripts.OnClick(log)
-assert(active and log.text == 'Stop combat log' and changes == 1)
+assert(active and log.state == 'on' and changes == 1)
 refuses = true
 log.scripts.OnClick(log)
-assert(active and log.text == 'Stop combat log' and said('did not stop'), 'a rejected toggle stays visibly on')
+assert(active and log.state == 'on' and said('did not stop'), 'a rejected toggle stays visibly on')
 refuses = false
 log.scripts.OnClick(log)
-assert(not active and log.text == 'Start combat log' and changes == 3)
+assert(not active and log.state == 'off' and changes == 3)
 active = true
 f.scripts.OnUpdate(f, 1)
-assert(log.text == 'Stop combat log' and changes == 3, 'the native slash command state appears without a write')
+assert(log.state == 'on' and changes == 3, 'the native slash command state appears without a write')
 LoggingCombat = nil
 C_CVar = oldCVar
 f.scripts.OnUpdate(f, 1)
-assert(log.text == 'Combat log unavailable' and changes == 3)
+assert(log.state == 'off' and log.hints[1][1] == 'Combat log: status unknown' and changes == 3)
 
 -- The corner grip, as on the game's chat windows: dragging right by a quarter of the window's width makes it a quarter
 -- bigger with the top-left corner held; the size is kept, held to the limits and to the screen, and a right-click
@@ -638,7 +638,7 @@ for _, l in ipairs(lines) do if l.text:find('media\\\\crest') then headers = hea
 assert(headers == 1, 'one header per tooltip')
 """)
 
-# --- The crest ships: the packaging script puts every addon/media TGA in the zip, byte for byte ---
+# --- The pictures ship: the packaging script puts every addon/media TGA in the zip, byte for byte ---
 with tempfile.TemporaryDirectory() as tmp:
     copy = Path(tmp)
     shutil.copytree(root, copy / "addon", ignore=shutil.ignore_patterns("tests", "__pycache__"))
@@ -650,5 +650,7 @@ with tempfile.TemporaryDirectory() as tmp:
         names = archive.namelist()
         assert "Everloot/media/crest.tga" in names and "Everloot/modules/window.lua" in names, names
         assert archive.read("Everloot/media/crest.tga") == crest, "the texture is stored byte for byte"
+        assert archive.read("Everloot/media/marks.tga") == (root / "media" / "marks.tga").read_bytes(), "so are the marks"
+        assert [n for n in names if "/media/" in n and not n.endswith("/")] == ["Everloot/media/crest.tga", "Everloot/media/marks.tga"], names
 
 print("Lua 5.1 window: built on first open from the file's own values, dashes for the rest; a UI error or the off switch never touches capture; one tooltip header; the crest ships")

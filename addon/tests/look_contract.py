@@ -2,8 +2,8 @@
 
 The shared look of the Everloot window (addon/modules/look.lua). The colours and sizes below are the approved ones,
 written out a second time on purpose: a value that changes by accident fails here. Then every part in every state:
-button, tab, row, card, text and progress bar. Pages do not use the parts yet, so the window must be the same with
-and without the file.
+button, tab, row, card, text and progress bar. Pages do not use the parts yet, so apart from the combat log icon
+(combat_log_icon_contract.py) the window must be the same with and without the file.
 """
 import window_world
 from window_world import fresh, root
@@ -305,8 +305,15 @@ toc = (root / "Everloot.toc").read_text(encoding="utf-8").splitlines()
 assert toc.index("modules\\look.lua") == toc.index("modules\\window.lua") + 1, "look.lua follows window.lua"
 
 # Every page is the same with and without the file: the same widgets with the same colours, sizes, places and words.
+# Only the combat log icon, which the window builds from a part, is left out with everything on it.
+OWNERS = """
+local Frame = getmetatable(CreateFrame('Frame'))
+for _, make in ipairs({ 'CreateTexture', 'CreateFontString' }) do
+  local plain = Frame[make]
+  Frame[make] = function(self) local made = plain(self); made.owner = self; return made end
+end
+"""
 DUMP = """
-local first = #created
 Everloot.Window.Open('home')
 assert(Everloot.Window.frame and Everloot.Window.frame:IsShown(), 'the window opens')
 for _, item in ipairs(Everloot.Window.NAV) do
@@ -323,21 +330,22 @@ local function show(v)
   for i = 1, #v do t[i] = show(v[i]) end
   return '{' .. table.concat(t, ',') .. '}'
 end
-for i, f in ipairs(created) do
+local icon = Everloot.Window.frame.combatLogButton
+for _, f in ipairs(created) do if f ~= icon and rawget(f, 'owner') ~= icon then
   local keys = {}
   for _, k in ipairs({ 'kind', 'width', 'height', 'shown', 'text', 'font', 'size', 'color', 'path', 'point' }) do
     keys[#keys + 1] = k .. '=' .. show(rawget(f, k))
   end
   for script in pairs(f.scripts) do keys[#keys + 1] = script end
   table.sort(keys)
-  out[i] = table.concat(keys, ' ')
-end
+  out[#out + 1] = table.concat(keys, ' ')
+end end
 dump = table.concat(out, '\\n')
 """
 
 
 def pages():
-    lua = fresh("{ installId = 'abcd-1234' }", api=API, extra=("modules/attunement_data.lua", "modules/attunements.lua"))
+    lua = fresh("{ installId = 'abcd-1234' }", api=API + OWNERS, extra=("modules/attunement_data.lua", "modules/attunements.lua"))
     lua.execute(DUMP)
     return lua.eval("dump"), lua.eval("Everloot.Window.Look ~= nil")
 
