@@ -147,8 +147,53 @@ end
 
 BEFORE = ["core.lua", "modules/auctions.lua", "modules/gold.lua", "modules/roster.lua", "modules/ledger.lua",
           "modules/prices.lua", "modules/drops.lua", "modules/gph.lua", "modules/options.lua"]
-AFTER = ["modules/crafting_sources.lua", "modules/crafting.lua", "modules/view_gold.lua", "modules/view_characters.lua", "modules/view_guilds.lua", "modules/view_collection.lua",
+AFTER = ["modules/look.lua", "modules/crafting_sources.lua", "modules/crafting.lua", "modules/view_gold.lua", "modules/view_characters.lua", "modules/view_guilds.lua", "modules/view_collection.lua",
          "modules/view_professions.lua", "modules/minimap.lua"]
+
+
+# On top of the stub, for the parts of modules/look.lua: what they need the game to do. A button the game has
+# disabled gets no click, and hooks are kept by the script they belong to.
+API = """
+local Frame = getmetatable(CreateFrame('Frame'))
+function Frame.HookScript(self, script, f)
+  self.hooks[#self.hooks + 1] = f
+  self.hooked = rawget(self, 'hooked') or {}
+  self.hooked[script] = self.hooked[script] or {}
+  table.insert(self.hooked[script], f)
+end
+function run(self, script, ...)
+  if self.scripts[script] then self.scripts[script](self, ...) end
+  for _, f in ipairs((rawget(self, 'hooked') or {})[script] or {}) do f(self, ...) end
+end
+function Frame.Disable(self) if not rawget(self, 'disabled') then self.disabled = true; run(self, 'OnDisable') end end
+function Frame.Enable(self) if rawget(self, 'disabled') then self.disabled = false; run(self, 'OnEnable') end end
+function Frame.SetEnabled(self, on) if on then self:Enable() else self:Disable() end end
+function Frame.SetMotionScriptsWhileDisabled(self, on) self.motion = on end
+function Frame.Click(self) if not rawget(self, 'disabled') then run(self, 'OnClick', 'LeftButton') end end
+function Frame.SetFont(self, path, size) self.font, self.size = path, size; return true end
+function Frame.SetShadowOffset(self, x, y) self.shadow = { x, y } end
+function Frame.SetColorTexture(self, r, g, b, a) self.color = { r, g, b, a } end
+function Frame.SetWordWrap(self, on) self.wrap = on end
+function Frame.SetHeight(self, h) self.height = h end
+function Frame.SetPoint(self, ...) self.point = { ... }; self.points = rawget(self, 'points') or {}; self.points[(...)] = { ... } end
+function Frame.ClearAllPoints(self) self.points = {} end
+function Frame.SetFontString(self, s) self.fontString = s end
+function Frame.SetText(self, t) self.text = t; if rawget(self, 'fontString') then self.fontString.text = t end end
+function Frame.IsTruncated(self) return #(rawget(self, 'text') or '') * 6 > self:GetWidth() end
+function Frame.GetEffectiveScale() return scale end
+scale = 1
+GameTooltip = { lines = {}, shown = false,
+  SetOwner = function(self, owner) self.owner, self.lines = owner, {} end,
+  AddLine = function(self, t, r, g, b, wrap) assert(wrap, 'a long name wraps in the tooltip'); table.insert(self.lines, t) end,
+  Show = function(self) self.shown = true end, Hide = function(self) self.shown = false end }
+
+function hex(c)
+  if not c then return 'none' end
+  return string.format('%02x%02x%02x', math.floor(c[1] * 255 + 0.5), math.floor(c[2] * 255 + 0.5), math.floor(c[3] * 255 + 0.5))
+end
+function fillOf(part) return part.fill.shown and hex(part.fill.color) or 'none' end
+function is(got, want, what) if got ~= want then error(what .. ': ' .. tostring(got) .. ', expected ' .. tostring(want), 2) end end
+"""
 
 
 def fresh(saved: str = "nil", api: str = "", window: bool = True, extra: tuple = ()):

@@ -15,6 +15,7 @@ build that has a zip in the repository. Earlier builds have none.
 Pull requests merged to `main` are listed in the nightly pre-releases until the next tagged release.
 
 ### Added
+- Addon: the combat log button in the Everloot window is now a small icon beside the close button, on every page. It is grey when the log is off, gold when you can record a dungeon run, green while the log is on, and amber while a run waits for you to come back. Point at it to read what a click will do.
 - Site: the MCP item_page tool now gives an item's quality, item level, required level, binding, vendor sell price and stack size from the game files, labelled found in game files, unconfirmed, for the same items whose page shows the game file tooltip. Assistants such as Grok, Claude and ChatGPT can answer what an item sells to a vendor for.
 - Site: connecting ChatGPT or Claude from an account with no linked character now lists the in-game steps to link one and explains that the request ends after 15 minutes, so the player connects again from the assistant once the character is linked.
 - Site: the Connect AI window and Settings show the ways to get AI answers side by side: Everloot's free AI or your own API key, in English and Spanish. When free AI reaches a limit, a line above the question box says why, and Everloot search keeps answering. An API key typed into the question box is not sent.
@@ -395,6 +396,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 
 ### Changed
 - Addon: Attunements opens on the chains of your own class, or on every chain when your class has none, with Raids, Dungeons and All one click away and a count on each. The Barrow Deeps and Hyjal Summit no longer say they are about to open; they say "No attunement needed" (unconfirmed in the game).
+- Addon: Attunements has a new look. Each chain is a row with a progress bar once your progress is known, a raid you have started shows its current step, and a raid or dungeon you have started also shows under My class. A chain's steps are numbered and marked done, now, next or later, finished ones at the start fold into one row, and the panel beside them opens on the step to do now and says what comes after. "Set waypoint" is now "Show on map".
 - Site: the armory character page shows more at once. The portrait, item level, Gear Score, honorable kills and their ranks sit together at the top, one row of tabs follows, and the gear comes right after. The date of the last read stays in view, and the notes on the numbers open with "How we count".
 - Site: Auction House Activity shows your top-selling products beside your peak sale hours, now drawn as a chart, and market timing. After you choose a file, the drop area shrinks to one line. A product you pick changes the peak hours only, and the list keeps every product, ten at first.
 - Site: the Blizzard price page of an item opens a new region or auction house as soon as it is chosen, draws the last 30 days as a chart with a price scale, shows the newest days beside it, and compares every house of that region with the cheapest one marked.

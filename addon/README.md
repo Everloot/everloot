@@ -538,14 +538,17 @@ never larger than the screen); right-click the grip for the normal size. The siz
 - **Characters** shows the characters seen on this install. Select one to see their last XP and rested XP,
   zone, hearthstone, equipped item level, gold and professions. Website dungeon clears appear when
   Everloot Desktop has a current public summary for that exact character and realm.
-- **Attunements** opens on a chooser in four groups, each with its count: My class, Raids, Dungeons and All. It opens
-  on My class, or on All when your class has no chain; other classes' chains are under All only. One card per tracked
-  chain with what it unlocks, your progress and whether this
-  character can start it now (level, class, faction or a quest that comes first). Click a card to see the chain as a
-  graph of its steps, done ones ticked and the next one lit; click a step for where it is, what to do, its level and
-  what comes before it, with Set waypoint and Open map when the client maps the zone. Onyxia's Lair for your faction's
-  route with the Drakefire Amulet's bag state, Wailing Caverns before, inside and after the run, and the class chains
-  (Felsteed, Dreadsteed, Charger, Rhok'delar, Benediction, Mage's Wand) with every step's giver, zone and
+- **Attunements** opens on a list under four tabs, each with its count: My class, Raids, Dungeons and All. It opens
+  on My class, or on All when your class has no chain; other classes' chains are under All only. One row per tracked
+  chain with what it opens, a progress bar and "x of y steps" when your progress is known, and whether this
+  character can start it now (level, class, faction or a quest that comes first). A raid you have started gets a
+  larger card with its current step, and a raid or dungeon you have started also shows under My class. Click a chain
+  to see its steps, numbered and joined by lines: done, now (in your quest log), next or later, each with its own
+  mark; an unknown one says so in words and has no mark. Finished steps at the start fold into one row. The panel
+  beside them opens on the step to do now and says where it is, from whom, what to do and what comes after, with
+  Show on map when the step has a map position the game accepts, and Open map. Onyxia's Lair for your faction's
+  route with the Drakefire Amulet's bag state, Wailing Caverns before, inside and after the run, and the class
+  chains (Felsteed, Dreadsteed, Charger, Rhok'delar, Benediction, Mage's Wand) with every step's giver, zone and
   coordinates from the Classic quest data. The Barrow Deeps and Hyjal Summit say "No attunement needed": Blizzard
   names none for them, unconfirmed in the game. Live reads only, no upload or saved progress.
 - **Collection** opens on an overview: one row per area (achievements, reputation, titles, quests, dungeons and raids,
@@ -626,7 +629,12 @@ it).
 The window is built the first time it opens and registers no events, so recording never depends on it. An error
 inside it closes it until `/reload` and `/everloot status` names the error. The **Everloot window** switch on the
 settings page turns it off; the minimap button then opens the plan workspace as before. The crest it uses is
-`media/crest.tga`, which the release zip carries beside the code.
+`media/crest.tga`, which the release zip carries beside the code, with the window's small marks in `media/marks.tga`.
+
+The page icon left of the close button is the combat log, on every page. Grey: the log is off. Gold with a ring: you are
+in a five-player dungeon and a click records the run. Green with a dot: the log is on. Amber with two bars: you left the
+dungeon during a run, and it goes on if you return within 2 minutes. Point at the icon to read what a click will do. In
+raids it starts and stops the game's own log only.
 
 The minimap button sits on the minimap's edge like other addons' buttons, at the top-left at first; drag it around the edge to move it, and it stays there. Hovering it shows what its clicks do. The Minimap button switch on the settings page hides it after a `/reload`; `/everloot window` still opens the window.
 
@@ -912,6 +920,7 @@ addon/
 │   ├── gph.lua         gold per hour sessions, kept in your file only
 │   ├── conveniences.lua  sell greys and repair at a merchant, Collect all at the mailbox; each off until enabled, no records
 │   ├── window.lua      the Everloot window: Home from what the file holds; built on first open, no records
+│   ├── look.lua        the window's shared colours, sizes, marks and parts (text, card, button, combat log icon, tabs, row, progress bar, step marks); no events, no records
 │   ├── crafting_sources.lua  optional Auctionator or TSM quotes in memory only; source choice and fallback are saved
 │   ├── crafting.lua    shared recipe valuation and price sources for native and Everloot profession views
 │   ├── view_gold.lua   the window's Gold tab: gold by realm, the ledger, auction sales, the gph session; display only
@@ -920,6 +929,7 @@ addon/
 │   ├── native_crafting.lua  recipe estimates, Details, shopping-list controls and trainer hovers
 │   └── native_recipes.lua  the profession window's recipe rows: profit tags and a docked Everloot profit list; display only
 ├── media/crest.tga     the crest, 128 px, packaged beside the code
+├── media/marks.tga     the window's small marks, 256 x 64, white on clear; named in look.lua
 └── tests/              Lua 5.1 contract tests and their fixtures
 ```
 

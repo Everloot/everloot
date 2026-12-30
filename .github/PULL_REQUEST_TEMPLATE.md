@@ -8,4 +8,5 @@
 - [ ] For an addon change: the zip is rebuilt with `python scripts/package-addon.py`
 - [ ] `CHANGELOG.md` has one line under `[Unreleased]` with a prefix such as `Site:` or `Addon:` (or the change has no user-visible effect)
 - [ ] The area label is set (the release notes are grouped by it)
+- [ ] For a visible change: before and after views were shown here or sent for review (desktop and phone; for the addon, normal and smallest window size), and the views nobody could get are listed
 - [ ] Docs are updated if behaviour changed
