@@ -13,6 +13,7 @@ E.Gph = G
 G.HISTORY = 50     -- finished sessions kept
 G.MAX_ITEMS = 200  -- distinct items one session counts
 G.MAX_ZONES = 10   -- zones one session names, and measures
+G.MAX_MADE_ROOM = 40  -- zones that made room for another one whose time an open session keeps
 G.RANK_SECONDS = 600  -- a zone measured for less than this shows its number but is not ranked by it
 G.AH_CUT = 0.05    -- the faction houses' cut, as the site's calculator took it
 G.TOP = 5          -- items the window lists
@@ -225,8 +226,11 @@ end
 -- zone has no name or the session has its MAX_ZONES, nothing is measured, neither time nor gold. A zone the player
 -- only crossed, where nothing was earned, makes room for a new one, the shortest stay first, so that travel does not
 -- use up the zones of a long session. Its time is kept in the session's `madeRoom`, by zone name: when the player
--- comes back and earns there, the zone's rate is over all the time spent in it, not over the last stay only. A session
--- without `byZone` was started by an older version and is not measured at all.
+-- comes back and earns there, the zone's rate is over all the time spent in it, not over the last stay only. At most
+-- MAX_MADE_ROOM times are kept. With that many, a zone that has none pushes no zone out and is not measured, so no kept
+-- time is dropped; from then on every zone entered changes places with one or is not measured, so the number never
+-- falls and such a zone is not measured later in the session from part of its time. A session without `byZone` was
+-- started by an older version and is not measured at all.
 local function followZone(s)
   if not s or not s.runningSince then return end
   addZone(s)
@@ -244,14 +248,21 @@ local function followZone(s)
         if not least or z.seconds < least.seconds or (z.seconds == least.seconds and name < crossed) then crossed = name end
       end
     end
+    local kept = type(s.madeRoom) == "table" and s.madeRoom or nil
+    local before = kept and kept[zone]
     if known >= G.MAX_ZONES then
       if not crossed then return end
-      if type(s.madeRoom) ~= "table" then s.madeRoom = {} end
-      s.madeRoom[crossed] = s.byZone[crossed].seconds
+      if not kept then kept = {}; s.madeRoom = kept end
+      if before == nil then
+        -- A zone with no kept time adds one: the zone that makes room for it. At the limit it is not measured.
+        local count = 0
+        for _ in pairs(kept) do count = count + 1 end
+        if count >= G.MAX_MADE_ROOM then return end
+      end
+      kept[crossed] = s.byZone[crossed].seconds
       s.byZone[crossed] = nil
     end
-    local before = type(s.madeRoom) == "table" and s.madeRoom[zone]
-    if before then s.madeRoom[zone] = nil end
+    if kept then kept[zone] = nil end
     s.byZone[zone] = { seconds = type(before) == "number" and before > 0 and before or 0, loot = 0, quest = 0, items = {} }
   end
   measured, measuredSince = zone, time()

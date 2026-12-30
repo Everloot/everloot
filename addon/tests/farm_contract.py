@@ -839,6 +839,99 @@ local s = EverlootDB.gph.sessions[1]
 assert(s.byZone['Elwynn Forest'].seconds == 600 and s.byZone['Elwynn Forest'].loot == 600, s.byZone['Elwynn Forest'].seconds)
 assert(s.seconds == 1200 + 601 * Everloot.Gph.MAX_ZONES and s.madeRoom == nil)
 """)
+# The kept times have a limit, MAX_MADE_ROOM. At the limit a zone seen for the first time pushes no zone out and is not
+# measured, for the rest of the session: no kept time is dropped, and no zone gets a rate from part of its time. A zone
+# whose time is kept still comes back, since it changes places with the one that makes room.
+LIMIT = RETURN + r"""
+function walk(from, to) for i = from, to do travel('Road ' .. i); now = now + 601 end end
+function count(t) local n = 0; for _ in pairs(t) do n = n + 1 end; return n end
+"""
+lua = world(api=LIMIT)
+lua.execute(r"""
+local MAX, KEEP = Everloot.Gph.MAX_ZONES, Everloot.Gph.MAX_MADE_ROOM
+assert(KEEP == 40)
+gph('start'); now = now + 600; walk(1, MAX + KEEP - 1)
+local s = EverlootDB.gph.current
+assert(count(s.byZone) == MAX and count(s.madeRoom) == KEEP and s.madeRoom['Elwynn Forest'] == 600, count(s.madeRoom))
+assert(s.byZone['Road ' .. (MAX + KEEP - 1)], 'the last zone under the limit is measured')
+-- Six more zones, nothing earned: the kept times stay at the limit, and none of the six is measured or kept.
+walk(MAX + KEEP, MAX + KEEP + 5)
+assert(count(s.byZone) == MAX and count(s.madeRoom) == KEEP, count(s.madeRoom))
+for i = MAX + KEEP, MAX + KEEP + 5 do assert(not s.byZone['Road ' .. i] and s.madeRoom['Road ' .. i] == nil, i) end
+-- Earnings in a zone that is not measured go to the session's total and to no zone.
+travel('Late'); coins(50); loot(2589); now = now + 700
+assert(not s.byZone['Late'] and s.madeRoom['Late'] == nil and count(s.madeRoom) == KEEP)
+-- A zone whose time is kept comes back at the limit, with all of its time.
+travel('Elwynn Forest'); now = now + 600; coins(600)
+assert(s.byZone['Elwynn Forest'] and s.madeRoom['Elwynn Forest'] == nil and count(s.madeRoom) == KEEP, count(s.madeRoom))
+-- The zone that was not measured, once more, right after two zones changed places: still not measured.
+travel('Late'); coins(7); now = now + 700
+assert(not s.byZone['Late'] and s.madeRoom['Late'] == nil and count(s.byZone) == MAX and count(s.madeRoom) == KEEP)
+gph('stop')
+local saved = EverlootDB.gph.sessions[1]
+assert(saved.byZone['Elwynn Forest'].seconds == 1200 and rate('Elwynn Forest') == '1800/1200', rate('Elwynn Forest'))
+assert(rate('Late') == nil and rate('Road ' .. (MAX + KEEP)) == nil, 'no rate for a zone that was not measured')
+assert(saved.total == 600 + 50 + 10 + 7 and saved.seconds == 1200 + 601 * (MAX + KEEP + 5) + 1400, 'the session itself is whole')
+assert(count(saved.byZone) == MAX and saved.madeRoom == nil)
+""")
+# 21 zones with nothing earned and a reload: 10 measured and 11 kept. On to the limit and past it, a second reload, and
+# more new zones: the kept times stay at the limit, and the first zone still comes back with all of its time.
+lua = world(api=LIMIT)
+lua.execute("gph('start'); now = now + 600; walk(1, 20)")
+lua = again(lua, 60, "zone = 'Road 20'\n" + LIMIT)
+lua.execute(r"""
+local MAX, KEEP = Everloot.Gph.MAX_ZONES, Everloot.Gph.MAX_MADE_ROOM
+local s = EverlootDB.gph.current
+assert(count(s.byZone) == MAX and count(s.madeRoom) == 11, count(s.madeRoom))
+walk(21, MAX + KEEP + 4)
+assert(count(s.byZone) == MAX and count(s.madeRoom) == KEEP, count(s.madeRoom))
+last = MAX + KEEP + 4
+""")
+last = int(lua.eval("last"))
+lua = again(lua, 60, f"zone = 'Road {last}'\n" + LIMIT)
+lua.execute(f"""
+local MAX, KEEP = Everloot.Gph.MAX_ZONES, Everloot.Gph.MAX_MADE_ROOM
+local s = EverlootDB.gph.current
+assert(s.runningSince and count(s.byZone) == MAX and count(s.madeRoom) == KEEP, count(s.madeRoom))
+walk({last} + 1, {last} + 5); coins(9)
+assert(count(s.byZone) == MAX and count(s.madeRoom) == KEEP and not s.byZone['Road ' .. ({last} + 5)], count(s.madeRoom))
+travel('Elwynn Forest'); now = now + 600; coins(600); gph('stop')
+SlashCmdList.EVERLOOT('status'); assert(not said('gph: error'))
+local saved = EverlootDB.gph.sessions[1]
+assert(saved.byZone['Elwynn Forest'].seconds == 1200 and rate('Elwynn Forest') == '1800/1200', rate('Elwynn Forest'))
+assert(saved.total == 609 and saved.seconds == 1200 + 601 * ({last} + 5), 'the reloads count for no zone')
+""")
+# Kept times that are too many, or damaged by hand, at the limit: no error, and they do not grow. A zone among them
+# still comes back.
+for kept in (
+    "for i = 1, 59 do kept['Gone ' .. i] = i end",
+    "for i = 1, Everloot.Gph.MAX_MADE_ROOM - 1 do kept[i % 2 == 0 and i or 'Gone ' .. i] = i % 3 == 0 and 'long' or true end",
+):
+    lua = world(api=LIMIT)
+    lua.execute(f"""
+gph('start'); now = now + 600; walk(1, Everloot.Gph.MAX_ZONES)
+local kept = EverlootDB.gph.current.madeRoom
+assert(count(kept) == 1 and kept['Elwynn Forest'] == 600)
+{kept}
+size = count(kept)
+assert(size >= Everloot.Gph.MAX_MADE_ROOM)
+""")
+    size = int(lua.eval("size"))
+    lua = again(lua, 60, f"zone = 'Road 10'; size = {size}\n" + LIMIT)
+    lua.execute(r"""
+local MAX = Everloot.Gph.MAX_ZONES
+local s = EverlootDB.gph.current
+assert(count(s.madeRoom) == size, count(s.madeRoom))
+walk(MAX + 1, MAX + 5); coins(9)
+assert(count(s.madeRoom) == size and count(s.byZone) == MAX and not s.byZone['Road ' .. (MAX + 5)], count(s.madeRoom))
+travel('Elwynn Forest'); now = now + 600; coins(600)
+assert(count(s.madeRoom) == size and s.madeRoom['Elwynn Forest'] == nil, count(s.madeRoom))
+gph('stop')
+SlashCmdList.EVERLOOT('status'); assert(not said('gph: error'))
+local saved = EverlootDB.gph.sessions[1]
+assert(saved.byZone['Elwynn Forest'].seconds == 1200 and saved.total == 609 and saved.seconds == 1200 + 601 * (MAX + 5))
+""")
+
 # The same damage in a session that still has room: the next zone is measured as always.
 lua = world(api=RETURN)
 lua.execute(r"""

@@ -474,8 +474,13 @@ only herbs, and **Show both** brings back the full list.
   shared.
 - A session measures at most 10 zones. A zone you only crossed, where nothing was earned, makes room for a new one,
   so travel does not use them up. The time you spent there is kept with the open session (`madeRoom` in
-  `EverlootDB.gph.current`): if you come back and earn there, the zone's gold per hour is over all of that time. It is
-  not saved with the finished session.
+  `EverlootDB.gph.current`). When you come back and there is room to measure the zone again, its gold per hour is over
+  all of that time. There is no room when all 10 zones already have earnings: the zone is then not measured, and what
+  you earn there still counts in the session's total.
+- An open session keeps the time of at most 40 such zones. With 40 kept, a zone you enter for the first time is not
+  measured for the rest of that session, and its earnings count in the session's total only. A zone whose time is kept
+  can still come back, because it changes places with the one that makes room. The kept times are not saved with the
+  finished session.
 - A zone can be picked only from Suggested farms. No herb zone has 3 installs yet, so today a herb farm can be picked
   only in a zone where you have gathered herbs yourself.
 
