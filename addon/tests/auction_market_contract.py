@@ -20,6 +20,7 @@ HELP = ("A screen that shows or compares auction prices takes its market from E.
 # Who asks for the shared market. "reads": takes prices from it. "session": only keeps something until logout under it.
 SHARED = {
     "auctionmarket": "reads", "auctiontab": "reads", "crates": "reads", "deallists": "reads", "disenchant_review": "reads",
+    "farm_suggest": "reads",
     "native_crafting": "reads", "native_recipes": "reads", "prices": "reads", "sell_presets": "session", "sellcheck": "reads",
     "shopping": "reads", "shuffles": "reads", "view_gold": "reads", "view_profession_leveling": "reads",
     "view_professions": "reads",
@@ -34,14 +35,15 @@ ELSEWHERE = {
     "MarketChecking": {"core": 1, "auctiontab": 2, "deallists": 1},
     "AuctionPlace": {"core": 1, "auctionmarket": 2, "sell_presets": 1, "shopping": 4, "view_profession_leveling": 4},
     "AuctionMarketsToSave": {"core": 1, "auction_seen": 1},
-    # The realm: characters, rosters, ledgers, labels and the scan's own record. One price is looked up by it, the only
+    # The realm: characters, rosters, ledgers, labels and the scan's own record. gph.lua reads it for the realm a farming
+    # session was on, so that Your zones counts this realm's sessions only. One price is looked up by it, the only
     # exception to the rule: view_gold's receipt compares a finished sale with the player's own scans of that day. That is
     # a record of the past, so the market prices come from today must not decide where it looks (view_gold_contract.py).
-    "CurrentRealm": {"core": 2, "auctionmarket": 2, "disenchant": 1, "flight": 1, "gold": 1, "gph": 1, "ledger": 1,
+    "CurrentRealm": {"core": 2, "auctionmarket": 2, "disenchant": 1, "flight": 1, "gold": 1, "gph": 2, "ledger": 1,
                      "native_crafting": 3, "plan": 1, "player_progress": 1, "prices": 4, "sell_presets": 1, "view_gold": 1, "view_guilds": 1,
                      "view_profession_leveling": 1, "window": 1},
     "LiveRealm": {"core": 3, "ask": 1, "auctions": 2, "census": 1, "guild": 1, "link": 1, "players": 2, "prices": 2, "pulls": 1},
-    "RealmIdentity": {"core": 3, "farm": 1, "gold": 1, "roster": 2},
+    "RealmIdentity": {"core": 3, "farm": 1, "gold": 1, "gph": 2, "roster": 2},
     "GetRealmName": {"core": 2, "census": 1, "link": 1, "players": 1, "pulls": 1, "report": 1},
     # Which house's scans exist: the scanner writes it and the price reader reads it.
     "houseScans": {"core": 4, "auctions": 7, "prices": 2},

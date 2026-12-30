@@ -709,6 +709,9 @@ local function gatherSkill(cast)
   return nil
 end
 
+--- The character's current skill (rank plus bonus) for "ore" or "herb", for the suggested farms (farm_suggest.lua).
+E.GatherSkill = function(kind) return gatherSkill({ gatherKind = kind }) end
+
 -- The units an empty window can have come from: the corpse the player interacted with, pointed at or targeted.
 local EMPTY_WINDOW_UNITS = { "softinteract", "mouseover", "target" }
 
@@ -862,11 +865,15 @@ local function lootCapture(_, isFromItem)
     end
   end
   -- The farm helper keeps its own list of the player's ore and herb spots, also for a window that recorded nothing
-  -- (seen before, or a full store). It runs last and gets three values, never the row, so what is recorded above,
-  -- its times and event ids included, is the same with it on, off or failing.
+  -- (seen before, or a full store). It runs last and gets copies, never the row, so what is recorded above, its times
+  -- and event ids included, is the same with it on, off or failing.
   if cast and (cast.gatherKind == "ore" or cast.gatherKind == "herb") and E.Farm then
     for _, group in pairs(groups) do
-      if group.sourceObjectId then pcall(E.Farm.Gathered, cast.gatherKind, cast.name, group.sourceObjectId) end
+      if group.sourceObjectId then
+        local ids = {}
+        for _, item in ipairs(type(group.items) == "table" and group.items or {}) do ids[#ids + 1] = item.itemId end
+        pcall(E.Farm.Gathered, cast.gatherKind, cast.name, group.sourceObjectId, ids)
+      end
     end
   end
 end
