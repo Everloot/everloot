@@ -540,14 +540,15 @@ never larger than the screen); right-click the grip for the normal size. The siz
   Everloot Desktop has a current public summary for that exact character and realm.
 - **Attunements** opens on a list under four tabs, each with its count: My class, Raids, Dungeons and All. It opens
   on My class, or on All when your class has no chain; other classes' chains are under All only. One row per tracked
-  chain with what it opens, a progress bar, "x of y steps" and whether this character can start it now (level, class,
-  faction or a quest that comes first). A raid you have started gets a larger card with its current step, and a raid
-  or dungeon you have started also shows under My class. Click a chain to see its steps, numbered and joined by lines:
-  done, now (in your quest log), next, later or unknown, each with its own mark. Finished steps at the start fold into
-  one row. The panel beside them opens on the step to do now and says where it is, from whom, what to do and what
-  comes after, with Show on map when the step has a map position the game accepts, and Open map. Onyxia's Lair for your faction's
-  route with the Drakefire Amulet's bag state, Wailing Caverns before, inside and after the run, and the class chains
-  (Felsteed, Dreadsteed, Charger, Rhok'delar, Benediction, Mage's Wand) with every step's giver, zone and
+  chain with what it opens, a progress bar and "x of y steps" when your progress is known, and whether this
+  character can start it now (level, class, faction or a quest that comes first). A raid you have started gets a
+  larger card with its current step, and a raid or dungeon you have started also shows under My class. Click a chain
+  to see its steps, numbered and joined by lines: done, now (in your quest log), next or later, each with its own
+  mark; an unknown one says so in words and has no mark. Finished steps at the start fold into one row. The panel
+  beside them opens on the step to do now and says where it is, from whom, what to do and what comes after, with
+  Show on map when the step has a map position the game accepts, and Open map. Onyxia's Lair for your faction's
+  route with the Drakefire Amulet's bag state, Wailing Caverns before, inside and after the run, and the class
+  chains (Felsteed, Dreadsteed, Charger, Rhok'delar, Benediction, Mage's Wand) with every step's giver, zone and
   coordinates from the Classic quest data. The Barrow Deeps and Hyjal Summit say "No attunement needed": Blizzard
   names none for them, unconfirmed in the game. Live reads only, no upload or saved progress.
 - **Collection** opens on an overview: one row per area (achievements, reputation, titles, quests, dungeons and raids,

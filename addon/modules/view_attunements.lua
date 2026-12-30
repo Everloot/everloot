@@ -25,7 +25,7 @@ local STATUS = {
   active = { "Now", "Now, in your quest log", "heading" },
   next = { "Next", "Next, can be picked up", "heading" },
   blocked = { "Later", "Later, not open yet", "quiet" },
-  unknown = { "Unknown", "Unknown, quest history unavailable", "quiet" },
+  unknown = { "Unknown", "Unknown", "quiet" },
 }
 local ACTIONS = { talk = "Talk to", kill = "Kill", collect = "Collect", use = "Use", escort = "Escort", deliver = "Deliver" }
 local ENTRY = { carried = "in bags", equipped = "equipped", missing = "not in bags", unknown = "bag state unavailable" }
@@ -153,15 +153,35 @@ local function levelText(quest)
   return table.concat(parts, "  ·  ")
 end
 
-local function needsText(quest, names)
-  local parts = {}
-  for _, group in ipairs({ { quest.allOf, "After" }, { quest.anyOf, "After any of" } }) do
-    if group[1] and #group[1] > 0 then
-      local needs = {}
-      for _, id in ipairs(group[1]) do needs[#needs + 1] = names[id] or ("quest " .. id) end
-      parts[#parts + 1] = group[2] .. ": " .. table.concat(needs, ", ")
-    end
+-- A quest by name. Steps of one chain that share a name also say from whom, or where.
+local function questName(state, id)
+  local own, same = nil, 0
+  for _, item in ipairs(state.steps) do if item.quest.id == id then own = item.quest end end
+  if not own then return E.Attunements.QuestName(id) or ("quest " .. id) end
+  for _, item in ipairs(state.steps) do if item.quest.name == own.name then same = same + 1 end end
+  local which = same > 1 and (own.npc or own.location)
+  return which and own.name .. " (" .. which .. ")" or own.name
+end
+
+-- What has to be done before a quest, by name: all of the first list and any one of the second. When all of the
+-- first already includes one of the second, the second asks nothing more and is empty.
+local function needsOf(state, quest)
+  local all, any, has = {}, {}, {}
+  for _, id in ipairs(quest.allOf or {}) do
+    all[#all + 1], has[id] = questName(state, id), true
   end
+  for _, id in ipairs(quest.anyOf or {}) do
+    if has[id] then return all, {} end
+    any[#any + 1] = questName(state, id)
+  end
+  return all, any
+end
+
+local function needsText(state, quest)
+  local all, any = needsOf(state, quest)
+  local parts = {}
+  if #all > 0 then parts[1] = "After: " .. table.concat(all, ", ") end
+  if #any > 0 then parts[#parts + 1] = "After any of: " .. table.concat(any, ", ") end
   if quest.prerequisitesUnverified then parts[#parts + 1] = "Prerequisites unverified" end
   return table.concat(parts, "  ·  ")
 end
@@ -546,19 +566,25 @@ end
 
 -- One chain: the panel ----------------------------------------------------------------------------------------
 
--- The steps that need this one, from the chain's own data; nil when it names none.
+local function inWords(names, last)
+  if #names < 2 then return names[1] end
+  return table.concat(names, ", ", 1, #names - 1) .. " " .. last .. " " .. names[#names]
+end
+
+-- The steps that need this one, from the chain's own data, each once with everything it needs; nil when it names none.
 local function afterText(state, graph, index)
-  local lines = {}
+  local lines, listed = {}, {}
   for _, edge in ipairs(graph.edges) do
-    if edge.from == index then
+    if edge.from == index and not listed[edge.to] then
+      listed[edge.to] = true
       local quest = state.steps[edge.to].quest
-      local needs, names = edge.any and quest.anyOf or quest.allOf, {}
-      for _, id in ipairs(needs) do names[#names + 1] = E.Attunements.QuestName(id) or ("quest " .. id) end
-      local text = edge.to .. ". " .. quest.name
-      if #names > 1 then
-        local tail = table.remove(names)
-        text = text .. (edge.any and ", once any one of " or ", once ") .. table.concat(names, ", ")
-          .. (edge.any and " or " or " and ") .. tail .. (edge.any and " is done" or " are done")
+      local all, any = needsOf(state, quest)
+      local text = edge.to .. ". " .. questName(state, quest.id)
+      if #all + #any > 1 then
+        local rule = {}
+        if #all > 0 then rule[1] = inWords(all, "and") .. (#all > 1 and " are done" or " is done") end
+        if #any > 0 then rule[#rule + 1] = (#any > 1 and "any one of " or "") .. inWords(any, "or") .. " is done" end
+        text = text .. ", once " .. table.concat(rule, " and ")
       end
       lines[#lines + 1] = text
     end
@@ -601,14 +627,12 @@ local function drawPanel(view, state, graph, item, index, words)
   local status = STATUS[item.status]
   panel.mark:SetState(item.status)
   panel.status:SetText("Step " .. index .. " of " .. #state.steps .. "  ·  " .. status[2])
-  local names = {}
-  for _, other in ipairs(state.steps) do names[other.quest.id] = other.quest.name end
   local where = quest.location
   if type(quest.coords) == "table" and type(quest.coords[1]) == "number" and type(quest.coords[2]) == "number" then
     where = (where or "") .. string.format("  %.1f, %.1f", quest.coords[1], quest.coords[2])
   end
   local texts = {
-    name = quest.name, level = levelText(quest), needs = needsText(quest, names),
+    name = quest.name, level = levelText(quest), needs = needsText(state, quest),
     where = where or "Location not recorded", from = quest.npc, todo = quest.instruction,
     after = afterText(state, graph, index),
   }

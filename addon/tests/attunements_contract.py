@@ -348,9 +348,9 @@ active = {}
 -- After this: from the chain's own data, with everything that has to be done first; else no line.
 assert(not panel.after.shown and not panel.labels.after.shown, 'nothing follows the detour')
 on.step(1):Click()
-is(panel.after.text, '2. Way A\\n3. Way B\\n5. Final quest', 'what one step leads to')
+is(panel.after.text, '2. Way A\\n3. Way B\\n5. Final quest, once First quest is done and any one of Way A or Way B is done', 'what one step leads to')
 on.step(3):Click()
-is(panel.after.text, '4. Detour, once Way A and Way B are done\\n5. Final quest, once any one of Way A or Way B is done', 'several steps first')
+is(panel.after.text, '4. Detour, once Way A and Way B are done\\n5. Final quest, once First quest is done and any one of Way A or Way B is done', 'several steps first')
 on.step(5):Click()
 is(panel.needs.text, 'After: First quest  ·  After any of: Way A, Way B', 'what comes before the last one')
 
@@ -489,6 +489,8 @@ again()
 on.chain('raid'):Click()
 empty('has not given this character\\'s quest history')
 is(on.read():sub(1, 20), '1 Unknown, 2 Unknown', 'no state is made up')
+on.step(1):Click()
+is(panel.status.text, 'Step 1 of 14  ·  Unknown', 'short enough to be read whole; the top of the page says why')
 assert(not tab.bar.shown and tab.count.text == 'Quest history unavailable' and on.fold() == nil)
 back()
 completed = {}
@@ -636,6 +638,24 @@ felsteed:Click()
 is(tab.summary.text, 'Warlock chain  ·  You can start now, from level 40', 'the header')
 local strahad, giver, middle = on.step(4490).points.TOPLEFT[3], on.step(3631).points.TOPLEFT[3], on.step(4489).points.TOPLEFT[3]
 assert(giver > middle and middle > strahad, 'four city givers fork into Strahad')
+
+-- Its five steps share one name, and the last one needs all four before it: said once, and each told apart.
+local starters = { 'Zevrost', 'Briarthorn', 'Demisette Cloyce', 'Kaal Soulreaper' }
+for i, who in ipairs(starters) do starters[i] = 'Summon Felsteed (' .. who .. ')' end
+local rule = '5. Summon Felsteed (Strahad Farsan), once ' .. table.concat(starters, ', ', 1, 3) .. ' and ' .. starters[4] .. ' are done'
+for _, id in ipairs({ 3631, 4487, 4488, 4489 }) do
+  on.step(id):Click()
+  is(tab.panel.after.text, rule, 'one line for what comes after ' .. id)
+end
+on.step(4490):Click()
+is(tab.panel.needs.text, 'After: ' .. table.concat(starters, ', '), 'the same rule on the last step')
+completed = { 3631 }
+again()
+is(tab.panel.status.text, 'Step 5 of 5  ·  Later, not open yet', 'and one of the four does not open it')
+completed = { 3631, 4487, 4488, 4489 }
+again()
+is(tab.panel.status.text, 'Step 5 of 5  ·  Next, can be picked up', 'all four do')
+completed = {}
 back()
 
 -- A started raid or dungeon also shows under My class, under its own heading, and changes no count.
@@ -729,7 +749,7 @@ is(panel.where.text, 'Burning Steppes  85.8, 68.9', 'where')
 is(panel.from.text, 'Helendis Riverhorn', 'from whom')
 assert(panel.labels.todo.text == 'What to do  ·  Talk to' and panel.todo.text:find('Helendis', 1, true), panel.todo.text)
 is(panel.level.text, 'Quest level 54  ·  from level 48', 'level')
-is(panel.after.text, '2. The True Masters', 'after this')
+is(panel.after.text, '2. The True Masters (Helendis Riverhorn)', 'after this, told apart from the other steps of that name')
 local waypoint
 C_Map = { SetUserWaypoint = function(point) waypoint = point end, CanSetUserWaypointOnMap = function() return true end }
 UiMapPoint = { CreateFromCoordinates = function(mapId, x, y) return { map = mapId, x = x, y = y } end }
