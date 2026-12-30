@@ -588,6 +588,9 @@ local function combatLogLook(active)
   local run = phase ~= nil and not inDungeon
   -- A paused run has let go of the log: a click ends the run at once and leaves the log as it is.
   local paused = phase == "Paused"
+  -- Without a time from the game a click can neither start nor end a run: the same check as in dungeon_recording.lua.
+  local now = readable(GetServerTime)
+  local timed = type(now) == "number" and now >= 1 and now < 2147483648 and now == math.floor(now)
   local advanced = readable(C_CVar and C_CVar.GetCVarBool, "advancedCombatLogging")
   -- A dungeon run needs a clear yes from the game; a log started by hand is only held back by a clear no.
   local basic = advanced == false or (phase ~= nil and advanced ~= true)
@@ -613,6 +616,11 @@ local function combatLogLook(active)
     click = basic and "A click cannot start the dungeon run yet." or "Click to record this dungeon run."
   else
     click = basic and "A click cannot start it yet." or "Click to start it. The game writes a file on this computer."
+  end
+  if run and not timed then
+    click = "The game does not give the time right now, so a click cannot end the dungeon run yet. Try again in a moment."
+  elseif state == "ready" and not basic and not timed then
+    click = "The game does not give the time right now, so a click cannot start the dungeon run yet. Try again in a moment."
   end
   local hints = { { "Combat log: " .. title, "heading" } }
   if run then hints[#hints + 1] = { D.Status(), "second" } end

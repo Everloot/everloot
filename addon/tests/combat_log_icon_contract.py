@@ -285,6 +285,57 @@ log = true; tick(1); is(D.Status(), nil, 'over once the game answers'); is(log, 
 is(next(EverlootDB.records), nil, 'nothing for the uploader')
 """)
 
+# --- A game that gives no time: a click can then neither start nor end a run. In every place a run can stand the hover
+# promises a click only when the click does it, and says so when it does not ---
+lua.execute(r"""
+local clock, noTime = GetServerTime, 'does not give the time right now'
+local function start() enter('party'); click(); is(D.Phase(), 'Recording', 'the run starts'); tick(5) end
+local function leave() start(); enter('none'); is(D.Phase(), 'Paused', 'left') end
+local cases = {
+  { 'ready', 'Dungeon', function() enter('party') end },
+  { 'recording', 'Recording', start },
+  { 'recording, no answer', 'Recording', function() start(); log = nil end },
+  { 'paused', 'Paused', leave },
+  { 'paused, other log', 'Paused', function() leave(); log = true end },
+  { 'paused, no answer', 'Paused', function() leave(); log = nil end },
+  { 'pausing, no answer', 'Pausing', function() start(); log = nil; enter('none') end },
+  { 'stopping', 'Stopping', function() start(); refuse = true; click(); refuse = false; tick(5) end },
+}
+local bad = { { 'nothing', function() end }, { 'an error', function() error('no time') end }, { 'zero', function() return 0 end },
+  { 'half a second', function() return now + 0.5 end }, { 'too much', function() return 2147483648 end } }
+for _, case in ipairs(cases) do
+  local name, phase, set = unpack(case)
+  set(); tick(0); is(D.Phase(), phase, name)
+  assert(not hover():find(noTime, 1, true), name .. ': no word about the time while the game gives it')
+  for _, answer in ipairs(bad) do
+    local what = name .. ', the time is ' .. answer[1]
+    GetServerTime = answer[2]; tick(0)
+    local t = hints(noTime, phase == 'Dungeon' and 'a click cannot start the dungeon run yet' or 'a click cannot end the dungeon run yet')
+    for _, promise in ipairs({ 'Click to', 'A click ends', 'goes on by itself' }) do assert(not t:find(promise, 1, true), what .. ' promises "' .. promise .. '": ' .. t) end
+    local writes, runs, was = #changes, #EverlootDB.dungeonRecordings, log
+    click()
+    is(D.Phase(), phase, what .. ': nothing starts or ends'); is(#EverlootDB.dungeonRecordings, runs, what .. ': no run is closed')
+    is(#changes, writes, what .. ': the log is not asked'); is(log, was, what .. ': the log is as it was')
+  end
+  GetServerTime = clock; tick(0)
+  assert(not hover():find(noTime, 1, true), name .. ': the usual words come back with the time')
+  click()
+  if phase == 'Dungeon' then is(D.Phase(), 'Recording', name .. ': starts with the time'); tick(5); click() end
+  if log == nil then log = true; tick(11) end
+  if D.Phase() == 'Stopping' then tick(11) end
+  is(D.Status(), nil, name .. ': the click ends the run with the time')
+  log = false; enter('none')
+end
+-- Advanced Combat Logging off holds the click back first, and the hover names that alone.
+enter('party'); advanced = false; GetServerTime = function() end; tick(0)
+assert(not hints('cannot start the dungeon run yet', 'Advanced Combat Logging is off'):find(noTime, 1, true), 'one reason at a time')
+advanced, GetServerTime = true, clock; enter('none')
+-- Outside a dungeon the plain log needs no time.
+GetServerTime = function() end; tick(0); hints('Click to start it.'); click(); is(log, true, 'no time needed'); hints('Click to stop it.'); click(); is(log, false, 'nor to stop')
+GetServerTime = clock; tick(0)
+is(next(EverlootDB.records), nil, 'nothing for the uploader')
+""")
+
 # --- A game that does not answer: grey, and the hover says what to do instead ---
 lua.execute(r"""
 log = nil; tick(1); looks('off', 'no answer'); hints('Combat log: status unknown', 'cannot start or stop it', '/combatlog in chat')
