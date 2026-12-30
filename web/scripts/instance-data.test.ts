@@ -29,10 +29,10 @@ test("only the raids added by hand are released, with Blizzard's size and boss n
   ]);
   const { instances, raids, spoilers } = lists(renderInstanceData());
   expect(raidNames(raids)).toEqual(RELEASED_RAIDS.map((raid) => raid.name));
-  // One boss name in the whole list: no name is invented for the two raids the game files do not have.
+  // One boss name in the whole list: the two raids whose map one install reported get no names from it.
   expect([...raids.matchAll(/^      \{ id = (\d+), name = "([^"]+)"/gm)].map((row) => [row[1], row[2]])).toEqual([["1084", "Onyxia"]]);
-  expect(raids).toContain('{ name = "The Barrow Deeps", players = 10, bossCount = 8, bosses = {\n    } }');
-  expect(raids).toContain('{ name = "Hyjal Summit", players = 20, bossCount = 13, bosses = {\n    } }');
+  expect(raids).toContain('{ id = 3052, name = "The Barrow Deeps", players = 10, bossCount = 8, bosses = {\n    } }');
+  expect(raids).toContain('{ id = 2981, name = "Hyjal Summit", players = 20, bossCount = 13, bosses = {\n    } }');
   expect(raidNames(spoilers)).toEqual(expect.arrayContaining(["Molten Core", "Blackwing Lair", "Naxxramas"]));
   for (const name of raidNames(spoilers)) expect(instances + raids).not.toContain(JSON.stringify(name));
   expect(instances).not.toContain('group = "Raids"');

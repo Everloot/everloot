@@ -97,7 +97,7 @@ assert(not rows["Onyxia's Lair"] and not rows['Onyxia'] and rows['The Barrow Dee
 click(c.missingOnly)
 """)
 
-# --- Kills with no name on a list: on the raid the game named, with the boss name it reported or its number ---
+# --- Kills on a map no list knows: on the raid the game named in English, with the boss name it reported or its number ---
 lua = world()
 lua.execute(SETUP)
 lua.execute(r"""
@@ -135,6 +135,39 @@ assert(raids[2].item.tip:find('Hyjal Summit: 2 of 13', 1, true) and raids[2].ite
   and raids[2].item.tip:find('Velda', 1, true), raids[2].item.tip)
 assert(raids[3].name == "Onyxia's Lair", 'one lockout line')
 """)
+
+# --- In every game language the map number puts the player's own kill, lockout and entrance on the raid ---
+# Made-up boss names; the kill without a reported name keeps its number. A French name stays on the player's own page only.
+for raid, map_id, size, total in (("The Barrow Deeps", 3052, 10, 8), ("Hyjal Summit", 2981, 20, 13)):
+    for place in (raid, {3052: "Les profondeurs des Saisons", 2981: "Sommet d'Hyjal"}[map_id]):
+        for entrance in (True, False):
+            lua = world()
+            lua.execute(SETUP)
+            g = lua.globals()
+            g.raid, g.map, g.place, g.total, g.entrance = raid, map_id, place, total, entrance
+            g.header = f"{size} players · {total} bosses"
+            lua.execute(r"""
+if entrance then put('instance_entrance', { { instanceMapId = map, name = place, instanceType = 'raid' } }) end
+put('encounter', { { encounterId = 71, name = 'Boss inventé', instanceMapId = map, success = 1 } })
+put('lockout_owned', { { characterKey = me, instance = place, instanceId = map, resetAt = '2030-01-01T09:00:00Z',
+  bossesKilledCount = 2, bossesTotal = total } })
+put('boss_kill_owned', { kill(me, map, 71), kill(me, map, 72) })
+raids, rows, all = raidList()
+local where = raid .. ' as ' .. place .. '\n' .. text(all)
+assert(raids[2].name == "This week's lockout: " .. raid and raids[2].detail == '2 of ' .. total .. ' / resets 2030-01-01 09:00 UTC', where)
+local at
+for i, r in ipairs(raids) do if r.name == raid then at = i end end
+assert(at and raids[at].detail == header, where)
+assert(raids[at + 1].name == "Boss names come from players' kills" and raids[at + 1].detail == '', 'No kill recorded is gone: ' .. where)
+assert(raids[at + 2].name == 'Boss (encounter 72)' and raids[at + 3].name == 'Boss inventé', where)
+assert(raids[at + 3].detail == 'Last killed 2026-12-12' and not raids[at + 3].marked, 'reported, not confirmed: ' .. where)
+assert(raids[at + 3].item.tip == 'Named as the game reported it. Encounter 71, ' .. place .. ', map ' .. map .. '.', raids[at + 3].item.tip)
+assert(not rows['Other recorded kills'] and not rows['Other lockouts this week'], where)
+assert(rows['Raids'].detail == 'Released raids, unconfirmed' and rows['Other raids are hidden (spoilers)'], where)
+raidsText = text(raids)
+""")
+            for name in hidden:
+                assert name not in lua.eval("raidsText"), f"an own kill shows a raid that is not released: {name}"
 
 # --- The switch on: the other raids, not released and unconfirmed, closed; off again hides them at once ---
 lua = world()

@@ -5,7 +5,8 @@
 -- tracked: every boss of the dungeon is agreed, so it can count as cleared. progressCatalog: the site's own list,
 -- which its dungeon totals (player_progress.lua) are counted on.
 -- raids: the released raids, added by hand (RELEASED_RAIDS in the script), with Blizzard's announced size and boss
--- count; boss names are found in game files, unconfirmed. spoilerRaids: every other raid in the game files, shown
+-- count; boss names are found in game files, unconfirmed. A raid without boss names has a map id one install reported,
+-- used only to match the player's own kills and lockouts. spoilerRaids: every other raid in the game files, shown
 -- only while the player has turned that on. Neither counts toward a dungeon total.
 
 Everloot = Everloot or {}
@@ -252,9 +253,9 @@ Everloot.InstanceData = {
     { id = 249, name = "Onyxia's Lair", players = 40, bossCount = 1, bosses = {
       { id = 1084, name = "Onyxia" },
     } },
-    { name = "The Barrow Deeps", players = 10, bossCount = 8, bosses = {
+    { id = 3052, name = "The Barrow Deeps", players = 10, bossCount = 8, bosses = {
     } },
-    { name = "Hyjal Summit", players = 20, bossCount = 13, bosses = {
+    { id = 2981, name = "Hyjal Summit", players = 20, bossCount = 13, bosses = {
     } },
   },
   spoilerRaids = {

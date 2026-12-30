@@ -544,6 +544,7 @@ local function raidRows(s, data, keys, kills, now, listed, places, bosses)
     byPlace[raid.name] = raid
     if raid.id then byMap[raid.id] = raid end
   end
+  -- By map number first, the same in every game language; the English name is for a map the list does not know.
   local function raidOf(map, place) return map and byMap[map] or place and byPlace[place] or map and byPlace[places[map]] or nil end
   for _, r in ipairs(E:Rows("lockout_owned")) do
     local raid = keys[r.characterKey] and type(r.resetAt) == "string" and r.resetAt > now and raidOf(r.instanceId, r.instance)
@@ -578,7 +579,7 @@ local function raidRows(s, data, keys, kills, now, listed, places, bosses)
       detail = not named and not next(mine) and "No kill recorded" or "",
       tip = named and "Boss names here are from the game files. Players have not confirmed them yet."
         or "Everloot has no confirmed names for these bosses. A boss you kill while the completion tracker is on is listed here, or "
-          .. "under Other recorded kills while the game has not given this raid's name." }
+          .. "under Other recorded kills if the game reports it on a map Everloot does not know." }
     for _, boss in ipairs(raid.bosses) do
       local id = raid.id .. ":" .. boss.id
       local kill = mine[id]

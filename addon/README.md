@@ -563,7 +563,9 @@ never larger than the screen); right-click the grip for the normal size. The siz
     lockouts. **Raids** lists the released raids, unconfirmed: Onyxia's Lair, The Barrow Deeps and Hyjal Summit, with
     the size and boss number from [Blizzard's announcement](https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9).
     The list is kept by hand (`RELEASED_RAIDS` in `web/scripts/build-instance-data.ts`). Onyxia's name comes from the game
-    files; the other two show no boss names until your kills give them, under the name the game reported. Any other
+    files; the other two show no boss names until your kills give them, under the name the game reported. Kills and
+    lockouts find their raid by map number, so this works in every game language; the map numbers of those two come from
+    one install each and are used for nothing else. Any other
     raid in the game files stays hidden behind **Show unreleased raids** (Settings, General; off by default). A
     recorded kill no list has shows under **Other recorded kills**. Raids and world bosses count toward no dungeon
     total. Under a dungeon, a boss opens on its drops: the public drop rates (three installs) the Desktop App wrote into the price

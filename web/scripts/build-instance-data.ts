@@ -32,12 +32,15 @@ if (process.argv[2] === "--snapshot") {
 // The released raids, the only list that decides which raids Collection shows with spoilers off. Each is added by hand
 // once Blizzard has opened it. Players and boss counts are Blizzard's announcement:
 // https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9
-// (kept in kb/curated/blue-writeups/us-30552119.md). `id` is the raid's map in the game files; a raid the files do not
-// have gets no id and no boss names: those come from players' kills.
-export const RELEASED_RAIDS: { name: string; players: number; bossCount: number; id?: number }[] = [
+// (kept in kb/curated/blue-writeups/us-30552119.md). `id` is the raid's map. Onyxia's Lair has it in the game files.
+// The files do not have the other two: their numbers come from Everloot's public player data (instance entrances, read
+// 2026-12-29), where one install reported each, in a French game: 3052 "Les profondeurs des Saisons", 10 players, and
+// 2981 "Sommet d'Hyjal", 20 players. One install is below the three-install rule, so `oneInstall` numbers only match a
+// player's own kills and lockouts to the raid. They confirm nothing and bring no boss names: those come from own kills.
+export const RELEASED_RAIDS: { name: string; players: number; bossCount: number; id: number; oneInstall?: true }[] = [
   { name: "Onyxia's Lair", players: 40, bossCount: 1, id: 249 },
-  { name: "The Barrow Deeps", players: 10, bossCount: 8 },
-  { name: "Hyjal Summit", players: 20, bossCount: 13 },
+  { name: "The Barrow Deeps", players: 10, bossCount: 8, id: 3052, oneInstall: true },
+  { name: "Hyjal Summit", players: 20, bossCount: 13, id: 2981, oneInstall: true },
 ];
 
 export function renderInstanceData(snapshot = JSON.parse(readFileSync(snapshotPath, "utf8"))): string {
@@ -54,7 +57,8 @@ export function renderInstanceData(snapshot = JSON.parse(readFileSync(snapshotPa
     "-- tracked: every boss of the dungeon is agreed, so it can count as cleared. progressCatalog: the site's own list,",
     "-- which its dungeon totals (player_progress.lua) are counted on.",
     "-- raids: the released raids, added by hand (RELEASED_RAIDS in the script), with Blizzard's announced size and boss",
-    "-- count; boss names are found in game files, unconfirmed. spoilerRaids: every other raid in the game files, shown",
+    "-- count; boss names are found in game files, unconfirmed. A raid without boss names has a map id one install reported,",
+    "-- used only to match the player's own kills and lockouts. spoilerRaids: every other raid in the game files, shown",
     "-- only while the player has turned that on. Neither counts toward a dungeon total.",
     "", "Everloot = Everloot or {}", "Everloot.InstanceData = {",
     `  build = ${JSON.stringify(client.build.version)},`, `  mapNamesBuild = ${JSON.stringify(names.build)},`, `  asOf = ${JSON.stringify(snapshot.asOf)},`,
@@ -94,15 +98,15 @@ export function renderInstanceData(snapshot = JSON.parse(readFileSync(snapshotPa
     return normal.map((b) => `      { id = ${b.id}, name = ${JSON.stringify(b.name)} },`);
   };
   lines.push("  },", "  raids = {");
-  for (const { id, name, players, bossCount } of RELEASED_RAIDS) {
-    const bosses = id === undefined ? [] : raidBosses(id);
-    lines.push(`    { ${id === undefined ? "" : `id = ${id}, `}name = ${JSON.stringify(name)}, players = ${players}, bossCount = ${bossCount}, bosses = {`,
+  for (const { id, name, players, bossCount, oneInstall } of RELEASED_RAIDS) {
+    const bosses = oneInstall ? [] : raidBosses(id);
+    lines.push(`    { id = ${id}, name = ${JSON.stringify(name)}, players = ${players}, bossCount = ${bossCount}, bosses = {`,
       ...bosses, "    } },");
   }
   lines.push("  },", "  spoilerRaids = {");
-  const released = new Set(RELEASED_RAIDS.map((raid) => raid.name));
+  const released = new Set<string | number>(RELEASED_RAIDS.flatMap((raid) => [raid.name, raid.id]));
   for (const place of names.instances as { id: number; name: string; raid: boolean }[]) {
-    if (!place.raid || world[place.id] || released.has(place.name)) continue;
+    if (!place.raid || world[place.id] || released.has(place.name) || released.has(place.id)) continue;
     lines.push(`    { id = ${place.id}, name = ${JSON.stringify(place.name)}, bosses = {`, ...raidBosses(place.id), "    } },");
   }
   return [...lines, "  },", "}", ""].join("\n");
