@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { SERVED } from "@/lib/build-versions";
 import type { ChangeEntry } from "@/lib/changes";
-import { BLIZZARD_HOTFIXES } from "@/lib/talents/hotfixes";
+import { BLIZZARD_HOTFIXES, HOTFIX_REVIEW_DATE, HOTFIX_REVIEW_LABEL } from "@/lib/talents/hotfixes";
 import { changeAnswer } from "./change-answer";
 import { changeFollowUps, changesQuestion } from "./changes";
 
@@ -16,10 +16,13 @@ test("the build question distinguishes the file comparison, dated gameplay hotfi
   expect(reply.text).toContain("Blizzard hotfixes");
   // Notes reviewed after the day asked about are not shown yet; on or after the review day they are.
   expect(reply.sources).not.toContain(BLIZZARD_HOTFIXES);
-  const reviewed = changeAnswer(topic!, [], true, new Date("2026-12-15T12:00:00Z"));
-  expect(reviewed.text).toContain("Dec 14, 2026");
-  expect(reviewed.text).toContain("Winter’s Chill");
+  const reviewed = changeAnswer(topic!, [], true, new Date(`${HOTFIX_REVIEW_DATE}T12:00:00Z`));
+  expect(reviewed.text).toContain(HOTFIX_REVIEW_LABEL);
+  expect(reviewed.text).toContain("Arcane Wrath now correctly benefits from the Gnome racial Eureka! and the Arcane Subtlety talent");
+  expect(reviewed.text).toContain("Rain of Fire");
   expect(reviewed.sources).toContain(BLIZZARD_HOTFIXES);
+  const dayBefore = changeAnswer(topic!, [], true, new Date(Date.parse(`${HOTFIX_REVIEW_DATE}T12:00:00Z`) - 86_400_000));
+  expect(dayBefore.sources).not.toContain(BLIZZARD_HOTFIXES);
   expect(reply.text).toContain("Dec 9, 2026");
   expect(reply.text).toContain("Blizzard feed could not refresh");
   expect(changeFollowUps(reply.steps).map((option) => option.label)).toEqual(["Latest hotfixes", "Blue posts", "What’s next?"]);
