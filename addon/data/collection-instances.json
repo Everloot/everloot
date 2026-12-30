@@ -1,0 +1,865 @@
+{
+  "source": "https://everloot.app/api/corpus/public?kinds=instance_entrance,encounter",
+  "asOf": "2026-12-29T18:20:59.358Z",
+  "label": "Agreed by players, 3 installs; Data from Everloot (https://everloot.app), CC BY-SA 4.0",
+  "entrances": [
+    {
+      "instanceMapId": 90,
+      "instanceType": "party"
+    },
+    {
+      "instanceMapId": 109,
+      "instanceType": "party"
+    },
+    {
+      "instanceMapId": 189,
+      "instanceType": "party"
+    },
+    {
+      "instanceMapId": 229,
+      "instanceType": "party"
+    },
+    {
+      "instanceMapId": 229,
+      "instanceType": "party"
+    },
+    {
+      "instanceMapId": 230,
+      "instanceType": "party"
+    },
+    {
+      "instanceMapId": 2959,
+      "instanceType": "party"
+    }
+  ],
+  "bosses": [
+    {
+      "instanceMapId": 48,
+      "encounterId": 2910
+    },
+    {
+      "instanceMapId": 48,
+      "encounterId": 2911
+    },
+    {
+      "instanceMapId": 48,
+      "encounterId": 2912
+    },
+    {
+      "instanceMapId": 48,
+      "encounterId": 2914
+    },
+    {
+      "instanceMapId": 48,
+      "encounterId": 2915
+    },
+    {
+      "instanceMapId": 48,
+      "encounterId": 2916
+    },
+    {
+      "instanceMapId": 2998,
+      "encounterId": 3480
+    },
+    {
+      "instanceMapId": 2998,
+      "encounterId": 3481
+    },
+    {
+      "instanceMapId": 2998,
+      "encounterId": 3482
+    },
+    {
+      "instanceMapId": 47,
+      "encounterId": 2773
+    },
+    {
+      "instanceMapId": 47,
+      "encounterId": 2774
+    },
+    {
+      "instanceMapId": 47,
+      "encounterId": 2775
+    },
+    {
+      "instanceMapId": 47,
+      "encounterId": 2776
+    },
+    {
+      "instanceMapId": 47,
+      "encounterId": 2777
+    },
+    {
+      "instanceMapId": 47,
+      "encounterId": 2778
+    },
+    {
+      "instanceMapId": 2959,
+      "encounterId": 3298
+    },
+    {
+      "instanceMapId": 2959,
+      "encounterId": 3299
+    },
+    {
+      "instanceMapId": 2959,
+      "encounterId": 3300
+    },
+    {
+      "instanceMapId": 2959,
+      "encounterId": 3301
+    },
+    {
+      "instanceMapId": 2959,
+      "encounterId": 3302
+    },
+    {
+      "instanceMapId": 2959,
+      "encounterId": 3303
+    },
+    {
+      "instanceMapId": 2959,
+      "encounterId": 3310
+    },
+    {
+      "instanceMapId": 2959,
+      "encounterId": 3311
+    },
+    {
+      "instanceMapId": 189,
+      "encounterId": 444
+    },
+    {
+      "instanceMapId": 189,
+      "encounterId": 446
+    },
+    {
+      "instanceMapId": 189,
+      "encounterId": 447
+    },
+    {
+      "instanceMapId": 189,
+      "encounterId": 448
+    },
+    {
+      "instanceMapId": 189,
+      "encounterId": 449
+    },
+    {
+      "instanceMapId": 189,
+      "encounterId": 450
+    },
+    {
+      "instanceMapId": 189,
+      "encounterId": 2779
+    },
+    {
+      "instanceMapId": 129,
+      "encounterId": 2780
+    },
+    {
+      "instanceMapId": 129,
+      "encounterId": 2781
+    },
+    {
+      "instanceMapId": 129,
+      "encounterId": 2782
+    },
+    {
+      "instanceMapId": 129,
+      "encounterId": 2784
+    },
+    {
+      "instanceMapId": 129,
+      "encounterId": 2785
+    },
+    {
+      "instanceMapId": 2970,
+      "encounterId": 3474
+    },
+    {
+      "instanceMapId": 2970,
+      "encounterId": 3475
+    },
+    {
+      "instanceMapId": 2970,
+      "encounterId": 3476
+    },
+    {
+      "instanceMapId": 2970,
+      "encounterId": 3478
+    },
+    {
+      "instanceMapId": 2970,
+      "encounterId": 3479
+    },
+    {
+      "instanceMapId": 2970,
+      "encounterId": 3511
+    },
+    {
+      "instanceMapId": 3039,
+      "encounterId": 3449
+    },
+    {
+      "instanceMapId": 3039,
+      "encounterId": 3450
+    },
+    {
+      "instanceMapId": 3039,
+      "encounterId": 3451
+    },
+    {
+      "instanceMapId": 3039,
+      "encounterId": 3452
+    },
+    {
+      "instanceMapId": 3039,
+      "encounterId": 3453
+    },
+    {
+      "instanceMapId": 209,
+      "encounterId": 593
+    },
+    {
+      "instanceMapId": 209,
+      "encounterId": 594
+    },
+    {
+      "instanceMapId": 209,
+      "encounterId": 595
+    },
+    {
+      "instanceMapId": 209,
+      "encounterId": 596
+    },
+    {
+      "instanceMapId": 209,
+      "encounterId": 597
+    },
+    {
+      "instanceMapId": 209,
+      "encounterId": 598
+    },
+    {
+      "instanceMapId": 209,
+      "encounterId": 599
+    },
+    {
+      "instanceMapId": 209,
+      "encounterId": 600
+    },
+    {
+      "instanceMapId": 389,
+      "encounterId": 2732
+    },
+    {
+      "instanceMapId": 389,
+      "encounterId": 2733
+    },
+    {
+      "instanceMapId": 389,
+      "encounterId": 2734
+    },
+    {
+      "instanceMapId": 389,
+      "encounterId": 2735
+    },
+    {
+      "instanceMapId": 43,
+      "encounterId": 585
+    },
+    {
+      "instanceMapId": 43,
+      "encounterId": 586
+    },
+    {
+      "instanceMapId": 43,
+      "encounterId": 587
+    },
+    {
+      "instanceMapId": 43,
+      "encounterId": 588
+    },
+    {
+      "instanceMapId": 43,
+      "encounterId": 589
+    },
+    {
+      "instanceMapId": 43,
+      "encounterId": 590
+    },
+    {
+      "instanceMapId": 43,
+      "encounterId": 591
+    },
+    {
+      "instanceMapId": 43,
+      "encounterId": 592
+    },
+    {
+      "instanceMapId": 2999,
+      "encounterId": 3353
+    },
+    {
+      "instanceMapId": 2999,
+      "encounterId": 3354
+    },
+    {
+      "instanceMapId": 2999,
+      "encounterId": 3355
+    },
+    {
+      "instanceMapId": 2999,
+      "encounterId": 3357
+    },
+    {
+      "instanceMapId": 2999,
+      "encounterId": 3411
+    },
+    {
+      "instanceMapId": 2999,
+      "encounterId": 3412
+    },
+    {
+      "instanceMapId": 33,
+      "encounterId": 2748
+    },
+    {
+      "instanceMapId": 33,
+      "encounterId": 2749
+    },
+    {
+      "instanceMapId": 33,
+      "encounterId": 2750
+    },
+    {
+      "instanceMapId": 33,
+      "encounterId": 2751
+    },
+    {
+      "instanceMapId": 33,
+      "encounterId": 2752
+    },
+    {
+      "instanceMapId": 33,
+      "encounterId": 2753
+    },
+    {
+      "instanceMapId": 33,
+      "encounterId": 2754
+    },
+    {
+      "instanceMapId": 33,
+      "encounterId": 2755
+    },
+    {
+      "instanceMapId": 109,
+      "encounterId": 3582
+    },
+    {
+      "instanceMapId": 109,
+      "encounterId": 3583
+    },
+    {
+      "instanceMapId": 109,
+      "encounterId": 3584
+    },
+    {
+      "instanceMapId": 109,
+      "encounterId": 3586
+    },
+    {
+      "instanceMapId": 109,
+      "encounterId": 3587
+    },
+    {
+      "instanceMapId": 109,
+      "encounterId": 3588
+    },
+    {
+      "instanceMapId": 109,
+      "encounterId": 3589
+    },
+    {
+      "instanceMapId": 429,
+      "encounterId": 343
+    },
+    {
+      "instanceMapId": 429,
+      "encounterId": 344
+    },
+    {
+      "instanceMapId": 429,
+      "encounterId": 345
+    },
+    {
+      "instanceMapId": 429,
+      "encounterId": 346
+    },
+    {
+      "instanceMapId": 429,
+      "encounterId": 347
+    },
+    {
+      "instanceMapId": 429,
+      "encounterId": 348
+    },
+    {
+      "instanceMapId": 429,
+      "encounterId": 350
+    },
+    {
+      "instanceMapId": 429,
+      "encounterId": 2792
+    },
+    {
+      "instanceMapId": 90,
+      "encounterId": 2768
+    },
+    {
+      "instanceMapId": 90,
+      "encounterId": 2769
+    },
+    {
+      "instanceMapId": 90,
+      "encounterId": 2770
+    },
+    {
+      "instanceMapId": 90,
+      "encounterId": 2771
+    },
+    {
+      "instanceMapId": 90,
+      "encounterId": 2772
+    },
+    {
+      "instanceMapId": 289,
+      "encounterId": 2801
+    },
+    {
+      "instanceMapId": 289,
+      "encounterId": 2802
+    },
+    {
+      "instanceMapId": 289,
+      "encounterId": 2803
+    },
+    {
+      "instanceMapId": 289,
+      "encounterId": 2804
+    },
+    {
+      "instanceMapId": 289,
+      "encounterId": 2805
+    },
+    {
+      "instanceMapId": 289,
+      "encounterId": 2806
+    },
+    {
+      "instanceMapId": 289,
+      "encounterId": 2807
+    },
+    {
+      "instanceMapId": 289,
+      "encounterId": 2808
+    },
+    {
+      "instanceMapId": 289,
+      "encounterId": 2809
+    },
+    {
+      "instanceMapId": 289,
+      "encounterId": 2810
+    },
+    {
+      "instanceMapId": 289,
+      "encounterId": 2811
+    },
+    {
+      "instanceMapId": 289,
+      "encounterId": 2812
+    },
+    {
+      "instanceMapId": 289,
+      "encounterId": 2813
+    },
+    {
+      "instanceMapId": 289,
+      "encounterId": 3055
+    },
+    {
+      "instanceMapId": 329,
+      "encounterId": 472
+    },
+    {
+      "instanceMapId": 329,
+      "encounterId": 473
+    },
+    {
+      "instanceMapId": 329,
+      "encounterId": 474
+    },
+    {
+      "instanceMapId": 329,
+      "encounterId": 475
+    },
+    {
+      "instanceMapId": 329,
+      "encounterId": 476
+    },
+    {
+      "instanceMapId": 329,
+      "encounterId": 477
+    },
+    {
+      "instanceMapId": 329,
+      "encounterId": 478
+    },
+    {
+      "instanceMapId": 329,
+      "encounterId": 479
+    },
+    {
+      "instanceMapId": 329,
+      "encounterId": 480
+    },
+    {
+      "instanceMapId": 329,
+      "encounterId": 481
+    },
+    {
+      "instanceMapId": 329,
+      "encounterId": 482
+    },
+    {
+      "instanceMapId": 329,
+      "encounterId": 483
+    },
+    {
+      "instanceMapId": 329,
+      "encounterId": 484
+    },
+    {
+      "instanceMapId": 329,
+      "encounterId": 2796
+    },
+    {
+      "instanceMapId": 329,
+      "encounterId": 2797
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 227
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 228
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 229
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 230
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 231
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 232
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 233
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 234
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 235
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 236
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 237
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 238
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 239
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 240
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 241
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 242
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 243
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 244
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 2790
+    },
+    {
+      "instanceMapId": 230,
+      "encounterId": 2791
+    },
+    {
+      "instanceMapId": 229,
+      "encounterId": 267
+    },
+    {
+      "instanceMapId": 229,
+      "encounterId": 268
+    },
+    {
+      "instanceMapId": 229,
+      "encounterId": 269
+    },
+    {
+      "instanceMapId": 229,
+      "encounterId": 270
+    },
+    {
+      "instanceMapId": 229,
+      "encounterId": 271
+    },
+    {
+      "instanceMapId": 229,
+      "encounterId": 272
+    },
+    {
+      "instanceMapId": 229,
+      "encounterId": 273
+    },
+    {
+      "instanceMapId": 229,
+      "encounterId": 274
+    },
+    {
+      "instanceMapId": 229,
+      "encounterId": 275
+    },
+    {
+      "instanceMapId": 229,
+      "encounterId": 3062
+    },
+    {
+      "instanceMapId": 229,
+      "encounterId": 3063
+    },
+    {
+      "instanceMapId": 229,
+      "encounterId": 3068
+    },
+    {
+      "instanceMapId": 229,
+      "encounterId": 3069
+    },
+    {
+      "instanceMapId": 229,
+      "encounterId": 3070
+    },
+    {
+      "instanceMapId": 2994,
+      "encounterId": 3403
+    },
+    {
+      "instanceMapId": 2994,
+      "encounterId": 3409
+    },
+    {
+      "instanceMapId": 2994,
+      "encounterId": 3410
+    },
+    {
+      "instanceMapId": 2994,
+      "encounterId": 3415
+    },
+    {
+      "instanceMapId": 2994,
+      "encounterId": 3418
+    },
+    {
+      "instanceMapId": 2974,
+      "encounterId": 3315
+    },
+    {
+      "instanceMapId": 2974,
+      "encounterId": 3316
+    },
+    {
+      "instanceMapId": 2974,
+      "encounterId": 3322
+    },
+    {
+      "instanceMapId": 2974,
+      "encounterId": 3323
+    },
+    {
+      "instanceMapId": 2974,
+      "encounterId": 3327
+    },
+    {
+      "instanceMapId": 2974,
+      "encounterId": 3334
+    },
+    {
+      "instanceMapId": 2974,
+      "encounterId": 3336
+    },
+    {
+      "instanceMapId": 70,
+      "encounterId": 547
+    },
+    {
+      "instanceMapId": 70,
+      "encounterId": 548
+    },
+    {
+      "instanceMapId": 70,
+      "encounterId": 549
+    },
+    {
+      "instanceMapId": 70,
+      "encounterId": 551
+    },
+    {
+      "instanceMapId": 70,
+      "encounterId": 552
+    },
+    {
+      "instanceMapId": 70,
+      "encounterId": 553
+    },
+    {
+      "instanceMapId": 70,
+      "encounterId": 554
+    },
+    {
+      "instanceMapId": 70,
+      "encounterId": 1887
+    },
+    {
+      "instanceMapId": 349,
+      "encounterId": 422
+    },
+    {
+      "instanceMapId": 349,
+      "encounterId": 423
+    },
+    {
+      "instanceMapId": 349,
+      "encounterId": 424
+    },
+    {
+      "instanceMapId": 349,
+      "encounterId": 425
+    },
+    {
+      "instanceMapId": 349,
+      "encounterId": 426
+    },
+    {
+      "instanceMapId": 349,
+      "encounterId": 427
+    },
+    {
+      "instanceMapId": 349,
+      "encounterId": 428
+    },
+    {
+      "instanceMapId": 349,
+      "encounterId": 429
+    },
+    {
+      "instanceMapId": 3001,
+      "encounterId": 3498
+    },
+    {
+      "instanceMapId": 3001,
+      "encounterId": 3499
+    },
+    {
+      "instanceMapId": 3001,
+      "encounterId": 3500
+    },
+    {
+      "instanceMapId": 3001,
+      "encounterId": 3501
+    },
+    {
+      "instanceMapId": 3001,
+      "encounterId": 3502
+    },
+    {
+      "instanceMapId": 3001,
+      "encounterId": 3503
+    },
+    {
+      "instanceMapId": 3001,
+      "encounterId": 3505
+    },
+    {
+      "instanceMapId": 3001,
+      "encounterId": 3507
+    },
+    {
+      "instanceMapId": 3001,
+      "encounterId": 3597
+    },
+    {
+      "instanceMapId": 36,
+      "encounterId": 2741
+    },
+    {
+      "instanceMapId": 36,
+      "encounterId": 2742
+    },
+    {
+      "instanceMapId": 36,
+      "encounterId": 2743
+    },
+    {
+      "instanceMapId": 36,
+      "encounterId": 2744
+    },
+    {
+      "instanceMapId": 36,
+      "encounterId": 2745
+    },
+    {
+      "instanceMapId": 36,
+      "encounterId": 2746
+    },
+    {
+      "instanceMapId": 36,
+      "encounterId": 2747
+    }
+  ]
+}

@@ -622,7 +622,7 @@ GetDodgeChance = function() return 0 end
 window.execute("""
 local E, U = Everloot, Everloot.Window
 EverlootProgressDB = {
-  forever = { catalog = E.InstanceData.build .. '/' .. E.InstanceData.asOf, expiresAt = now + 60,
+  forever = { catalog = E.InstanceData.progressCatalog, expiresAt = now + 60,
     total = 21, players = { ['Samplechar Ironhand'] = 0 } }
 }
 assert(U.Open('characters'), U.failed)
@@ -630,24 +630,91 @@ local v, d = U.frame.characters, U.frame.characters.detail
 assert(d.name.text == 'Samplechar Ironhand' and d.xpLabel.text:find('25%% to next level'))
 assert(d.overview.zone.text == 'Orgrimmar' and d.overview.gear.value.text == '62.3')
 local tile = d.overview.dungeons
-assert(tile.value.text == '0 / 21' and tile.source.text == 'Website', 'zero completions is a valid website result')
-EverlootProgressDB.forever.players = {}
-d.tabs[1].scripts.OnClick()
-assert(tile.value.text == '—' and tile.source.text == 'No website record')
-local kills = {}
-local instance = E.InstanceData.instances[1]
-assert(instance.tracked)
-for _, boss in ipairs(instance.bosses) do
-  kills[#kills + 1] = { characterKey = E.CharacterKey(), instanceMapId = instance.id,
-    encounterId = boss.id, lastKillAt = '2026-10-30T09:00:00Z' }
+local function hover()
+  local lines, before = {}, GameTooltip
+  GameTooltip = { SetOwner = function() end, Show = function() end, Hide = function() end,
+    AddLine = function(_, text) lines[#lines + 1] = text end }
+  tile.scripts.OnEnter(tile)
+  GameTooltip = before
+  return table.concat(lines, ' | ')
 end
-EverlootDB.records.boss_kill_owned = kills
+local function website(count, total) -- what the player tooltip shows for this character
+  local done, all = E.PlayerProgress.Dungeons(E.CurrentRealm(), 'Samplechar', 'Ironhand')
+  assert(done == count and all == total, 'the website number is still read: ' .. tostring(done) .. '/' .. tostring(all))
+end
+-- The website has a number and nothing is recorded here: the page says so, and shows neither that number nor a 0.
+website(0, 21)
+assert(tile.value.text == '—' and tile.source.text == 'Nothing recorded', tile.value.text .. ' ' .. tile.source.text)
+assert(hover():find('Nothing is recorded for this character yet', 1, true) and hover():find('Completion tracker', 1, true), hover())
+EverlootProgressDB.forever.players['Samplechar Ironhand'] = 9
 d.tabs[1].scripts.OnClick()
-assert(tile.value.text:match('^1 / %d+$') and tile.source.text == 'In-game history')
-assert(tile.websiteNote:find('no public dungeon record', 1, true))
+website(9, 21)
+assert(tile.value.text == '—' and tile.source.text == 'Nothing recorded', 'a clear only the website knows is not counted')
+
+-- What Collection says for the character being played.
+local function collection()
+  EverlootDB.toggles.completion = true
+  assert(U.Open('collection'), U.failed)
+  local c = EverlootWindow.collection
+  c.sections.raids.scripts.OnClick(c.sections.raids)
+  c.scopes.character.scripts.OnClick(c.scopes.character)
+  c.rows[1].parent.scripts.OnMouseWheel(nil, 1000)
+  local found
+  for _, row in ipairs(c.rows) do
+    if row.shown and row.name.text == 'Dungeon progress' then found = row.detail.text end
+  end
+  assert(found, 'Collection has its dungeon total')
+  assert(U.Open('characters'), U.failed)
+  d.tabs[1].scripts.OnClick()
+  return found
+end
+-- The same count on the character's Progression page.
+local function progression()
+  d.tabs[6].scripts.OnClick()
+  local found
+  for _, row in ipairs(d.progression.rows) do
+    if row.label.shown and row.label.text == 'Dungeons' then found = row.value.text end
+  end
+  d.tabs[1].scripts.OnClick()
+  return found
+end
+local function kill(instance, boss)
+  return { characterKey = E.CharacterKey(), instanceMapId = instance.id, encounterId = boss.id, lastKillAt = '2026-10-30T09:00:00Z' }
+end
+assert(collection() == 'No boss history recorded' and progression() == 'Nothing recorded')
+
+-- With kills recorded, both pages show the same cleared number and total, whatever the website says.
+local complete, open = {}, nil
+for _, instance in ipairs(E.InstanceData.instances) do
+  if instance.tracked then complete[#complete + 1] = instance
+  elseif instance.group == 'Dungeons' and #instance.bosses > 0 then open = open or instance end
+end
+assert(#complete > 1 and open)
+local kills = {}
+local function same(cleared, why)
+  EverlootDB.records.boss_kill_owned = kills
+  local there = collection()
+  assert(there == cleared .. ' of ' .. #complete .. ' cleared', why .. ': Collection ' .. there)
+  assert(tile.value.text == cleared .. ' / ' .. #complete, why .. ': Characters ' .. tile.value.text)
+  assert(tile.source.text == 'In-game history')
+  assert(progression() == cleared .. ' / ' .. #complete .. ' · In-game history', why .. ': Progression ' .. progression())
+end
+kills[1] = kill(complete[2], complete[2].bosses[1])
+if #complete[2].bosses > 1 then same(0, 'one boss of several') end
+for _, boss in ipairs(open.bosses) do kills[#kills + 1] = kill(open, boss) end
+same(#complete[2].bosses > 1 and 0 or 1, 'a dungeon with an incomplete boss list never counts')
+kills = {}
+for _, boss in ipairs(complete[1].bosses) do kills[#kills + 1] = kill(complete[1], boss) end
+same(1, 'one dungeon')
+website(9, 21)
+assert(hover():find('same dungeon list as Collection', 1, true) and hover():find('website keeps its own count', 1, true), hover())
+assert(not hover():find('Nothing is recorded', 1, true))
+EverlootProgressDB.forever.players = {}
+same(1, 'the website has no record')
 EverlootProgressDB.forever.expiresAt = now - 1
-d.tabs[1].scripts.OnClick()
-assert(tile.value.text:match('^1 / %d+$') and tile.websiteNote:find('expired', 1, true))
+same(1, 'the website file has expired')
+EverlootProgressDB = nil
+same(1, 'no website file')
 assert(d.overview.guild.text == 'Mining Club')
 assert(d.pages[1].shown and not d.pages[2].shown)
 local reads = statCalls
@@ -707,7 +774,8 @@ assert(card.options.gold.text == 'Include gold: off' and card.options.profession
 assert(card.copy.text == 'Select text to copy', 'the copy button says what it does')
 click(card.copy)
 local share = card.copyBox.text
-assert(share:find('Alchemy', 1, true) and share:find('Dungeons cleared', 1, true), 'visible skills and progress can be copied')
+assert(share:find('Alchemy', 1, true), 'visible skills can be copied')
+assert(share:find('Dungeons cleared — ' .. d.overview.dungeons.value.text .. ' · In-game history', 1, true), 'the card has the count the page shows')
 assert(not share:find('Old alt', 1, true) and not share:find('Gold', 1, true) and not share:find('Orgrimmar', 1, true),
   'private gold, alts and location are omitted from the default copy')
 click(card.options.professions)

@@ -5,11 +5,13 @@ if not U then return end
 local colors, text = U.COLORS, U.Text
 local WIDTH, ROWS, DETAIL_W = 604, 10, 414
 local DASH = "—"
+-- "level" is the order Home shares (E.Roster.SortByProgress), and the one the page opens with.
 local SORTS = {
   { "Last played", "lastSeen" },
   { "Rested XP", "rested" },
   { "Level", "level" },
 }
+local LEVEL_SORT = 3
 local TABS = { { "Overview", 67 }, { "Stats", 50 }, { "Guild", 50 }, { "Wealth", 57 }, { "Details", 58 }, { "Progression", 80 } }
 local WEALTH = {
   { "328", "Total gold acquired" }, { "333", "Gold looted" }, { "326", "Quest rewards" },
@@ -79,35 +81,23 @@ local function number(value, style)
   return tostring(math.floor(value + 0.5))
 end
 
-local WEBSITE_PROGRESS = {
-  identity = "The website needs the character's realm, first name, and surname.",
-  feed = "No Desktop dungeon feed is loaded for this realm.",
-  catalog = "The website and addon use different dungeon checklists.",
-  expired = "The Desktop dungeon feed has expired.",
-  missing = "The website has no public dungeon record for this character.",
-}
-local WEBSITE_BADGE = { identity = "Identity missing", feed = "No website feed", catalog = "Catalog mismatch",
-  expired = "Website feed expired", missing = "No website record" }
+-- The kills recorded in the game, counted on the addon's own dungeon list as Collection does. The website's number is
+-- never mixed in: it has its own list, and one clear could count twice. Nothing recorded is nil, not 0.
+local DUNGEON_SOURCE = "In-game history"
 
 local function dungeonProgress(row)
-  local cleared, total, status
-  if E.PlayerProgress then cleared, total, status = E.PlayerProgress.Dungeons(row.realm, row.name, row.surname) end
-  local source = cleared ~= nil and "Website" or nil
-  if not source and E.InstanceData and U.DungeonKillHistory and U.CountTrackedDungeons then
-    local kills, known = U.DungeonKillHistory({ [row.key] = true })
-    if known then
-      local done, tracked = U.CountTrackedDungeons(E.InstanceData, kills)
-      if tracked > 0 then cleared, total, source = done, tracked, "In-game history" end
-    end
-  end
-  return cleared, total, source, status
+  if not (E.InstanceData and U.DungeonKillHistory and U.CountTrackedDungeons) then return nil end
+  local kills, known = U.DungeonKillHistory({ [row.key] = true })
+  if not known then return nil end
+  local cleared, total = U.CountTrackedDungeons(E.InstanceData, kills)
+  if total > 0 then return cleared, total end
 end
 
 local function refreshDungeons(tile, row)
-  local cleared, total, source, status = dungeonProgress(row)
-  tile.value:SetText(source and (cleared .. " / " .. total) or DASH)
-  tile.source:SetText(source or WEBSITE_BADGE[status] or "No history")
-  tile.websiteNote = WEBSITE_PROGRESS[status]
+  local cleared, total = dungeonProgress(row)
+  tile.value:SetText(cleared and (cleared .. " / " .. total) or DASH)
+  tile.source:SetText(cleared and DUNGEON_SOURCE or "Nothing recorded")
+  tile.recorded = cleared ~= nil
 end
 
 -- Rows saved before the roster kept the slot are told apart by the game's English names of the secondaries.
@@ -885,8 +875,8 @@ end
 
 local function progressionLines(row, playing, inCombat)
   local lines, titles = {}, {}
-  local cleared, tracked, source = dungeonProgress(row)
-  addLine(lines, "Dungeons", source and (cleared .. " / " .. tracked .. " · " .. source) or "No history recorded")
+  local cleared, total = dungeonProgress(row)
+  addLine(lines, "Dungeons", cleared and (cleared .. " / " .. total .. " · " .. DUNGEON_SOURCE) or "Nothing recorded")
   local count = 0
   for _, fact in ipairs(E:Rows("title_owned")) do
     if fact.characterKey == row.key and type(fact.titleIds) == "table" then
@@ -1021,8 +1011,8 @@ local function refreshCard(view, row)
     if itemLevel ~= DASH then
       fields[#fields + 1] = { row.itemLevelSource == "occupied" and "Avg. worn gear level" or "Equipped item level", itemLevel }
     end
-    local done, tracked, source = dungeonProgress(row)
-    if source then fields[#fields + 1] = { "Dungeons cleared", done .. " / " .. tracked .. " · " .. source } end
+    local cleared, total = dungeonProgress(row)
+    if cleared then fields[#fields + 1] = { "Dungeons cleared", cleared .. " / " .. total .. " · " .. DUNGEON_SOURCE } end
   end
   if view.fields.professions then
     for i = 1, math.min(#row.professions, 5) do
@@ -1062,20 +1052,27 @@ end
 local function refresh(f)
   local v = f.characters
   local rows, current = E.Roster.Rows(), E.Roster.Current()
-  local sort = SORTS[v.sort][2]
-  table.sort(rows, function(a, b)
-    if v.sort == 1 and (a.key == current) ~= (b.key == current) then return a.key == current end
-    local aa, bb = a[sort] or -1, b[sort] or -1
-    if aa ~= bb then return aa > bb end
-    if a.name ~= b.name then return (a.name or "") < (b.name or "") end
-    return a.key < b.key
-  end)
-  local selected, copper
-  for _, row in ipairs(rows) do
+  if v.sort == LEVEL_SORT then
+    E.Roster.SortByProgress(rows)
+  else
+    local sort = SORTS[v.sort][2]
+    table.sort(rows, function(a, b)
+      local aa, bb = a[sort] or -1, b[sort] or -1
+      if aa ~= bb then return aa > bb end
+      if a.name ~= b.name then return (a.name or "") < (b.name or "") end
+      return a.key < b.key
+    end)
+  end
+  local selected, played, copper
+  local places = {}
+  for i, row in ipairs(rows) do
+    places[row] = i
     if row.key == v.key then selected = row end
+    if row.key == current then played = row end
     if type(row.copper) == "number" then copper = (copper or 0) + row.copper end
   end
-  selected = selected or rows[1]
+  -- Nothing picked yet: the character being played, wherever it stands in the list, and the list scrolls to it.
+  if not selected then selected, v.reveal = played or rows[1], true end
   if v.shareCard.fields then
     if selected and selected.key == v.key then return refreshCard(v.shareCard, selected) end
     closeCard(v)
@@ -1084,6 +1081,8 @@ local function refresh(f)
   v.heading:SetText(#rows .. (#rows == 1 and " character" or " characters"))
   v.balance:SetText(copper and ("Recorded gold  " .. U.MoneyShort(copper)) or "")
   for i, control in ipairs(v.sorts) do if i == v.sort then control:LockHighlight() else control:UnlockHighlight() end end
+  if v.reveal and selected then v.offset = math.max(math.min(v.offset, places[selected] - 1), places[selected] - ROWS) end
+  v.reveal = nil
   v.offset = math.max(0, math.min(v.offset, #rows - ROWS))
   for i, line in ipairs(v.rows) do
     local row = rows[v.offset + i]
@@ -1182,9 +1181,15 @@ local function buildOverview(body)
   v.dungeons:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Tracked dungeons")
-    GameTooltip:AddLine("A dungeon counts when its full boss checklist is recorded.", 1, 1, 1, true)
-    if self.websiteNote then GameTooltip:AddLine(self.websiteNote, 1, 1, 1, true) end
+    GameTooltip:AddLine("Dungeons cleared")
+    GameTooltip:AddLine("A dungeon is cleared when each of its bosses has a recorded kill.", 1, 1, 1, true)
+    if self.recorded then
+      GameTooltip:AddLine("Counted from kills recorded in the game, on the same dungeon list as Collection. "
+        .. "The website keeps its own count, so its number can differ.", 1, 1, 1, true)
+    else
+      GameTooltip:AddLine("Nothing is recorded for this character yet. Boss kills are recorded while the Completion tracker "
+        .. "is on (Settings, Data Sharing).", 1, 1, 1, true)
+    end
     GameTooltip:Show()
   end)
   v.dungeons:SetScript("OnLeave", function()
@@ -1453,7 +1458,7 @@ local function buildProgression(body, onRefresh)
 end
 
 local function build(f, parent)
-  local v = { sort = 1, tab = 1, offset = 0, rows = {}, sorts = {} }
+  local v = { sort = LEVEL_SORT, tab = 1, offset = 0, rows = {}, sorts = {} }
   f.characters = v
   v.shareCard = buildCard(parent, f, v)
   v.body = CreateFrame("Frame", nil, parent)
@@ -1556,7 +1561,7 @@ function U.OpenCharacter(key)
   if not U.Open("characters") then return end
   local view = U.frame.characters
   if view.shareCard.fields then closeCard(view) end
-  view.key, view.tab = key, 1
+  view.key, view.tab, view.reveal = key, 1, true
   refresh(U.frame)
 end
 

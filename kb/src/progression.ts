@@ -29,7 +29,7 @@ export function isTrackedDungeon(id: number, group: string, bosses: readonly { i
   return id !== 2720 && group === "Dungeons" && bosses.length > 0 && bosses.every((boss) => agreement.has(`${id}/${boss.id}`));
 }
 
-/** Counts the complete known boss checklist, using the same dated agreement shipped to Collection. */
+/** Counts the complete known boss checklist, on the site's own dated agreement. Collection ships a newer list of its own. */
 export function trackedDungeons() {
   return progressionCatalogue(null).filter((row) => row.typeKnown &&
     isTrackedDungeon(row.id, row.group, row.bosses, agreedBosses));

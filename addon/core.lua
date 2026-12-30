@@ -9,6 +9,8 @@ local addonName = ... or "Everloot"
 
 E.VERSION = "0.3.47"
 E.MAX_ROWS_PER_KIND = 2000
+-- The highest character level in this game version.
+E.MAX_LEVEL = 60
 -- Boss pull timing, dungeon and raid runs, and pull summaries (docs/design/specs/2026-11-02-pull-and-run-records-design.md).
 -- Off in every build made from this file, nightlies included: openworld.lua then writes encounter rows as before,
 -- pulls.lua does not load, and the saved file, /everloot status and every command read exactly as before

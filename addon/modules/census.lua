@@ -27,7 +27,7 @@ local C = {}
 E.Census = C
 
 local MAX_ROWS = 2000
-local MAX_LEVEL = 60
+local MAX_LEVEL = E.MAX_LEVEL
 local DAY_SECONDS = 86400
 local PLATE_PER_SECOND = 10                -- new players read from nameplates in one second, at most
 local KINDS = { "census_self", "census_seen" }

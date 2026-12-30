@@ -870,7 +870,7 @@ local function seenText(t)
 end
 
 --- Home's list of characters: a line per realm, with its gold when there is more than one realm, then its
---- characters; the account total under it.
+--- characters, furthest along first; the account total under it. The played character's realm comes first.
 function U.RefreshRoster()
   local f = U.frame
   local r = f.roster
@@ -878,7 +878,8 @@ function U.RefreshRoster()
   if E.Roster and E.Roster.Rows then ok, rows = pcall(E.Roster.Rows) end
   if not (ok and type(rows) == "table") then rows = {} end
   local current = E.Roster and E.Roster.Current()
-  local items, groups, realms, account, unknown = {}, {}, {}, nil, {}
+  if rows[1] then E.Roster.SortByProgress(rows) end
+  local items, groups, realms, account, unknown, playedRealm = {}, {}, {}, nil, {}, nil
   local lockouts, raids = {}, false
   r.realmTotals = {}
   for _, c in ipairs(rows) do
@@ -892,6 +893,7 @@ function U.RefreshRoster()
         realms[#realms + 1] = group
         r.realmTotals[realm] = group
       end
+      if c.key == current then playedRealm = group end
     end
     group[#group + 1] = c
     if type(c.copper) == "number" then
@@ -901,6 +903,15 @@ function U.RefreshRoster()
     lockouts[c] = lockoutText(c.key)
     raids = raids or lockouts[c] ~= "-"
   end
+  -- With roster recording off the played character may have no row here: its realm is the one the game names.
+  if not playedRealm then
+    local realm = E.RealmIdentity()
+    playedRealm = realm and groups[realm:match("^%s*(.-)%s*$")]
+  end
+  table.sort(realms, function(a, b)
+    if (a == playedRealm) ~= (b == playedRealm) then return a == playedRealm end
+    return a.realm < b.realm
+  end)
   for _, group in ipairs(realms) do
     group.text = group.realm
     if #realms > 1 then
