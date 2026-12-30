@@ -249,6 +249,42 @@ writes = #changes; click(); assert(log and #changes == writes, 'left alone'); lo
 log = false; enter('none')
 """)
 
+# --- A paused run has let go of the log, so a click ends the run and leaves the log as it is. The hover says that ---
+lua.execute(r"""
+local function paused()
+  enter('party'); click(); is(log, true, 'the run starts'); tick(5)
+  enter('none'); is(log, false, 'the pause stops the log'); is(D.Phase(), 'Paused', 'left')
+  return #changes, #EverlootDB.dungeonRecordings
+end
+-- What a click on the paused run did: the run is over and kept, and nothing was asked of the game's log.
+local function onlyTheRunEnded(writes, runs, what)
+  is(D.Status(), nil, what .. ': the run is over'); is(EverlootDB.dungeonRecordingActive, nil, what .. ': no open run')
+  is(#EverlootDB.dungeonRecordings, runs + 1, what .. ': the run is kept'); is(#changes, writes, what .. ': the log is left alone')
+end
+
+-- Something else starts the log during the pause.
+local writes, runs = paused()
+log = true; tick(1); looks('on', 'other log in a pause'); is(D.Phase(), 'Paused', 'still paused')
+local t = hints('Combat log: on', 'Paused · Test dungeon', 'Click to end the dungeon run', 'a click will not stop it', '/combatlog')
+assert(not t:find('and the log', 1, true), 'no promise to stop the log: ' .. t)
+click(); onlyTheRunEnded(writes, runs, 'other log'); is(log, true, 'the other log goes on')
+-- With the run gone it is a plain log again, and the hover and the click agree on that too.
+looks('on', 'other log, run over'); hints('Click to stop it.'); click(); is(log, false, 'a second click stops it')
+
+-- The game stops saying if the log is on during the pause.
+writes, runs = paused()
+log = nil; tick(1); looks('off', 'no answer in a pause'); is(D.Phase(), 'Paused', 'still paused')
+t = hints('status unknown', 'Paused · Test dungeon', 'Click to end the dungeon run now', 'a click will not change it', '/combatlog')
+assert(not t:find('as soon as', 1, true), 'no promise to wait: ' .. t)
+click(); onlyTheRunEnded(writes, runs, 'no answer')
+
+-- Without an answer from the start the run still holds the log: there the click does wait, as the hover says.
+log = false; enter('party'); click(); tick(5); log = nil; enter('none'); is(D.Phase(), 'Pausing', 'the log is not stopped yet')
+hints('status unknown', 'ends the dungeon run as soon as the game answers'); click(); is(D.Phase(), 'Stopping', 'waits')
+log = true; tick(1); is(D.Status(), nil, 'over once the game answers'); is(log, false, 'and the log is stopped')
+is(next(EverlootDB.records), nil, 'nothing for the uploader')
+""")
+
 # --- A game that does not answer: grey, and the hover says what to do instead ---
 lua.execute(r"""
 log = nil; tick(1); looks('off', 'no answer'); hints('Combat log: status unknown', 'cannot start or stop it', '/combatlog in chat')
