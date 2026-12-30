@@ -38,7 +38,7 @@ export default function EntityChanges({ changes, name }: { changes: EntityBuildC
       <ol className="space-y-4" aria-label={`${name}: changes across builds`}>
         {changes.map((b) => (
           <li key={b.id}>
-            <p className="text-sm text-fg-2">Changed in build <Link href={buildHref(b.build)} className={`${LINK} font-mono tabular-nums`}>{b.build}</Link></p>
+            <p className="text-sm text-fg-2">Changed in build <Link href={buildHref(b.build)} className={`${LINK} tabular-nums`}>{b.build}</Link></p>
             <ul className="mt-1 list-disc space-y-0.5 pl-5 text-cell">
               {b.rows.map((r, i) => (
                 <li key={i}>{r.before === null && r.after === null ? r.label : <>{r.label}: <span className="tabular-nums">{r.before ?? "none"} → {r.after ?? "none"}</span></>}</li>

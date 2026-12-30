@@ -16,6 +16,9 @@ export function armoryCharacter(over: Partial<ArmoryCharacter> = {}): ArmoryChar
   };
 }
 
+/** What the crawler works out from the fixture's two items and 15 empty slots: numbers its gear does not prove wrong. */
+export const PROVEN = { itemLevel: 7, gearScore: 8 };
+
 export function armoryGuild(over: Partial<ArmoryGuild> = {}): ArmoryGuild {
   return {
     region: "eu", slug: "ember-wardens", guildId: 77, name: "Ember Wardens", faction: "Horde", rulesetId: 2, ruleset: "Normal",

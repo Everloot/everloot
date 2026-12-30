@@ -37,6 +37,8 @@ interface CombatLogFightSummary {
   detailLimited: boolean;
   /** Observed damage from personally attributed pets and summons, separate from player damage. */
   petDamage?: number | null;
+  /** Longest timestamped interval between recorded successful casts by the selected player. */
+  ownCastGapMs?: number;
   provenance: {
     formatVersion: 22;
     projectId: 18;

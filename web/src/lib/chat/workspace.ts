@@ -1,4 +1,5 @@
 import type { ChatStep } from "./agent";
+import { readSourceGrouping } from "./evidence";
 import { itemRef } from "./items";
 import { MODEL_ID } from "./providers";
 import type { ChatMessage } from "./store";
@@ -84,6 +85,10 @@ function message(raw: unknown): ChatMessage {
     sources: strings(m.sources, "sources in a message", MESSAGE.list, MESSAGE.ref), steps: m.steps.map(step),
   };
   if (m.pages !== undefined) out.pages = strings(m.pages, "pages in a message", MESSAGE.list, MESSAGE.ref);
+  if (m.role === "assistant" && !model) {
+    const grouping = readSourceGrouping(m.sourceGrouping, out.sources, out.pages);
+    if (grouping) out.sourceGrouping = grouping;
+  }
   if (m.context !== undefined) out.context = text(m.context, "context", L.text, { trim: false });
   if (m.item !== undefined) out.item = itemRef(m.item) ?? refuse("A message's item is not valid.");
   return out;

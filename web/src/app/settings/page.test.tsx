@@ -103,7 +103,7 @@ test("Profile: the overview, the profile form and the status, with the handle in
   const profile = section(await render(), "profile");
   expect(profile).toContain("BattleTag</dt><dd");
   expect(profile).toContain("Thrall#1234");
-  expect(profile).toContain("October 3, 2026");
+  expect(profile).toContain("Oct 3, 2026");
   expect(profile).toMatch(/Characters<\/dt><dd[^>]*>2<\/dd>/);
   expect(profile).toMatch(/Saved builds<\/dt><dd[^>]*><a href="\/me"[^>]*>3<\/a>/);
   expect(profile).toMatch(/API keys<\/dt><dd[^>]*><a href="#keys"[^>]*>2 of 5<\/a>/);
@@ -201,7 +201,7 @@ test("with keys disabled the legacy target still exists and Assistant setup rema
   expect(html).toContain('id="keys"');
   expect(html).toContain("API key management is turned off.");
   expect(html).not.toContain("<div>api keys</div>");
-  expect(section(html, "chat-keys")).toContain('aria-label="Assistant options"');
+  expect(section(html, "chat-keys")).toContain('aria-label="Choose your AI"');
 });
 
 test("Privacy: what is kept, the key's last use among it, that it shows only to its owner, and the policy", async () => {
@@ -234,7 +234,7 @@ test("account API keys and tab-only Assistant setup have separate destinations",
   const html = await render();
   const keys = section(html, "keys");
   expect(keys).toContain("api keys");
-  expect(keys).not.toContain('aria-label="Assistant options"');
+  expect(keys).not.toContain('aria-label="Choose your AI"');
   const assistant = section(html, "chat-keys");
   expect(assistant).toMatch(/<h2 id="chat-keys-heading"[^>]*>Assistant setup<\/h2>/);
   expect(assistant).toContain('href="/docs/mcp/clients"');

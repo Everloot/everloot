@@ -7,6 +7,7 @@ import { neutralRealmsIn, realmsIn } from "../../../companion/src/prices";
 import { parseEverlootTable } from "../../../web/src/lib/sv-parse";
 import type { CharactersInfo, FileSummary, ScanAge } from "../shared/types";
 import { auctionLedgerIn, auctionLedgerReport, type AuctionLedgerSnapshot } from "./auction-ledger-report";
+import { characterActivityIn, type CharacterActivity } from "./character-activity";
 import { charactersAt, collectCharacters, type CharacterBase } from "./characters";
 import { cooldownsIn, type CooldownCharacter } from "./cooldown-report";
 import { linkedCombatHistory } from "./combat-history";
@@ -30,6 +31,7 @@ export interface SaveFacts {
   auctionLedger: AuctionLedgerSnapshot | null;
   combatHistory: ReturnType<typeof linkedCombatHistory>;
   dungeonRecordings: ReturnType<typeof dungeonRecordingsIn>;
+  activity: Map<string, CharacterActivity>;
 }
 
 /** One parse per file write (size and write time), shared by the prices and ask jobs, the state push and the pages. */
@@ -70,6 +72,7 @@ export function factsFrom(text: string): SaveFacts {
     inventorySync: upload.error ? [] : linkedInventory(db),
     combatHistory: upload.error ? [] : linkedCombatHistory(db),
     dungeonRecordings: dungeonRecordingsIn(db),
+    activity: characterActivityIn(db),
   };
 }
 
@@ -199,10 +202,21 @@ export function charactersFromFiles(files: string[], now = Date.now()): Characte
   return { characters: sources.map(({ character, id }) => id === character.id ? character : { ...character, id }), progress };
 }
 
-export async function characterRecipeFromFiles(files: string[], id: string, query: number | string) {
+function characterSource(files: string[], id: string) {
   const source = savedCharacters(files, Date.now()).sources.find((row) => row.id === id);
   if (!source || !source.character.id.startsWith("key:")) return null;
-  return readRecipeEvidence(source.file, { key: source.character.id.slice(4), name: source.character.character, realm: source.character.realm }, query);
+  return { file: source.file, who: { key: source.character.id.slice(4), name: source.character.character, realm: source.character.realm } };
+}
+
+export async function characterRecipeFromFiles(files: string[], id: string, query: number | string) {
+  const source = characterSource(files, id);
+  return source && readRecipeEvidence(source.file, source.who, query);
+}
+
+export function characterActivityFromFiles(files: string[], id: string): CharacterActivity | null {
+  const source = characterSource(files, id);
+  if (!source) return null;
+  try { return saveFacts(source.file).activity.get(source.who.key) ?? null; } catch { return null; }
 }
 
 /** Use only complete snapshots from the selected installation's account files. */

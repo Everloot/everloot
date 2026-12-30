@@ -123,7 +123,7 @@ end
 --- The gph session: { running, seconds, perHour }, or nil when the module is missing or no session exists.
 function U.GphData()
   local G = E.Gph
-  local s = type(EverlootDB.gph) == "table" and EverlootDB.gph.current
+  local s = G and G.Current()
   if not (G and G.Summary and type(s) == "table") then return nil end
   local sum = G.Summary(s)
   return { running = s.runningSince ~= nil, seconds = sum.seconds, perHour = sum.perHour }

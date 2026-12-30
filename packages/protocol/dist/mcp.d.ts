@@ -169,6 +169,23 @@ export declare const pendingLoot: z.ZodObject<{
     windows: z.ZodNumber;
     reporters: z.ZodNumber;
 }, z.core.$strip>;
+/** An item's facts from the game files, under the same rule as its page's tooltip (docs/DATA_POLICY.md). */
+export declare const itemFiles: z.ZodObject<{
+    status: z.ZodEnum<{
+        not_in_files: "not_in_files";
+        shown: "shown";
+        unread: "unread";
+        withheld: "withheld";
+    }>;
+    label: z.ZodNullable<z.ZodString>;
+    quality: z.ZodNullable<z.ZodString>;
+    itemLevel: z.ZodNullable<z.ZodNumber>;
+    requiredLevel: z.ZodNullable<z.ZodNumber>;
+    binding: z.ZodNullable<z.ZodString>;
+    sellPriceCopper: z.ZodNullable<z.ZodNumber>;
+    stackSize: z.ZodNullable<z.ZodNumber>;
+}, z.core.$strip>;
+export type ItemFiles = z.infer<typeof itemFiles>;
 export declare const itemPage: z.ZodObject<{
     itemId: z.ZodNumber;
     name: z.ZodNullable<z.ZodString>;
@@ -260,6 +277,21 @@ export declare const itemPage: z.ZodObject<{
             stamina: "stamina";
             strength: "strength";
         }>>;
+    }, z.core.$strip>>;
+    files: z.ZodOptional<z.ZodObject<{
+        status: z.ZodEnum<{
+            not_in_files: "not_in_files";
+            shown: "shown";
+            unread: "unread";
+            withheld: "withheld";
+        }>;
+        label: z.ZodNullable<z.ZodString>;
+        quality: z.ZodNullable<z.ZodString>;
+        itemLevel: z.ZodNullable<z.ZodNumber>;
+        requiredLevel: z.ZodNullable<z.ZodNumber>;
+        binding: z.ZodNullable<z.ZodString>;
+        sellPriceCopper: z.ZodNullable<z.ZodNumber>;
+        stackSize: z.ZodNullable<z.ZodNumber>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
 export declare const npcPage: z.ZodObject<{
@@ -1845,7 +1877,7 @@ export declare const MCP_TOOLS: {
     };
     readonly item_page: {
         readonly title: "Item page for a drop";
-        readonly description: "Returns one Forever item's page by item id: the agreed name, drop frequency from observed loot windows, agreed map pins, and player-reported armor, block, damage per second, stats and resistances. A number is public when one value has 3 agreeing installs in the newest build that 3 installs reported, and no competing value has 3; contested numbers are withheld. Each number states its agreeing installs, build and last seen, with the corpus date and method. Missing numbers are [?] with a reason. No baseline rows or player names. Use it when you have an item id; use market_value for its price, entity_relations for what drops or sells it, and item_categories for its class and slot. Reads Everloot's public player data when connected. Missing or unavailable data is reported explicitly. If only a name is known, call search_knowledge first and use its item gameId, never recordId or a lore URL number.";
+        readonly description: "Returns one Forever item's page by item id: the agreed name, drop frequency from observed loot windows, agreed map pins, and player-reported armor, block, damage per second, stats and resistances. A number is public when one value has 3 agreeing installs in the newest build that 3 installs reported, and no competing value has 3; contested numbers are withheld. Each number states its agreeing installs, build and last seen, with the corpus date and method. Missing numbers are [?] with a reason. Also the game files' quality, item level, required level, binding, vendor sell price and stack size, labelled found in game files, unconfirmed, for an item players have reported or whose name passes the item name rule. No baseline rows or player names. Use it when you have an item id; use market_value for its auction price, entity_relations for what drops or sells it, and item_categories for its class and slot. Reads Everloot's public player data when connected. Missing or unavailable data is reported explicitly. If only a name is known, call search_knowledge first and use its item gameId, never recordId or a lore URL number.";
         readonly inputSchema: {
             readonly itemId: z.ZodNumber;
         };
@@ -1945,6 +1977,21 @@ export declare const MCP_TOOLS: {
                         stamina: "stamina";
                         strength: "strength";
                     }>>;
+                }, z.core.$strip>>;
+                files: z.ZodOptional<z.ZodObject<{
+                    status: z.ZodEnum<{
+                        not_in_files: "not_in_files";
+                        shown: "shown";
+                        unread: "unread";
+                        withheld: "withheld";
+                    }>;
+                    label: z.ZodNullable<z.ZodString>;
+                    quality: z.ZodNullable<z.ZodString>;
+                    itemLevel: z.ZodNullable<z.ZodNumber>;
+                    requiredLevel: z.ZodNullable<z.ZodNumber>;
+                    binding: z.ZodNullable<z.ZodString>;
+                    sellPriceCopper: z.ZodNullable<z.ZodNumber>;
+                    stackSize: z.ZodNullable<z.ZodNumber>;
                 }, z.core.$strip>>;
             }, z.core.$strip>>;
         };
@@ -3896,7 +3943,7 @@ export declare const MCP_TOOL_LIST: ({
     name: "answer_sources" | "auction_history" | "class_races" | "collection_gap" | "completion_progress" | "coverage" | "ecosystem_projects" | "entity_relations" | "everloot_plan" | "fetch" | "get_by_name" | "get_entity" | "gold_ledger" | "guild_board" | "guild_rankings" | "guild_search" | "item_categories" | "item_page" | "market_value" | "npc_page" | "object_page" | "population" | "profession_path" | "quest_page" | "recent_changes" | "recipe_thresholds" | "search" | "search_knowledge" | "talent_plan" | "talent_tree" | "vendor_page" | "world_map_near";
 } | {
     title: "Item page for a drop";
-    description: "Returns one Forever item's page by item id: the agreed name, drop frequency from observed loot windows, agreed map pins, and player-reported armor, block, damage per second, stats and resistances. A number is public when one value has 3 agreeing installs in the newest build that 3 installs reported, and no competing value has 3; contested numbers are withheld. Each number states its agreeing installs, build and last seen, with the corpus date and method. Missing numbers are [?] with a reason. No baseline rows or player names. Use it when you have an item id; use market_value for its price, entity_relations for what drops or sells it, and item_categories for its class and slot. Reads Everloot's public player data when connected. Missing or unavailable data is reported explicitly. If only a name is known, call search_knowledge first and use its item gameId, never recordId or a lore URL number.";
+    description: "Returns one Forever item's page by item id: the agreed name, drop frequency from observed loot windows, agreed map pins, and player-reported armor, block, damage per second, stats and resistances. A number is public when one value has 3 agreeing installs in the newest build that 3 installs reported, and no competing value has 3; contested numbers are withheld. Each number states its agreeing installs, build and last seen, with the corpus date and method. Missing numbers are [?] with a reason. Also the game files' quality, item level, required level, binding, vendor sell price and stack size, labelled found in game files, unconfirmed, for an item players have reported or whose name passes the item name rule. No baseline rows or player names. Use it when you have an item id; use market_value for its auction price, entity_relations for what drops or sells it, and item_categories for its class and slot. Reads Everloot's public player data when connected. Missing or unavailable data is reported explicitly. If only a name is known, call search_knowledge first and use its item gameId, never recordId or a lore URL number.";
     inputSchema: {
         readonly itemId: z.ZodNumber;
     };
@@ -3996,6 +4043,21 @@ export declare const MCP_TOOL_LIST: ({
                     stamina: "stamina";
                     strength: "strength";
                 }>>;
+            }, z.core.$strip>>;
+            files: z.ZodOptional<z.ZodObject<{
+                status: z.ZodEnum<{
+                    not_in_files: "not_in_files";
+                    shown: "shown";
+                    unread: "unread";
+                    withheld: "withheld";
+                }>;
+                label: z.ZodNullable<z.ZodString>;
+                quality: z.ZodNullable<z.ZodString>;
+                itemLevel: z.ZodNullable<z.ZodNumber>;
+                requiredLevel: z.ZodNullable<z.ZodNumber>;
+                binding: z.ZodNullable<z.ZodString>;
+                sellPriceCopper: z.ZodNullable<z.ZodNumber>;
+                stackSize: z.ZodNullable<z.ZodNumber>;
             }, z.core.$strip>>;
         }, z.core.$strip>>;
     };

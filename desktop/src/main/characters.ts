@@ -97,6 +97,8 @@ function rosterDetails(row: Record<string, unknown>, stock: unknown): CharacterD
     return name && whole(rank, 0) && whole(maxRank, 1) && maxRank <= 1000 && rank <= maxRank ? [{ name, rank, maxRank }] : [];
   }) : null;
   const condition = equipmentConditionSnapshot.safeParse(row.equipmentCondition);
+  const fire = object(row.fireResistance);
+  const fireAt = savedDate(fire?.observedAt);
   const onyxia = readOnyxiaObservation(row.onyxia);
   const onyxiaAt = savedDate(object(row.onyxia)?.observedAt);
   const questLog = savedQuestLog(row.questLog);
@@ -107,6 +109,7 @@ function rosterDetails(row: Record<string, unknown>, stock: unknown): CharacterD
     ...(condition.success ? { equipmentCondition: {
       capturedAt: new Date(condition.data.observedAt * 1000).toISOString(), slots: condition.data.slots,
     } } : {}),
+    ...(fireAt && whole(fire?.value, 0) && fire.value <= 1_000_000 ? { fireResistance: { value: fire.value, capturedAt: fireAt } } : {}),
     ...(onyxia && onyxiaAt ? { onyxia: { ...onyxia, capturedAt: onyxiaAt } } : {}),
     ...(questLog ? { questLog } : {}),
     seenAt: savedDate(row.lastSeen), statsAt: savedDate(row.statsSeen), stats, professions,

@@ -12,6 +12,10 @@ const watch = process.argv.includes("--watch");
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(join(dist, "renderer"), { recursive: true });
 
+// `zod` is only installed under web/; the companion resolves it the same way. The page needs it too: it imports the
+// protocol's equipment-condition module, and the release runner installs nothing under packages/protocol.
+const alias = { zod: join(root, "..", "web", "node_modules", "zod") };
+
 const node = {
   bundle: true,
   platform: "node",
@@ -20,12 +24,12 @@ const node = {
   external: ["electron"],
   sourcemap: true,
   logLevel: "info",
-  // `zod` is only installed under web/; the companion resolves it the same way.
-  alias: { zod: join(root, "..", "web", "node_modules", "zod") },
+  alias,
 };
 
 await Promise.all([
   build({ ...node, entryPoints: [join(root, "src/main/index.ts")], outfile: join(dist, "main.cjs") }),
+  build({ ...node, entryPoints: [join(root, "src/main/character-mcp-cli.ts")], outfile: join(dist, "character-mcp.cjs") }),
   build({ ...node, entryPoints: [join(root, "src/preload.ts")], outfile: join(dist, "preload.cjs") }),
   // The save reader's worker thread; the main process reads this file's text and starts it with eval (see save-reader.ts).
   build({ ...node, entryPoints: [join(root, "src/main/parse-worker.ts")], outfile: join(dist, "parse-worker.cjs") }),
@@ -36,6 +40,7 @@ await Promise.all([
     target: "chrome130",
     sourcemap: true,
     logLevel: "info",
+    alias,
     entryPoints: [join(root, "src/renderer/app.ts")],
     outfile: join(dist, "renderer", "app.js"),
   }),

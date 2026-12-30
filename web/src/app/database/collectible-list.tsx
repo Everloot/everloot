@@ -1,21 +1,31 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Container, DataTable, DataTitle, FilterBar, ResultStrip, type Column, stripBelow } from "@/components/ui";
+import { Container, DataTable, DataTitle, FilterBar, ResultStrip, stripBelow } from "@/components/ui";
 import { CLIENT_LABEL } from "@kb/edges";
-import { byRank, ListNote, listHref, listMetadata, listQuery, NameCell, nameMatches, nextSort, NoMatches, paged, pageParams, Respelled, sortRows, Unreadable, type ListQuery, type Search } from "./list-parts";
+import {
+  byRank, confirmedColumn, ConfirmationsUnread, confirmedState, idColumn, listColumns, ListNote, listHref, listMetadata, listQuery, NameCell, nameOrder, nameMatches, nextSort, NoMatches, paged, pageParams, phoneLine,
+  Respelled, sortRows, Unreadable, type ListColumn, type ListQuery, type Search,
+} from "./list-parts";
+import { QUALITY_TEXT, type Quality } from "@/components/ui/quality";
 import { COLLECTIBLE_BASE_SORT_KEYS } from "@/lib/database-filters";
 
 // The lists of mounts, companion pets, currencies and toys: the game files' entries, named and linked, filtered by
 // name or id and paged like the other database lists. Each row links its own page (a toy, its item page).
 
-export interface CollectibleRow { id: number; name: string; href: string; icon?: string | null }
+export interface CollectibleRow {
+  id: number; name: string; href: string; icon?: string | null; quality?: Quality;
+  /** The name is a stand-in ("Item 123"): the row sorts after the named ones. */
+  unnamed?: boolean;
+  /** Confirmed by three installs, on a list players can confirm (`confirmations`). */
+  confirmed?: boolean;
+}
 
 /** A column between the name and the id; with `sortBy` its header sorts the list (?sort=<key>). */
-export type CollectibleColumn<R> = Column<R> & { sortBy?: (row: R) => string | number | null };
+export type CollectibleColumn<R> = ListColumn<R> & { sortBy?: (row: R) => string | number | null };
 
 const SORTS = COLLECTIBLE_BASE_SORT_KEYS;
 type Sort = string;
-const DEFAULT_SORT = { key: "id" as Sort, desc: false };
+const DEFAULT_SORT = { key: "name" as Sort, desc: false };
 
 export interface CollectibleListProps<R extends CollectibleRow> {
   path: string; title: string; noun: [one: string, many: string];
@@ -25,6 +35,10 @@ export interface CollectibleListProps<R extends CollectibleRow> {
   columns?: CollectibleColumn<R>[];
   /** One line under the title: where the list comes from and what confirms an entry. */
   note: string;
+  /** Only on a list players can confirm: whether their reports could be read. */
+  confirmations?: boolean;
+  /** What that list says when they could not be read, in place of the general line: nobody knows which entries are confirmed. */
+  unread?: string;
   search: Search;
 }
 
@@ -36,7 +50,7 @@ export function collectibleListMetadata(meta: { title: string; description: stri
   return listMetadata(meta, Boolean(q) && !q!.q && !q!.sort && !q!.per, q?.page);
 }
 
-export function CollectibleList<R extends CollectibleRow>({ path, title, noun, rows: all, columns = [], note, search }: CollectibleListProps<R>) {
+export function CollectibleList<R extends CollectibleRow>({ path, title, noun, rows: all, columns = [], note, confirmations, unread, search }: CollectibleListProps<R>) {
   const sortable = columns.filter((c) => c.sortBy);
   const q = listQuery(search, [...SORTS, ...sortable.map((c) => c.key)]);
   if (!q) notFound();
@@ -48,14 +62,17 @@ export function CollectibleList<R extends CollectibleRow>({ path, title, noun, r
   const matched = rows0.filter((x) => !text || (id !== null ? x.id === id : ranked!.has(x)));
   const sort = q.sort ?? DEFAULT_SORT;
   const by = sortable.find((c) => c.key === sort.key)?.sortBy;
-  const rows = byRank(sortRows(matched, (x) => (by ? by(x) : sort.key === "name" ? x.name.toLowerCase() : x.id), sort.desc, (x) => x.id), ranked, Boolean(q.sort));
+  const rows = byRank(sortRows(matched, (x) => (by ? by(x) : sort.key === "id" ? x.id : x.unnamed ? null : nameOrder(x.name)), sort.desc, (x) => x.id), ranked, Boolean(q.sort));
   const { shown, pages, per } = paged(rows, q);
   const here = (over: Partial<ListQuery<Sort>>) => href({ ...q, page: 1, ...over });
-  const cols: Column<R>[] = [
-    { key: "name", header: "Name", sortable: true, cell: (x) => <NameCell href={x.href} icon={x.icon}>{x.name}</NameCell> },
+  const cols = listColumns<R>([
+    { key: "name", header: "Name", sortable: true, cell: (x) => <NameCell linked href={x.href} icon={x.icon} quality={x.quality} tone={x.quality && QUALITY_TEXT[x.quality]}>{x.name}</NameCell> },
     ...columns.map((c) => ({ ...c, sortable: Boolean(c.sortBy) })),
-    { key: "id", header: "ID", numeric: true, sortable: true, cell: (x) => x.id },
-  ];
+    ...(confirmations === undefined ? [] : [confirmedColumn<R & { confirmed: boolean }>(confirmations) as ListColumn<R>]),
+    idColumn((x) => x.id),
+  ], rows0);
+  // A list players cannot confirm is all game files; one they can says so only while no row is confirmed.
+  const state = confirmations === undefined ? "none" : confirmedState(rows0.map((x) => ({ confirmed: Boolean(x.confirmed) })), confirmations);
   const keep = Object.fromEntries(new URLSearchParams(href({ ...q, q: undefined, page: 1 }).split("?")[1] ?? ""));
   const strip = <ResultStrip total={rows.length} noun={rows.length === 1 ? noun[0] : noun[1]} page={q.page} perPage={per} href={(page) => href({ ...q, page })} sizeHref={(n) => href({ ...q, per: n, page: 1 })} label={`${title} pages`} />;
   const chips = q.q ? [{ label: `Name: ${q.q}`, href: here({ q: undefined }) }] : [];
@@ -67,8 +84,9 @@ export function CollectibleList<R extends CollectibleRow>({ path, title, noun, r
   return (
     <Container width="data">
       <article>
-        <DataTitle title={title} aside={strip} />
-        <ListNote files>{note} {CLIENT_LABEL}.</ListNote>
+        <DataTitle inDatabase title={title} aside={strip} />
+        <ListNote files={state === "none"}>{note}{state === "none" ? ` ${CLIENT_LABEL}.` : state === "every" && rows0.length ? ` Every ${noun[0]} here is confirmed.` : state === "unread" && unread ? ` ${unread}` : ""}</ListNote>
+        {state === "unread" && !unread && <ConfirmationsUnread />}
         <FilterBar
           label={`${title} filters`}
           search={{ action: path, value: q.q, placeholder: "Name or id", label: "Filter by name or id", keep }}
@@ -86,7 +104,7 @@ export function CollectibleList<R extends CollectibleRow>({ path, title, noun, r
             rowKey={(x) => String(x.id)}
             sort={{ key: sort.key, direction: sort.desc ? "desc" : "asc" }}
             sortHref={(k, dir) => here({ sort: nextSort(k, dir, DEFAULT_SORT) })}
-            meta={(x) => `ID ${x.id}`}
+            meta={phoneLine(cols)}
             empty={empty}
           />
         </div>

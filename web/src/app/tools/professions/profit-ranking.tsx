@@ -1,7 +1,7 @@
 import Link from "@/components/Link";
 import type { AuctionHouse } from "@everloot/protocol";
 import { SectionHeading } from "@/components/ui";
-import { formatCopper } from "@kb/profession-path";
+import Coins from "@/components/ui/Coins";
 import { realmLabel } from "@/lib/realms";
 
 export interface RankedCraft {
@@ -25,8 +25,6 @@ export interface RankingSummary {
   noSale: number;
   unpriced: number;
 }
-
-const money = (copper: number) => (copper < 0 ? `−${formatCopper(-copper)}` : formatCopper(copper));
 
 /**
  * The whole profession ranked by Everloot's estimated profit per craft for one realm and auction house, computed on
@@ -78,10 +76,10 @@ export default function ProfitRanking({ profession, realmName, house, cutPercent
                     <Link href={r.href} prefetch={false} className="underline decoration-edge underline-offset-4 hover:decoration-fg">{r.name}</Link>
                     {(r.stale || r.cooldown) && <span className="ml-2 text-meta text-muted">{[r.stale ? "stale price" : "", r.cooldown ? "cooldown" : ""].filter(Boolean).join(" · ")}</span>}
                   </td>
-                  <td className="py-2 pr-3 text-right font-mono tabular-nums">{money(r.profit)}</td>
+                  <td className="py-2 pr-3 text-right font-mono tabular-nums"><Coins copper={r.profit} /></td>
                   <td className="py-2 pr-3 text-right font-mono tabular-nums">{r.margin === null ? "—" : `${Math.round(r.margin * 100)}%`}</td>
-                  <td className="py-2 pr-3 text-right font-mono tabular-nums">{formatCopper(r.cost)}</td>
-                  <td className="py-2 text-right font-mono tabular-nums">{formatCopper(r.value)}</td>
+                  <td className="py-2 pr-3 text-right font-mono tabular-nums"><Coins copper={r.cost} /></td>
+                  <td className="py-2 text-right font-mono tabular-nums"><Coins copper={r.value} /></td>
                 </tr>
               ))}
             </tbody>

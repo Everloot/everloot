@@ -83,7 +83,7 @@ let reportQuery: ReportQuery = {};
 let reportPage = 0;
 let reportRequest = 0;
 let simulationRun: SimulationViewState = { running: false };
-let combatLog: { report?: CombatLogReport; sync?: CombatHistorySync; reading: boolean; error: string } = { reading: false, error: "" };
+let combatLog: { report?: CombatLogReport; sync?: CombatHistorySync; reading: boolean; error: string; hideNames?: boolean } = { reading: false, error: "" };
 
 function combatHistoryNotice(sync?: CombatHistorySync): string {
   if (!sync) return "";
@@ -739,6 +739,12 @@ async function onClick(ev: MouseEvent): Promise<void> {
   if (t.dataset.page === "reports-reset") { reportQuery = {}; reportPage = 0; await load("reports"); return; }
   if (t.id === "reportPrevious" || t.id === "reportNext") { reportPage = Math.max(0, reportPage + (t.id === "reportNext" ? 1 : -1)); render(); return; }
   if (t.id === "combatLogClear") { combatLog = { reading: false, error: "" }; render(); return; }
+  if (t.id === "combatLogHideNames") {
+    combatLog.hideNames = !combatLog.hideNames;
+    render();
+    main.querySelector<HTMLButtonElement>("#combatLogHideNames")?.focus();
+    return;
+  }
   if (t.dataset.page) { void go(t.dataset.page as Page); return; }
   if (t.dataset.ask) {
     // Not go(): its load("chat") would answer after the send and overwrite the busy thread.
@@ -990,7 +996,7 @@ async function onSubmit(ev: SubmitEvent): Promise<void> {
       render();
       return;
     }
-    combatLog = { reading: true, error: "" };
+    combatLog = { reading: true, error: "", hideNames: combatLog.hideNames };
     render();
     try {
       const source = (ev.submitter as HTMLButtonElement | null)?.value === "file" ? "file" : "latest";

@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { MODERATION_ROUTE, REPORT_REASON_LABEL, commentEntityHref, type ModerationAction, type QueuedComment } from "@/lib/comments-shared";
 import CommentBody from "./CommentBody";
+import { utcStamp } from "@/lib/time";
 
 const LINK = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const QUIET = "btn min-h-11 px-4 text-sm";
 const TYPE_LABEL: Record<QueuedComment["entityType"], string> = { item: "Item", quest: "Quest", npc: "NPC", spell: "Spell", zone: "Zone", instance: "Instance", boss: "Boss" };
 const DONE: Record<ModerationAction, string> = { hide: "Hidden.", restore: "Restored.", dismiss: "Reports dismissed; the comment stays." };
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
+const when = (iso: string) => utcStamp(iso) ?? iso;
 
 /** The moderators' list: each comment with its page, its reports' reasons and notes, and what can be done to it. */
 export default function ModerationQueue({ initial }: { initial: QueuedComment[] }) {

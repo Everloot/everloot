@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import type { ReactNode } from "react";
-import { CLASSES, LAUNCH, longDate, NEW_COMBOS, RACES } from "@/data/wow-forever";
-import { DATES, POSTS, RULESETS, RULESETS_POST, hasLaunched, windowAt, type BluePostRef } from "@/data/wow-forever-launch";
+import { CLASSES, LAUNCH, NEW_COMBOS, RACES } from "@/data/wow-forever";
+import { DATES, POSTS, RULESETS, RULESETS_POST, type BluePostRef } from "@/data/wow-forever-launch";
 import { latestBuildLine } from "@/lib/changes-facts";
 import { loadTimeline, postPath, timelineDegraded } from "@/lib/changes";
 import { keepBrieflyIf } from "@/lib/degraded-render";
@@ -17,14 +17,16 @@ import { trailFor } from "@/lib/breadcrumbs";
 import { emblems, loadSiteAssets, siteAssetsFailed } from "@/lib/game-assets";
 import GameIcon from "@/components/game/GameIcon";
 import { Card, Container, DataTable, PageHeader, SectionHeading, type Column } from "@/components/ui";
+import { phoneFacts } from "@/components/ui/phone-facts";
+import { shortDay, utcDay } from "@/lib/time";
 
 const description =
-  "WoW Forever is Blizzard's World of Warcraft: Forever: launch date, checklist, rulesets, FAQ, race and class combinations, latest build.";
+  "WoW Forever is Blizzard's World of Warcraft: Forever, out since Nov 4, 2026: first steps, rulesets, races and classes, raids, latest build.";
 
-/** Rebuilt hourly so the checklist moves on at launch without a deploy. */
+/** Rebuilt hourly so the latest build shows without a deploy. */
 export const revalidate = 3600;
 
-const title = "What Is WoW Forever? Launch Date and Latest Build";
+const title = "What Is WoW Forever? New Player Guide and Latest Build";
 
 export const metadata: Metadata = pageMetadata({ title, description, path: "/wow-forever" });
 
@@ -32,20 +34,14 @@ const link = "text-fg underline decoration-edge underline-offset-4 hover:decorat
 const isNew = (race: string, cls: string) => NEW_COMBOS.some(([r, c]) => r === race && c === cls);
 
 /** "October 27" from an ISO day: the posts give no year, so none is shown. */
-const monthDay = (iso: string) => longDate(iso).replace(/, \d{4}$/, "");
+const monthDay = (iso: string) => shortDay(iso);
 
 const postLink = (ref: BluePostRef) => <Link href={postPath(ref)!} className={link}>Blizzard post: {ref.title}</Link>;
 
-const NAMES_STATUS = { before: "Not open yet.", open: "Open now.", closed: "Closed." } as const;
-
 const FAQ: { q: string; a: ReactNode }[] = [
   {
-    q: "When does WoW: Forever launch?",
-    a: <>{longDate(LAUNCH.date)}, at 3:00 p.m. PST, in Blizzard&apos;s announcement quoted above. <a href={LAUNCH.sourceUrl} rel="noopener" className={link}>{LAUNCH.sourceName}, {LAUNCH.sourceTitle}</a>.</>,
-  },
-  {
-    q: "When can I reserve character names, and how many?",
-    a: <>From {monthDay(DATES.namesOpen)} through {monthDay(DATES.namesClose)}, for up to three characters. The post Everloot holds gives no start time, so read Blizzard&apos;s own post for that. {postLink(POSTS.names)}.</>,
+    q: "Is WoW: Forever out?",
+    a: <>Yes. It launched on {utcDay(LAUNCH.date)}, at 3:00 p.m. PST, the time in Blizzard&apos;s announcement quoted above. <a href={LAUNCH.sourceUrl} rel="noopener" className={link}>{LAUNCH.sourceName}, {LAUNCH.sourceTitle}</a>.</>,
   },
   {
     q: "Is there a realm list?",
@@ -56,16 +52,16 @@ const FAQ: { q: string; a: ReactNode }[] = [
     a: <>Not by switching: playing on another ruleset means a new character. The exception is Hardcore, where a dead character can move to another ruleset. <Link href={RULESETS_POST.path} className={link}>Rulesets explained</Link>.</>,
   },
   {
-    q: "Is RP-PvP there at launch?",
-    a: <>Yes. The RP-PvP ruleset opened with the launch on November 4. <Link href={RULESETS_POST.path} className={link}>Rulesets explained</Link>.</>,
+    q: "Is there an RP-PvP ruleset?",
+    a: <>Yes. The RP-PvP ruleset opened with the launch on Nov 4. <Link href={RULESETS_POST.path} className={link}>Rulesets explained</Link>.</>,
   },
   {
     q: "When does Hardcore start?",
     a: <>Sometime after launch. Everloot holds no date for it. <Link href={RULESETS_POST.path} className={link}>Rulesets explained</Link>.</>,
   },
   {
-    q: "When do the raids open?",
-    a: <>Barrow Deeps, Hyjal Summit and Onyxia&apos;s Lair unlock on {monthDay(DATES.raids)}. Onyxia&apos;s Lair needs the Drakefire Amulet. {postLink(POSTS.raids)}.</>,
+    q: "When did the raids open?",
+    a: <>Blizzard set {monthDay(DATES.raids)} for Barrow Deeps, Hyjal Summit and Onyxia&apos;s Lair. Onyxia&apos;s Lair needs the Drakefire Amulet. {postLink(POSTS.raids)}.</>,
   },
   {
     q: "Is the beta still running?",
@@ -123,9 +119,17 @@ function RaceTable({ faction, rows, icons }: { faction: string; rows: Record<str
         columns={columns}
         rows={tableRows}
         rowKey={(r) => r.race}
+        // Nine columns of dots do not fit a phone, so it names the classes the race can play instead.
+        meta={(r) => (
+          <ul data-phone-classes className="flex flex-wrap gap-x-3 gap-y-1 whitespace-normal py-1">
+            {CLASSES.filter((c) => r.classes.includes(c)).map((c) => (
+              <li key={c} className="text-fg">{c}{isNew(r.race, c) && <> <span className="font-semibold text-accent">New</span></>}</li>
+            ))}
+          </ul>
+        )}
       />
       <div className="mt-4">
-        <DataTable caption={`${faction}: racial traits`} columns={traitColumns} rows={tableRows} rowKey={(r) => r.race} />
+        <DataTable caption={`${faction}: racial traits`} columns={traitColumns} rows={tableRows} rowKey={(r) => r.race} meta={phoneFacts(traitColumns)} />
       </div>
     </div>
   );
@@ -138,9 +142,6 @@ export default async function WowForeverPage() {
   const timeline = await loadTimeline();
   // The emblems or the latest build that could not be read (the build's render, or an outage): kept seconds, not the hour.
   const degraded = await keepBrieflyIf(siteAssetsFailed(assets) || await timelineDegraded());
-  const now = new Date();
-  const launched = hasLaunched(now);
-  const names = windowAt(now, DATES.namesOpen, DATES.namesClose);
   const step = "font-semibold text-fg";
   return (
     <Container width="wide">
@@ -161,30 +162,25 @@ export default async function WowForeverPage() {
         <StartHere />
 
         <section aria-labelledby="launch" className="max-w-reading">
-          <SectionHeading id="launch">When does WoW: Forever launch?</SectionHeading>
+          <SectionHeading id="launch">When did WoW: Forever launch?</SectionHeading>
           <div className="space-y-4">
             <p className="text-fg-2">
-              Blizzard&apos;s announcement gives the date as {longDate(LAUNCH.date)}. This is the sentence, word for word:
+              WoW: Forever is out. It launched on {utcDay(LAUNCH.date)}, the date in Blizzard&apos;s announcement. This is the sentence, word for word:
             </p>
             <blockquote className="border-l-2 border-accent pl-4 text-lg text-fg">&ldquo;{LAUNCH.quote}&rdquo;</blockquote>
             <p className="text-sm text-muted">
               Source: <a href={LAUNCH.sourceUrl} rel="noopener" className={link}>{LAUNCH.sourceName}, {LAUNCH.sourceTitle}</a>.
-              Checked on <time dateTime={LAUNCH.checkedOn}>{longDate(LAUNCH.checkedOn)}</time>. If Blizzard changes the date, their post is
-              the one to trust.
+              Checked on <time dateTime={LAUNCH.checkedOn}>{utcDay(LAUNCH.checkedOn)}</time>.
             </p>
           </div>
         </section>
 
         <section aria-labelledby="checklist" className="max-w-reading">
-          <SectionHeading id="checklist" note="Each dated step is from a Blizzard post Everloot holds.">
-            {launched ? "Launch week checklist" : "Before launch"}
+          <SectionHeading id="checklist" note="Five steps for a new character.">
+            New here? Start with this
           </SectionHeading>
           <Card>
             <ol className="list-decimal space-y-3 pl-6 text-fg-2">
-              <li>
-                <span className={step}>Name reservations, {monthDay(DATES.namesOpen)} through {monthDay(DATES.namesClose)}.</span>{" "}
-                {NAMES_STATUS[names]} Up to three characters. {postLink(POSTS.names)}.
-              </li>
               <li>
                 <span className={step}>Pick a ruleset first.</span> There is no realm list, and playing on another ruleset later means a new
                 character. See <a href="#rulesets" className={link}>the rulesets</a>.
@@ -202,16 +198,9 @@ export default async function WowForeverPage() {
                 collects what players see in game.
               </li>
               <li>
-                <span className={step}>{launched ? "Launch" : "Launch day"}, {longDate(LAUNCH.date)}, 3:00 p.m. PST.</span>{" "}
-                {launched ? "WoW: Forever has launched." : "RP-PvP arrives with it."}{" "}
-                <a href={LAUNCH.sourceUrl} rel="noopener" className={link}>{LAUNCH.sourceName}</a>.
+                <span className={step}>At level 60, raid.</span> Barrow Deeps, Hyjal Summit and Onyxia&apos;s Lair are the level 60 raids.
+                Blizzard set {monthDay(DATES.raids)} for them, and Onyxia&apos;s Lair needs the Drakefire Amulet. {postLink(POSTS.raids)}.
               </li>
-              {launched && (
-                <li>
-                  <span className={step}>{monthDay(DATES.raids)}, the level 60 raids.</span> Barrow Deeps, Hyjal Summit and Onyxia&apos;s Lair
-                  unlock. {postLink(POSTS.raids)}.
-                </li>
-              )}
             </ol>
           </Card>
         </section>
@@ -226,7 +215,7 @@ export default async function WowForeverPage() {
           <div className="space-y-4">
             <RulesetChooser />
             <Card padding="none">
-              <DataTable caption="WoW: Forever rulesets" columns={rulesetColumns} rows={[...RULESETS]} rowKey={(r) => r.name} />
+              <DataTable caption="WoW: Forever rulesets" columns={rulesetColumns} rows={[...RULESETS]} rowKey={(r) => r.name} meta={phoneFacts(rulesetColumns)} />
             </Card>
             <p className="text-sm text-muted">
               Detail on each ruleset: <Link href={RULESETS_POST.path} className={link}>Rulesets explained</Link>,
@@ -261,11 +250,11 @@ export default async function WowForeverPage() {
             <p className="max-w-reading text-sm text-muted">
               <span className="font-semibold text-accent">New</span> marks the combinations Blizzard names as new in WoW: Forever.
               Source: <a href={RACES.sourceUrl} rel="noopener" className={link}>{RACES.sourceName}, {RACES.sourceTitle}</a>, published{" "}
-              <time dateTime={RACES.published}>{longDate(RACES.published)}</time>. Checked on{" "}
-              <time dateTime={RACES.checkedOn}>{longDate(RACES.checkedOn)}</time>. Racial traits found in game files,
+              <time dateTime={RACES.published}>{utcDay(RACES.published)}</time>. Checked on{" "}
+              <time dateTime={RACES.checkedOn}>{utcDay(RACES.checkedOn)}</time>. Racial traits found in game files,
               unconfirmed, build {RACE_TABLE.build.version}, with Blizzard&apos;s final racial changes from{" "}
               <a href={RACIAL_NOTES.sourceUrl} rel="noopener" className={link}>{RACIAL_NOTES.sourceName}, {RACIAL_NOTES.sourceTitle}</a>, published{" "}
-              <time dateTime={RACIAL_NOTES.published}>{longDate(RACIAL_NOTES.published)}</time>. How many characters play each
+              <time dateTime={RACIAL_NOTES.published}>{utcDay(RACIAL_NOTES.published)}</time>. How many characters play each
               combination: the <Link href="/census" className={link}>census</Link>.
             </p>
           </div>

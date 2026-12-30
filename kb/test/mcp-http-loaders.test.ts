@@ -72,3 +72,19 @@ test("HTTP answer_sources uses its stored reader and never falls back to the cor
   expect(answerSources).toHaveBeenCalledTimes(2);
   expect(corpus).not.toHaveBeenCalled();
 });
+
+test("HTTP recipe_thresholds uses its stored reader even when the snapshot cannot be read", async () => {
+  const db = openDb(":memory:");
+  databases.push(db);
+  const corpus = vi.fn(async () => { throw new Error("must not replay corpus"); });
+  const recipeThresholds = vi.fn(async () => ({
+    facts: { observations: [], prices: [], vendorPrices: new Map<string, number>() }, dataAsOf: "2026-12-18T00:00:00Z",
+  }));
+  const handle = createMcpHttpHandler({ db, bearerToken: null, maxRequestBodyBytes: 4096, rateLimitPerMinute: 50, allowedOrigins: [], corpus, recipeThresholds });
+  const ask = async () => (await (await handle(call({ name: "recipe_thresholds", arguments: { profession: "Alchemy" } }))).json()).result.structuredContent;
+  expect(await ask()).toMatchObject({ connected: true, dataAsOf: "2026-12-18T00:00:00Z", page: { ranges: [] } });
+  recipeThresholds.mockRejectedValueOnce(new Error("stored reader down"));
+  expect(await ask()).toMatchObject({ connected: false, dataAsOf: null });
+  expect(recipeThresholds).toHaveBeenCalledTimes(2);
+  expect(corpus).not.toHaveBeenCalled();
+});

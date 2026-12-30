@@ -1,8 +1,8 @@
 import { cache } from "react";
-import { agreedCollectionItems, collectionFactsFromRecords } from "@kb/collection-gap";
 import type { ClientCurrency, ClientPet, ClientToy } from "@kb/client-collections";
 import { CLIENT_COLLECTIONS } from "@/data/game-data/client-collections";
 import { CLIENT_MOUNTS } from "@/data/game-data/client-mounts";
+import { agreedMountSpells, hasCloudStore, loadStoredAgreedMounts, type AgreedMounts } from "./agreed-mounts-store";
 import { idSegment } from "./completion-lists";
 import { uploadStore } from "./upload-store";
 
@@ -33,10 +33,19 @@ export const collectionsBuild = (): string | null => read(() => [CLIENT_COLLECTI
 export const mountsBuild = (): string | null => read(() => [CLIENT_MOUNTS.build.version])?.[0] ?? null;
 
 /**
- * The mount spells 3 installs list in their "Mounts" collection; null when storage could not be read (unrecorded,
- * not unconfirmed). Read once per request: a page and its metadata share it.
+ * The mount spells 3 installs list in their "Mounts" collection and the time of the uploads behind them; null when
+ * that could not be read (unrecorded, not unconfirmed). On the site it is the stored-views job's small file and never
+ * the upload store, which was too much for one page to replay (#2194). Only a server with no cloud store, as on a
+ * developer's machine, works it out from its local uploads. Read once per request: a page and its metadata share it.
  */
-export const loadAgreedMounts = cache(async (): Promise<Set<number> | null> => {
+export const loadAgreedMounts = cache(async (): Promise<AgreedMounts | null> => {
+  if (hasCloudStore()) return loadStoredAgreedMounts();
   const corpus = await uploadStore.loadCorpus();
-  return corpus.unreachable ? null : agreedCollectionItems("Mounts", collectionFactsFromRecords(corpus.records));
+  return corpus.unreachable ? null : { dataAsOf: corpus.dataAsOf ?? null, spellIds: agreedMountSpells(corpus.records) };
 });
+
+/** Whether 3 installs report this mount; null when the reports could not be read, which is neither yes nor no. */
+export const mountReported = (agreed: AgreedMounts | null, spellId: number): boolean | null => agreed && agreed.spellIds.has(spellId);
+
+/** What a mount page says when the reports could not be read. */
+export const MOUNT_REPORTS_UNREAD = "Player reports could not be read just now.";

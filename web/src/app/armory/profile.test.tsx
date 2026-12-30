@@ -75,17 +75,26 @@ test("an item level from the game files is marked as theirs in its slot, and the
   const html = renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} fromFiles={new Set(["MAIN_HAND"])} />);
   expect(html).toContain('aria-label="Item level 69, from the game files"');
   expect(html).toContain('aria-label="Item level 66"');
-  expect(html).toContain("Blizzard&#x27;s armory no longer sends item levels");
+  expect(html).toContain("Item levels underlined with dots come from the game files, not from Blizzard&#x27;s armory.");
   expect(renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} />)).not.toContain("from the game files");
 });
 
-test("the slots sit as a paper doll: left, an empty model space, right, then the weapons", () => {
-  const html = renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} />);
+test("the summary reads between the columns on a wide screen and after the weapons below that, as each draws it", () => {
+  const html = renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} center={<p>Stats</p>} />);
   const at = (slot: string) => html.indexOf(`data-equipment-slot="${slot}"`);
-  expect(html).toContain("data-model-space");
-  expect(at("WRIST")).toBeLessThan(html.indexOf("data-model-space"));
-  expect(html.indexOf("data-model-space")).toBeLessThan(at("HANDS"));
+  expect(at("WRIST")).toBeLessThan(at("HANDS"));
   expect(at("TRINKET_2")).toBeLessThan(at("MAIN_HAND"));
+  const wide = html.indexOf('data-model-space="wide"'), narrow = html.indexOf('data-model-space="narrow"');
+  expect(at("WRIST")).toBeLessThan(wide);
+  expect(wide).toBeLessThan(at("HANDS"));
+  expect(at("RANGED")).toBeLessThan(narrow);
+  // Only one of the two is displayed at any width, so nothing is read twice.
+  const classes = (place: string) => html.match(new RegExp(`data-model-space="${place}" class="([^"]*)"`))![1]!.split(" ");
+  expect(classes("wide")).toEqual(expect.arrayContaining(["hidden", "lg:block"]));
+  expect(classes("narrow")).toContain("lg:hidden");
+  expect(classes("narrow")).not.toContain("hidden");
+  // No summary, no empty column.
+  expect(renderToStaticMarkup(<Equipment character={armoryCharacter()} tips={new Map()} />)).not.toContain("data-model-space");
   expect(html).toContain('aria-label="Weapons"');
 });
 
@@ -136,6 +145,18 @@ test("an item the game files do not know keeps Blizzard's name, gets an armory-o
   expect(mainHand).toContain("Not in the game files yet");
   // A known item still links its page.
   expect(html).toContain('href="/database/items/16846"');
+});
+
+test("the armory-only card leaves out a stored level the files gave, and the slot still shows it as theirs", () => {
+  const base = armoryCharacter();
+  const character = armoryCharacter({ equipment: base.equipment.map((i) => (i.slot === "MAIN_HAND" ? { ...i, levelFromFiles: true as const } : i)) });
+  // The files knew the item when it was stored and no longer do.
+  const html = renderToStaticMarkup(<Equipment character={character} tips={new Map()} unknownIcon={UNKNOWN} unknown={new Set([17069])} fromFiles={new Set(["MAIN_HAND"])} />);
+  const slot = html.slice(html.indexOf('data-equipment-slot="MAIN_HAND"'));
+  const mainHand = slot.slice(0, slot.indexOf("</li>"));
+  expect(mainHand).toContain("Not in the game files yet");
+  expect(mainHand.match(/Item level 69/g)).toEqual(["Item level 69"]);
+  expect(mainHand).toContain('aria-label="Item level 69, from the game files"');
 });
 
 test("an item the files do not know keeps no link when Blizzard's lines give it a card, and the card is Blizzard's", () => {

@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
-import { cloudConfig, createUploadStore, type CloudConfig } from "./upload-store.js";
+import { HIDDEN_REALMS } from "@kb/market-scan-counts";
+import { cloudConfig, createUploadStore, receivedKey, type CloudConfig } from "./upload-store.js";
 
 const cloud: CloudConfig = {
   r2AccountId: "acct",
@@ -16,13 +17,13 @@ const cloud: CloudConfig = {
 interface Call { url: string; method: string; headers: Headers; body: string }
 
 /** A fetch that records every call and answers from a list of [url-prefix, method, response] routes. */
-function fakeFetch(routes: Array<[string, string, () => Response]>) {
+function fakeFetch(routes: Array<[string, string, (url: string) => Response]>) {
   const calls: Call[] = [];
   const fn = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const req = new Request(input, init);
     calls.push({ url: req.url, method: req.method, headers: req.headers, body: await req.text() });
     const hit = routes.find(([prefix, method]) => req.url.startsWith(prefix) && req.method === method);
-    const response = hit ? hit[2]() : new Response("no route", { status: 404 });
+    const response = hit ? hit[2](req.url) : new Response("no route", { status: 404 });
     if (response.ok && req.method === "GET") response.headers.set("etag", '"fixture"');
     return response;
   }) as typeof fetch;
@@ -339,6 +340,54 @@ describe("corpus snapshot", () => {
     }
   });
 
+  test("the stamp names the snapshot without reading it, and a read corpus carries the tag it was read under", async () => {
+    const { state, fn } = snapshotStore();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    try {
+      const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 1000 });
+      expect(await store.loadCorpusStamp()).toBe('"v1"');
+      expect(state.gets).toEqual([null]);
+      expect((await store.loadCorpusTagged()).tag).toBe('"v1"');
+      state.etag = '"v2"';
+      // The isolate still holds the v1 copy: its tag stays v1 while the stamp already names v2, so nothing is filed under v2.
+      expect(await store.loadCorpusStamp()).toBe('"v2"');
+      expect((await store.loadCorpusTagged()).tag).toBe('"v1"');
+      clock.mockReturnValue(1000);
+      expect((await store.loadCorpusTagged()).tag).toBe('"v2"');
+      state.etag = 'W/"v3"';
+      expect(await store.loadCorpusStamp()).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
+    const down = createUploadStore({ cloud, localDir: "unused", fetch: (async () => new Response("down", { status: 503 })) as unknown as typeof fetch, now });
+    expect(await down.loadCorpusStamp()).toBeNull();
+    expect(await down.loadCorpusTagged()).toEqual({ corpus: { uploads: 0, records: [], unreachable: true }, tag: null });
+  });
+
+  test("a warm copy older than the stamp the caller names is read again at once, not served until it expires", async () => {
+    const { state, fn } = snapshotStore();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    try {
+      const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000 });
+      const first = await store.loadCorpusTagged('"v1"');
+      expect(first.tag).toBe('"v1"');
+      expect(await store.loadCorpusTagged('"v1"')).toMatchObject({ tag: '"v1"' });
+      expect(state.gets).toEqual([null]);
+      state.etag = '"v2"'; state.generatedAt = "2026-10-04T11:10:00.000Z";
+      // Still inside cacheMs: without a stamp the held copy answers; with the newer stamp it is read again.
+      expect((await store.loadCorpusTagged()).tag).toBe('"v1"');
+      const fresh = await store.loadCorpusTagged('"v2"');
+      expect(fresh.tag).toBe('"v2"');
+      expect(fresh.corpus.dataAsOf).toBe("2026-10-04T11:10:00.000Z");
+      expect(fresh.corpus.records).toEqual([lootRow()]);
+      expect(state.gets).toEqual([null, '"v1"']);
+      expect((await store.loadCorpusTagged('"v2"')).corpus.dataAsOf).toBe("2026-10-04T11:10:00.000Z");
+      expect(state.gets).toHaveLength(2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   test("while one request reads a newer corpus, the others answer from the copy held instead of reading a second one", async () => {
     const { state, fn } = snapshotStore();
     const clock = vi.spyOn(Date, "now").mockReturnValue(0);
@@ -361,6 +410,265 @@ describe("corpus snapshot", () => {
     } finally {
       clock.mockRestore();
     }
+  });
+
+  test("with no copy held yet, requests that arrive during the first read wait for it instead of each parsing their own copy", async () => {
+    const { state, fn } = snapshotStore();
+    let release!: () => void;
+    state.gate = new Promise((r) => { release = r; });
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000 });
+    const reads = [store.loadCorpus(), store.loadCorpusTagged().then((r) => r.corpus), store.loadCorpus()];
+    await vi.waitFor(() => expect(state.gets).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 20));
+    // Before: every one of them sent its own GET and parsed its own copy beside the others.
+    expect(state.gets).toHaveLength(1);
+    release();
+    const [a, b, c] = await Promise.all(reads);
+    expect(a.records).toEqual([lootRow()]);
+    expect(b.records).toBe(a.records);
+    expect(c.records).toBe(a.records);
+    expect(state.gets).toEqual([null]);
+  });
+
+  test("a request waiting on another's first read that never settles (a canceled request) reads on its own after the wait", async () => {
+    let calls = 0;
+    const fn = (async () => {
+      calls++;
+      if (calls === 1) return new Promise<Response>(() => {});
+      return Response.json({ generatedAt: "2026-10-04T11:00:00.000Z", uploads: 1, records: [lootRow()], lastReceivedAt: null, lastIds: [] }, { headers: { etag: '"v1"' } });
+    }) as unknown as typeof fetch;
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000, corpusWaitMs: 30 });
+    void store.loadCorpus();
+    await vi.waitFor(() => expect(calls).toBe(1));
+    const waited = await store.loadCorpus();
+    expect(waited.records).toEqual([lootRow()]);
+    expect(calls).toBe(2);
+  });
+
+  test("a waiter that named a newer stamp than the shared first read returned reads again", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    let calls = 0;
+    const fn = (async () => {
+      const tag = ++calls === 1 ? '"v1"' : '"v2"';
+      if (calls === 1) await gate;
+      return Response.json({ generatedAt: "2026-10-04T11:00:00.000Z", uploads: 1, records: [lootRow()], lastReceivedAt: null, lastIds: [] }, { headers: { etag: tag } });
+    }) as unknown as typeof fetch;
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000 });
+    const first = store.loadCorpusTagged();
+    await vi.waitFor(() => expect(calls).toBe(1));
+    const newer = store.loadCorpusTagged('"v2"');
+    release();
+    expect((await first).tag).toBe('"v1"');
+    expect((await newer).tag).toBe('"v2"');
+    expect(calls).toBe(2);
+  });
+
+  /** A corpus GET per call, in order: each answer may wait on a gate, fail, or never settle. */
+  function scripted(answers: Array<{ tag?: string; gate?: Promise<void>; status?: number; hang?: true }>) {
+    const calls: number[] = [];
+    /** Each GET's signal, and whether it has settled: a read is running while neither has happened. */
+    const gets: Array<{ signal: AbortSignal | null; settled: boolean }> = [];
+    let peak = 0;
+    const running = () => gets.filter((g) => !g.settled && !g.signal?.aborted).length;
+    /** Resolves once `n` GETs have reached the network (signing is real async work, so tests wait on this, not a poll). */
+    const waits: Array<{ n: number; resolve: () => void }> = [];
+    const reached = (n: number) => new Promise<void>((resolve) => { if (calls.length >= n) resolve(); else waits.push({ n, resolve }); });
+    const fn = (async (input: RequestInfo | URL) => {
+      calls.push(calls.length + 1);
+      for (const w of waits.filter((w) => calls.length >= w.n)) { waits.splice(waits.indexOf(w), 1); w.resolve(); }
+      const get = { signal: input instanceof Request ? input.signal : null, settled: false };
+      gets.push(get);
+      peak = Math.max(peak, running());
+      const answer = answers[Math.min(calls.length, answers.length) - 1];
+      // A canceled request's read: it never settles, and ignores the abort too (the worst case for the gate).
+      if (answer.hang) return new Promise<Response>(() => {});
+      try { return await answerOf(answer); } finally { get.settled = true; }
+    }) as unknown as typeof fetch;
+    async function answerOf(answer: { tag?: string; gate?: Promise<void>; status?: number }): Promise<Response> {
+      if (answer.gate) await answer.gate;
+      if (answer.status) return new Response("down", { status: answer.status });
+      return Response.json({ generatedAt: "2026-10-04T11:00:00.000Z", uploads: 1, records: [lootRow()], lastReceivedAt: null, lastIds: [] }, { headers: { etag: answer.tag ?? '"v1"' } });
+    }
+    return { calls, fn, gets, reached, peak: () => peak };
+  }
+  function gated() {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    return { gate, release };
+  }
+
+  test("when the shared first read fails, its waiters join one replacement read instead of each reading", async () => {
+    const { gate, release } = gated();
+    const { calls, fn } = scripted([{ gate, status: 503 }, { tag: '"v1"' }]);
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000 });
+    const leader = store.loadCorpus().catch(() => null);
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    const waiters = [store.loadCorpus(), store.loadCorpus(), store.loadCorpus()];
+    release();
+    for (const corpus of await Promise.all(waiters)) expect(corpus.records).toEqual([lootRow()]);
+    await leader;
+    // Before: each waiter started its own replacement (4 reads).
+    expect(calls).toHaveLength(2);
+  });
+
+  test("when the shared first read never settles, the first waiter to give up reads and the rest join it", async () => {
+    const { calls, fn } = scripted([{ hang: true }, { tag: '"v1"' }]);
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000, corpusWaitMs: 30 });
+    void store.loadCorpus();
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    const waiters = [store.loadCorpus(), store.loadCorpus(), store.loadCorpus()];
+    for (const corpus of await Promise.all(waiters)) expect(corpus.records).toEqual([lootRow()]);
+    expect(calls).toHaveLength(2);
+  });
+
+  /**
+   * 1 leader + 4 waiters on a cold isolate, with fake setTimeout/Date and corpusWaitMs 30; reads answer from `answers` in
+   * order. Each read signs its request before it fetches (real async work), so `at(ms, reads)` waits until that many GETs
+   * reached the network (an explicit gate, not a poll: the clock is fake), lets the callers settle, and reports the GETs
+   * so far, how many callers got the corpus and how many got an unreachable one.
+   */
+  async function stalledReads(answers: Parameters<typeof scripted>[0], steps: (at: (ms: number, reads: number) => Promise<{ reads: number; served: number; failed: number }>, script: ReturnType<typeof scripted>) => Promise<void>) {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const script = scripted(answers);
+      const store = createUploadStore({ cloud, localDir: "unused", fetch: script.fn, now, cacheMs: 60_000, corpusWaitMs: 30 });
+      const settle = async (rounds = 20) => { for (let i = 0; i < rounds; i++) await new Promise((r) => setImmediate(r)); };
+      let served = 0;
+      let failed = 0;
+      const count = (p: Promise<{ unreachable?: boolean }>) => void p.then((c) => { if (c.unreachable) failed++; else served++; });
+      count(store.loadCorpus());
+      await script.reached(1);
+      for (let i = 0; i < 4; i++) count(store.loadCorpus());
+      await settle();
+      let clock = 0;
+      await steps(async (ms, reads) => {
+        await vi.advanceTimersByTimeAsync(ms - clock);
+        clock = ms;
+        await script.reached(reads);
+        await settle();
+        return { reads: script.calls.length, served, failed };
+      }, script);
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  test("when reads stall in a row, one read runs at a time: each stalled read is aborted at its limit before the next starts", async () => {
+    await stalledReads([{ hang: true }, { hang: true }, { tag: '"v1"' }], async (at, script) => {
+      expect(await at(29, 1)).toEqual({ reads: 1, served: 0, failed: 0 });
+      // The first read reaches its limit: it is aborted, and one waiter's read replaces it while the rest join that one.
+      expect(await at(30, 2)).toEqual({ reads: 2, served: 0, failed: 1 });
+      // The second stalls too: aborted, one replacement, and every caller still waiting gets its answer from it.
+      expect(await at(60, 3)).toEqual({ reads: 3, served: 3, failed: 2 });
+      // Before: waiters whose waits ended together each started a full read beside the stalled ones (4 at once).
+      expect(script.peak()).toBe(1);
+      expect(script.gets.slice(0, 2).map((g) => g.signal?.aborted)).toEqual([true, true]);
+    });
+  });
+
+  test("however many reads stall, no caller starts a read past the cap, and each gives up after a fixed total wait", async () => {
+    await stalledReads([{ hang: true }], async (at, script) => {
+      expect(await at(30, 2)).toEqual({ reads: 2, served: 0, failed: 1 });
+      expect(await at(60, 3)).toEqual({ reads: 3, served: 0, failed: 2 });
+      // 3 x corpusWaitMs: the slot is free, so one last waiter reads; the other has used its budget and gives up (an
+      // unreachable corpus) instead of reading beside it.
+      expect(await at(90, 4)).toEqual({ reads: 4, served: 0, failed: 4 });
+      // That read is bounded by its own limit too.
+      expect(await at(120, 4)).toEqual({ reads: 4, served: 0, failed: 5 });
+      expect(script.peak()).toBe(1);
+      expect(script.gets.every((g) => g.signal?.aborted)).toBe(true);
+    });
+  });
+
+  test("a read for another stamp waits for the running one to end instead of reading beside it", async () => {
+    const { gate, release } = gated();
+    const script = scripted([{ tag: '"v1"' }, { gate, tag: '"v2"' }, { tag: '"v3"' }]);
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: script.fn, now, cacheMs: 60_000 });
+    expect((await store.loadCorpusTagged()).tag).toBe('"v1"');
+    const v2 = store.loadCorpusTagged('"v2"');
+    await vi.waitFor(() => expect(script.calls).toHaveLength(2));
+    const v3 = store.loadCorpusTagged('"v3"');
+    await new Promise((r) => setTimeout(r, 20));
+    // The cap is one read: the v3 caller waits for the slot instead of parsing a second copy beside the v2 read.
+    expect(script.calls).toHaveLength(2);
+    release();
+    expect((await v2).tag).toBe('"v2"');
+    expect((await v3).tag).toBe('"v3"');
+    expect(script.calls).toHaveLength(3);
+    expect(script.peak()).toBe(1);
+  });
+
+  test("with no snapshot, a stalled full scan is aborted at its limit: its uploads stop and the next scan runs alone", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      // 40 indexed uploads: 3 batches. Every upload GET stalls until its signal aborts, then fails as a canceled fetch does.
+      const index = Array.from({ length: 40 }, (_, i) => ({ id: `u${i}`, object_key: `uploads/u${i}.json`, received_at: "2026-10-04T07:00:00+00:00" }));
+      const uploads: Array<{ signal: AbortSignal | null; settled: boolean }> = [];
+      const waits: Array<{ n: number; resolve: () => void }> = [];
+      const reached = (n: number) => new Promise<void>((resolve) => { if (uploads.length >= n) resolve(); else waits.push({ n, resolve }); });
+      const fn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const req = input instanceof Request ? input : new Request(input, init);
+        if (req.url.startsWith(SNAP)) return new Response("missing", { status: 404 });
+        if (req.url.startsWith(INDEX)) return Response.json(index);
+        const get = { signal: req.signal, settled: false };
+        uploads.push(get);
+        for (const w of waits.filter((w) => uploads.length >= w.n)) { waits.splice(waits.indexOf(w), 1); w.resolve(); }
+        return new Promise<Response>((_, reject) => {
+          req.signal.addEventListener("abort", () => { get.settled = true; reject(req.signal.reason); });
+        });
+      }) as unknown as typeof fetch;
+      const live = () => uploads.filter((g) => !g.settled && !g.signal?.aborted).length;
+      const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000, corpusWaitMs: 30 });
+      const first = store.loadCorpus();
+      await reached(16);
+      const second = store.loadCorpus();
+      await vi.advanceTimersByTimeAsync(30);
+      expect(await first).toMatchObject({ unreachable: true });
+      // The first scan's batch was aborted and it started no second batch; the waiter's own scan is the only one live.
+      await reached(32);
+      for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+      expect(uploads.slice(0, 16).every((g) => g.signal?.aborted)).toBe(true);
+      expect(uploads).toHaveLength(32);
+      // Before: the expired scan's GETs carried no signal and kept running beside the new scan's (32 live at once).
+      expect(live()).toBe(16);
+      await vi.advanceTimersByTimeAsync(30);
+      expect(await second).toMatchObject({ unreachable: true });
+      expect(live()).toBe(0);
+      expect(uploads).toHaveLength(32);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("waiters that named a newer stamp than the shared first read returned share one read for it", async () => {
+    const { gate, release } = gated();
+    const { calls, fn } = scripted([{ gate, tag: '"v1"' }, { tag: '"v2"' }]);
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000 });
+    const first = store.loadCorpusTagged();
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    const newer = [store.loadCorpusTagged('"v2"'), store.loadCorpusTagged('"v2"'), store.loadCorpusTagged('"v2"')];
+    release();
+    expect((await first).tag).toBe('"v1"');
+    for (const read of await Promise.all(newer)) expect(read.tag).toBe('"v2"');
+    expect(calls).toHaveLength(2);
+  });
+
+  test("a slow first read that finishes after a newer replacement does not put the older copy back", async () => {
+    const { gate, release } = gated();
+    const { calls, fn } = scripted([{ gate, tag: '"v1"' }, { tag: '"v2"' }]);
+    const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, cacheMs: 60_000, corpusWaitMs: 30 });
+    const slow = store.loadCorpusTagged();
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect((await store.loadCorpusTagged('"v2"')).tag).toBe('"v2"');
+    // The v1 read reached its limit and was aborted, so its own caller has no corpus. A fetch that ignores the abort
+    // still finishes later:
+    expect((await slow).tag).toBeNull();
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    // Before: the v1 read finishing last replaced the kept v2, so a caller without a stamp was served v1.
+    expect((await store.loadCorpusTagged()).tag).toBe('"v2"');
+    expect(calls).toHaveLength(2);
   });
 
   test("with no copy held, a failed read is unreachable, never an empty corpus", async () => {
@@ -604,7 +912,15 @@ describe("market rollup", () => {
     kind: "auction_snapshot", eventId: `scan:${installId}`, installId, capturedAt,
     realm: "Forever", scanId: `scan-${installId}`, part: 1, parts: 1, items: [[2589, 3, 60, minUnit, minUnit + 5]],
   });
-  const index = (ids: string[]) => ids.map((id, i) => ({ id, object_key: `uploads/${id}.json`, received_at: `2026-10-04T0${i}:00:00+00:00` }));
+  // The run's scan counts: one market row per install here. A realm the market has not published is not named.
+  const counted = (realm: string, n: number) => ({ day: "2026-10-04", realm, house: "unknown", scans: n, scanners: n });
+  const hidden = (n: number) => [counted(HIDDEN_REALMS, n)];
+  // The scan-count tally: none stored before these runs, so each run's new complete scans are all it holds.
+  const TALLY = `${R2}snapshots/market-scan-tally.json`;
+  const tallyPut: Parameters<typeof fakeFetch>[0][number] = [TALLY, "PUT", () => new Response(null, { status: 200 })];
+  const tallied = (n: number, held = n) => ({ scans: held, pending: 0, completed: n, bad: 0, dropped: 0, bytes: expect.any(Number) });
+  const marketPut = (calls: Call[]) => calls.find((c) => c.method === "PUT" && c.url === MARKET)!;
+  const index =(ids: string[]) => ids.map((id, i) => ({ id, object_key: `uploads/${id}.json`, received_at: `2026-10-04T0${i}:00:00+00:00` }));
 
   test("the first rollup reads every upload, keeps only full scans, and creates the object", async () => {
     const { fn, calls } = fakeFetch([
@@ -614,11 +930,20 @@ describe("market rollup", () => {
       [`${R2}uploads/b.json`, "GET", () => Response.json({ records: [scan("install-2", 200)] })],
       [`${R2}uploads/c.json`, "GET", () => Response.json({ records: [scan("install-3", 300)] })],
       [MARKET, "PUT", () => new Response(null, { status: 200 })],
+      tallyPut,
     ]);
     const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now });
-    expect(await store.writeMarket()).toEqual({ added: 3, scans: 3, remaining: 0, dropped: 0, released: 0, trimmedDays: 0 });
-    const put = calls.find((c) => c.method === "PUT")!;
+    const result = await store.writeMarket();
+    // Forever is public after this run (3 installs), so its scans are counted by name; these scans name no house.
+    expect(result).toEqual({ added: 3, scans: 3, remaining: 0, dropped: 0, released: 0, trimmedDays: 0, scanCounts: [counted("Forever", 3)], scanTally: tallied(3) });
+    expect(JSON.stringify(result)).not.toMatch(/install-|reporter/);
+    const put = marketPut(calls);
     expect(put.headers.get("if-none-match")).toBe("*");
+    // The tally is created after the market, and holds no install id.
+    const tallyWrite = calls.findIndex((c) => c.method === "PUT" && c.url === TALLY);
+    expect(tallyWrite).toBeGreaterThan(calls.indexOf(put));
+    expect(calls[tallyWrite]!.headers.get("if-none-match")).toBe("*");
+    expect(calls[tallyWrite]!.body).not.toContain("install-");
     const body = JSON.parse(put.body);
     expect(body).toMatchObject({ version: 3, generatedAt: "2026-10-04T12:00:00.000Z", lastReceivedAt: "2026-10-04T02:00:00+00:00", lastIds: ["c"] });
     expect(body.seenUploadIds).toBeUndefined();
@@ -633,29 +958,45 @@ describe("market rollup", () => {
       [INDEX, "GET", () => Response.json(index(["a", "b"]))],
       [`${R2}uploads/b.json`, "GET", () => Response.json({ records: [scan("install-2", 200)] })],
       [MARKET, "PUT", () => new Response(null, { status: 200 })],
+      // The tally has read what the market had, so it counts this run's uploads with it.
+      [TALLY, "GET", () => Response.json({ version: 1, scans: {}, cursor: { lastReceivedAt: "2026-10-04T00:00:00+00:00", lastIds: ["a"] } })],
+      tallyPut,
     ]);
     const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now });
-    expect(await store.writeMarket()).toEqual({ added: 1, scans: 1, remaining: 0, dropped: 0, released: 0, trimmedDays: 0 });
+    expect(await store.writeMarket()).toEqual({ added: 1, scans: 1, remaining: 0, dropped: 0, released: 0, trimmedDays: 0, scanCounts: hidden(1), scanTally: tallied(1) });
     // The listing starts at the watermark, not 62 days back: the index is never read whole again.
     expect(calls.find((c) => c.url.startsWith(INDEX))!.url).toContain("received_at=gte.2026-10-04T00%3A00%3A00%2B00%3A00");
+    expect(calls.filter((c) => c.url.startsWith(INDEX))).toHaveLength(1);
     expect(calls.some((c) => c.url.endsWith("uploads/a.json"))).toBe(false);
-    const put = calls.find((c) => c.method === "PUT")!;
+    const put = marketPut(calls);
     expect(put.headers.get("if-match")).toBe('"fixture"');
     expect(JSON.parse(put.body)).toMatchObject({ lastReceivedAt: "2026-10-04T01:00:00+00:00", lastIds: ["b"] });
+    // The tally moves with the market.
+    expect(JSON.parse(calls.find((c) => c.method === "PUT" && c.url === TALLY)!.body).cursor)
+      .toEqual({ lastReceivedAt: "2026-10-04T01:00:00+00:00", lastIds: ["b"] });
   });
 
   test("a rollup from before the watermark is read once more over the whole window, its seen ids skipped, and written with a watermark", async () => {
     const { fn, calls } = fakeFetch([
       [MARKET, "GET", () => Response.json({ version: 3, generatedAt: "x", state: { version: 3, realms: {} }, seenUploadIds: ["a", "gone"] })],
       [INDEX, "GET", () => Response.json(index(["a", "b"]))],
+      [`${R2}uploads/a.json`, "GET", () => Response.json({ records: [scan("install-1", 100)] })],
       [`${R2}uploads/b.json`, "GET", () => Response.json({ records: [scan("install-2", 200)] })],
       [MARKET, "PUT", () => new Response(null, { status: 200 })],
+      tallyPut,
     ]);
     const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now });
-    expect(await store.writeMarket()).toEqual({ added: 1, scans: 1, remaining: 0, dropped: 0, released: 0, trimmedDays: 0 });
+    // There is no tally yet beside an older market: after the market is saved it reads the uploads the market
+    // already holds (a) as well as b, so the count covers the whole window from its first report.
+    expect(await store.writeMarket()).toEqual({
+      added: 1, scans: 1, remaining: 0, dropped: 0, released: 0, trimmedDays: 0, scanCounts: hidden(2),
+      scanTally: { ...tallied(2), catchUp: { read: 2, remaining: 0 } },
+    });
     expect(calls.find((c) => c.url.startsWith(INDEX))!.url).toContain("received_at=gte.2026-08-03T12%3A00%3A00.000Z");
-    expect(calls.some((c) => c.url.endsWith("uploads/a.json"))).toBe(false);
-    const body = JSON.parse(calls.find((c) => c.method === "PUT")!.body);
+    // The market skips a; only the tally's catch-up, after the market write, reads it.
+    const aRead = calls.findIndex((c) => c.url.endsWith("uploads/a.json"));
+    expect(aRead).toBeGreaterThan(calls.indexOf(marketPut(calls)));
+    const body = JSON.parse(marketPut(calls).body);
     expect(body).toMatchObject({ lastReceivedAt: "2026-10-04T01:00:00+00:00", lastIds: ["b"] });
     expect(body.seenUploadIds).toBeUndefined();
   });
@@ -667,11 +1008,13 @@ describe("market rollup", () => {
       [`${R2}uploads/a.json`, "GET", () => Response.json({ records: [scan("install-1", 100)] })],
       [`${R2}uploads/b.json`, "GET", () => Response.json({ records: [scan("install-2", 200)] })],
       [MARKET, "PUT", () => new Response(null, { status: 200 })],
+      tallyPut,
     ]);
     expect(await createUploadStore({ cloud, localDir: "unused", fetch: first.fn, now, marketBatch: 2 }).writeMarket())
-      .toEqual({ added: 2, scans: 2, remaining: 1, dropped: 0, released: 0, trimmedDays: 0 });
+      .toEqual({ added: 2, scans: 2, remaining: 1, dropped: 0, released: 0, trimmedDays: 0, scanCounts: hidden(2), scanTally: tallied(2) });
     expect(first.calls.some((c) => c.url.endsWith("uploads/c.json"))).toBe(false);
-    const written = JSON.parse(first.calls.find((c) => c.method === "PUT")!.body);
+    const written = JSON.parse(marketPut(first.calls).body);
+    const tallyWritten = first.calls.find((c) => c.method === "PUT" && c.url === TALLY)!.body;
     expect(written).toMatchObject({ lastReceivedAt: "2026-10-04T01:00:00+00:00", lastIds: ["b"] });
     // The next run continues after b; an upload sharing b's time is a tie it still reads.
     const tie = { id: "b2", object_key: "uploads/b2.json", received_at: "2026-10-04T01:00:00+00:00" };
@@ -681,11 +1024,15 @@ describe("market rollup", () => {
       [`${R2}uploads/b2.json`, "GET", () => Response.json({ records: [scan("install-4", 250)] })],
       [`${R2}uploads/c.json`, "GET", () => Response.json({ records: [scan("install-3", 300)] })],
       [MARKET, "PUT", () => new Response(null, { status: 200 })],
+      [TALLY, "GET", () => new Response(tallyWritten)],
+      tallyPut,
     ]);
     expect(await createUploadStore({ cloud, localDir: "unused", fetch: second.fn, now, marketBatch: 2 }).writeMarket())
-      .toEqual({ added: 2, scans: 2, remaining: 0, dropped: 0, released: 0, trimmedDays: 0 });
+      // Four installs over two runs publish Forever; the count is the whole window's, carried in the tally.
+      .toEqual({ added: 2, scans: 2, remaining: 0, dropped: 0, released: 0, trimmedDays: 0, scanCounts: [counted("Forever", 4)], scanTally: tallied(2, 4) });
     expect(second.calls.some((c) => c.url.endsWith("uploads/b.json"))).toBe(false);
-    const body = JSON.parse(second.calls.find((c) => c.method === "PUT")!.body);
+    expect(second.calls.find((c) => c.method === "PUT" && c.url === TALLY)!.headers.get("if-match")).toBe('"fixture"');
+    const body = JSON.parse(marketPut(second.calls).body);
     expect(body).toMatchObject({ lastReceivedAt: "2026-10-04T02:00:00+00:00", lastIds: ["c"] });
     expect(Object.keys(body.state.realms.forever.items["2589"].open["2026-10-04"])).toEqual(["install-1", "install-2", "install-4", "install-3"]);
   });
@@ -856,6 +1203,7 @@ describe("market rollup", () => {
       [INDEX, "GET", () => Response.json(index(["a"]))],
       [`${R2}uploads/a.json`, "GET", () => Response.json({ records: [scan("install-1", 100)] })],
       [MARKET, "PUT", () => new Response(null, { status: 200 })],
+      tallyPut,
     ]);
     // One byte short of what the whole rollup needs: the oldest day goes, and the rest fits.
     const whole = JSON.stringify({
@@ -863,8 +1211,8 @@ describe("market rollup", () => {
       lastReceivedAt: "2026-10-04T00:00:00+00:00", lastIds: ["a"],
     });
     const store = createUploadStore({ cloud, localDir: "unused", fetch: fn, now, marketMaxBytes: whole.length - 1 });
-    expect(await store.writeMarket()).toEqual({ added: 1, scans: 1, remaining: 0, dropped: 0, released: 0, trimmedDays: 1 });
-    const body = JSON.parse(calls.find((c) => c.method === "PUT")!.body);
+    expect(await store.writeMarket()).toEqual({ added: 1, scans: 1, remaining: 0, dropped: 0, released: 0, trimmedDays: 1, scanCounts: [counted("Forever", 1)], scanTally: tallied(1) });
+    const body = JSON.parse(marketPut(calls).body);
     expect(Object.keys(body.state.realms.forever.items["2589"].closed)).toEqual(["2026-09-11"]);
     expect(Object.keys(body.state.realms.forever.items["2589"].open["2026-10-04"])).toEqual(["install-1"]);
   });
@@ -890,13 +1238,273 @@ describe("market rollup", () => {
       [INDEX, "GET", () => Response.json(index(["a"]))],
       [`${R2}uploads/a.json`, "GET", () => Response.json({ records: [scan("install-1", 100)] })],
       [MARKET, "PUT", () => new Response(null, { status: 200 })],
+      tallyPut,
     ];
     const stuck = fakeFetch(routes());
     await expect(createUploadStore({ cloud, localDir: "unused", fetch: stuck.fn, now }).writeMarket()).rejects.toThrow(/rebuild/);
     expect(stuck.calls.some((c) => c.method === "PUT")).toBe(false);
     const rebuilt = fakeFetch(routes());
-    expect(await createUploadStore({ cloud, localDir: "unused", fetch: rebuilt.fn, now }).writeMarket({ rebuild: true })).toEqual({ added: 1, scans: 1, remaining: 0, dropped: 0, released: 0, trimmedDays: 0 });
-    expect(rebuilt.calls.find((c) => c.method === "PUT")!.headers.get("if-match")).toBe('"fixture"');
+    expect(await createUploadStore({ cloud, localDir: "unused", fetch: rebuilt.fn, now }).writeMarket({ rebuild: true })).toEqual({ added: 1, scans: 1, remaining: 0, dropped: 0, released: 0, trimmedDays: 0, scanCounts: hidden(1), scanTally: tallied(1) });
+    expect(marketPut(rebuilt.calls).headers.get("if-match")).toBe('"fixture"');
+  });
+
+  describe("scan-count tally", () => {
+    // One scan in three parts, captured once: the parts arrive in separate uploads.
+    const part = (n: number) => ({ ...scan("install-1", 100), eventId: `scan:install-1:${n}`, scanId: "scan-install-1-big", part: n, parts: 3 });
+    type Route = Parameters<typeof fakeFetch>[0][number];
+    // Upload `a` arrives at 00:00, `b` at 01:00 and so on; the index answers like the real one, from `received_at=gte.`.
+    const arrived = (id: string) => `2026-10-04T0${"abcdefghi".indexOf(id)}:00:00+00:00`;
+    const indexSince = (ids: string[]) => (url: string) => {
+      const since = new URL(url).searchParams.get("received_at")?.replace(/^gte\./, "");
+      return Response.json(ids.map((id) => ({ id, object_key: `uploads/${id}.json`, received_at: arrived(id) }))
+        .filter((r) => !since || Date.parse(r.received_at) >= Date.parse(since)));
+    };
+    /** One cron run over the uploads so far, with the tally and market as the last run stored them (null: none). */
+    const run = (uploads: Record<string, unknown[]>, stored: string | null, extra: Route[] = [], market: string | null = null) => {
+      const ids = Object.keys(uploads);
+      return fakeFetch([
+        ...extra,
+        [MARKET, "GET", () => (market === null ? new Response("missing", { status: 404 }) : new Response(market))],
+        [INDEX, "GET", indexSince(ids)],
+        ...ids.map((id): Route => [`${R2}uploads/${id}.json`, "GET", () => Response.json({ records: uploads[id] })]),
+        [MARKET, "PUT", () => new Response(null, { status: 200 })],
+        ...(stored === null ? [] : [[TALLY, "GET", () => new Response(stored)] as Route]),
+        tallyPut,
+      ]);
+    };
+    const tallyBody = (calls: Call[]) => calls.find((c) => c.method === "PUT" && c.url === TALLY)!.body;
+    const marketBody = (calls: Call[]) => marketPut(calls).body;
+    const write = (f: ReturnType<typeof fakeFetch>, opts?: { rebuild?: boolean }) => createUploadStore({ cloud, localDir: "unused", fetch: f.fn, now }).writeMarket(opts);
+    const reads = (calls: Call[], id: string) => calls.filter((c) => c.url.endsWith(`uploads/${id}.json`)).length;
+
+    test("a scan whose parts land in separate runs counts once, in the run its last part arrives", async () => {
+      const uploads: Record<string, unknown[]> = { a: [part(1)] };
+      const first = run({ ...uploads }, null);
+      expect(await write(first)).toMatchObject({ scanCounts: [], scanTally: { scans: 1, pending: 1, completed: 0 } });
+      uploads.b = [part(2), part(1)];
+      const second = run({ ...uploads }, tallyBody(first.calls), [], marketBody(first.calls));
+      expect(await write(second)).toMatchObject({ scanCounts: [], scanTally: { scans: 1, pending: 1, completed: 0 } });
+      uploads.c = [part(3)];
+      const third = run({ ...uploads }, tallyBody(second.calls), [], marketBody(second.calls));
+      expect(await write(third)).toMatchObject({ scanCounts: hidden(1), scanTally: { scans: 1, pending: 0, completed: 1 } });
+      // The whole scan uploaded again in a later run is not counted again.
+      uploads.d = [part(1), part(2), part(3)];
+      const fourth = run({ ...uploads }, tallyBody(third.calls), [], marketBody(third.calls));
+      const r4 = await write(fourth);
+      expect(r4).toMatchObject({ scanCounts: hidden(1), scanTally: { scans: 1, pending: 0, completed: 0 } });
+      // Level with the market all along: no run read an upload twice.
+      expect(r4.scanTally?.catchUp).toBeUndefined();
+      expect(["a", "b", "c"].map((id) => reads(fourth.calls, id))).toEqual([0, 0, 0]);
+    });
+
+    test("a failed tally write is recovered by the next run: it reads again what the market folded meanwhile", async () => {
+      const uploads: Record<string, unknown[]> = { a: [part(1)] };
+      const first = run({ ...uploads }, null);
+      await write(first);
+      const savedTally = tallyBody(first.calls);
+      // Run 2 folds b (part 2) into the market and saves it, but the tally write loses a race (412).
+      uploads.b = [part(2)];
+      const second = run({ ...uploads }, savedTally, [[TALLY, "PUT", () => new Response(null, { status: 412 })]], marketBody(first.calls));
+      const r2 = await write(second);
+      // Unfinished: the heartbeat marks the run pending, so the next run is not an idle one that skips the tally.
+      expect(r2).toMatchObject({ added: 1, scanTally: { error: "scan tally write failed (412)", unfinished: true } });
+      expect(r2.scanCounts).toBeUndefined();
+      expect(JSON.parse(marketBody(second.calls))).toMatchObject({ lastReceivedAt: arrived("b"), lastIds: ["b"] });
+      // Run 3 starts from the market saved by run 2 (after b) and the tally saved by run 1 (after a).
+      uploads.c = [part(3)];
+      const third = run({ ...uploads }, savedTally, [], marketBody(second.calls));
+      const r3 = await write(third);
+      // The market folds c and the tally counts it with the fold; after the market write the tally reads b again (the
+      // upload it missed), and the scan completes.
+      expect(r3).toMatchObject({ added: 1, scanCounts: hidden(1), scanTally: { scans: 1, pending: 0, completed: 1, catchUp: { read: 1, remaining: 0 } } });
+      expect(r3.scanTally?.error).toBeUndefined();
+      expect(r3.scanTally?.unfinished).toBeUndefined();
+      expect(["a", "b", "c"].map((id) => reads(third.calls, id))).toEqual([0, 1, 1]);
+      const marketWrite = third.calls.indexOf(marketPut(third.calls));
+      expect(third.calls.findIndex((c) => c.url.endsWith("uploads/b.json"))).toBeGreaterThan(marketWrite);
+      const tallyWrite = third.calls.find((c) => c.method === "PUT" && c.url === TALLY)!;
+      expect(tallyWrite.headers.get("if-match")).toBe('"fixture"');
+      expect(JSON.parse(tallyWrite.body).cursor).toEqual({ lastReceivedAt: arrived("c"), lastIds: ["c"] });
+      // Level again: run 4 counts with the market and reads nothing twice.
+      uploads.d = [scan("install-2", 100)];
+      const fourth = run({ ...uploads }, tallyBody(third.calls), [], marketBody(third.calls));
+      const r4 = await write(fourth);
+      expect(r4).toMatchObject({ added: 1, scanCounts: hidden(2) });
+      expect(r4.scanTally?.catchUp).toBeUndefined();
+      expect(["a", "b", "c"].map((id) => reads(fourth.calls, id))).toEqual([0, 0, 0]);
+    });
+
+    test("a tally behind the market reports no counts until it is level, even across runs", async () => {
+      // A market that has folded a, b and c, and no tally beside it.
+      const uploads: Record<string, unknown[]> = { a: [part(1)], b: [part(2)], c: [part(3)] };
+      const built = run({ ...uploads }, null);
+      await write(built);
+      const market = marketBody(built.calls);
+      // b cannot be read this run: the catch-up stops before its batch and keeps its cursor. d arrives meanwhile and
+      // is counted with the fold.
+      uploads.d = [scan("install-2", 100)];
+      const blocked = run({ ...uploads }, null, [[`${R2}uploads/b.json`, "GET", () => new Response("down", { status: 500 })]], market);
+      const r1 = await write(blocked);
+      expect(r1).toMatchObject({ added: 1, scanTally: { catchUp: { read: 0, remaining: 3 }, unfinished: true } });
+      expect(r1.scanCounts).toBeUndefined();
+      expect(r1.scanTally?.error).toBeUndefined();
+      // The gap left over is saved with the tally: a to c still to read, d read already.
+      const saved = JSON.parse(tallyBody(blocked.calls));
+      expect(saved.cursor).toEqual({ lastReceivedAt: null, lastIds: [] });
+      expect(saved.gap).toEqual({ to: { lastReceivedAt: arrived("c"), lastIds: ["c"] }, ahead: { lastReceivedAt: arrived("d"), lastIds: ["d"] } });
+      // The next run reads only the gap, not d again, and reports the whole window.
+      const next = run({ ...uploads }, tallyBody(blocked.calls), [], marketBody(blocked.calls));
+      expect(await write(next)).toMatchObject({ scanCounts: hidden(2), scanTally: { scans: 2, completed: 1, catchUp: { read: 3, remaining: 0 } } });
+      expect(reads(next.calls, "d")).toBe(0);
+      const level = JSON.parse(tallyBody(next.calls));
+      expect(level.cursor).toEqual({ lastReceivedAt: arrived("d"), lastIds: ["d"] });
+      expect(level.gap).toBeUndefined();
+    });
+
+    test("a stored tally over its size limit is not read into memory: the count starts again", async () => {
+      // A body that never ends unless the reader stops: only the size limit ends the read.
+      let pulled = 0;
+      const endless = () => new Response(new ReadableStream<Uint8Array>({
+        pull(controller) { pulled += 1; controller.enqueue(new Uint8Array(1024 * 1024).fill(32)); },
+      }));
+      const big = run({ a: [scan("install-1", 100)] }, null, [[TALLY, "GET", endless]]);
+      expect(await write(big)).toMatchObject({ scanCounts: hidden(1), scanTally: tallied(1) });
+      expect(pulled).toBeLessThanOrEqual(12);
+      expect(big.calls.find((c) => c.method === "PUT" && c.url === TALLY)!.headers.get("if-match")).toBe('"fixture"');
+      // A declared length over the limit is refused before the body is read.
+      pulled = 0;
+      const declared = run({ a: [scan("install-1", 100)] }, null, [[TALLY, "GET", () => {
+        const res = endless();
+        res.headers.set("content-length", String(9 * 1024 * 1024));
+        return res;
+      }]]);
+      expect(await write(declared)).toMatchObject({ scanCounts: hidden(1), scanTally: tallied(1) });
+      expect(pulled).toBeLessThanOrEqual(1);
+    });
+
+    test("a tally that cannot be read or saved never stops the market: the count is left out and the error reported", async () => {
+      const unreadable = run({ a: [scan("install-1", 100)] }, null, [[TALLY, "GET", () => new Response("down", { status: 500 })]]);
+      const r1 = await createUploadStore({ cloud, localDir: "unused", fetch: unreadable.fn, now }).writeMarket();
+      expect(r1).toMatchObject({ added: 1, scanTally: { error: "scan tally read failed (500)", unfinished: true } });
+      expect(r1.scanCounts).toBeUndefined();
+      expect(marketPut(unreadable.calls)).toBeDefined();
+      // An unreadable tally is never overwritten by a run that could not read it.
+      expect(unreadable.calls.some((c) => c.method === "PUT" && c.url === TALLY)).toBe(false);
+
+      const conflict = run({ a: [scan("install-1", 100)] }, null, [[TALLY, "PUT", () => new Response(null, { status: 412 })]]);
+      const r2 = await createUploadStore({ cloud, localDir: "unused", fetch: conflict.fn, now }).writeMarket();
+      expect(r2).toMatchObject({ added: 1, scanTally: { error: "scan tally write failed (412)", unfinished: true } });
+      expect(r2.scanCounts).toBeUndefined();
+      expect(marketPut(conflict.calls)).toBeDefined();
+    });
+
+    test("a tally without a strong ETag is reported but not retried: a retry would fail the same", async () => {
+      const base = run({ a: [scan("install-1", 100)] }, JSON.stringify({ version: 1, scans: {}, cursor: { lastReceivedAt: null, lastIds: [] } }));
+      // The fixture fetch gives every read a strong ETag; this storage answers the tally with a weak one.
+      const weak = { ...base, fn: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const res = await base.fn(input, init);
+        const req = input instanceof Request ? input : null;
+        if (req?.url === TALLY && req.method === "GET") return new Response(res.body, { status: res.status, headers: { etag: 'W/"weak"' } });
+        return res;
+      }) as typeof fetch };
+      const r = await write(weak);
+      expect(r).toMatchObject({ added: 1, scanTally: { error: "scan tally has no strong ETag" } });
+      expect(r.scanTally?.unfinished).toBeUndefined();
+    });
+
+    test("catch-up stops at the market's place: an upload tied with it but not folded yet waits for the fold", async () => {
+      // b and b2 arrive in the same instant; a market from before the watermark folds two uploads this run (a, b), so
+      // the tie straddles the fold limit and b2 is left for the next run.
+      const at = (h: number) => `2026-10-04T0${h}:00:00+00:00`;
+      const rows = [["a", at(0)], ["b", at(1)], ["b2", at(1)]].map(([id, received_at]) => ({ id, object_key: `uploads/${id}.json`, received_at }));
+      const installs: Record<string, string> = { a: "install-1", b: "install-2", b2: "install-3" };
+      const f = fakeFetch([
+        [MARKET, "GET", () => Response.json({ version: 3, generatedAt: "x", state: { version: 3, realms: {} }, seenUploadIds: ["gone"] })],
+        [INDEX, "GET", () => Response.json(rows)],
+        ...rows.map((r): Route => [`${R2}${r.object_key}`, "GET", () => Response.json({ records: [scan(installs[r.id]!, 100)] })]),
+        [MARKET, "PUT", () => new Response(null, { status: 200 })],
+        tallyPut,
+      ]);
+      const result = await createUploadStore({ cloud, localDir: "unused", fetch: f.fn, now, marketBatch: 2 }).writeMarket();
+      // The market's place is b; the catch-up reads up to it and not b2, so the count holds what the market holds.
+      expect(JSON.parse(marketBody(f.calls))).toMatchObject({ lastReceivedAt: at(1), lastIds: ["b"] });
+      expect(result).toMatchObject({ added: 2, remaining: 1, scanCounts: hidden(2), scanTally: { catchUp: { read: 2, remaining: 0 } } });
+      expect(reads(f.calls, "b2")).toBe(0);
+      expect(JSON.parse(tallyBody(f.calls)).cursor).toEqual({ lastReceivedAt: at(1), lastIds: ["b"] });
+    });
+
+    test("catch-up keeps microsecond receive times apart: an upload just before the market's place in the same millisecond is read", async () => {
+      // b and c arrive 800 microseconds apart, inside one millisecond: Date.parse gives both the same value. The
+      // market's place is c; b is strictly before it and already folded, so the catch-up must read it.
+      const rows = [
+        ["a", "2026-10-04T00:00:00+00:00"],
+        ["b", "2026-10-04T23:00:00.1231+00:00"],
+        ["c", "2026-10-04T23:00:00.1239+00:00"],
+      ].map(([id, received_at]) => ({ id, object_key: `uploads/${id}.json`, received_at }));
+      expect(Date.parse(rows[1]!.received_at)).toBe(Date.parse(rows[2]!.received_at));
+      const installs: Record<string, string> = { a: "install-1", b: "install-2", c: "install-3" };
+      const f = fakeFetch([
+        [MARKET, "GET", () => Response.json({ version: 3, generatedAt: "x", state: { version: 3, realms: {} }, seenUploadIds: ["gone"] })],
+        [INDEX, "GET", () => Response.json(rows)],
+        ...rows.map((r): Route => [`${R2}${r.object_key}`, "GET", () => Response.json({ records: [scan(installs[r.id]!, 100)] })]),
+        [MARKET, "PUT", () => new Response(null, { status: 200 })],
+        tallyPut,
+      ]);
+      const result = await createUploadStore({ cloud, localDir: "unused", fetch: f.fn, now }).writeMarket();
+      expect(JSON.parse(marketBody(f.calls))).toMatchObject({ lastReceivedAt: rows[2]!.received_at, lastIds: ["c"] });
+      // Three scanners make the realm public, so the count carries its name; all three scans are counted.
+      expect(result).toMatchObject({ added: 3, scanCounts: [{ realm: "Forever", scans: 3, scanners: 3 }], scanTally: { catchUp: { read: 3, remaining: 0 } } });
+      // One read by the market fold and one by the catch-up: b is not dropped.
+      expect(reads(f.calls, "b")).toBe(2);
+    });
+
+    test("receive times compare to the microsecond, whatever the zone spelling", () => {
+      expect(receivedKey("2026-10-04T23:00:00.1231+00:00")).toBe("2026-10-04T23:00:00.123100");
+      expect(receivedKey("2026-10-04T23:00:00.1231+00:00")).not.toBe(receivedKey("2026-10-04T23:00:00.1239+00:00"));
+      expect(receivedKey("2026-10-04T23:00:00.1231+00:00") < receivedKey("2026-10-04T23:00:00.1239+00:00")).toBe(true);
+      expect(receivedKey("2026-10-04T23:00:00.123100Z")).toBe(receivedKey("2026-10-04 23:00:00.1231+00"));
+      expect(receivedKey("2026-10-05T01:00:00.5+02:00")).toBe("2026-10-04T23:00:00.500000");
+      expect(receivedKey("2026-10-04T23:00:00+00:00")).toBe("2026-10-04T23:00:00.000000");
+      expect(receivedKey("not a time")).toBe("not a time");
+    });
+
+    test("catch-up keeps to its time budget: one bounded index page, and no read once the budget is spent", async () => {
+      const uploads: Record<string, unknown[]> = { a: [part(1)], b: [part(2)], c: [part(3)] };
+      const built = run({ ...uploads }, null);
+      await write(built);
+      uploads.d = [scan("install-2", 100)];
+      // The listing is one page, up to the market's place, sized for the uploads it may read.
+      const listed = run({ ...uploads }, null, [], marketBody(built.calls));
+      await write(listed);
+      const catchUpList = listed.calls.filter((c) => c.url.startsWith(INDEX))[1]!.url;
+      expect(catchUpList).toContain(`received_at=lte.${encodeURIComponent(arrived("c"))}`);
+      expect(catchUpList).toContain("limit=501");
+      expect(catchUpList).not.toContain("offset=");
+      // With no time left the catch-up reads nothing: the market is saved, the counts stay off and the run is pending.
+      const spent = run({ ...uploads }, null, [], marketBody(built.calls));
+      const r = await createUploadStore({ cloud, localDir: "unused", fetch: spent.fn, now, tallyCatchUpMs: 0 }).writeMarket();
+      expect(r).toMatchObject({ added: 1, scanTally: { catchUp: { read: 0 }, unfinished: true } });
+      expect(r.scanTally!.catchUp!.remaining).toBeGreaterThan(0);
+      expect(r.scanCounts).toBeUndefined();
+      expect(["a", "b", "c"].map((id) => reads(spent.calls, id))).toEqual([0, 0, 0]);
+      expect(spent.calls.filter((c) => c.url.startsWith(INDEX))).toHaveLength(1);
+      // The gap is saved, so the next run with time reads it.
+      expect(JSON.parse(tallyBody(spent.calls)).gap).toEqual({ to: { lastReceivedAt: arrived("c"), lastIds: ["c"] }, ahead: { lastReceivedAt: arrived("d"), lastIds: ["d"] } });
+    });
+
+    test("a tally of the wrong shape starts again from empty and is replaced; a rebuild starts it empty", async () => {
+      const junk = run({ a: [scan("install-1", 100)] }, JSON.stringify({ version: 9 }));
+      expect(await createUploadStore({ cloud, localDir: "unused", fetch: junk.fn, now }).writeMarket())
+        .toMatchObject({ scanCounts: hidden(1), scanTally: tallied(1) });
+      expect(junk.calls.find((c) => c.method === "PUT" && c.url === TALLY)!.headers.get("if-match")).toBe('"fixture"');
+
+      const counted1 = run({ a: [scan("install-1", 100)] }, null);
+      await createUploadStore({ cloud, localDir: "unused", fetch: counted1.fn, now }).writeMarket();
+      // The same upload folded again by a rebuild is counted once, not added to the stored tally.
+      const rebuild = run({ a: [scan("install-1", 100)], b: [scan("install-2", 100)] }, tallyBody(counted1.calls));
+      expect(await createUploadStore({ cloud, localDir: "unused", fetch: rebuild.fn, now }).writeMarket({ rebuild: true }))
+        .toMatchObject({ scanCounts: hidden(2), scanTally: tallied(2) });
+    });
   });
 });
 
@@ -1286,6 +1894,16 @@ describe("census by day", () => {
     // A day file it cannot read makes the census unreachable, never a partial one.
     const broken = fakeFetch([[CENSUS_INDEX, "GET", () => Response.json(stored)], [`${DAYS}2026-10-04.json`, "GET", () => Response.json(day("2026-10-04", []))]]);
     expect(await createUploadStore({ cloud, localDir: "unused", fetch: broken.fn, now }).loadCensus()).toEqual({ rows: [], dataAsOf: null, unreachable: true });
+  });
+
+  test("the census's time comes from the index alone, and is unknown without one", async () => {
+    const stored = { version: 2, generatedAt: "2026-10-04T11:50:00.000Z", days: { "2026-10-04": 1 }, lastReceivedAt: null, lastIds: [] };
+    const read = fakeFetch([[CENSUS_INDEX, "GET", () => Response.json(stored)]]);
+    expect(await createUploadStore({ cloud, localDir: "unused", fetch: read.fn, now }).loadCensusTime()).toBe("2026-10-04T11:50:00.000Z");
+    expect(read.calls.map((c) => c.url)).toEqual([CENSUS_INDEX]);
+    for (const answer of [missing, () => Response.json({ version: 9 }), () => new Response("down", { status: 503 })]) {
+      expect(await createUploadStore({ cloud, localDir: "unused", fetch: fakeFetch([[CENSUS_INDEX, "GET", answer]]).fn, now }).loadCensusTime()).toBeNull();
+    }
   });
 
   test("before the move a page still reads the single file", async () => {

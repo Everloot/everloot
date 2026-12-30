@@ -39,6 +39,19 @@ describe("projects", () => {
 });
 
 describe("conversations", () => {
+  test("source-only grouping keeps only valid presentation metadata for saved links", () => {
+    const archive = "https://everloot.app/lore/synthetic-blacksmith";
+    const pages = ["https://everloot.app/database/npcs/800011", archive];
+    const sourceGrouping = { related: [archive], language: "es" };
+    const good = msg({ role: "assistant", pages, sourceGrouping });
+    const invalid = msg({ role: "assistant", pages, sourceGrouping: { ...sourceGrouping, related: ["https://everloot.app/lore/other"] } });
+    const modeled = msg({ role: "assistant", pages, sourceGrouping, model: "claude-sonnet-5-5" });
+    const r = save({ messages: [good, invalid, modeled] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.conversation.messages.map((m) => m.sourceGrouping)).toEqual([sourceGrouping, undefined, undefined]);
+  });
+
   test("messages keep the known fields only, so nothing else reaches the account", () => {
     const r = save({ messages: [msg({ cardFacts: { name: "Hogger's Trousers" }, item: { id: 2589, name: "x" }, pages: ["/item/2589"], context: "Jaina, a Mage." }),
       msg({ role: "assistant", model: "claude-sonnet-5-5", sources: ["Source: Everloot"], steps: [{ tool: "item_page", input: "{}", chars: 10, extra: 1 }] })] });

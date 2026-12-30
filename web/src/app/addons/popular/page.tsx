@@ -9,8 +9,9 @@ import { initials } from "@/lib/addon-board";
 import { leaderRows, liveRepos, rateLimited, sparkPoints, SPARK, type LeaderRow } from "@/lib/addon-leaderboard";
 import { STORAGE_UNREACHABLE, STORAGE_UNREACHABLE_SHORT } from "@/lib/upload-store";
 import { trailFor } from "@/lib/breadcrumbs";
-import { LAUNCH, longDate } from "@/data/wow-forever";
+import { LAUNCH } from "@/data/wow-forever";
 import { Card, Container, DataTable, EmptyState, Explainer, PageHeader, type Column } from "@/components/ui";
+import { utcDay } from "@/lib/time";
 
 export const metadata: Metadata = {
   ...pageMetadata({ title: "Popular WoW Forever Addons", description: "Leaderboard of the addons WoW: Forever players run, from Everloot uploads, with GitHub stars and releases. An addon is listed once three installs report it.", path: "/addons/popular" }),
@@ -25,7 +26,7 @@ const dash = <span className="text-muted">—</span>;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const percent = (share: number) => `${Number((share * 100).toFixed(1))}%`;
 /** The UTC day, whatever offset the time was written with. */
-const day = (iso: string) => new Date(iso).toISOString().slice(0, 10);
+const day = (iso: string) => utcDay(iso) ?? iso;
 /** 3:00 p.m. PST on launch day, as Blizzard's announcement puts it. */
 const LAUNCH_AT = Date.parse(`${LAUNCH.date}T23:00:00Z`);
 
@@ -152,7 +153,7 @@ export default async function PopularAddonsPage() {
           title="Addons Forever players run"
           lede="A leaderboard of the addons in players' Everloot uploads, ranked by how many reporting installs run each one."
           meta={
-            <span className="font-mono text-xs">
+            <span className="tabular-nums text-xs">
               {unreachable
                 ? STORAGE_UNREACHABLE_SHORT
                 : `${plural(reportingInstalls, "reporting install", "reporting installs")} · ${plural(addons.length, "addon listed", "addons listed")} · ${dataAgeLabel(dataAsOf)}`}
@@ -165,7 +166,7 @@ export default async function PopularAddonsPage() {
         ) : rows.length === 0 ? (
           <EmptyState
             message={beforeLaunch
-              ? `WoW: Forever opens on ${longDate(LAUNCH.date)}, so nobody runs an addon in it yet. The board fills after launch, once three installs report the same addon.`
+              ? `WoW: Forever opens on ${utcDay(LAUNCH.date)}, so nobody runs an addon in it yet. The board fills after launch, once three installs report the same addon.`
               : "No addon is listed yet. An addon appears here once three installs report it."}
             action={{ href: "/upload", label: "Upload your addon list" }}
           />

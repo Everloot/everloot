@@ -3,8 +3,9 @@ import Link from "@/components/Link";
 import EdgeDegraded from "@/components/EdgeDegraded";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { AuctionHouse } from "@everloot/protocol";
-import { MARKET_RULE, THIN_UNITS, formatCopper, reportersText } from "@kb/market";
+import { MARKET_RULE, THIN_UNITS, formatCopper } from "@kb/market";
 import { pageMetadata } from "@/lib/seo";
+import { foreverRealm } from "@/lib/realms";
 import { uploadStore } from "@/lib/upload-store";
 import { storedMarketBoards, type MarketBoards } from "@/lib/market-boards";
 import { reportDates } from "@/lib/auction-report-store";
@@ -18,9 +19,10 @@ import { CoinText } from "@/components/ui/Coins";
 import type { Crumb } from "@/lib/jsonld";
 import { trailFor } from "@/lib/breadcrumbs";
 import { auctionNames, itemArt } from "../../art";
-import { Contribute, Facts, ItemLink, RealmName, count } from "../../parts";
+import { Contribute, Facts, ItemLink, RealmName, count, reporterCell } from "../../parts";
 import { RealmHousePicker } from "../../RealmHousePicker";
 import { realmDisplayName } from "../../RealmName";
+import { utcDay } from "@/lib/time";
 
 type Search = Record<string, string | string[] | undefined>;
 type Props = { params: Promise<{ realm: string }>; searchParams?: Promise<Search> };
@@ -68,7 +70,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   const where = shown ? `the ${shown} auction house on ${realmLabel}` : realmLabel;
   return {
     ...pageMetadata({
-      title: `WoW Forever ${realmLabel} Market Changes This Week`,
+      title: `${foreverRealm(realmLabel)} Market Changes This Week`,
       description: `What rose and fell this week in ${where} in WoW: Forever: each item's market value a week apart, units listed, reporters, and the items with no comparison yet, from scans players upload.`,
       path: changesHref({ slug }),
     }),
@@ -77,8 +79,6 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   };
 }
 
-/** A reporter count; under 3 the day is public because Everloot's own installs scanned it, and the cell says so. */
-const reporterCell = (n: number) => (n < AGREEMENT_NEEDED ? reportersText(n) : n);
 const units = (c: { row: Compared["row"] }) => `${c.row.value.quantity.toLocaleString("en-US")}${c.row.value.thin ? " (thin)" : ""}`;
 
 export default async function MarketChangesPage(props: Props) {
@@ -111,26 +111,25 @@ export default async function MarketChangesPage(props: Props) {
     { key: "from", header: "From", numeric: true, cell: (c) => <CoinText text={formatCopper(c.move.from.market)} /> },
     { key: "to", header: "To", numeric: true, cell: (c) => <CoinText text={formatCopper(c.move.to.market)} /> },
     { key: "change", header: "Change", numeric: true, cell: (c) => <span className={up ? "text-accent" : "text-fg"}>{percent(c.move.change)}</span> },
-    { key: "days", header: "Days compared", numeric: true, cell: (c) => `${c.move.from.day} → ${c.move.to.day}` },
+    { key: "days", header: "Days compared", numeric: true, cell: (c) => `${utcDay(c.move.from.day)} → ${utcDay(c.move.to.day)}` },
     { key: "units", header: "Units listed", numeric: true, cell: units },
     { key: "reporters", header: "Reporters", numeric: true, cell: (c) => reporterCell(c.row.value.reporters) },
     { key: "state", header: "State", nowrap: true, cell: (c) => `${noun}${c.newestExcluded ? ` (newest day ${c.newestExcluded}, not used)` : ""}` },
   ];
-  const comparedTable = (rows: Compared[], total: number, noun: string, up: boolean, caption: string) => (
+  const comparedTable = (rows: Compared[], total: number, noun: string, up: boolean, caption: string) => rows.length ? (
     <DataTable
       dense
       caption={caption}
       columns={compared(noun, up)}
       rows={rows}
       rowKey={(c) => String(c.row.value.itemId)}
-      meta={(c) => <>{formatCopper(c.move.from.market)} → {formatCopper(c.move.to.market)} · {percent(c.move.change)} · {units(c)} units · {c.move.from.day} → {c.move.to.day}</>}
+      meta={(c) => <><CoinText text={formatCopper(c.move.from.market)} /> → <CoinText text={formatCopper(c.move.to.market)} /> · {percent(c.move.change)} · {units(c)} units · {utcDay(c.move.from.day)} → {utcDay(c.move.to.day)}</>}
       footer={<span>{rows.length < total ? `${rows.length} of ${count(total, noun === "rose" ? "riser" : "faller")}` : count(total, noun === "rose" ? "riser" : "faller")} · {scope}</span>}
-      empty={<p className="px-3 py-4 text-cell text-fg-2">No item {noun} this week on a pair of solid days.</p>}
     />
-  );
+  ) : <p className="text-cell text-fg-2">No item {noun} this week on a pair of solid days.</p>;
   const notComparedColumns: Column<NotCompared>[] = [
     { key: "item", header: "Item", cell: item },
-    { key: "day", header: "Newest day", numeric: true, cell: (c) => c.row.value.day },
+    { key: "day", header: "Newest day", numeric: true, cell: (c) => utcDay(c.row.value.day) },
     { key: "value", header: "Value that day", numeric: true, cell: (c) => <CoinText text={formatCopper(c.row.points.at(-1)!.market)} /> },
     { key: "units", header: "Units listed", numeric: true, cell: units },
     { key: "reporters", header: "Reporters", numeric: true, cell: (c) => reporterCell(c.row.value.reporters) },
@@ -138,13 +137,13 @@ export default async function MarketChangesPage(props: Props) {
   ];
   const statesPresent = changes ? NO_CHANGE_STATES.filter((s) => changes.counts[s] > 0) : [];
 
-  const baselines = (c: WeeklyChanges) => (!c.baselineDays ? "" : c.baselineDays.earliest === c.baselineDays.latest ? ` (these rows use ${c.baselineDays.earliest})` : ` (these rows use ${c.baselineDays.earliest} to ${c.baselineDays.latest})`);
+  const baselines = (c: WeeklyChanges) => (!c.baselineDays ? "" : c.baselineDays.earliest === c.baselineDays.latest ? ` (these rows use ${utcDay(c.baselineDays.earliest)})` : ` (these rows use ${utcDay(c.baselineDays.earliest)} to ${utcDay(c.baselineDays.latest)})`);
   const ownScans = (c: WeeklyChanges) => c.ownScans && " Some days are public under 3 reporters because Everloot's own installs scanned them; their reporter count says so.";
   // With no compared row there is no week end or start to name: the newest scan day says why instead.
   const period = (c: WeeklyChanges) => (c.endDay && c.startDay ? (
     <p className="text-meta text-fg-2">
-      End: <span className="text-fg">{c.endDay}</span>, each item&apos;s newest solid day (today or yesterday, UTC).
-      Start: <span className="text-fg">{c.startDay}</span>, 7 days earlier; a baseline may fall up to 3 days before that{baselines(c)}.
+      End: <span className="text-fg">{utcDay(c.endDay)}</span>, each item&apos;s newest solid day (today or yesterday, UTC).
+      Start: <span className="text-fg">{utcDay(c.startDay)}</span>, 7 days earlier; a baseline may fall up to 3 days before that{baselines(c)}.
       Each row names its own two days.{ownScans(c)}
     </p>
   ) : (
@@ -162,35 +161,49 @@ export default async function MarketChangesPage(props: Props) {
   } else if (!board || !changes || !shown) {
     body = <EmptyState count={stored.agreement(slug, shown)} message={`No public prices in ${shown ? `the ${shown} auction house on ` : ""}${realmLabel} yet: a price shows once ${AGREEMENT_NEEDED} players scan the same item there.`} />;
   } else {
+    const moved = changes.risersTotal + changes.fallersTotal > 0;
+    const { unchanged } = changes;
     body = (
       <div className="space-y-8">
-        {period(changes)}
-        <section aria-labelledby="mc-risers">
+        {moved ? period(changes) : (
+          // Nothing to compare: one message with the reason, not two tables of headings with no rows.
+          <Card>
+            <p className="font-medium text-fg">No price changes to show for {scope}</p>
+            <div className="mt-1">{unchanged > 0 ? (
+              <p className="text-meta text-fg-2">
+                {count(unchanged, "item")} had a baseline at the same value, and none rose or fell on a pair of solid days.{ownScans(changes)}
+              </p>
+            ) : period(changes)}</div>
+          </Card>
+        )}
+        {moved && <><section aria-labelledby="mc-risers">
           <SectionHeading id="mc-risers">Risers</SectionHeading>
           {comparedTable(changes.risers, changes.risersTotal, "rose", true, `Risers this week, ${scope}`)}
         </section>
         <section aria-labelledby="mc-fallers">
           <SectionHeading id="mc-fallers">Fallers</SectionHeading>
           {comparedTable(changes.fallers, changes.fallersTotal, "fell", false, `Fallers this week, ${scope}`)}
-        </section>
-        <section aria-labelledby="mc-none">
-          <SectionHeading id="mc-none" note={changes.unchanged ? `${count(changes.unchanged, "item")} had a baseline at the same value and ${changes.unchanged === 1 ? "is" : "are"} not listed.` : undefined}>No comparison yet</SectionHeading>
+        </section></>}
+        {moved && !changes.notComparedTotal && (
+          <p className="text-cell text-fg-2">Every priced item here has a week comparison{unchanged > 0 && `; ${count(unchanged, "item")} kept the same value`}.</p>
+        )}
+        {changes.notComparedTotal > 0 && <section aria-labelledby="mc-none">
+          <SectionHeading id="mc-none" note={moved && unchanged ? `${count(unchanged, "item")} had a baseline at the same value and ${unchanged === 1 ? "is" : "are"} not listed.` : undefined}>No comparison yet</SectionHeading>
           <DataTable
             dense
             caption={`Items with no week comparison, ${scope}`}
             columns={notComparedColumns}
             rows={changes.notCompared}
             rowKey={(c) => String(c.row.value.itemId)}
-            meta={(c) => <>{c.state} · {c.row.value.day} · {units(c)} units</>}
-            footer={<span>{changes.notCompared.length < changes.notComparedTotal ? `${changes.notCompared.length} of ${count(changes.notComparedTotal, "item")}` : count(changes.notComparedTotal, "item")}: {statesPresent.map((s) => `${changes.counts[s].toLocaleString("en-US")} ${s}`).join(", ") || "none"} · {scope}</span>}
-            empty={<p className="px-3 py-4 text-cell text-fg-2">Every priced item here has a week comparison.</p>}
+            meta={(c) => <>{c.state} · {utcDay(c.row.value.day)} · {units(c)} units</>}
+            footer={<span>{changes.notCompared.length < changes.notComparedTotal ? `${changes.notCompared.length} of ${count(changes.notComparedTotal, "item")}` : count(changes.notComparedTotal, "item")}: {statesPresent.map((s) => `${changes.counts[s].toLocaleString("en-US")} ${s}`).join(", ")} · {scope}</span>}
           />
           {statesPresent.length > 0 && (
             <dl className="mt-3 space-y-1 text-meta text-fg-2">
               {statesPresent.map((s) => <div key={s}><dt className="inline text-fg">{s}:</dt> <dd className="inline">{STATE_RULE[s]}.</dd></div>)}
             </dl>
           )}
-        </section>
+        </section>}
         <p className="text-meta text-fg-2">
           A move compares two solid days of the same item in this one house. Thin days ({THIN_UNITS} units listed or fewer) and days the market value trims as far from the historical value never drive a move; a row whose newest day is one of those says so and keeps its item page link, where every day is listed.
           Units listed are offered inventory on the scan day, not sales: a change in listings does not establish a sale, and nothing here claims manipulation or a profit.
@@ -217,7 +230,7 @@ export default async function MarketChangesPage(props: Props) {
         />
         <p className="mb-3 flex flex-wrap gap-x-4 text-sm">
           <Link href={shown ? `${realmHref({ slug })}?house=${houseSlug(shown)}` : realmHref({ slug })} className={link}>Browse prices on {realmLabel}</Link>
-          {report && changes?.endDay && <Link href={report} className={link}>Daily report for {changes.endDay}</Link>}
+          {report && changes?.endDay && <Link href={report} className={link}>Daily report for {utcDay(changes.endDay)}</Link>}
         </p>
         {stored && (
           <RealmHousePicker realms={realms} realm={slug} house={shown} href={pickHref} counts={counts} remember="save" />

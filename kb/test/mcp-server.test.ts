@@ -5,7 +5,9 @@ import { expect, test, vi } from "vitest";
 import { openDb } from "../src/db.js";
 import { replaceSourceRows, type EntityInput } from "../src/entities.js";
 import {
+  BATCH_PACE,
   PROMISE,
+  readCorpusRecords,
   SERVER_DESCRIPTION,
   SERVER_INSTRUCTIONS,
   SERVER_NAME,
@@ -251,6 +253,65 @@ test("a failed later page makes the answer unavailable", async () => {
   try {
     expect(await fromUploads(() => "renderer must not run")).toBe(UNAVAILABLE_TEXT);
   } finally { vi.unstubAllEnvs(); vi.unstubAllGlobals(); }
+});
+
+test("a batch read waits longer for a page and asks once more after a timeout or a server error; an answer does not", async () => {
+  vi.stubEnv("EVERLOOT_PUBLIC_CORPUS_URL", "https://everloot.example/api/corpus/public");
+  const timedOut = () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+  // A 200 whose body sends the start of a page, then fails as an expired wait does.
+  const stalledBody = async () => {
+    let pulls = 0;
+    return new Response(new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (pulls++ === 0) c.enqueue(new TextEncoder().encode('{"ok":true,"records":[{"eventId":"partial"'));
+        else c.error(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+      },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const waits = vi.spyOn(AbortSignal, "timeout");
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    let send = vi.fn().mockImplementationOnce(timedOut).mockResolvedValueOnce(pageOf(1, "2026-10-09T10:00:00.000Z", null));
+    vi.stubGlobal("fetch", send);
+    expect((await readCorpusRecords(["gold_snapshot"], BATCH_PACE))?.records).toHaveLength(1);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(waits).toHaveBeenLastCalledWith(BATCH_PACE.pageTimeoutMs);
+    expect(BATCH_PACE.pageTimeoutMs).toBeGreaterThan(10_000);
+
+    send = vi.fn().mockResolvedValueOnce(Response.json({ ok: false }, { status: 503 })).mockResolvedValueOnce(pageOf(1, "2026-10-09T10:00:00.000Z", null));
+    vi.stubGlobal("fetch", send);
+    expect((await readCorpusRecords(["gold_snapshot"], BATCH_PACE))?.records).toHaveLength(1);
+    expect(send).toHaveBeenCalledTimes(2);
+
+    // Headers arrive, then the body stalls past the wait: the page is asked again and the part read is dropped.
+    send = vi.fn().mockImplementationOnce(stalledBody).mockResolvedValueOnce(pageOf(1, "2026-10-09T10:00:00.000Z", null));
+    vi.stubGlobal("fetch", send);
+    expect((await readCorpusRecords(["gold_snapshot"], BATCH_PACE))?.records).toHaveLength(1);
+    expect(send).toHaveBeenCalledTimes(2);
+
+    // A second timeout gives up: the job fails rather than waiting on.
+    send = vi.fn().mockImplementation(timedOut);
+    vi.stubGlobal("fetch", send);
+    expect(await readCorpusRecords(["gold_snapshot"], BATCH_PACE)).toBeNull();
+    expect(send).toHaveBeenCalledTimes(2);
+
+    // A rate limit is never asked again.
+    send = vi.fn().mockResolvedValue(Response.json({ ok: false }, { status: 429 }));
+    vi.stubGlobal("fetch", send);
+    expect(await readCorpusRecords(["gold_snapshot"], BATCH_PACE)).toBeNull();
+    expect(send).toHaveBeenCalledTimes(1);
+
+    // An answer someone waits on keeps the short wait and one try.
+    send = vi.fn().mockImplementationOnce(timedOut).mockResolvedValueOnce(pageOf(1, "2026-10-09T10:00:00.000Z", null));
+    vi.stubGlobal("fetch", send);
+    expect(await fromUploads(() => "renderer must not run")).toBe(UNAVAILABLE_TEXT);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(waits).toHaveBeenLastCalledWith(10_000);
+    send = vi.fn().mockImplementationOnce(stalledBody).mockResolvedValueOnce(pageOf(1, "2026-10-09T10:00:00.000Z", null));
+    vi.stubGlobal("fetch", send);
+    expect(await fromUploads(() => "renderer must not run")).toBe(UNAVAILABLE_TEXT);
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally { waits.mockRestore(); warn.mockRestore(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); }
 });
 
 test("pages from two snapshots are never mixed: the read starts again once, then gives up", async () => {

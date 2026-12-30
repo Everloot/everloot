@@ -234,7 +234,10 @@ export function chat(v: View): string {
   const { data, copied, flash } = v;
   const c = data.chat;
   const characters = (data.characters?.characters ?? []).filter((character) => character.details);
-  const starterQuestions = characters.length ? ["Am I ready for Onyxia?", "Which quests can I turn in?", ...starters(c)] : starters(c);
+  const starterQuestions = characters.length ? [
+    "Am I ready for all three raids?", "Which quests can I turn in?", "How many Linen Cloth do I have in my bags?",
+    "What auctions do I have listed?", "What should I craft to sell?", "How did my last farming session go?", ...starters(c),
+  ] : starters(c);
   const thread = (c?.messages ?? []).map((m, i) => {
     // Search alone found nothing and no model is set up: say what would answer it.
     const nudge = !m.model && m.text === NO_SOURCED_ANSWER && !c?.providers.length && c?.mode === "plain search"
@@ -253,7 +256,7 @@ export function chat(v: View): string {
   }).join("");
   return `<div class="page chat"><div class="chat-top">
     <div class="head"><h1>Chat</h1><span class="sub">${c ? `${esc(c.mode)} · ${c.withToken ? "your MCP token" : c.withAccountKey ? "public MCP, your account's limits" : "public MCP, rate limited"}` : ""} <button type="button" class="link" id="chatClear" ${c?.busy ? "disabled" : ""}>clear</button></span></div>
-    <p class="muted small">Choose a character for local raid, quest, gear and crafting checks. These exchanges stay on this computer. For other questions, your selected model provider receives the question, model conversation history and any local tool results it uses, such as names, gold and progression.</p>
+    <p class="muted small">Choose a character for local raid, quest, stock and activity answers. Named stock questions send the item name to Everloot search. For other questions, your selected model provider receives the question, model conversation history and any local tool results it uses, such as names, gold and progression.</p>
     ${assistant(c, "chat", v)}
     ${flash ? `<p class="${flash.startsWith("!") ? "error" : "ok"} small">${esc(flash.replace(/^!/, ""))}</p>` : ""}
     </div>

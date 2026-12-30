@@ -48,8 +48,8 @@ Ask these in order. The first yes decides.
    names the pinned SHA-256. The site, the MCP server and `/api/tools` read the same release. A change is a new release, never an edit in place.
 6. **Is it a third party's licensed data?** Only with a row in `docs/sources/LEDGER.md` naming the
    licence and the credit. CC BY and CC BY-SA sources (the 2023 wiki dump, talentsforever, OpenMap tables)
-   enter the `kb` database and the release with credit. Link-only sources (Wowhead, Icy Veins, Questie,
-   Warcraft Logs, wowforevertools) are never stored. The live wiki is never synced.
+   enter the `kb` database and the release with credit. Link-only and research-only sources stay out of
+   the release. The ledger determines which source links the product can show. The live wiki is never synced.
 7. **Is it operational state?** Usage counters in Supabase. Small poller state (an ETag, a last-seen
    build) as one object in R2 or a committed generated file, whichever the job already writes. Logs stay
    in Cloudflare and GitHub; nothing copies them out.
@@ -66,6 +66,7 @@ DATA_POLICY.
 | Knowledge release (lore, entities, rollups, catalogs) | Artifact | `everloot-uploads` bucket, `knowledge/<release>.sqlite` + manifest | Maintainer release job | Through pages, MCP, APIs | Nightly mirror |
 | Raw uploads | Artifact | `everloot-uploads`, `uploads/<date>/<id>.json` | `/api/intake` | No, ever | Nightly mirror |
 | Corpus snapshot | Artifact | `everloot-uploads`, `snapshots/corpus.json` | Cron every 10 min | Sanitized copy at `/api/corpus/public` | Nightly mirror |
+| Corpus feed files | Artifact | `everloot-uploads`, `snapshots/corpus-pages.json` and `snapshots/corpus-pages/<build>/` | The stored-views job, when the snapshot or the sharing permissions change | No, ever: they hold raw install ids. Nothing reads them yet (#2237) | Nightly mirror |
 | Market rollup (full auction scans) | Artifact | `everloot-uploads`, `snapshots/market.json` | The same cron, `writeMarket` | Values only for a realm and item day that 3 reporters scanned (one upload address each; one of Everloot's own installs counts alone), through `/tools/auctions`, item pages, `/api/market/prices` and the `market_value` tool | Nightly mirror |
 | Auction House boards | Artifact | `everloot-uploads`, `snapshots/market-boards.json` | The same cron, `writeMarketBoards`, when the rollup or the UTC day changes | No: the rows `/tools/auctions`, its realm pages, `/tools/bags` and `/tools/disenchanting` already show (public values only, reporters counted not named) and the names those pages already show; the pages read it instead of building the boards | Nightly mirror |
 | Census (`population`) | Artifact | `everloot-uploads`, `snapshots/census/<day>.json` per UTC day and `snapshots/census/index.json` (`snapshots/census.json` before 2026-11-20, left in place) | The same cron, `writeCensus`, rewriting only the days new rows fall on | Counts only at 10 characters from 3 installs and 3 addresses, through `/census`, `/rankings` and the `population` tool | Nightly mirror |

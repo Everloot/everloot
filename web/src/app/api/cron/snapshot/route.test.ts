@@ -30,6 +30,8 @@ const npcFactsStore = vi.hoisted(() => ({ writeNpcFacts: vi.fn(), loadStoredNpcF
 vi.mock("@/lib/npc-facts-store", () => npcFactsStore);
 const rankingWeeksStore = vi.hoisted(() => ({ writeRankingWeeks: vi.fn() }));
 vi.mock("@/lib/ranking-weeks-store", () => rankingWeeksStore);
+const censusViewStore = vi.hoisted(() => ({ writeCensusView: vi.fn() }));
+vi.mock("@/lib/census-view-store", () => censusViewStore);
 const auctions = vi.hoisted(() => ({ writeAuctionHistory: vi.fn(), buildAuctionHistory: vi.fn() }));
 vi.mock("@/lib/auction-history-store", () => auctions);
 const professions = vi.hoisted(() => ({ writeProfessions: vi.fn(), buildProfessions: vi.fn() }));
@@ -40,6 +42,8 @@ const mapCells = vi.hoisted(() => ({ writeMapCells: vi.fn(), buildMapCellsFile: 
 vi.mock("@/lib/map-cells-store", () => mapCells);
 const creatureHeat = vi.hoisted(() => ({ writeCreatureHeat: vi.fn(), buildCreatureHeat: vi.fn() }));
 vi.mock("@/lib/creature-heat-store", () => creatureHeat);
+const agreedMounts = vi.hoisted(() => ({ writeAgreedMounts: vi.fn(), buildAgreedMounts: vi.fn() }));
+vi.mock("@/lib/agreed-mounts-store", () => agreedMounts);
 const activity = vi.hoisted(() => ({ writeDatabaseActivity: vi.fn(), buildDatabaseActivity: vi.fn() }));
 vi.mock("@/lib/database-activity-store", () => ({ writeDatabaseActivity: activity.writeDatabaseActivity }));
 vi.mock("@/lib/database-activity", () => ({ buildDatabaseActivity: activity.buildDatabaseActivity }));
@@ -58,6 +62,7 @@ beforeEach(() => {
   instanceFacts.writeInstanceFacts.mockReset().mockResolvedValue({ written: false });
   npcFactsStore.writeNpcFacts.mockReset().mockResolvedValue({ written: false });
   rankingWeeksStore.writeRankingWeeks.mockReset().mockResolvedValue({ written: false });
+  censusViewStore.writeCensusView.mockReset().mockResolvedValue({ written: false });
   activity.writeDatabaseActivity.mockReset().mockResolvedValue({ written: false });
   professions.writeProfessions.mockReset().mockResolvedValue({ written: false });
   mapPins.writeMapPins.mockReset().mockResolvedValue({ written: false });
@@ -140,6 +145,35 @@ test("a market backlog marks the run pending, so an idle next run still folds it
   store.writeMarket.mockResolvedValue({ added: 1500, scans: 1500, remaining: 40, dropped: 0, trimmedDays: 0 });
   expect(await (await GET(req())).json()).toMatchObject({ ok: true, market: { remaining: 40 } });
   expect(store.writeCronRun).toHaveBeenCalledWith(true, undefined, null);
+});
+
+test("a scan tally left unfinished marks the run pending, so an idle next run still runs the market and its tally", async () => {
+  // Run 1: the market is saved but the tally write fails (or its catch-up is left over): no market backlog at all.
+  store.writeMarket.mockResolvedValue({
+    added: 3, scans: 3, remaining: 0, dropped: 0, trimmedDays: 0,
+    scanTally: { scans: 3, pending: 0, completed: 3, bad: 0, dropped: 0, bytes: 0, error: "scan tally write failed (412)", unfinished: true },
+  });
+  expect(await (await GET(req())).json()).toMatchObject({ ok: true });
+  expect(store.writeCronRun).toHaveBeenCalledWith(true, undefined, null);
+  // Run 2: no new upload, but the heartbeat is pending, so the market runs in full (not its once-a-day idle pass).
+  store.snapshotWork.mockResolvedValue({ idle: true, retryRollups: true });
+  store.writeMarket.mockReset().mockResolvedValue({ added: 0, scans: 0, remaining: 0, scanTally: { scans: 3, pending: 0, completed: 0, bad: 0, dropped: 0, bytes: 10 } });
+  store.writeCronRun.mockClear();
+  expect(await (await GET(req())).json()).toMatchObject({ ok: true });
+  expect(store.writeMarket).toHaveBeenCalledWith({ rebuild: false });
+  // Caught up: the heartbeat is no longer pending.
+  expect(store.writeCronRun).toHaveBeenCalledWith(false, undefined, null);
+});
+
+test("the run's market result carries the scan counts per market and day, as counts only", async () => {
+  const scanCounts = [
+    { day: "2026-10-20", realm: "(realms without public prices)", house: "Horde", scans: 3, scanners: 2 },
+    { day: "2026-10-20", realm: "Forever", house: "Alliance", scans: 5, scanners: 4 },
+  ];
+  store.writeMarket.mockResolvedValue({ added: 8, scans: 9, remaining: 0, dropped: 0, released: 0, trimmedDays: 0, scanCounts });
+  const body = await (await GET(req())).json();
+  expect(body).toMatchObject({ ok: true, market: { added: 8, scans: 9, scanCounts } });
+  for (const row of body.market.scanCounts) expect(Object.keys(row).sort()).toEqual(["day", "house", "realm", "scanners", "scans"]);
 });
 
 test("an explicit rebuild bypasses idle and a failed run never advances the heartbeat", async () => {

@@ -4,7 +4,6 @@ import { trailFor } from "@/lib/breadcrumbs";
 import { pageMetadata } from "@/lib/seo";
 import { ADDON_LIVE_VERIFIED, latestAddonRelease, RELEASE_SUMMARY } from "@/lib/addon-release";
 import { addonReleaseFor, fetchReleases, fileSize, newestDesktopRelease, RELEASES_PAGE, servedFile } from "@/lib/everloot-releases";
-import { showcaseOn } from "@/lib/character-showcase";
 import { guildsOn } from "@/lib/guild-switch";
 import { CURSEFORGE_ADDON_URL, REPO_URL } from "@/lib/source";
 import JsonLd from "@/components/JsonLd";
@@ -12,6 +11,7 @@ import TrackedDownload from "@/components/TrackedDownload";
 import DesktopDownload from "./DesktopDownload";
 import { softwareApplicationJsonLd } from "@/lib/jsonld";
 import { Badge, Card, Container, Disclosure, PageHeader, SectionHeading } from "@/components/ui";
+import { utcDay } from "@/lib/time";
 
 export const metadata: Metadata = {
   ...pageMetadata({ title: "WoW Forever Addon and Desktop App Downloads", description: "Download the Everloot addon for WoW: Forever and the optional Desktop App for Windows, macOS and Linux, with versions, file sizes and SHA-256 checksums.", path: "/addon" }),
@@ -89,7 +89,7 @@ export default async function AddonPage() {
           <Card as="section" aria-labelledby="addon" className="space-y-6">
             <SectionHeading
               id="addon"
-              note={addon ? `Version ${addon.version}${addonRelease ? `, released ${addonRelease.date}` : ""}. For the WoW: Forever client.` : undefined}
+              note={addon ? `Version ${addon.version}${addonRelease ? `, released ${utcDay(addonRelease.date)}` : ""}. For the WoW: Forever client.` : undefined}
             >
               The addon
             </SectionHeading>
@@ -161,7 +161,7 @@ export default async function AddonPage() {
           </Card>
 
           <Card as="section" aria-labelledby="desktop" className="space-y-6">
-            <SectionHeading id="desktop" note={desktop ? `Version ${desktop.version}, released ${desktop.date}. Optional.` : undefined}>
+            <SectionHeading id="desktop" note={desktop ? `Version ${desktop.version}, released ${utcDay(desktop.date)}. Optional.` : undefined}>
               Everloot Desktop App
             </SectionHeading>
             <p className="text-sm text-fg-2">
@@ -345,7 +345,6 @@ export default async function AddonPage() {
               {guildsOn()
                 ? " Those rows can appear on the site's player and guild pages, and any character or guild can be hidden without an account. "
                 : " The characters can appear on the site's player pages, and any character can be hidden without an account. The kills stay unpublished until the site turns its guild pages on. "}
-              {showcaseOn() && <>What your own character page looks like: see the <Link href="/showcase/character" className={link}>sample character</Link>, which is made-up data.{" "}</>}
               Read the{" "}
               <Link href="/privacy" className={link}>Privacy Policy</Link> and the{" "}
               <a className={link} href={`${REPO_URL}/blob/main/docs/DATA_POLICY.md`} rel={EXT}>data policy</a>.

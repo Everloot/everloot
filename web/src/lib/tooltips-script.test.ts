@@ -189,6 +189,17 @@ test("a touch tap on a link with no card follows it at once", async () => {
   expect(fire(a, "click", { button: 0 }).defaultPrevented).toBe(false);
 });
 
+test("a weapon's unread damage is said in words; other lines are drawn as served", async () => {
+  next = card({ lines: ["Two-Hand · Sword", "[?] - [?] Damage · Speed 3.30", "([?] damage per second)", "+[?] Stamina", "[?] damage: no range is shown yet."] });
+  await hover(link("https://everloot.app/database/items/951"));
+  const text = box()!.textContent!;
+  expect(text).toContain("Damage not confirmed yet · Speed 3.30");
+  expect(text).toContain("Damage per second not confirmed yet");
+  expect(text).toContain("Damage: no range is shown yet.");
+  expect(text).toContain("+[?] Stamina");
+  expect(text).not.toMatch(/\[\?\] (?:- |damage)/i);
+});
+
 test("the card's own styles live in its shadow root and respect reduced motion", async () => {
   await hover(link("https://everloot.app/database/items/1001"));
   const root = shadow()!;

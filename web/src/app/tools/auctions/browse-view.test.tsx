@@ -116,13 +116,17 @@ test("with the week's movers on and no sort named, the table is sorted by the ch
   expect(followed).toMatch(/<th[^>]*aria-sort="descending"[^>]*>(?:(?!<\/th>).)*Units/);
 });
 
-test("without the movers filter, the units default stays implicit, and a link back to it drops the sort", async () => {
+test("without the movers filter, the list opens on the most gold on sale, and only that choice drops the sort from its link", async () => {
   const plain = await hub({});
-  // Units is the current sort, most first: its header offers the other direction.
-  expect(headerQuery(plain, "Units").get("sort")).toBe("units");
-  // From another sort, Units most-first is the default and needs no parameter.
-  const byChange = await hub({ sort: "-change" });
-  expect(headerQuery(byChange, "Units").has("sort")).toBe(false);
+  // No column header is the current sort, so Units offers most first, by name.
+  expect(plain).not.toContain("aria-sort=\"descending\"");
+  expect(headerQuery(plain, "Units").get("sort")).toBe("-units");
+  const byUnits = await hub({ sort: "-units" });
+  expect(headerQuery(byUnits, "Units").get("sort")).toBe("units");
+  expect(byUnits).toMatch(/<a href="\/tools\/auctions"[^>]*>(?:(?!<\/a>).)*Most gold on sale/);
+  // On a phone the order stands beside the Filters button that folds the Sort menu away.
+  expect(plain).toMatch(/data-filter-order[^>]*>Sort: <span[^>]*>Most gold on sale</);
+  expect(byUnits).toMatch(/data-filter-order[^>]*>Sort: <span[^>]*>Most units</);
 });
 
 test("looking up an item ID keeps the house filter and shows the scan behind the price", async () => {

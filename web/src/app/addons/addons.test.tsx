@@ -60,7 +60,7 @@ test("/addons is a leaderboard ranked by GitHub stars, with logos and a change c
   expect(page).toContain('src="https://github.com/fitzforge.png?size=64"');
   expect(page).toContain('loading="lazy"');
   expect(page).toContain(">Change<");
-  expect(page).toMatch(/Change: stars since \d{4}-\d{2}-\d{2}/);
+  expect(page).toMatch(/Change: stars since [A-Z][a-z]{2} \d{1,2}, \d{4}/);
   expect(addonsMeta.alternates?.canonical).toBe("/addons");
 });
 
@@ -93,10 +93,18 @@ test("the community leaderboard compares reportable installs and links to the tr
   expect(page).toContain('href="/addons/ecosystem#add"');
   expect(await html(EcosystemPage)).toContain('id="project-polestar"');
 
-  popular([{ name: "Polestar", installs: 2 }]);
-  expect(await addons()).toContain("Waiting for at least three installs to report a project.");
   popular([], true);
   expect(await addons()).toContain("Install counts are unavailable right now.");
+});
+
+test("a board with nobody on it is left out, and so is an install column with no count in it", async () => {
+  popular([{ name: "Polestar", installs: 2 }]);
+  const page = await addons();
+  expect(page).not.toContain('id="leaderboard-installed"');
+  expect(page).toContain('id="leaderboard-active"');
+  expect(page).not.toContain('href="/addons?sort=-installs"');
+  popular([{ name: "Polestar", installs: 8 }]);
+  expect(await addons()).toContain('href="/addons?sort=-installs"');
 });
 
 test("the narrow leaderboard shows the metric that determines each project's rank", async () => {
@@ -137,7 +145,7 @@ test("/addons and the tracker's Rising board print the same change for the same 
   const tracker = await html(EcosystemPage);
   for (const p of gains) {
     const label = starGainLabel(p.starGain7d!);
-    expect(label).toMatch(/^\+\d+ since \d{4}-\d{2}-\d{2}$/);
+    expect(label).toMatch(/^\+\d+ since [A-Z][a-z]{2} \d{1,2}, \d{4}$/);
     expect(leaderboard).toContain(label);
     expect(tracker).toContain(label);
   }
@@ -191,7 +199,7 @@ test("the Polestar page shows the live release and help-wanted issues when GitHu
   });
   const page = await html(PolestarPage);
   expect(page).toContain("v0.2.3");
-  expect(page).toContain("2026-10-14");
+  expect(page).toContain("Oct 14, 2026");
   expect(page).toContain("Navigation: help us map caves");
   expect(page).toContain("12 open bug reports");
   expect(page).toContain("label%3Abug");

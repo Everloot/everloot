@@ -99,6 +99,15 @@ export function createIntakeQuota(opts: {
       return consume("request", `mcp:${clientIp(req)}`);
     },
     /**
+     * A signed-in assistant connection: its own bucket per grant, the MCP's per-key size, instead of its address.
+     * ChatGPT and Claude call from shared provider addresses, so an address bucket would let one busy user block
+     * every other connection behind the same address.
+     */
+    async mcpGrant(grantId: string) {
+      if (env.EVERLOOT_MCP_QUOTA_SCOPE === "mcp") return consume("mcp", `grant:${grantId}`);
+      return consume("request", `mcp:grant:${grantId}`);
+    },
+    /**
      * Market prices: its own per-IP bucket, so a price poller cannot use up an upload allowance. With
      * EVERLOOT_MARKET_QUOTA_SCOPE=market (set only after 20261104120000_market_quota_scope.sql is applied) it
      * also gets its own hourly global bucket, so the desktop app's polls cannot starve the public MCP; before

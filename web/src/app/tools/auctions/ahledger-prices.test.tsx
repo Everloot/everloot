@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { lostOnPhone } from "@/test/phone-facts";
 import AhledgerPrices from "./AhledgerPrices";
 import { salesText } from "@/lib/ahledger";
 
@@ -41,6 +42,7 @@ test("each market's row links to AH Ledger's item page; a market without a price
   expect(fetchImpl.mock.calls.map(([u]) => u)).toEqual(["/api/ahledger/forever.pvp.alliance.us?items=2589", "/api/ahledger/forever.pvp.horde.us?items=2589"]);
   expect(container.querySelector("[data-ahledger]")?.getAttribute("data-ahledger")).toBe("rows");
   const text = container.textContent ?? "";
+  expect(lostOnPhone(container.querySelector("table")!)).toEqual([]);
   expect(text).toContain("PvP Alliance");
   expect(text).toContain("no price");
   expect(text).toContain("9,085");

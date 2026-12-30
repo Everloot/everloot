@@ -13,7 +13,7 @@ test.each([
   ["instance", "36", "Deadmines", "/database/instances/36-deadmines"],
   ["mount", "5", "Gray Wolf", "/tools/collections"],
   ["legacy_perk", "9", "Shared Knowledge", "/tools/legacy"],
-  ["race", "2", "Orc", "/classes/choose"],
+  ["race", "2", "Orc", "/classes"],
   ["lore_page", "Thrall", "Thrall", null],
   ["npc", "1", "Innkeeper", null],
 ])("catalogPath(%s)", (kind, extId, name, want) => expect(catalogPath(kind, extId, name)).toBe(want));

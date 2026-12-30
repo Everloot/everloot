@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import {
-  deleteConversation, keyReady, loadConversations, loadProviders, maskKey, pickModel, recordCheck, removeProvider, saveConversation, saveProvider,
+  deleteConversation, keyReady, loadConversations, loadProviders, pickModel, recordCheck, removeProvider, saveConversation, saveProvider,
   setDefault, setModel, titleFor,
   type ChatMessage,
 } from "./store";
@@ -69,11 +69,9 @@ test("conversations: newest first, titled by their first question, deletable; th
   expect(titleFor([])).toBe("New chat");
 });
 
-test("a key counts as ready once any provider is saved, and the list shows only its last four characters", () => {
+test("a key counts as ready once any provider is saved", () => {
   expect(keyReady([])).toBe(false);
   expect(keyReady([{ kind: "ollama", model: "qwen3:8b", key: "" }])).toBe(true);
-  expect(maskKey(OR)).toBe("ending ••••mple");
-  expect(maskKey("")).toBe("no key needed");
 });
 
 test("the account page's cards: a new provider keeps the default, the model changes in place, the default is chosen apart", () => {

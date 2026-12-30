@@ -244,7 +244,9 @@ listing prices and quantities as partial observations. Browse-summary minimums a
 complete market snapshot or listing distribution. The fallback records no seller or buyer information.
 
 The addon's gold-per-hour sessions (`/everloot gph`) are personal: they stay in your SavedVariables
-file, outside the records an upload reads, and are never sent to the site.
+file, outside the records an upload reads, and are never sent to the site. New sessions carry the same opaque
+character key used by the local roster. Desktop Chat can review the selected character's finished session on the
+computer. Older sessions without that key are still available in the in-game history.
 
 World PvP history starts on and respects an existing setting. `EverlootDB.worldPvP` keeps up to 200 directly
 credited open-world killing blows per character, keyed by the recording character's GUID. Opponent names stay
@@ -254,8 +256,9 @@ private history when the service is available. Turning off World PvP history del
 Desktop Reports reads a combat log only after the player selects a file and provides their character GUID.
 It shows recorded players' display names and ability totals in boss encounters and explicitly marked arenas,
 and direct damage exchanges with recorded opponents. The group report stays in memory outside upload, account
-sync, Chat and diagnostics. The private history sender projects only the selected linked character's numeric
-boss and arena summaries. Raw lines, GUIDs, positions, player names from the log and the file path stay local.
+sync, Chat and diagnostics. Its local display can hide participant names. The private history sender projects
+only the selected linked character's numeric boss and arena summaries. Raw lines, GUIDs, positions, player
+names from the log and the file path stay local.
 
 When website combat history is available, it starts on for live linked characters. The owner can pause further
 sync or delete the saved history on the private character page. Resuming starts after a new cutoff. A delete
@@ -279,7 +282,37 @@ plugin given a separate `read:characters` key can read it. Public profiles, card
 read it. The owner's site switch revokes the grant and deletes both synced locations. Unlinking or deleting the
 owning account also deletes the synced data. A local capture setting and a website sync grant are independent.
 New private stock and equipment uploads use the game's server clock. A capture made with only the computer clock
-remains available locally. Owners can withdraw these grants while a link is frozen.
+remains available locally. Owners can withdraw these grants while a link is frozen. The authorized character tool
+can return counts and capture times for one requested item instead of sending the full bag and bank lists to the
+client. Desktop's local stock answers use the existing capture switch and keep their results out of provider requests.
+For a named stock question Desktop sends only the item name to the configured Everloot search. A local stdio
+connector can read one item ID for one character pinned to a selected save and installation with explicit
+`--allow-inventory` consent. It returns dated bag and bank counts to that assistant client, which can pass those
+counts to its provider. The process has no hosted account grant and reads neither mail nor other character fields
+into the tool result.
+
+When hosted assistant connections are enabled, a player can sign in to Everloot and approve ChatGPT or Claude
+to ask for one item's saved bag and bank counts for one linked character. This approval requires the character's
+separate private inventory sync grant. A successful call returns the item ID, count and capture date for each
+observed location. The connector receives the result and may relay it to the provider's model. The approval
+holds the account, character, registered client and expiry. Everloot stores hashes of the client secret,
+authorization code, access and refresh tokens. Access tokens last up to one hour and refresh tokens rotate within
+the 30-day approval. Disconnecting in Settings, turning off private inventory sync, unlinking the character or
+deleting the account removes the grant. The public MCP and upload permissions are separate.
+
+Desktop Chat can summarize the selected character's local gold balance, paid auction receipts, farming activity and craft margins.
+It estimates reagent cost from the saved community prices and uses actual paid receipts as the sale evidence.
+The addon records a dated fire-resistance value from the character sheet when readable. Desktop uses it for local raid prep.
+These Chat questions and answers stay off model requests. The new fire-resistance field stays in the local roster.
+Zone and hearthstone answers use the roster's saved place names. Owned auction snapshots stay under the local
+`ownedListings` table, outside the upload records. The addon only records the player's active lots when Gold and
+Auction scans are on and the client delivers a complete owned list. The saved house describes the visit. Desktop
+does not use the list to infer sales or canceled and expired lots. Combat Reports can show the selected player's
+longest dated interval between successful casts. The interval stays in the local report.
+
+The session-only `/everloot live-gold on` command writes an opaque roster key, time and copper balance to the
+local WoW General log. Desktop reads a fresh matching entry on demand for its gold question. Without a usable
+entry Desktop reads the SavedVariables balance. The General log stays on the computer and WoW manages its retention.
 
 The addon's window keeps two more tables that are local in the same way. `EverlootDB.ledger` holds your money events,
 your auction sales and each character's closing gold per day, and
@@ -301,7 +334,8 @@ The optional Auction House Activity tool lets a player open their SavedVariables
 document. It reads the sale and reset facts in browser memory, without sending the file, identifiers or sales to a
 server or storing them in browser storage. When the file contains the original sale notice timestamp and the
 client-reported weekly reset bounds, the report uses those for peak hours and the weekly cycle. The separate item
-timing panel reads public AH Ledger scan statistics using only the item ID and selected market.
+timing panel sends an item name the player types to the site's own item search to find its ID, then reads public AH
+Ledger scan statistics using only the item ID and selected market.
 
 Completion tracking (addon 0.3.3) is on in a new install as of the 2026-11-19 owner decision; an older install keeps its choice. `/everloot completion off` stops it and deletes its local rows. It follows the same split.
 Four catalog kinds (`achievement_catalog`, `reputation_catalog`, `title_catalog`,
@@ -380,7 +414,7 @@ launcher downloads from its public CDN, the same files every player receives, an
 builds field by field. The [source ledger](sources/LEDGER.md) lists the tables we read. Those
 snapshots and comparisons stay on the maintainer's machine. Encrypted blocks are skipped, never
 decrypted: no decryption keys are loaded. Nothing else read from the game files is in the dataset, the
-API or the MCP server; the client layer, the race table and the catalog index below are the game-file layers they carry, and answers carry the game-file facts described under *Game-file facts in answers*. On the site, only the talent catalog, the map layer, the raid buff table, the client layer, the race table, the build changes,
+API or the MCP server; the client layer, the race table and the catalog index below are the game-file layers they carry, and answers carry the game-file facts described under *Game-file facts in answers*, plus the one-item facts `item_page` carries under the item tooltip facts below. On the site, only the talent catalog, the map layer, the raid buff table, the client layer, the race table, the build changes,
 the icons, tooltip text and frame art covered further down, and the item names, quest titles and item set and spell names covered further down may appear.
 
 Publishing the table data comes later, as a separate step. Once it ships, every entry from game
@@ -457,7 +491,8 @@ interface files, is a different thing and is covered by the second extension. Th
   (`ChrClasses`, `ChrRaces`, announced races only), the skill, spell and reputation it requires
   (`SkillLine`, `SpellName`, `Faction`), and its Use, Equip and Chance on hit lines (`ItemEffect`, with the
   spell's description resolved like the talents'). Stat amounts, armour and weapon damage stay `[?]`, and
-  the tooltip says why in plain words.
+  the tooltip says why in plain words. On screen a weapon's unread damage reads "Damage not confirmed yet"
+  (`web/src/lib/tip-line.ts`); the card API and the exports keep `[?]`.
   *Added 2026-11-26, in the pull request that adds them (the maintainer review):* under the same rules, the
   "This Item Begins a Quest" line (`ItemSparse.StartQuestID`; the quest's id is recorded, its title is not
   shown in the tooltip), and the spell id behind each Use, Equip and Chance on hit line (`ItemEffect.SpellID`),
@@ -469,6 +504,14 @@ interface files, is a different thing and is covered by the second extension. Th
   line "Stacks to N" above the sell price; and on a recipe item, the tooltip of the item its recipe creates
   (from the committed recipe files), only where that item's own page shows its tooltip, so a held-back item
   adds nothing. Sockets are not read: build 1.60.1.71139 has no socket values (`SocketType` is 0 on every row).
+  *Added 2026-12-28, decided by Carlos ("Amend policy, then ship"):* the MCP tool `item_page` may carry, for the
+  one item it is asked about, its quality, item level, required level, binding, sell price (in copper) and stack
+  size. Only for an item whose page shows its tooltip under the rule above (3 installs reported it, or the item
+  name rule names it). For any other id the answer says the facts are withheld and gives only the quality the
+  client layer already carries. Each fact is labelled *found in game files, unconfirmed* with the build. No name,
+  icon, tooltip text, stat kind, flavour text or Use, Equip or Chance on hit line, and nothing in bulk: one item per
+  call. The reader (`web/src/lib/item-file-facts.ts`) asks the item name rule only whether the tooltip shows; no
+  name reaches the answer. The data downloads and the rest of the API still carry none of these facts.
 - **Map pictures**: the game's own continent and zone map art from the map art tables, laid under
   our zone outlines. A zone's picture is drawn fully explored: its explored-area overlays
   (`WorldMapOverlay`) are drawn over the base art, as the game shows them once a player has been there
@@ -569,7 +612,8 @@ The rules:
   (proposed 2026-11-27, in the pull request above; 1,577 of the 1,610 items without an icon of their own in 71139).
   An item the hotfix cache gives a row for (above) is no longer an icon-only item.
 - Pages only. The data downloads, the API and the MCP server carry no item names and no tooltip facts for these
-  items, as before; a test checks that their code does not read the names. The embeddable cards keep the
+  items, as before, apart from `item_page`'s facts under the 2026-12-28 amendment above; a test checks that their
+  code does not read the names. The embeddable cards keep the
   three-install rule.
 - The names come from a ledger a maintainer builds with `npm run kb -- item-names`. It records every name
   each source gives for each item id, mismatches and single-source names included, and it only grows: a
@@ -1398,6 +1442,11 @@ These pages are separate from the addon sightings and the linked-character gear 
   character's row, in Blizzard's words, under every rule in this section. Armory pages draw them as the gear's hover
   card, labelled "From Blizzard's API"; database pages never read them, and no download, export or API answer
   carries them. A read that brings no tooltip lines keeps the game files' card.
+- **Item levels from the game files.** Where Blizzard's equipment answer has no level for a worn item, a refresh may
+  store the game files' level for that item id, marked as theirs (`level_source`). A level Blizzard sends always
+  replaces it, and an item the files do not know stays without one. Pages label such a level as the game files', never
+  as Blizzard's; a card labelled as Blizzard's and API answers leave it out. The ranked item level and Gear Score are Everloot's own calculations;
+  wherever they may count such a level, the page or the answer says so.
 - **Search.** Amended 23 November 2026 (#1271): the site search and its type-ahead list armory characters and
   guilds by name, with what their own pages already show (level, class, faction, region, ruleset, roster size), and
   link to those credited pages. No new field is read or published; hidden characters and guilds are left out. The
@@ -1432,7 +1481,10 @@ not stored. The job stays off until the maintainer sets the repository variable 
 - **Thirty days.** A house's items and commodities are two documents, each stored with its own publish time. Each
   item keeps one row per house, document and UTC day, its newest listing that day. Rows and houses older than 30
   days are deleted every pass, and by a purge job that runs on schedule whether the refresh is on or not, with
-  the Supabase secrets alone. The page never reads a row older than 30 days, and no shared cache keeps it.
+  the Supabase secrets alone. The page never reads a row older than 30 days, and no shared cache keeps the rendered page.
+  Apart from that page, the Worker keeps one private copy per house of its last complete read in Cloudflare's cache,
+  under an address no visitor can ask for. Only the ad-free Blizzard pages read it: they show it, with the time it was
+  read, when the newest read fails. It is gone when its oldest document turns 30 days.
   Backups skip these tables, since a backup outlives 30 days.
 - **Cross-house comparisons.** The ad-free Blackwater page compares recent official asking-price snapshots on
   the same ruleset. One-unit estimates use the printed sale-cut and deposit assumptions. They remain on the page.
@@ -1442,6 +1494,13 @@ not stored. The job stays off until the maintainer sets the repository variable 
 /chat answers questions about the game from Everloot's data. Everloot search needs no model and sends
 the question nowhere but this site. A player may add a model with their own key; that key stays in their
 browser tab and the page talks to their provider directly.
+
+- **Glint checks Everloot first.** For an AI answer, the text the player typed goes to Everloot's `answer_sources`
+  lookup before the first model request. That lookup combines qualifying player reports, approved Forever game
+  files, reviewed guides and official updates. Warcraft Wiki archive entries carry their historical label. When a
+  fact needs more evidence, Glint can use Everloot's public item and quest relationships, entity records, maps,
+  profession thresholds and other published tools. These readers share the same game version and source rules
+  as the site and MCP. Character attachments, notes and earlier turns stay out of the initial lookup.
 
 - **Everloot (free).** When the site offers it, a visitor with no key of their own gets a built-in model on
   providers' free tiers: Groq first, then Cloudflare Workers AI when Groq is busy or at its limit, before
@@ -1455,10 +1514,11 @@ browser tab and the page talks to their provider directly.
   does not train models on what it is sent and keeps it at most 30 days, for reliability and abuse checks;
   Cloudflare's say it does not use Workers AI content to train models and does not keep it once the
   request is answered.
-- **Limits.** A visitor gets 6 model calls a minute and 45 a day, whichever provider answers; one answer
-  is usually 2 or 3 calls. The site makes at most 900 calls a day to Groq and 55 to Cloudflare, each under
-  its free tier. Past a limit, or when the free tiers are used up, the answer is Everloot search, with a
-  line saying so.
+- **Limits.** A visitor gets 6 model calls a minute and 18 a day, whichever model answers; one answer is
+  usually 2 or 3 calls. The site makes at most 90 calls and 180,000 tokens a day to each of Groq's two
+  models, and, where Cloudflare is on, uses at most 9,000 of its Neurons a day for all its models together,
+  counted by UTC date, each under its free tier. Past a limit, or when the free tiers are used up, the
+  answer is Everloot search, with a line saying so.
 - **Free means free.** The model runs on the provider's free tier only; Everloot pays for no model.
 
 ## The question ledger

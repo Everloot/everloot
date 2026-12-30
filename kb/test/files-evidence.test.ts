@@ -64,6 +64,8 @@ test("buildFilesIndex: one fact per thing, ids and facts only, the build stamped
     { kind: "talent", name: "Synthetic Blast", claim: "Synthetic Blast: a Priest talent in the Holy tree, up to 2 ranks, in the game files.", url: "https://everloot.app/tools/talents/priest" },
   ]);
   expect(buildFilesIndex({})).toEqual({ build: "", extractedAt: null, facts: [], zones: {}, instances: [] });
+  // Every boss name once, the repeat per difficulty folded: the question eval resolves boss names against it.
+  expect(index.bosses).toEqual(["Synthetic Warden", "Synthetic Stockade"]);
 });
 
 test("filesEvidence: whole-word mentions, longest names first, one per thing, labelled and credited; nothing for an empty index", () => {
@@ -156,6 +158,13 @@ test.each([
   ["what level is Synthetic Stockade", "level"],
   ["level range for Synthetic Stockade", "level"],
   ["de qué nivel es Synthetic Stockade", "level"],
+  ["¿Qué nivel tiene Tallowfang en los archivos del juego?", "level"],
+  ["¿Qué nivel tiene Tallowfang según la Warcraft Wiki de 2023?", undefined],
+  ["¿Cuál es el nivel de Tallowfang según la Wiki?", undefined],
+  ["¿Cuál es el nivel de Tallowfang en Classic?", undefined],
+  ["¿Qué nivel tenía Tallowfang?", undefined],
+  ["¿Qué nivel tienes, Tallowfang?", undefined],
+  ["¿Qué nivel tiene Synthetic Lorekeeper 2023 ahora?", "level"],
   ["how much is Synthetic Horse", "price"],
   ["how much are Synthetic Horses", "price"],
   ["which class is best for solo play", undefined],
@@ -168,7 +177,7 @@ test.each([
   ["what level do I need to ride Synthetic Horse", "riding skill"],
 ])("question predicate excludes subject and unrelated language: %s", async (question, expected) => {
   const { requestedPredicate } = await import("../src/files-evidence.js");
-  expect(requestedPredicate(question, ["Hidden: BETA Survey - Level 30"])).toBe(expected);
+  expect(requestedPredicate(question, ["Hidden: BETA Survey - Level 30", "Synthetic Lorekeeper 2023"])).toBe(expected);
 });
 
 test("filesEvidence preserves literal punctuation, whole-word boundaries and Unicode case folding", () => {

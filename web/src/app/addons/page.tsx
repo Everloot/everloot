@@ -10,6 +10,7 @@ import {
 } from "@/lib/addon-board";
 import { Badge, Card, Container, DataTable, EmptyState, Explainer, FilterBar, LinkTabs, PageHeader, SectionHeading, type Column } from "@/components/ui";
 import ComparisonBar from "@/components/ui/ComparisonBar";
+import { utcDay, utcStamp } from "@/lib/time";
 
 export const metadata: Metadata = {
   ...pageMetadata({ title: "WoW Forever Addons", description: "Find WoW: Forever addons and open-source tools. Compare reported installs, rising projects, recent activity and releases, with links to each project.", path: "/addons" }),
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
 const EXT = "noopener noreferrer nofollow";
 const link = "text-fg underline decoration-edge underline-offset-4 hover:decoration-fg";
 const dash = <span className="text-muted">—</span>;
-const day = (iso: string) => iso.slice(0, 10);
+const day = (iso: string) => utcDay(iso) ?? iso;
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -63,14 +64,14 @@ function Logo({ name, logo, size }: { name: string; logo: string | null; size: 2
 
 function CommunityLeaderboard({ view, now }: { view: EcosystemView; now: Date }) {
   const boards = buildBoards(view, now);
+  // A board with nobody on it is left out, unless its counts could not be read: that is said.
   const highlights = [
-    { id: "active", label: "Default-branch commits in 4 weeks", value: (p: ProjectView) => p.metrics?.commits4w ?? null,
-      empty: "No projects have recent commits on record." },
-    { id: "rising", label: "Recent GitHub star gains", value: (p: ProjectView) => p.starGain7d?.change ?? null,
-      empty: "No projects show a recent gain yet." },
+    { id: "active", label: "Default-branch commits in 4 weeks", value: (p: ProjectView) => p.metrics?.commits4w ?? null },
+    { id: "rising", label: "Recent GitHub star gains", value: (p: ProjectView) => p.starGain7d?.change ?? null },
     { id: "installed", label: "Reported by Everloot installs", value: (p: ProjectView) => p.installs,
-      empty: view.installsAvailable ? "Waiting for at least three installs to report a project." : "Install counts are unavailable right now." },
-  ];
+      unread: view.installsAvailable ? undefined : "Install counts are unavailable right now." },
+  ].map((h) => ({ ...h, board: boards.find((b) => b.id === h.id)! })).filter((h) => h.board.rows.length > 0 || h.unread);
+  if (!highlights.length) return null;
 
   return (
     <section aria-labelledby="community-leaderboard" className="mb-8">
@@ -78,12 +79,11 @@ function CommunityLeaderboard({ view, now }: { view: EcosystemView; now: Date })
         id="community-leaderboard"
         action={<div className="flex flex-wrap gap-x-4 gap-y-1">
           <Link href="#project-directory" className={link}>Browse projects</Link>
-          <Link href="/addons/ecosystem#boards" className={link}>All five boards</Link>
+          <Link href="/addons/ecosystem#boards" className={link}>More boards</Link>
         </div>}
       >Community leaderboard</SectionHeading>
       <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] sm:grid-rows-[auto_1fr]">
-        {highlights.map(({ id, label, value, empty }) => {
-          const board = boards.find((b) => b.id === id)!;
+        {highlights.map(({ id, label, value, unread, board }) => {
           const leaders = board.rows.slice(0, 3);
           const highest = leaders[0] ? value(leaders[0].project) ?? 0 : 0;
           const comparable = leaders.length > 1 && (id !== "rising" ||
@@ -104,13 +104,13 @@ function CommunityLeaderboard({ view, now }: { view: EcosystemView; now: Date })
                         <span className="[overflow-wrap:anywhere]">{project.name}</span>
                       </Link>
                       <div className="col-start-2 space-y-1.5">
-                        <p className="font-mono text-xs tabular-nums text-fg-2">{display}</p>
+                        <p className="text-xs tabular-nums text-fg-2">{display}</p>
                         {comparable && <ComparisonBar value={value(project)} highest={highest} />}
                       </div>
                     </li>
                   ))}
                 </ol>
-              ) : <p className="mt-4 text-cell text-fg-2">{empty}</p>}
+              ) : <p className="mt-4 text-cell text-fg-2">{unread}</p>}
             </Card>
           );
         })}
@@ -186,7 +186,7 @@ function AddonCard({ row, showChange, showInstalls }: { row: BoardRow; showChang
         {facts.map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dt className="text-cell-2 text-muted">{label}</dt>
-            <dd className="font-mono text-cell tabular-nums text-fg [overflow-wrap:anywhere]">{value}</dd>
+            <dd className="text-cell tabular-nums text-fg [overflow-wrap:anywhere]">{value}</dd>
           </div>
         ))}
       </dl>
@@ -208,7 +208,8 @@ export default async function AddonsPage(props: { searchParams?: Promise<Search>
   const since = changeSince(all);
   const stale = staleNote(view.refreshedAt, now);
   const showChange = since !== null;
-  const showInstalls = view.installsAvailable;
+  // No project has a reportable count yet: the column would be dashes.
+  const showInstalls = view.installsAvailable && all.some((r) => r.installs !== null);
   // A sort on a column this page is not showing falls back to the default ranking.
   const sort = (q.sort === "change" && !showChange) || (q.sort === "installs" && !showInstalls) ? { ...q, sort: "stars" as const, desc: true } : q;
   const rows = sortBoard(all.filter((r) => !sort.kind || r.project.kind === sort.kind), sort.sort, sort.desc);
@@ -224,7 +225,7 @@ export default async function AddonsPage(props: { searchParams?: Promise<Search>
           trail={trailFor("/addons")!}
           title="Addons"
           lede="Find addons and open-source tools built for WoW: Forever. See what players run and what maintainers are working on."
-          meta={<span className="font-mono text-xs">{plural(all.length, "project", "projects")}{view.refreshedAt && ` · updated ${day(view.refreshedAt)} ${view.refreshedAt.slice(11, 16)} UTC`}{stale && ` · ${stale}`}</span>}
+          meta={<span className="tabular-nums text-xs">{plural(all.length, "project", "projects")}{view.refreshedAt && ` · updated ${utcStamp(view.refreshedAt)}`}{stale && ` · ${stale}`}</span>}
         />
 
         {q.view === "leaderboard" && !q.kind && q.sort === "stars" && q.desc && <CommunityLeaderboard view={view} now={now} />}

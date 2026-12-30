@@ -29,7 +29,7 @@ export function catalogPath(kind: string, extId: string, name: string, sourceKin
     case "instance": return `/database/instances/${segment(extId, name)}`;
     case "mount": return "/tools/collections";
     case "legacy_perk": return "/tools/legacy";
-    case "race": return "/classes/choose";
+    case "race": return "/classes";
     default: return null;
   }
 }

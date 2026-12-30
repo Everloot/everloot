@@ -136,7 +136,7 @@ export function combatLogReader(playerGuid: string) {
     }
 
     if (event !== "ENCOUNTER_END" && event !== "ARENA_MATCH_END") {
-      if (fight) fight.actors.push(event, fields);
+      if (fight) fight.actors.push(event, fields, event === "SPELL_CAST_SUCCESS" ? eventTime(timestamp) : undefined);
       else if (!markedCombat && pvpActors.pushObservedPlayerDamage(event, fields)) {
         const time = eventTime(timestamp);
         observed ??= { startLine: lineNumber, endLine: lineNumber, startedAt: time, endedAt: time };
@@ -157,11 +157,13 @@ export function combatLogReader(playerGuid: string) {
 
     const recorded = previous.actors.summary();
     if (!recorded) return;
-    const { participants, detailLimited, selected, petDamage } = recorded;
+    const { participants, detailLimited, selected, petDamage, ownCastGapMs } = recorded;
+    const timing = fightDetails(headerLine, previous.startLine, lineNumber, previous.startedAt, eventTime(timestamp));
     const summary = {
       mapId: previous.mapId, participants, detailLimited,
       ...(petDamage === undefined ? {} : { petDamage }),
-      ...fightDetails(headerLine, previous.startLine, lineNumber, previous.startedAt, eventTime(timestamp)),
+      ...(ownCastGapMs !== undefined && timing.elapsedMs !== null && ownCastGapMs <= timing.elapsedMs ? { ownCastGapMs } : {}),
+      ...timing,
     };
     if (previous.kind === "arena") {
       const end = arenaEndFields.exec(fields);

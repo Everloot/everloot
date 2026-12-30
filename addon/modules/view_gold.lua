@@ -563,7 +563,7 @@ local function drawSales(g, keys)
 end
 
 local function gphSession()
-  local s = type(EverlootDB.gph) == "table" and EverlootDB.gph.current
+  local s = E.Gph and E.Gph.Current()
   return type(s) == "table" and s or nil
 end
 

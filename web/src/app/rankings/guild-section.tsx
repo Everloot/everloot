@@ -1,7 +1,6 @@
 import Link from "@/components/Link";
 import type { ReactNode } from "react";
 import { Card, DataTable, Field, Pager, SectionHeading, type Column } from "@/components/ui";
-import { FAMILIES } from "@/data/families";
 import { regionLabel } from "@/lib/armory";
 import { GUILD_HOME, guildSearchHref } from "@/lib/armory-guilds";
 import { foundGuildPath, GUILD_FIND_PAGE, type FoundGuild, type GuildFind } from "@/lib/guild-merge";
@@ -94,27 +93,19 @@ export default function GuildSection({ search, realms, boards, laddersOpen }: { 
             </select>
           </div>
         )}
-        <button type="submit" className="min-h-11 shrink-0 rounded-control border border-edge px-3 text-control text-fg hover:bg-panel">Find guild</button>
+        <button type="submit" className="btn btn-sm min-h-11 shrink-0">Search</button>
       </form>
       <Results search={search} />
       {!laddersOpen && <p className="text-cell text-fg-2">{LADDER_LINE}</p>}
       {boards}
-      <div className="grid gap-4 md:grid-cols-2 lg:gap-6">
-        <Card as="section" aria-labelledby="publish">
-          <h3 id="publish" className="text-h2-sm text-fg">Publish your guild</h3>
-          <p className="mt-2 text-cell text-fg-2">
-            Officers can publish the roster, lockouts, attendance and loot from their own uploads. Two officer uploads
-            have to agree before anything shows.
-          </p>
-          <p className="mt-3"><Link href="/tools/guild-board" className={link}>Open the guild board</Link></p>
-        </Card>
-        <Card as="section" aria-labelledby="families">
-          <h3 id="families" className="text-h2-sm text-fg">Guild families</h3>
-          <ul className="mt-2 space-y-1 text-cell">
-            {FAMILIES.map((f) => <li key={f.slug}><Link href={`/guilds/${f.slug}`} className={link}>{f.name}</Link></li>)}
-          </ul>
-        </Card>
-      </div>
+      <Card as="section" aria-labelledby="publish">
+        <h3 id="publish" className="text-h2-sm text-fg">Publish your guild</h3>
+        <p className="mt-2 text-cell text-fg-2">
+          Officers can publish the roster, lockouts, attendance and loot from their own uploads. Two officer uploads
+          have to agree before anything shows.
+        </p>
+        <p className="mt-3"><Link href="/tools/guild-board" className={link}>Open the guild board</Link></p>
+      </Card>
       <p className="text-sm text-muted">
         <Link href="/methodology#guilds" className={link}>How guilds are counted</Link> · <Link href="/guilds/hide" className={link}>Hide a guild</Link>
       </p>

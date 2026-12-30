@@ -116,7 +116,7 @@ describe("the lines", () => {
     vi.useFakeTimers();
     vi.setSystemTime(at - H);
     try {
-      expect(lineText(heroLines(null)[0])).toBe("Forever launches November 4, 2026, 3:00 p.m. PST. My satchel's ready!");
+      expect(lineText(heroLines(null)[0])).toBe("Forever launches Nov 4, 2026, 3:00 p.m. PST. My satchel's ready!");
     } finally {
       vi.useRealTimers();
     }
@@ -171,7 +171,7 @@ describe("Glint on the home hero", () => {
 
   test("the server render names the date inside a link to /wow-forever, in a <time>", () => {
     const html = renderToStaticMarkup(<GlintHero />);
-    expect(html).toMatch(/Forever launches <a href="\/wow-forever"[^>]*><time dateTime="2026-11-04T23:00:00Z">November 4, 2026, 3:00 p\.m\. PST<\/time><\/a>/);
+    expect(html).toMatch(/Forever launches <a href="\/wow-forever"[^>]*><time dateTime="2026-11-04T23:00:00Z">Nov 4, 2026, 3:00 p\.m\. PST<\/time><\/a>/);
   });
 
   test("every line sits in one grid cell, so the bubble never changes height", async () => {

@@ -24,7 +24,7 @@ test("ships bounded, region-scoped standings with shared ranks and separate Bliz
   expect(response.headers.get("x-robots-tag")).toBe("noindex");
   expect(mocks.board).toHaveBeenCalledWith("item_level", "eu", null, 50);
   const body = await response.json();
-  expect(body).toMatchObject({ metric: "item-level", region: "eu", armory: { credit: "Data from Blizzard Entertainment" } });
+  expect(body).toMatchObject({ metric: "item-level", region: "eu", armory: { credit: "Data from Blizzard Entertainment", note: expect.stringContaining("worked out by Everloot from the worn items, not sent by Blizzard") } });
   expect(body.armory.rows.map((row: { rank: number }) => row.rank)).toEqual([1, 1, 3]);
   expect(body.armory.rows[0]).toEqual({ rank: 1, name: "Luma Oak", href: "/armory/eu/luma-oak", value: 70,
     meta: "Level 60 Mage · EU PvP", fetchedAt: "2026-12-08T12:00:00Z" });

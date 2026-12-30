@@ -5,7 +5,7 @@ import JsonLd from "@/components/JsonLd";
 import { CENSUS_CLASSES } from "@kb/census";
 import {
   ARMORY_HIDE_PATH, ARMORY_RACES, ARMORY_SUBMIT_PATH, ARMORY_REGIONS, ARMORY_RULESETS, armoryBoardHref, armoryBoardPath, armoryCharacterPath, armoryGuildPath, armoryNameQuery, armoryOn,
-  classTokenOfName, GEAR_SCORE_HINT, metricValue, raceLabel, regionLabel,
+  classTokenOfName, FILE_LEVELS_NOTE, GEAR_SCORE_HINT, metricValue, raceLabel, regionLabel,
 } from "@/lib/armory";
 import { armoryStore, type ArmoryBoardRow, type ArmoryDirectoryRow, type ArmoryHit } from "@/lib/armory-store";
 import { isDisbandedGuild } from "@/lib/armory-guilds";
@@ -217,7 +217,7 @@ function Recent({ rows, icons }: { rows: ArmoryDirectoryRow[]; icons: ClassIcons
 function BestOfClass({ rows, icons }: { rows: ArmoryBoardRow[]; icons: ClassIcons }) {
   return (
     <section aria-labelledby="players-best" className="space-y-3">
-      <SectionHeading id="players-best" note={<>The highest item level read for each class. <Link href={armoryBoardPath("item-level")} className={link}>All item level rankings</Link></>}>
+      <SectionHeading id="players-best" note={<>The highest item level read for each class. {FILE_LEVELS_NOTE} <Link href={armoryBoardPath("item-level")} className={link}>All item level rankings</Link></>}>
         Best item level by class
       </SectionHeading>
       <DataTable
@@ -337,8 +337,9 @@ export default async function PlayersPage(props: { searchParams: Promise<PlayerS
               <FilterBar
                 label="Player filters"
                 controls={filterControls(d)}
-                active={active}
-                clearHref={playerDirectoryHref({ ...blank, q }, 1)}
+                // The order and the page size are not filters: "Clear 2 filters" neither counts nor drops them.
+                active={active - Number(d.sort !== "gear_score")}
+                clearHref={playerDirectoryHref({ ...blank, q, sort: d.sort, per: d.per }, 1)}
                 nofollow
                 aside={<ResultStrip total={directory.total} noun={directory.total === 1 ? "Blizzard profile" : "Blizzard profiles"} page={d.page} perPage={d.limit} nofollow
                   href={(page) => playerDirectoryHref(d, page)} sizeHref={(per) => playerDirectoryHref({ ...d, per }, 1)} />}

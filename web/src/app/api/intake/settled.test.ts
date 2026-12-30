@@ -89,3 +89,25 @@ test("a file without a build is read against the site's build", async () => {
   expect(await (await post(upload([sighting("install-1234")], undefined))).json()).toMatchObject({ ok: true, settled: 1 });
   expect(store.read).toHaveBeenCalledWith(BUILD);
 });
+
+test("a loot row stamped with a region or another build is stored in full, never counted; an unstamped repeat is counted", async () => {
+  // The list is per build and region-blind, so it cannot say a source is settled for US and EU separately.
+  store.read.mockResolvedValue({ ...FILE, loot: { npc: [42], obj: [] }, values: { ...FILE.values, "loot:npc:42": { kind: "loot", items: [5] } } });
+  const loot = (n: number, extra: Record<string, unknown> = {}) => ({
+    kind: "loot", installId: "install-1234", eventId: `epoch:${n}`, capturedAt: day(0), sourceNpcId: 42, sourceEvidence: "loot-api",
+    items: [{ itemId: 5, count: 1 }], ...extra,
+  });
+  const rows = [
+    loot(1, { clientBuild: BUILD, region: "EU" }), loot(2, { clientBuild: BUILD, region: "US" }),
+    loot(3, { clientBuild: "1.60.0.70000", region: "EU" }), loot(4, { clientBuild: "1.60.0.70000" }),
+    loot(5, { clientBuild: BUILD }), loot(6),
+  ];
+  const body = await (await post(upload(rows))).json();
+  expect(body).toMatchObject({ ok: true, persisted: true, settled: 2 });
+  expect(body.accepted).toHaveLength(6);
+  expect(store.add).toHaveBeenCalledWith(BUILD, "install-1234", ["loot:npc:42", "loot:npc:42"]);
+  const stored = store.putUpload.mock.calls[0]![2].records as Record<string, unknown>[];
+  expect(stored.map((r) => [r.eventId, r.clientBuild, r.region])).toEqual([
+    ["epoch:1", BUILD, "EU"], ["epoch:2", BUILD, "US"], ["epoch:3", "1.60.0.70000", "EU"], ["epoch:4", "1.60.0.70000", undefined],
+  ]);
+});

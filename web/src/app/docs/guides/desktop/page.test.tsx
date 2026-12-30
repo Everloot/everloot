@@ -25,3 +25,12 @@ test("the guide explains sign-in permissions and local data", () => {
   expect(html).toContain("does not upload your local chat transcript, backups or model keys");
   expect(html).toContain("conversation history and any local character details used to answer");
 });
+
+test("the public guide gives readers usable example answers before setup", () => {
+  const html = renderToStaticMarkup(Page());
+  expect(html).toContain('id="try-character-answers"');
+  expect(html).toContain("Sample character data");
+  expect(html).toContain("Withdraw 2 from the bank");
+  expect(html).toContain("Drakefire Amulet");
+  expect(html).toContain("No add-on, account, or model needed to read these examples");
+});

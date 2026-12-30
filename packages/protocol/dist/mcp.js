@@ -118,6 +118,17 @@ export const pendingLoot = z.object({
     windows: z.number().int().describe("Reported loot windows not yet in the rates."),
     reporters: z.number().int().describe("Distinct reporters behind those windows."),
 }).describe("Loot windows reported but not yet in the rates. Absent when there are none.");
+/** An item's facts from the game files, under the same rule as its page's tooltip (docs/DATA_POLICY.md). */
+export const itemFiles = z.object({
+    status: z.enum(["shown", "withheld", "not_in_files", "unread"]).describe("shown: the game files' facts below. withheld: no player has reported the item and its name does not pass the item name rule, so it may be unreleased and only its quality is shown. not_in_files: this build's item files hold no record for it. unread: the files could not be read now."),
+    label: z.string().nullable().describe("found in game files, unconfirmed, with the build; null unless shown."),
+    quality: z.string().nullable().describe("Quality from the game files' item table, such as Common; null when the files do not list the item."),
+    itemLevel: z.number().int().nullable().describe("Null when the item has none or it is not shown."),
+    requiredLevel: z.number().int().nullable().describe("Null when the item has none or it is not shown."),
+    binding: z.string().nullable().describe("The tooltip's binding line, such as Binds when picked up; null for none or when not shown."),
+    sellPriceCopper: z.number().int().nullable().describe("What a vendor pays for one, in copper; null when a vendor will not buy it or it is not shown."),
+    stackSize: z.number().int().nullable().describe("Most in one stack; null for an item that does not stack or when not shown."),
+}).describe("The item's facts from the game files, as its site page shows them. Absent when this server reads no game files.");
 export const itemPage = z.object({
     itemId: z.number().int(),
     name: z.string().nullable().describe("Null until 3 installs report the same name."),
@@ -131,6 +142,7 @@ export const itemPage = z.object({
         })),
         contested: z.array(z.enum(ITEM_FACTS)).describe("No unique value has 3 agreeing installs; no value is disclosed."),
     }).optional().describe("Player-reported item numbers, decided per line in the newest build with 3 reporting installs. Missing lines are unknown, never zero."),
+    files: itemFiles.optional(),
 });
 export const npcPage = z.object({
     npcId: z.number().int(),
@@ -680,7 +692,7 @@ export const MCP_TOOLS = {
     },
     item_page: {
         title: "Item page for a drop",
-        description: "Returns one Forever item's page by item id: the agreed name, drop frequency from observed loot windows, agreed map pins, and player-reported armor, block, damage per second, stats and resistances. A number is public when one value has 3 agreeing installs in the newest build that 3 installs reported, and no competing value has 3; contested numbers are withheld. Each number states its agreeing installs, build and last seen, with the corpus date and method. Missing numbers are [?] with a reason. No baseline rows or player names. Use it when you have an item id; use market_value for its price, entity_relations for what drops or sells it, and item_categories for its class and slot. Reads Everloot's public player data when connected. Missing or unavailable data is reported explicitly. If only a name is known, call search_knowledge first and use its item gameId, never recordId or a lore URL number.",
+        description: "Returns one Forever item's page by item id: the agreed name, drop frequency from observed loot windows, agreed map pins, and player-reported armor, block, damage per second, stats and resistances. A number is public when one value has 3 agreeing installs in the newest build that 3 installs reported, and no competing value has 3; contested numbers are withheld. Each number states its agreeing installs, build and last seen, with the corpus date and method. Missing numbers are [?] with a reason. Also the game files' quality, item level, required level, binding, vendor sell price and stack size, labelled found in game files, unconfirmed, for an item players have reported or whose name passes the item name rule. No baseline rows or player names. Use it when you have an item id; use market_value for its auction price, entity_relations for what drops or sells it, and item_categories for its class and slot. Reads Everloot's public player data when connected. Missing or unavailable data is reported explicitly. If only a name is known, call search_knowledge first and use its item gameId, never recordId or a lore URL number.",
         inputSchema: { itemId: z.number().int().positive().describe("The game's item id, from a drop row, entity_relations or gameId of a search_knowledge hit of kind item; never recordId.") },
         outputSchema: { ...uploadsAnswer, page: itemPage.optional() },
         annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

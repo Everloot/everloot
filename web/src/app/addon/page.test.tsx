@@ -122,8 +122,8 @@ test("the addon and every desktop build are offered with version, date, size and
   expect(html).toContain('href="https://www.curseforge.com/wow/addons/everloot"');
   expect(text).toContain("CurseForge website");
   expect(text).toContain("Opens the CurseForge page. Press Install there to add it in the app.");
-  expect(text).toContain(`Version ${addon.version}, released 2026-10-18`);
-  expect(text).toContain("Version 0.1.0, released 2026-10-19");
+  expect(text).toContain(`Version ${addon.version}, released Oct 18, 2026`);
+  expect(text).toContain("Version 0.1.0, released Oct 19, 2026");
   for (const [label, size] of [["Windows installer", "108 MB"], ["Windows portable", "108 MB"], ["macOS disk image", "125 MB"], ["Linux AppImage", "122 MB"]]) {
     expect(text).toContain(`${label} (${size})`);
   }
@@ -165,14 +165,13 @@ test("first setup checks use the game's version and window, the site's saved cou
   expect(html).toContain('href="/upload"');
 });
 
-test("with the showcase on, the privacy section links the sample character page; off, the page never points at a 404", async () => {
-  vi.stubEnv("EVERLOOT_SHOWCASE", "1");
-  const on = await render(() => Promise.resolve(Response.json(releases)));
-  expect(on).toContain('href="/showcase/character"');
-  expect(visible(on)).toContain("What your own character page looks like: see the sample character");
-  vi.stubEnv("EVERLOOT_SHOWCASE", "");
-  const off = await render(() => Promise.resolve(Response.json(releases)));
-  expect(off).not.toContain("/showcase/character");
+test("the privacy section points at no sample character, with character pages on or off", async () => {
+  for (const on of ["1", ""]) {
+    vi.stubEnv("EVERLOOT_SHOWCASE", on);
+    const html = await render(() => Promise.resolve(Response.json(releases)));
+    expect(html).not.toContain("/showcase/");
+    expect(visible(html)).not.toContain("sample character");
+  }
 });
 
 test("at build, when GitHub cannot be read the addon still downloads and the app points at the releases page", async () => {

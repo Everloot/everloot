@@ -33,7 +33,7 @@ test("the page lists the seeded projects with GitHub links that leave Everloot s
 test("it names the five boards and says when GitHub was last read", async () => {
   const page = await html();
   for (const title of ["Most installed", "Rising", "Most active", "Freshest release", "Best maintained"]) expect(page).toContain(`>${title}</h3>`);
-  expect(page).toMatch(/GitHub facts refreshed \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/);
+  expect(page).toMatch(/GitHub facts refreshed [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{2}:\d{2} UTC/);
 });
 
 test("it says how old the GitHub facts are once they pass 26 hours, and not before", async () => {

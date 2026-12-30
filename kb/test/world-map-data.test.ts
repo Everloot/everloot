@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { chunkOf, terrainRowId } from "../src/terrain-area.js";
-import { assignmentRect, buildWorldMapData, pathYards, taxiFaction, thinLine, WorldMapData, WORLD_MAP_SCHEMA } from "../src/world-map-data.js";
+import { assignmentRect, buildWorldMapData, instanceLevels, pathYards, taxiFaction, thinLine, WorldMapData, WORLD_MAP_SCHEMA } from "../src/world-map-data.js";
 
 // Synthetic rows in the shape of the client tables (column names from WoWDBDefs). The numbers are made up.
 type Row = Record<string, unknown>;
@@ -111,6 +111,17 @@ describe("map data from client tables", () => {
 });
 
 describe("instance levels from MapDifficulty, ContentTuning and LFGDungeons", () => {
+  test("uses the Onyxia tuning row for map 249 without guessing levels for raids with no tuning", () => {
+    const maps = rows([
+      { ID: 249, MapName_lang: "Onyxia's Lair" },
+      { ID: 509, MapName_lang: "Ruins of Ahn'Qiraj" },
+      { ID: 531, MapName_lang: "Ahn'Qiraj Temple" },
+    ]);
+    const tuning = rows([{ ID: 4509, MinLevelSquish: 60, MaxLevelSquish: 60 }]);
+    const lfg = rows([{ ID: 45, Name_lang: "Onyxia", ContentTuningID: 4509 }]);
+    expect([...instanceLevels(maps, undefined, tuning, lfg)]).toEqual([[249, { min: 60, max: 60 }]]);
+  });
+
   const tuning = (ID: number, MinLevelSquish: number, MaxLevelSquish: number): Row => ({ ID, MinLevelSquish, MaxLevelSquish });
   const withLevels: typeof tables = {
     ...tables,

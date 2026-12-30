@@ -121,3 +121,48 @@ test("a corpus that names nobody is published once per state, without reading au
   expect(again).not.toBe(first);
   expect(again).toEqual(first);
 });
+test("the authority mark changes with every grant, revoke and opt-out, and names the first live expiry", async () => {
+  const store = createSharingStore({ cloud: null, localDir: mkdtempSync(join(tmpdir(), "everloot-mark-")), now });
+  const empty = await store.authorityMark();
+  expect(empty.until).toBeNull();
+  const { token } = await store.issue(grantInput);
+  const granted = await store.authorityMark();
+  expect(granted.key).not.toBe(empty.key);
+  expect(granted.until).toBe(Date.parse(grantInput.expiresAt));
+  expect((await store.authorityMark()).key).toBe(granted.key);
+  await store.optOut(token);
+  const optedOut = await store.authorityMark();
+  expect(optedOut.key).not.toBe(granted.key);
+  await store.revoke(token);
+  expect((await store.authorityMark()).key).not.toBe(optedOut.key);
+});
+test("a grant's expiry changes the mark with no row changed, and the published records name the mark they were checked under", async () => {
+  const localDir = mkdtempSync(join(tmpdir(), "sharing-markof-"));
+  let at = new Date("2026-10-07T00:00:00Z");
+  const grants = createSharingStore({ cloud: null, localDir, now: () => at });
+  const issued = await grants.issue({ ...grantInput, expiresAt: "2026-10-08T00:00:00Z" });
+  const store = createUploadStore({ cloud: null, localDir, cacheMs: 60_000, publication: (state) => grants.publish(state) });
+  await store.putUpload("one", "install-one", { addonVersion: "0.2.0", records: [row] }, [issued.tokenHash]);
+  const before = await grants.authorityMark();
+  const named = (await store.loadCorpus()).records;
+  expect(named).toHaveLength(1);
+  expect(grants.markOf(named)).toBe(before.key);
+  expect(grants.markOf([...named])).toBeUndefined();
+
+  at = new Date("2026-10-08T00:00:00Z");
+  const after = await grants.authorityMark();
+  expect(after.key).not.toBe(before.key);
+  expect(after.until).toBeNull();
+  const expired = (await store.loadCorpus()).records;
+  expect(expired).toEqual([]);
+  expect(grants.markOf(expired)).toBe(after.key);
+  expect(grants.markOf(named)).toBeUndefined();
+});
+test("records that name nobody carry no mark", async () => {
+  const localDir = mkdtempSync(join(tmpdir(), "sharing-markof-anon-"));
+  const grants = createSharingStore({ cloud: null, localDir, now });
+  const store = createUploadStore({ cloud: null, localDir, cacheMs: 60_000, publication: (state) => grants.publish(state) });
+  await store.putUpload("one", "install-one", { addonVersion: "0.2.0", records: [{ kind: "loot", eventId: "event:1", installId: "install-one", capturedAt: now().toISOString(), sourceNpcId: 1, items: [{ itemId: 2, count: 1 }] }] });
+  const records = (await store.loadCorpus()).records;
+  expect(grants.markOf(records)).toBeNull();
+});

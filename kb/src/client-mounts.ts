@@ -46,17 +46,16 @@ export function serializeClientMounts(table: ClientMounts): string {
   return `${top},\n "mounts": {\n${rows.join(",\n")}\n }\n}\n`;
 }
 
-/** The lowest riding skill among a mount type's capabilities, by type id; 0 when the files ask for none. */
+/** The lowest recorded riding skill by mount type. Zero is a recorded value, while missing rows give no value. */
 export function ridingSkillByType(get: (table: string) => Map<number, Record<string, unknown>> | undefined): Map<number, number> {
   const capabilities = get("MountCapability");
   const links = get("MountTypeXCapability");
   const out = new Map<number, number>();
   if (!capabilities || !links) return out;
   for (const link of links.values()) {
-    const cap = capabilities.get(Number(link.MountCapabilityID));
-    if (!cap) continue;
+    const skill = capabilities.get(Number(link.MountCapabilityID))?.ReqRidingSkill;
+    if (typeof skill !== "number" || !Number.isInteger(skill) || skill < 0) continue;
     const typeId = Number(link.MountTypeID);
-    const skill = Number(cap.ReqRidingSkill ?? 0);
     const seen = out.get(typeId);
     out.set(typeId, seen === undefined ? skill : Math.min(seen, skill));
   }
@@ -74,8 +73,8 @@ export function buildClientMounts(snapshotPath: string): ClientMounts {
     for (const [id, row] of [...rows].sort(([a], [b]) => a - b)) {
       const name = typeof row.Name_lang === "string" ? row.Name_lang.trim() : "";
       if (!name) continue;
-      const ridingSkill = skills.get(Number(row.MountTypeID)) ?? 0;
-      mounts[id] = ClientMount.parse({ name, spellId: Number(row.SourceSpellID ?? 0), ...(ridingSkill > 0 ? { ridingSkill } : {}) });
+      const ridingSkill = skills.get(Number(row.MountTypeID));
+      mounts[id] = ClientMount.parse({ name, spellId: Number(row.SourceSpellID ?? 0), ...(ridingSkill === undefined ? {} : { ridingSkill }) });
     }
   }
   return ClientMounts.parse({

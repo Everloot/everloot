@@ -79,7 +79,9 @@ extra = sorted(guide_words - help_words)
 assert not extra, f"the guide table documents commands the help line does not name: {extra}"
 
 # Every word the help names is one core.lua handles, so the list is never ahead of the code.
-handled = set(re.findall(r'msg == "([a-z]+)', core)) | set(re.findall(r'match\("\^(?:%s\*)?([a-z]+)%f', core))
+handled = set(re.findall(r'msg == "([a-z]+)', core))
+# A Lua pattern escapes a hyphen as %-, so live%-gold handles live-gold.
+handled |= {w.replace("%-", "-") for w in re.findall(r'match\("\^(?:%s\*)?((?:[a-z]|%-)+)%f', core)}
 # Routed before the message is lowercased, with a case-insensitive pattern each.
 handled |= {"ask", "plan", "price"}
 unhandled = sorted(w for w in help_words - {"/ask"} if w not in handled)

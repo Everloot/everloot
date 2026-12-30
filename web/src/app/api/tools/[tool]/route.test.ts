@@ -9,6 +9,8 @@ vi.mock("@/lib/intake-quota", () => ({ intakeQuota: { api: store.api, mcp: store
 vi.mock("@/lib/upload-store", () => ({ uploadStore: { loadCorpus: store.loadCorpus, loadMarket: store.loadMarket } }));
 const stored = vi.hoisted(() => ({ set: vi.fn() }));
 vi.mock("@/lib/aggregate-store", async (actual) => ({ ...(await actual<typeof import("@/lib/aggregate-store")>()), loadStoredAggregates: stored.set }));
+const professionView = vi.hoisted(() => ({ load: vi.fn() }));
+vi.mock("@/lib/profession-store", async (actual) => ({ ...(await actual<typeof import("@/lib/profession-store")>()), loadStoredProfessions: professionView.load }));
 vi.mock("@/lib/release", () => ({ getRelease: () => (store.release.db ? store.release : null) }));
 // A handler whose store read throws (the real handlers degrade most of those to "unrecorded"), set per test.
 vi.mock("@kb/mcp-server", async (importOriginal) => {
@@ -27,6 +29,7 @@ vi.mock("@/lib/supabase/server", () => ({ getUser: auth.getUser, authQuery: auth
 import { GET } from "./route";
 import type { IntakeRecord } from "@everloot/protocol";
 import { anonymousAggregates } from "@/lib/aggregate-store";
+import { buildProfessions } from "@/lib/profession-store";
 import { MY_BUILDS_REFUSAL } from "@/lib/saved-builds";
 import { argumentsFromQuery } from "@/lib/tool-query";
 import { searchOnly } from "@/lib/chat/agent";
@@ -44,6 +47,7 @@ const get = (tool: string, query = "") => GET(new Request(`https://everloot.app/
 beforeEach(async () => {
   store.fail = null;
   stored.set.mockReset().mockResolvedValue(null);
+  professionView.load.mockReset().mockResolvedValue(null);
   store.api.mockReset().mockResolvedValue({ allowed: true, retryAfter: 0 });
   store.mcp.mockReset().mockResolvedValue({ allowed: true, retryAfter: 0 });
   store.loadCorpus.mockResolvedValue({ uploads: 3, records, dataAsOf: AS_OF, unreachable: false });
@@ -106,6 +110,33 @@ test("with the cron's stored set, a page tool over HTTP never opens the corpus a
   const viaStore = toolAnswerResponse.parse(await (await get("entity_relations", "?kind=item&id=1234&direction=from")).json());
   expect(viaStore).toEqual(viaCorpus);
   expect(viaStore.text).toContain("456");
+  expect(store.loadCorpus).not.toHaveBeenCalled();
+});
+
+test("recipe thresholds use the cron's profession view over HTTP, with live corpus replay disabled", async () => {
+  const recipe = "Minor Healing Potion";
+  const observations = ["a", "b", "c"].map((installId) => ({
+    installId, kind: "recipe_observed", profession: "Alchemy", recipe, rank: 25, difficulty: "medium", reagents: [],
+  }));
+  professionView.load.mockResolvedValue(buildProfessions({ records: observations, dataAsOf: AS_OF }));
+  stored.set.mockRejectedValue(new Error("the general aggregate set must not be read"));
+  store.loadCorpus.mockReset().mockRejectedValue(new Error("the corpus must not be read"));
+  const res = await get("recipe_thresholds", "?profession=Alchemy&recipe=Minor+Healing+Potion");
+  expect(res.status).toBe(200);
+  const body = toolAnswerResponse.parse(await res.json());
+  const response = z.object(MCP_TOOLS.recipe_thresholds.outputSchema).parse(body.answer);
+  expect(response).toMatchObject({ connected: true, dataAsOf: AS_OF, page: { ranges: [{ recipe, installs: 3, yellow: { max: 25 } }] } });
+  expect(body.text).toContain("3 installs: yellow from at or below 25");
+  expect(stored.set).not.toHaveBeenCalled();
+  expect(store.loadCorpus).not.toHaveBeenCalled();
+});
+
+test("a missing profession view reports unavailable recipe evidence without opening the upload corpus", async () => {
+  store.loadCorpus.mockReset().mockRejectedValue(new Error("the corpus must not be read"));
+  const res = await get("recipe_thresholds", "?profession=Alchemy");
+  expect(res.status).toBe(200);
+  expect((await res.json()).answer).toMatchObject({ connected: false, dataAsOf: null });
+  expect(stored.set).not.toHaveBeenCalled();
   expect(store.loadCorpus).not.toHaveBeenCalled();
 });
 

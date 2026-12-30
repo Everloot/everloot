@@ -1,6 +1,5 @@
 import { MetadataRoute } from "next";
 import { LAUNCH } from "@/data/wow-forever";
-import { FAMILIES } from "@/data/families";
 import { tools, toolHref } from "@/data/tools";
 import { allDocsPages } from "@/lib/docs/nav";
 import { MAP_DATA_EXTRACTED_AT, TALENT_DATA_EXTRACTED_AT } from "@/lib/build-stamp";
@@ -134,7 +133,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap | null> {
       return { url: `${baseUrl}${path}`, ...(lastModified ? { lastModified } : {}) };
     }),
     ...postRoutes,
-    ...FAMILIES.map((family) => ({ url: `${baseUrl}/guilds/${family.slug}` })),
     // Each indexable wiki article, dated by the day a maintainer reviewed it.
     ...indexedWiki.map(({ path, lastModified }) => ({ url: `${baseUrl}${path}`, ...(lastModified ? { lastModified } : {}) })),
     // The news hub and each published post, dated by the day the post last changed.

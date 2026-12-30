@@ -44,6 +44,10 @@ the owner can do. Written after the 2026-10-17 audit.
   matching the Cloudflare training policy, while AI search and user-requested fetches (OAI-SearchBot, ChatGPT-User,
   Claude-SearchBot, Claude-User, PerplexityBot) follow the public rules; and `Mediapartners-Google`, the AdSense
   crawler, is kept off `/lore`, where no ads run. The file names the four sitemaps.
+- **PerplexityBot is slowed, not blocked (#2175).** The Worker serves it about 20 requests a minute across the whole
+  site (`web/src/lib/crawler-limit.ts`; Cloudflare counts per location and approximately) and answers the rest with
+  a `429` and `Retry-After: 60`. `/robots.txt` is never limited. No other crawler is, and neither is
+  `Perplexity-User`, which fetches a page because a person asked for it.
 - **Database sitemap.** `/database-sitemap.xml` indexes chunks of up to 40,000 item, NPC, quest, object,
   vendor and spell detail pages; a spell is listed when the files name it and relate it to something or place it in
   a talent tree. It lists a page by the same function its robots metadata calls

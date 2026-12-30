@@ -3,6 +3,7 @@ import Link from "@/components/Link";
 import { Callout, C, H2, List, P, Table, docLink } from "@/components/docs/blocks";
 import DocPage from "@/components/docs/DocPage";
 import { pageMetadata } from "@/lib/seo";
+import { onyxiaAttunementHref } from "@/lib/onyxia-attunement";
 
 export const metadata: Metadata = pageMetadata({
   title: "The Everloot Desktop App",
@@ -24,6 +25,23 @@ export default function Page() {
           <Link href="/upload" className={docLink}>upload page</Link>.
         </p>
       </Callout>
+
+      <H2 id="try-character-answers">Try a character answer</H2>
+      <P>Sample character data. No add-on, account, or model needed to read these examples.</P>
+      <details className="mt-4 rounded-card border border-line bg-panel p-4">
+        <summary className="cursor-pointer font-semibold text-fg">Can I craft this with what I own?</summary>
+        <P>A saved recipe needs 6 Linen Cloth. The sample has 4 in bags and 2 in the bank.</P>
+        <P><strong>Withdraw 2 from the bank.</strong> The saved stock covers one craft. Desktop dates each location separately and tells you when a count is missing or too old to use.</P>
+        <P><Link href="/tools/professions" className={docLink}>Browse profession tools</Link></P>
+      </details>
+      <details className="mt-3 rounded-card border border-line bg-panel p-4">
+        <summary className="cursor-pointer font-semibold text-fg">Am I ready to enter Onyxia&apos;s Lair?</summary>
+        <P>The sample is level 60 with a Drakefire Amulet in its bags. The last equipment check found a broken item.</P>
+        <P><strong>Keep the amulet in your bags and repair before the raid.</strong> Open the entry checklist for the requirement and use the dated gear check for preparation.</P>
+        <P><Link href={onyxiaAttunementHref()} className={docLink}>Read the Onyxia entry checklist</Link></P>
+      </details>
+      <P>For an answer about your own character, open Desktop Chat, select that character, and ask after the game saves at logout or <C>/reload</C>.</P>
+      <P>For public gear, talents and professions without the addon, <Link href="/armory" className={docLink}>find your character in the Armory</Link> by name and surname.</P>
 
       <H2 id="what-it-does">What it does</H2>
       <Table

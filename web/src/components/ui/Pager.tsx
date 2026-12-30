@@ -5,8 +5,9 @@ import { PAGE_SIZES } from "@/lib/page-size";
 type Steps = { label: string; page: number; prevHref?: string | null; nextHref?: string | null };
 type Numbered = { label: string; page: number; pages: number; href: (page: number) => string; nofollow?: boolean };
 
-/** The page numbers a numbered pager shows: the first, the last, and the current one with a neighbour each side. */
+/** The page numbers a numbered pager shows: all of them up to five, else the first, the last, and the current one with a neighbour each side. */
 export function pageWindow(page: number, pages: number): (number | null)[] {
+  if (pages <= 5) return Array.from({ length: pages }, (_, i) => i + 1);
   const keep = [...new Set([1, page - 1, page, page + 1, pages])].filter((p) => p >= 1 && p <= pages).sort((a, b) => a - b);
   return keep.flatMap((p, i) => (i > 0 && p - keep[i - 1] > 1 ? [null, p] : [p]));
 }
@@ -23,7 +24,7 @@ export default function Pager(props: Steps | Numbered) {
   return (
     <nav aria-label={label} className="mt-4 flex items-center gap-4 text-sm">
       {prevHref && <Link href={prevHref} className={step}>Previous</Link>}
-      <span className="font-mono tabular-nums text-muted">Page {page}</span>
+      <span className="tabular-nums text-muted">Page {page}</span>
       {nextHref && <Link href={nextHref} className={step}>Next</Link>}
     </nav>
   );

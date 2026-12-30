@@ -14,7 +14,7 @@ import { Container, DataTable, Disclosure, Facts, FilterBar, PageHeader, Pager, 
 import { CLASS_BG, classColour } from "@/components/ui/class-colour";
 import {
   armoryCharacterPath, armoryGuildPath, armoryOn, classTokenOfId, isArmoryRegion, metricValue, raceOfId, regionLabel,
-  slugFromSegment, UNKNOWN, validArmorySlug, ARMORY_RECHECK_DAYS,
+  slugFromSegment, UNKNOWN, validArmorySlug, ARMORY_RECHECK_DAYS, FILE_LEVELS_NOTE,
 } from "@/lib/armory";
 import { armoryStore, type ArmoryGuild, type ArmoryMember } from "@/lib/armory-store";
 import { ROSTER_FIRST_DIRECTION, rosterHref, rosterView, type RosterActivity, type RosterSort, type RosterView } from "@/lib/armory-cache-key";
@@ -27,7 +27,7 @@ import { playerStore } from "@/lib/player-store";
 import { className, classText } from "@/app/players/player-view";
 import AddonSections from "@/app/guilds/addon-sections";
 import { CENSUS_MEDIA, censusIcons, type CensusIcons } from "@/lib/census-media";
-import { ArmoryCredit, armoryMetadata, day, link, NOT_FOUND_METADATA, RegionChip, Unreachable } from "../../../parts";
+import { ArmoryCredit, armoryMetadata, link, NOT_FOUND_METADATA, RegionChip, Unreachable } from "../../../parts";
 import { utcDay } from "@/lib/time";
 import Portrait from "../../../portrait";
 
@@ -92,7 +92,11 @@ const DAY_MS = 86_400_000;
 /** One roster row: the Blizzard member, and the day the addon last saw them when the armory has no login for them. */
 interface Row { m: ArmoryMember; token: string | null; seen: string | null }
 
-const lastDay = (r: Row) => day(r.m.lastLogin ?? null) ?? r.seen;
+/** The day the column sorts by, as YYYY-MM-DD: the cell's "Nov 8, 2026" would sort by the month's name. */
+const lastDay = (r: Row) => {
+  const login = r.m.lastLogin ? Date.parse(r.m.lastLogin) : NaN;
+  return Number.isFinite(login) ? new Date(login).toISOString().slice(0, 10) : r.seen;
+};
 const fullName = (m: ArmoryMember) => [m.name, m.surname].filter(Boolean).join(" ");
 const byName = (a: Row, b: Row) => a.m.name.localeCompare(b.m.name) || a.m.surname.localeCompare(b.m.surname);
 /**
@@ -301,7 +305,7 @@ export default async function ArmoryGuildPage(props: { params: Promise<Params>; 
         {featured}
 
         <section aria-labelledby="armory-roster" className="space-y-3">
-          <SectionHeading id="armory-roster" note="Item level and last login show once the character itself has been read.">Roster</SectionHeading>
+          <SectionHeading id="armory-roster" note={`Item level and last login show once the character itself has been read. ${FILE_LEVELS_NOTE}`}>Roster</SectionHeading>
           {roster.length === 0 ? <p className="text-sm text-fg-2">No members listed.</p> : (
             <>
               <FilterBar

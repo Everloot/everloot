@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { REALMS } from "../data/realms";
 import { RULESETS } from "../data/wow-forever-launch";
 import { REALM_RULESETS } from "../design/tokens";
-import { DEFAULT_RULESET, RULESET_LABEL, RULESET_SLUGS, realmInfo, realmLabel, realmMap, realmMapKey, realmParts, realmRegion, realmRuleset, rulesetFromName, rulesetParam } from "./realms";
+import { DEFAULT_RULESET, RULESET_LABEL, RULESET_SLUGS, foreverRealm, realmChoice, realmInTitle, realmInfo, realmLabel, realmMap, realmMapKey, realmParts, realmRegion, realmRuleset, rulesetFromName, rulesetParam } from "./realms";
 
 // These tests read the realm map as committed, so they hold before and after it is filled. ./realms-empty.test.ts
 // pins the map empty and checks that everything behaves as before the map existed.
@@ -61,6 +61,14 @@ test("a realm's name splits into the name and the ruleset it ends in, as the too
   expect([...REALM_RULESETS]).toEqual([...RULESET_SLUGS]);
 });
 
+test("two realms of one list that read alike each say what tells them apart", () => {
+  const all = ["CAMWOW EU1 Realm 4 PvP", "CAMWOW US1 Realm 4 PvP", "CAMWOW US1 Realm 7", "Realm 7", "Forever"];
+  expect(all.map((name) => realmChoice(name, all))).toEqual([
+    "Realm 4 PvP (EU1)", "Realm 4 PvP (US1)", "Realm 7 (US1)", "Realm 7", "Forever",
+  ]);
+  expect(realmChoice("CAMWOW US1 Realm 4 PvP", ["CAMWOW US1 Realm 4 PvP"])).toBe("Realm 4 PvP");
+});
+
 test("a realm reads short, as the addon shows it: no CAMWOW, no region token, the ruleset word as the tabs spell it", () => {
   expect(realmLabel("CAMWOW US1 Realm 4 PvP")).toBe("Realm 4 PvP");
   expect(realmLabel("CAMWOW US1 Realm 9 RPPVP")).toBe("Realm 9 RP-PvP");
@@ -87,4 +95,11 @@ test("a realm's region comes from the region code in its name, never a guess", (
   expect(realmRegion("camwow kr2 realm 1 rp")).toBe("kr");
   expect(realmRegion("Mal'Ganis")).toBeNull();
   expect(realmRegion("Eusebius")).toBeNull();
+});
+
+test("a realm whose name starts with Forever does not double the word in a page title", () => {
+  expect(foreverRealm("Forever US PvP")).toBe("WoW Forever US PvP");
+  expect(foreverRealm("Forever")).toBe("WoW Forever");
+  expect(foreverRealm("Stormrage")).toBe("WoW Forever Stormrage");
+  expect(["Forever US PvP", "Forever", "Stormrage"].map(realmInTitle)).toEqual(["US PvP", "Forever", "Stormrage"]);
 });

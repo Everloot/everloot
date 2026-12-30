@@ -1,7 +1,7 @@
 import type { AuctionHouse } from "@everloot/protocol";
 import { QUALITIES, resolveClass, resolveSubclass, slotOf, type ItemClass, type ItemRow, type ItemSubclass } from "@kb/item-taxonomy";
 import { CLIENT_TAXONOMY as T } from "@/lib/items";
-import { HOUSES, houseParam, houseSlug, priceMove, type MarketRow, type Move } from "@/lib/auction-house";
+import { HOUSES, houseParam, houseSlug, isOldPrice, priceMove, type MarketRow, type Move } from "@/lib/auction-house";
 import { regionParam, rulesetParam, type RegionFilter, type RulesetSlug } from "@/lib/realms";
 
 /**
@@ -16,10 +16,13 @@ export const AH_CLASS_ORDER = [2, 4, 1, 0, 7, 6, 11, 9, 5, 15];
 /** Only armour splits by slot under its subclass, as the game's tree does. */
 const SLOTTED_CLASS = 4;
 
-export const AH_SORTS = ["name", "ilvl", "req", "market", "min", "units", "listings", "change"] as const;
+export const AH_SORTS = ["name", "ilvl", "req", "market", "min", "units", "listings", "change", "value"] as const;
 export type AhSort = (typeof AH_SORTS)[number];
-/** Most units listed first, as the boards always were. */
-export const DEFAULT_SORT = { key: "units" as AhSort, desc: true };
+/**
+ * The most gold on sale first: market value times units listed, so the first page is what players trade, not the arrows
+ * and shot a count of units puts there. A price that is no longer current (`isOldPrice`) follows the current ones.
+ */
+export const DEFAULT_SORT = { key: "value" as AhSort, desc: true };
 
 export interface AhQuery {
   /** Name contains, or an item id. */
@@ -28,6 +31,8 @@ export interface AhQuery {
   /** The ruleset tab on the all-realms page; absent is every realm. */
   ruleset?: RulesetSlug;
   region?: RegionFilter;
+  /** Every realm's prices in one list, asked for by name: the Auction House page opens on one realm (`focusSlug`). */
+  allRealms?: boolean;
   cls?: ItemClass;
   sub?: ItemSubclass;
   slot?: string;
@@ -60,6 +65,8 @@ export function ahQuery(search: Search): AhQuery | null {
   if (ruleset === undefined) return null;
   const region = regionParam(one(search, "region"));
   if (region === undefined) return null;
+  const realms = one(search, "realms");
+  if (realms !== undefined && realms !== "all") return null;
   const clsSlug = one(search, "class"), subSlug = one(search, "sub"), slot = one(search, "slot"), quality = one(search, "quality");
   const cls = clsSlug === undefined ? undefined : resolveClass(T, clsSlug);
   if (cls === null || (subSlug !== undefined && !cls)) return null;
@@ -77,7 +84,7 @@ export function ahQuery(search: Search): AhQuery | null {
   if (page !== undefined && !/^[1-9]\d{0,4}$/.test(page)) return null;
   const q = one(search, "q")?.trim().slice(0, 60);
   return {
-    ...(q ? { q } : {}), house, ...(region ? { region } : {}), ...(ruleset ? { ruleset } : {}),
+    ...(q ? { q } : {}), house, ...(region ? { region } : {}), ...(ruleset ? { ruleset } : {}), ...(realms ? { allRealms: true } : {}),
     ...(cls ? { cls } : {}), ...(sub ? { sub } : {}), ...(slot ? { slot } : {}), ...(quality ? { quality } : {}),
     ...(lvl ? { lvl } : {}), ...(moved ? { moved: true } : {}),
     ...(sorted ? { sort: { key: sorted[2] as AhSort, desc: sorted[1] === "-" } } : {}),
@@ -92,6 +99,7 @@ export function ahHref(path: string, q: Partial<AhQuery>): string {
   if (q.house) params.set("house", houseSlug(q.house));
   if (q.region) params.set("region", q.region);
   if (q.ruleset) params.set("ruleset", q.ruleset);
+  if (q.allRealms) params.set("realms", "all");
   if (q.cls) params.set("class", q.cls.slug);
   if (q.cls && q.sub) params.set("sub", q.sub.slug);
   if (q.cls && q.sub && q.slot) params.set("slot", q.slot);
@@ -224,14 +232,17 @@ export function browseRows(rows: readonly MarketRow[], q: AhQuery, ctx: BrowseCo
       case "min": return v.min;
       case "units": return v.quantity;
       case "listings": return b.row.listings;
+      case "value": return v.market === null ? null : v.market * v.quantity;
       // How far the price moved either way: "changed most" first when descending.
       case "change": return b.move ? Math.abs(b.move.change) : null;
     }
   };
   const dir = sort.desc ? -1 : 1;
+  const old = (b: BrowseRow) => (sort.key === "value" && isOldPrice(b.row.value.day, ctx.now) ? 1 : 0);
   const tie = (a: BrowseRow, b: BrowseRow) => a.row.value.itemId - b.row.value.itemId || a.row.realm.name.localeCompare(b.row.realm.name)
     || HOUSES.indexOf(a.row.house) - HOUSES.indexOf(b.row.house);
-  return kept.map((b) => ({ b, k: key(b) })).sort((x, y) => {
+  return kept.map((b) => ({ b, k: key(b), old: old(b) })).sort((x, y) => {
+    if (x.old !== y.old) return x.old - y.old;
     if (x.k === null || y.k === null) return x.k === y.k ? tie(x.b, y.b) : x.k === null ? 1 : -1;
     const c = typeof x.k === "number" && typeof y.k === "number" ? x.k - y.k : String(x.k).localeCompare(String(y.k));
     return c * dir || tie(x.b, y.b);

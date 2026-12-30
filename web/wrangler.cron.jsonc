@@ -51,8 +51,11 @@
   ],
   // Name lookups per address per minute on /search/people (src/app/search/people/route.ts), counted at each
   // Cloudflare location. The zone's one rate-limiting rule (Free plan) is the /database/* scraper rule.
+  // PERPLEXITY_BOT_LIMIT slows that one crawler across the site (src/lib/crawler-limit.ts, checked in
+  // scripts/cf-entry.mjs). Cloudflare counts per location and approximately, so the crawler's real rate can be higher.
   "ratelimits": [
-    { "name": "PEOPLE_SEARCH_LIMIT", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }
+    { "name": "PEOPLE_SEARCH_LIMIT", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+    { "name": "PERPLEXITY_BOT_LIMIT", "namespace_id": "2175", "simple": { "limit": 20, "period": 60 } }
   ],
   // Repository files the pages read at run time (news, guides, wiki pages), copied into .open-next/repo by
   // scripts/cf-bundle-files.mjs and uploaded as text modules, so node:fs finds them under /bundle/repo.
@@ -86,6 +89,13 @@
     "EVERLOOT_ARMORY": "1",
     "EVERLOOT_ARMORY_LOOKUP": "1",
     "EVERLOOT_PRIVATE_SYNC": "1",
+    // Owners can grant private bag and bank counts per linked character, and "Read my linked characters" keys and their
+    // MCP tools read the owner projection. Needs 20261207180000_owner_character_inventory.sql (applied 2026-12-17).
+    "EVERLOOT_CHARACTER_INVENTORY": "1",
+    "EVERLOOT_OWNER_CHARACTER_TOOLS": "1",
+    // ChatGPT and Claude sign in at /mcp/character to read one approved character's item stock (docs/assistant-connections.md).
+    // Needs the inventory switch and 20261217090000_assistant_oauth.sql (applied 2026-12-17).
+    "EVERLOOT_ASSISTANT_OAUTH": "1",
     "EVERLOOT_BOSS_KILL_SYNC": "1",
     "EVERLOOT_DUNGEON_PROGRESS": "1",
     "EVERLOOT_INSTANCE_CLEARS": "1",

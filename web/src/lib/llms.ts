@@ -1,6 +1,6 @@
 import { BULK_URL, CORPUS_URL, liveMcpTools, MCP_PROMPTS, MCP_RESOURCE_TEMPLATES, MCP_RESOURCES, MCP_URL, REQUESTS_PER_HOUR } from "@/lib/docs/connect-data";
 import { DOCS_TABS } from "@/lib/docs/nav";
-import { LAUNCH, longDate } from "@/data/wow-forever";
+import { LAUNCH } from "@/data/wow-forever";
 import { tools, toolHref } from "@/data/tools";
 import { PUBLIC_RECORD_KINDS } from "@everloot/protocol";
 import { latestBuildLine } from "@/lib/changes-facts";
@@ -15,6 +15,7 @@ import { RANKINGS, rankingPath } from "@/lib/rankings";
 import { DATABASE_HUBS, type DatabaseHub } from "@/lib/database-hubs";
 import { guildsOn } from "@/lib/guild-switch";
 import { playerPagesOn } from "@/lib/player-pages";
+import { utcDay } from "@/lib/time";
 
 /**
  * /llms.txt and /llms-full.txt are generated here from the same lists the site reads (the tool catalog, the MCP
@@ -28,7 +29,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const PAGES: { title: string; path: string; text: string }[] = [
   { title: "WoW: Forever guides", path: "/guides", text: "Everloot's dungeon articles, profession tools and reviewed class guides. Articles carry source links and review dates." },
   { title: "Classes", path: "/classes", text: "The nine WoW: Forever classes, their talent calculators, playable races and reviewed guides where available." },
-  { title: "What is WoW: Forever", path: "/wow-forever", text: "The launch date quoted from Blizzard's announcement with its source and the date it was checked, and the latest game build Everloot has seen." },
+  { title: "What is WoW: Forever", path: "/wow-forever", text: "For players new to the game: the rulesets, which races and classes you can play, first steps, the launch date quoted from Blizzard's announcement with its source, and the latest game build Everloot has seen." },
   { title: "Census", path: "/census", text: "Who plays what: factions, races, classes, race and class, and level bands, from players who turned the census on. Each character counts once; a count shows from 10 characters reported by 3 installs, rounded to the nearest 5." },
   { title: "Rankings", path: "/rankings", text: "WoW: Forever week by week from the census: the top classes, races and the faction balance, each with its change against last week." },
   ...RANKINGS.map((r) => ({ title: `Rankings: ${r.title}`, path: rankingPath(r.slug), text: `${r.lede} Ranked by census counts under the same rule, with a weekly chart.` })),
@@ -211,7 +212,7 @@ export async function llmsFullTxt(entries?: ChangeEntry[]): Promise<string> {
     "Everloot follows WoW: Forever. It publishes tools built on the game files, tracks Blizzard's posts and builds, and runs a database of observations that players upload with the Everloot addon.",
     "",
     "## Launch date",
-    `Blizzard's announcement says: "${LAUNCH.quote}". Source: ${LAUNCH.sourceName}, ${LAUNCH.sourceTitle}, ${LAUNCH.sourceUrl}. Checked on ${longDate(LAUNCH.checkedOn)}. See ${url("/wow-forever")}.`,
+    `Blizzard's announcement says: "${LAUNCH.quote}". Source: ${LAUNCH.sourceName}, ${LAUNCH.sourceTitle}, ${LAUNCH.sourceUrl}. Checked on ${utcDay(LAUNCH.checkedOn)}. See ${url("/wow-forever")}.`,
     "",
     "## Latest build",
     latestBuildLine(entries),
