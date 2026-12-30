@@ -224,8 +224,9 @@ end
 -- also asked before each loot, for a border the game has not announced yet. While the farm helper is switched off, the
 -- zone has no name or the session has its MAX_ZONES, nothing is measured, neither time nor gold. A zone the player
 -- only crossed, where nothing was earned, makes room for a new one, the shortest stay first, so that travel does not
--- use up the zones of a long session. A session without `byZone` was started by an older version and is not measured
--- at all.
+-- use up the zones of a long session. Its time is kept in the session's `madeRoom`, by zone name: when the player
+-- comes back and earns there, the zone's rate is over all the time spent in it, not over the last stay only. A session
+-- without `byZone` was started by an older version and is not measured at all.
 local function followZone(s)
   if not s or not s.runningSince then return end
   addZone(s)
@@ -245,9 +246,13 @@ local function followZone(s)
     end
     if known >= G.MAX_ZONES then
       if not crossed then return end
+      if type(s.madeRoom) ~= "table" then s.madeRoom = {} end
+      s.madeRoom[crossed] = s.byZone[crossed].seconds
       s.byZone[crossed] = nil
     end
-    s.byZone[zone] = { seconds = 0, loot = 0, quest = 0, items = {} }
+    local before = type(s.madeRoom) == "table" and s.madeRoom[zone]
+    if before then s.madeRoom[zone] = nil end
+    s.byZone[zone] = { seconds = type(before) == "number" and before > 0 and before or 0, loot = 0, quest = 0, items = {} }
   end
   measured, measuredSince = zone, time()
 end

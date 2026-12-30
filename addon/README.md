@@ -473,7 +473,9 @@ only herbs, and **Show both** brings back the full list.
   `/reload`. Each character has its own, under the character's key and never its name, and it is never uploaded or
   shared.
 - A session measures at most 10 zones. A zone you only crossed, where nothing was earned, makes room for a new one,
-  so travel does not use them up.
+  so travel does not use them up. The time you spent there is kept with the open session (`madeRoom` in
+  `EverlootDB.gph.current`): if you come back and earn there, the zone's gold per hour is over all of that time. It is
+  not saved with the finished session.
 - A zone can be picked only from Suggested farms. No herb zone has 3 installs yet, so today a herb farm can be picked
   only in a zone where you have gathered herbs yourself.
 

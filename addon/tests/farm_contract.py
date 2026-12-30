@@ -769,6 +769,85 @@ assert(zones(s) == MAX and s.byZone['Late'].items[424242] == 1 and s.byZone['Que
 assert(not s.byZone['Pass 1'] and not s.byZone['Pass 2'] and s.byZone['Pass 3'])
 """)
 
+# A zone that made room and is farmed later: its rate is over all the time spent there, not over the last stay only.
+# The time of the stays before is kept in the open session (`madeRoom`), so it holds after a reload too.
+RETURN = ZONE + r"""
+function rate(name)
+  for _, r in ipairs(Everloot.Gph.ZoneRates()) do if r.zone == name then return r.perHour .. '/' .. r.seconds end end
+end
+-- As many other zones as a session measures, each a little longer than the 600 seconds in the zone before them.
+function crossAll() for i = 1, Everloot.Gph.MAX_ZONES do travel('Road ' .. i); now = now + 601 end end
+"""
+lua = world(api=RETURN)
+lua.execute(r"""
+local MAX = Everloot.Gph.MAX_ZONES
+gph('start'); now = now + 600; crossAll()
+assert(not EverlootDB.gph.current.byZone['Elwynn Forest'], 'the shortest stay made room')
+travel('Elwynn Forest'); now = now + 600; coins(600)
+local kept = EverlootDB.gph.current.madeRoom
+assert(kept['Elwynn Forest'] == nil and kept['Road 1'] == 601, 'a kept time is used once, and the zone that made room now has one')
+gph('stop')
+local s = EverlootDB.gph.sessions[1]
+assert(s.byZone['Elwynn Forest'].seconds == 1200 and s.byZone['Elwynn Forest'].loot == 600, s.byZone['Elwynn Forest'].seconds)
+assert(rate('Elwynn Forest') == '1800/1200', rate('Elwynn Forest'))
+assert(s.seconds == 1200 + 601 * MAX and s.total == 600, 'the session itself is whole')
+assert(not s.byZone['Road 1'] and s.byZone['Road 2'].seconds == 601, 'the zone that came back took the place of the next shortest stay')
+assert(s.madeRoom == nil, 'the kept times belong to the open session, not to the saved one')
+-- It makes room a second time, with nothing earned in two stays, and is farmed on the third: all three count.
+gph('start'); now = now + 100; crossAll()
+travel('Elwynn Forest'); now = now + 100
+travel('Road 1'); now = now + 601
+travel('Other'); now = now + 601
+assert(not EverlootDB.gph.current.byZone['Elwynn Forest'], 'it made room again')
+travel('Elwynn Forest'); now = now + 400; coins(100); gph('stop')
+s = EverlootDB.gph.sessions[2]
+assert(s.byZone['Elwynn Forest'].seconds == 600 and s.byZone['Elwynn Forest'].loot == 100, s.byZone['Elwynn Forest'].seconds)
+assert(s.byZone['Road 1'].seconds == 1202 and s.seconds == 600 + 601 * (MAX + 2))
+-- No room on the way back, since something was earned in every zone: the zone is not measured, as any that comes late.
+gph('start'); now = now + 600
+for i = 1, MAX do travel('Mine ' .. i); now = now + 601; if i < MAX then coins(5) end end
+travel('Vein'); coins(5); now = now + 601
+travel('Elwynn Forest'); now = now + 600; coins(600); gph('stop')
+s = EverlootDB.gph.sessions[3]
+assert(not s.byZone['Elwynn Forest'] and not s.byZone['Mine ' .. MAX] and s.byZone['Vein'].loot == 5 and s.total == 5 * MAX + 600)
+""")
+# A reload between the two stays: the time of the first one is still there.
+lua = world(api=RETURN)
+lua.execute("gph('start'); now = now + 600; crossAll()")
+lua = again(lua, 60, "zone = 'Road 10'\n" + RETURN)
+lua.execute(r"""
+assert(not EverlootDB.gph.current.byZone['Elwynn Forest'] and EverlootDB.gph.current.runningSince, 'the session runs on')
+travel('Elwynn Forest'); now = now + 600; coins(600); gph('stop')
+local s = EverlootDB.gph.sessions[1]
+assert(s.byZone['Elwynn Forest'].seconds == 1200 and rate('Elwynn Forest') == '1800/1200', rate('Elwynn Forest'))
+assert(s.seconds == 1200 + 601 * Everloot.Gph.MAX_ZONES, 'the reload counts for no zone')
+""")
+# A session that an earlier version left open has no kept times, and they can be damaged by hand: the session goes on
+# without an error, and a time that cannot be read counts as none.
+for damage in ("nil", "'broken'", "{ ['Elwynn Forest'] = 'long' }", "{ ['Elwynn Forest'] = -5 }", "{ 600 }"):
+    lua = world(api=RETURN)
+    lua.execute(f"""
+gph('start'); now = now + 600; crossAll()
+assert(EverlootDB.gph.current.madeRoom['Elwynn Forest'] == 600)
+EverlootDB.gph.current.madeRoom = {damage}
+""")
+    lua = again(lua, 60, "zone = 'Road 10'\n" + RETURN)
+    lua.execute(r"""
+travel('Elwynn Forest'); now = now + 600; coins(600); gph('stop')
+SlashCmdList.EVERLOOT('status'); assert(not said('gph: error'))
+local s = EverlootDB.gph.sessions[1]
+assert(s.byZone['Elwynn Forest'].seconds == 600 and s.byZone['Elwynn Forest'].loot == 600, s.byZone['Elwynn Forest'].seconds)
+assert(s.seconds == 1200 + 601 * Everloot.Gph.MAX_ZONES and s.madeRoom == nil)
+""")
+# The same damage in a session that still has room: the next zone is measured as always.
+lua = world(api=RETURN)
+lua.execute(r"""
+gph('start'); EverlootDB.gph.current.madeRoom = 5
+travel('Westfall'); now = now + 700; coins(70); gph('stop')
+SlashCmdList.EVERLOOT('status'); assert(not said('gph: error'))
+assert(rate('Westfall') == '360/700', rate('Westfall'))
+""")
+
 # A session measured nothing with the helper off: it is not taken for an older session, and it stays in the history.
 SWITCH = ZONE + r"""
 function switch(on)
