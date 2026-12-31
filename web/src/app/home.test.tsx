@@ -93,6 +93,8 @@ test("the hero searches with the header's field, a GET form to /search, the one 
   expect(wrapper).not.toMatch(/\brelative\b/);
   const chips = hero.slice(hero.indexOf('aria-label="Examples"'));
   expect([...chips.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/database/items", "/database/quests", "/chat"]);
+  // Their pages are off here, so neither players nor guilds are named.
+  expect(input).toContain('placeholder="Item or quest"');
 });
 
 
