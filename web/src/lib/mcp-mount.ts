@@ -152,7 +152,11 @@ export function toolLoaders(): ToolOptions {
       return hidden && hiddenOnRealm(hidden, realm, guildName);
     },
     // item_page's quality, item level, sell price and the rest, from the files under the item page's tooltip rule.
-    itemFiles: (itemId) => itemFilesFor(itemId),
+    // Its tooltip rule reads the stored set; without one it says unread, never a replay of the uploads.
+    itemFiles: async (itemId) => {
+      if (!(await storedSet())) throw new Error("the stored set cannot be read");
+      return itemFilesFor(itemId);
+    },
     // The same census /census shows: counts only, under its thresholds.
     census: async () => {
       const loaded = await loadCensus({ storedOnly: true });
