@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { agreedItemNames } from "@kb/item-page";
+import { agreedItemNames, type ItemFacts } from "@kb/item-page";
 import type { WorldFacts } from "@kb/world-pages";
 import { loadItemNames, PRIVATE_UNREACHABLE, type ItemNames, type QuestNames } from "@/lib/game-assets";
 import gameBuild from "@/data/game-data/build-version.json";
@@ -32,9 +32,8 @@ export interface ShownNames {
   degraded: boolean;
 }
 
-/** The item names the item pages may show, read once per request (React `cache`) for the page, its metadata and the sitemap. */
-export const loadShownNames = cache(async (): Promise<ShownNames> => {
-  const [facts, read] = await Promise.all([loadItemFacts(), loadItemNames(gameBuild.version)]);
+/** The one copy of the rule: what may be shown from these item facts and this read of the game files' names. */
+function shownFrom(facts: ShownNames["facts"], read: Awaited<ReturnType<typeof loadItemNames>>): ShownNames {
   const matched = read === PRIVATE_UNREACHABLE ? null : read;
   const agreed = facts.unreachable ? new Map<number, string>() : agreedItemNames(facts);
   // The same test as itemPage's name, drops and pins (pins come only with a drop), in one pass.
@@ -44,7 +43,16 @@ export const loadShownNames = cache(async (): Promise<ShownNames> => {
     named: { has: (id) => agreed.has(id) || Boolean(matched?.names.has(id)) },
     showsTip: (id) => agreed.has(id) || dropped.has(id) || Boolean(matched?.names.has(id)),
   };
-});
+}
+
+/** The item names the item pages may show, read once per request (React `cache`) for the page, its metadata and the sitemap. */
+export const loadShownNames = cache(async (): Promise<ShownNames> =>
+  shownFrom(...await Promise.all([loadItemFacts(), loadItemNames(gameBuild.version)])));
+
+/** The same names from item facts the caller already read: they are never read a second time, so never from the uploads. */
+export async function shownNamesFromFacts(facts: ItemFacts): Promise<ShownNames> {
+  return shownFrom({ ...facts, unreachable: false }, await loadItemNames(gameBuild.version));
+}
 
 /** The agreed name first, then the one the name rule allows, as the pages pick them. */
 function merged<T extends { name: string }>(agreed: Map<number, string>, rule: Map<number, T> | null | undefined): Map<number, string> {

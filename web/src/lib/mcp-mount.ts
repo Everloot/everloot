@@ -10,7 +10,7 @@ import { attributionHeaders } from "./data-guard";
 import { storedAuctionHistory } from "./auction-history-store";
 import { loadEcosystem } from "./ecosystem";
 import { filesIndex } from "./files-index";
-import { itemFilesFor } from "./item-file-facts";
+import { itemFilesFromFacts } from "./item-file-facts";
 import { guildReader, guildsOn, hiddenGuildsForIntake, hiddenOnRealm, hiddenPlayersOrNull, withoutHiddenPlayers } from "./guilds";
 import { loadStoredGuildLadder } from "./guild-ladder-store";
 import { loadStoredProfessions } from "./profession-store";
@@ -152,10 +152,11 @@ export function toolLoaders(): ToolOptions {
       return hidden && hiddenOnRealm(hidden, realm, guildName);
     },
     // item_page's quality, item level, sell price and the rest, from the files under the item page's tooltip rule.
-    // Its tooltip rule reads the stored set; without one it says unread, never a replay of the uploads.
+    // Its tooltip rule uses the one stored set read here; without one it says unread, never a replay of the uploads.
     itemFiles: async (itemId) => {
-      if (!(await storedSet())) throw new Error("the stored set cannot be read");
-      return itemFilesFor(itemId);
+      const set = await storedSet();
+      if (!set) throw new Error("the stored set cannot be read");
+      return itemFilesFromFacts(itemId, set.items);
     },
     // The same census /census shows: counts only, under its thresholds.
     census: async () => {

@@ -9,6 +9,7 @@ import type { PlayerStore } from "./player-store";
  */
 const hoisted = vi.hoisted(() => ({
   corpus: vi.fn(), census: vi.fn(), sharing: vi.fn(), aggregates: vi.fn(), players: null as PlayerStore | null,
+  gameFiles: null as { names: Map<number, unknown>; tips: Map<number, unknown> } | null,
 }));
 vi.mock("next/cache", () => ({ unstable_cache: <T extends (...args: never[]) => unknown>(fn: T) => fn, revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 vi.mock("./upload-store", async (actual) => ({
@@ -22,18 +23,33 @@ vi.mock("./upload-store", async (actual) => ({
 }));
 vi.mock("./aggregate-store", async (actual) => ({ ...(await actual<typeof import("./aggregate-store")>()), loadStoredAggregates: hoisted.aggregates }));
 vi.mock("./player-store", async (actual) => ({ ...(await actual<typeof import("./player-store")>()), playerStore: () => hoisted.players }));
+// The game files, only for the tests that set them; the others read as this environment has them.
+vi.mock("@/lib/game-assets", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/game-assets")>();
+  return {
+    ...actual,
+    loadItemNames: async (...args: Parameters<typeof actual.loadItemNames>) => hoisted.gameFiles ? { names: hoisted.gameFiles.names } : actual.loadItemNames(...args),
+    loadSiteAssets: async (...args: Parameters<typeof actual.loadSiteAssets>) => hoisted.gameFiles ? {} : actual.loadSiteAssets(...args),
+    readItemTips: async (...args: Parameters<typeof actual.readItemTips>) => hoisted.gameFiles
+      ? { tips: hoisted.gameFiles.tips, icons: new Map(), unreachable: false, degraded: false, indexed: true, malformed: false }
+      : actual.readItemTips(...args),
+  };
+});
 vi.mock("./changes", () => ({ loadTimeline: async () => [] }));
 
 import { createToolHandlers, type ToolName } from "@kb/mcp-server";
 import { openDb, type DB } from "@kb/db";
+import { readItemFiles } from "@kb/item-files";
 import { z } from "zod";
 import { anonymousAggregates } from "./aggregate-store";
 import { TOOL_ARGS } from "./docs/examples";
 import { forgetStoredGuildLadder, GUILD_LADDER_KEY, writeGuildLadder } from "./guild-ladder-store";
+import { itemFilesFor } from "./item-file-facts";
 import { toolLoaders } from "./mcp-mount";
 import { createCloudPlayerStore, createMemoryPlayerStore } from "./player-store";
 import { forgetStoredProfessions, PROFESSIONS_KEY, writeProfessions } from "./profession-store";
 import { markAt } from "./sharing-store";
+import { loadShownNames } from "./shown-item-names";
 import { forgetSharedFacts, SHARED_FACTS_KEY, writeSharedFacts } from "./shared-facts-store";
 
 const AT = "2026-11-12T00:00:00.000Z";
@@ -109,6 +125,7 @@ beforeEach(async () => {
     const file = files.get(key);
     return file ? new Response(input.method === "HEAD" ? null : file.body, { headers: file.headers }) : new Response(null, { status: 404 });
   });
+  hoisted.gameFiles = null;
   hoisted.players = createMemoryPlayerStore(() => new Date(AT));
   hoisted.sharing.mockReset().mockImplementation(async () => structuredClone(sharing));
   hoisted.census.mockReset().mockResolvedValue({ rows: [], dataAsOf: null, unreachable: true });
@@ -276,4 +293,54 @@ test("one caller's question never returns another player's rows", async () => {
   expect(gap).not.toMatch(/4242|other/);
   const gold = JSON.stringify(await ask("gold_ledger", CALLS.gold_ledger));
   expect(gold).not.toMatch(/777777|888888|Bram/);
+});
+
+/** One item for each way the item page's tooltip rule can go, with a tooltip in the files for all of them. */
+const ITEMS = { agreedName: 101, publicDrop: 102, nameRuleOnly: 103, twoInstallsOnly: 104, unknown: 105 };
+function itemSet() {
+  hoisted.gameFiles = {
+    names: new Map([[ITEMS.nameRuleOnly, { name: "Worn Shortsword" }]]),
+    tips: new Map(Object.values(ITEMS).map((id) => [id, { label: "found in game files", level: 5, required: 0, lines: [] }])),
+  };
+  const set = anonymousAggregates(corpus);
+  const named = (itemId: number, installs: string[]) => installs.map((installId) => ({ itemId, installId, name: `Item ${itemId}` }));
+  const rate = (itemId: number, isPublic: boolean) => ({ itemId, public: isPublic });
+  return { ...set, items: {
+    ...set.items,
+    names: [...named(ITEMS.agreedName, ["a", "b", "c"]), ...named(ITEMS.twoInstallsOnly, ["a", "b"])],
+    rates: [rate(ITEMS.publicDrop, true), rate(ITEMS.twoInstallsOnly, false)],
+  } } as unknown as typeof set;
+}
+
+test("item_page's file facts come from one read of the stored set, so one that disappears during the call is not replayed", async () => {
+  hoisted.aggregates.mockReset().mockResolvedValueOnce(itemSet()).mockResolvedValue(null);
+  expect(await toolLoaders().itemFiles!(ITEMS.agreedName)).toMatchObject({ status: "shown", itemLevel: 5 });
+  expect(hoisted.aggregates).toHaveBeenCalledTimes(1);
+  expect(hoisted.corpus).not.toHaveBeenCalled();
+});
+
+test.each([0, 1, 2, 3])("item_page never reads every upload when the stored set is gone after %i reads", async (reads) => {
+  const set = itemSet();
+  hoisted.aggregates.mockReset().mockResolvedValue(null);
+  for (let i = 0; i < reads; i++) hoisted.aggregates.mockResolvedValueOnce(set);
+  expect((await ask("item_page", { itemId: ITEMS.agreedName })).text).toBeTruthy();
+  expect(hoisted.corpus).not.toHaveBeenCalled();
+});
+
+test("with no stored set from the start, item_page's file facts are unread", async () => {
+  itemSet();
+  hoisted.aggregates.mockReset().mockResolvedValue(null);
+  expect(await readItemFiles(toolLoaders().itemFiles!, ITEMS.agreedName, { classes: [], subclasses: [], items: [] })).toMatchObject({ status: "unread" });
+  expect(hoisted.corpus).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["agreedName", "shown"], ["publicDrop", "shown"], ["nameRuleOnly", "shown"], ["twoInstallsOnly", "withheld"], ["unknown", "withheld"],
+] as const)("item_page and the website decide the same for %s: %s", async (kind, status) => {
+  hoisted.aggregates.mockReset().mockResolvedValue(itemSet());
+  const fromTool = await toolLoaders().itemFiles!(ITEMS[kind]);
+  expect(fromTool).toMatchObject({ status });
+  expect(fromTool).toEqual(await itemFilesFor(ITEMS[kind]));
+  expect((await loadShownNames()).showsTip(ITEMS[kind])).toBe(status === "shown");
+  expect(hoisted.corpus).not.toHaveBeenCalled();
 });
