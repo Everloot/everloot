@@ -27,6 +27,7 @@ import { ArmoryCredit, newest } from "@/app/armory/parts";
 import { bossEntries, bossHref } from "@/lib/bosses";
 import { GATHERING_GUIDE_SLUGS } from "@/lib/gathering-guide";
 import { professionByName, professionHref } from "@/lib/professions";
+import { utcDay, utcStamp } from "@/lib/time";
 
 /**
  * /me/characters/links/<id>: the signed-in preview of one of the account's linked characters, with everything it
@@ -61,7 +62,7 @@ function Settings({ link: l, categories }: { link: OwnSyncedLink; categories: Ow
                 <span className="text-fg">{category === "equipment_condition" ? "Equipment condition" : SECTION_TITLES[SECTION[category]]}{category === "achievements" ? " (titles)" : ""}</span>
                 <span className="text-fg-2">
                   Sync {sync ? "on" : "off"} · {category === "equipment_condition" ? "Private" : <>Public {shown && l.pagePublic ? "on" : shown ? "on once the page is public" : "off"}</>}
-                  {c?.fact ? <> · Captured <span className="font-mono">{c.fact.capturedAt.slice(0, 10)}</span></> : null}
+                  {c?.fact ? <> · Captured <span>{utcDay(c.fact.capturedAt)}</span></> : null}
                 </span>
               </li>
             );
@@ -89,7 +90,7 @@ function BlizzardProgression({ armory, forever }: { armory: CharacterArmory; for
     <ArmoryCredit at={newest(readTimes(character))} />
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg-2" aria-label="Progression read times from Blizzard">
       {reads.map(([label, at]) => <li key={label}>
-        {label} {at ? <time dateTime={at}>{at.slice(0, 10)}</time> : "unavailable"}
+        {label} {at ? <time dateTime={at}>{utcDay(at)}</time> : "unavailable"}
       </li>)}
     </ul>
     <ProfileDetailsView character={character} />
@@ -112,7 +113,7 @@ function BlizzardProgressList({ title, item, snapshot }: {
 }) {
   return <Disclosure summary={snapshot ? `${title} (${snapshot.rows.length}${snapshot.partial ? "+" : ""})` : title} wide>
     {snapshot ? <div className="space-y-2 text-sm">
-      <p className="text-fg-2">From Blizzard · <time dateTime={snapshot.asOf}>{snapshot.asOf.slice(0, 10)}</time>{snapshot.partial && " · Partial list"}</p>
+      <p className="text-fg-2">From Blizzard · <time dateTime={snapshot.asOf}>{utcDay(snapshot.asOf)}</time>{snapshot.partial && " · Partial list"}</p>
       {snapshot.rows.length ? <ul className="space-y-1">
         {snapshot.rows.map(({ id, name }) => <li key={id}>{name ?? `${item} ${id}`}</li>)}
       </ul> : <p>None reported in this capture.</p>}
@@ -125,13 +126,13 @@ function BossHistory({ capture }: { capture: NonNullable<Sources["bossKills"]> }
   const recent = [...capture.kills].sort((a, b) => Date.parse(b.lastKillAt) - Date.parse(a.lastKillAt)).slice(0, 10);
   return <section aria-labelledby="owner-boss-history" className="space-y-2">
     <SectionHeading id="owner-boss-history">Recent boss kills</SectionHeading>
-    <p className="text-sm text-fg-2">From your addon, captured <time dateTime={capture.capturedAt}>{capture.capturedAt.slice(0, 10)}</time>.</p>
+    <p className="text-sm text-fg-2">From your addon, captured <time dateTime={capture.capturedAt}>{utcDay(capture.capturedAt)}</time>.</p>
     {recent.length ? <ul className="divide-y divide-line">
       {recent.map((kill) => {
         const name = byId.get(kill.encounterId);
         return <li key={`${kill.instanceMapId}:${kill.encounterId}:${kill.difficulty}`} className="flex flex-wrap justify-between gap-x-4 py-2 text-sm">
           {name ? <Link href={bossHref(kill.encounterId, name)} className={link}>{name}</Link> : <span>Encounter {kill.encounterId}</span>}
-          <span className="text-fg-2">{kill.killCount} {kill.killCount === 1 ? "kill" : "kills"} · Last on <time dateTime={kill.lastKillAt}>{kill.lastKillAt.slice(0, 10)}</time></span>
+          <span className="text-fg-2">{kill.killCount} {kill.killCount === 1 ? "kill" : "kills"} · Last on <time dateTime={kill.lastKillAt}>{utcDay(kill.lastKillAt)}</time></span>
         </li>;
       })}
     </ul> : <p className="text-sm text-fg-2">No boss kills in this capture.</p>}
@@ -150,7 +151,7 @@ function ProgressScores({ score }: { score: ReturnType<typeof scoreOwnerProgress
           <dd className="text-sm text-fg-2">{dungeons ? <>
             {dungeons.score}% · {dungeons.bossesDefeated} of {dungeons.bossesTracked} tracked bosses defeated
             <br />{dungeons.completed} of {dungeons.total} tracked dungeons cleared
-            <br />Addon history · <time dateTime={dungeons.capturedAt}>{dungeons.capturedAt.slice(0, 10)}</time>
+            <br />Addon history · <time dateTime={dungeons.capturedAt}>{utcDay(dungeons.capturedAt)}</time>
           </> : "No linked boss history available."}</dd>
         </div>
         <div>
@@ -158,14 +159,14 @@ function ProgressScores({ score }: { score: ReturnType<typeof scoreOwnerProgress
           <dd className="text-sm text-fg-2">{quests ? <>
             {quests.score === null ? (quests.partial ? "Partial quest history" : "No tracked quest score") : `${quests.score}%`}
             {" · "}{quests.completed} of {quests.total} tracked attunement steps
-            <br />{quests.reportedCompleted} {quests.partial ? "or more " : ""}completed quest IDs from Blizzard · <time dateTime={quests.capturedAt}>{quests.capturedAt.slice(0, 10)}</time>
+            <br />{quests.reportedCompleted} {quests.partial ? "or more " : ""}completed quest IDs from Blizzard · <time dateTime={quests.capturedAt}>{utcDay(quests.capturedAt)}</time>
           </> : "No Blizzard quest history available."}</dd>
         </div>
         <div>
           <dt className="font-medium text-fg">Lockout readiness</dt>
           <dd className="text-sm text-fg-2">{lockouts ? <>
             {lockouts.active} active {lockouts.active === 1 ? "lockout" : "lockouts"} · {lockouts.encountersRemaining} {lockouts.encountersRemaining === 1 ? "encounter" : "encounters"} remaining
-            {lockouts.nextResetAt && <> · Next reset <time dateTime={lockouts.nextResetAt}>{lockouts.nextResetAt.slice(0, 16).replace("T", " ")} UTC</time></>}
+            {lockouts.nextResetAt && <> · Next reset <time dateTime={lockouts.nextResetAt}>{utcStamp(lockouts.nextResetAt)}</time></>}
           </> : "No synced lockout snapshot available."}</dd>
         </div>
         <div>
@@ -194,7 +195,7 @@ function EquipmentCondition({ capture, armory }: { capture: ReturnType<typeof ow
   const names = new Map(armory?.character.equipment.map(({ itemId, name }) => [itemId, name]));
   return <Disclosure summary="Equipment condition" wide>
     {capture ? <div className="space-y-2 text-sm">
-      <p className="text-fg-2">From your addon · <time dateTime={capture.capturedAt}>{capture.capturedAt.slice(0, 16).replace("T", " ")} UTC</time></p>
+      <p className="text-fg-2">From your addon · <time dateTime={capture.capturedAt}>{utcStamp(capture.capturedAt)}</time></p>
       <ul className="divide-y divide-line">{capture.slots.map(({ slot, itemId, current, maximum }) =>
         <li key={slot} className="grid gap-x-3 py-1 sm:grid-cols-3">
           <span>{equipmentConditionSlotNames[slot]}</span>
@@ -210,12 +211,12 @@ function CurrentLockouts({ capture }: { capture: ReturnType<typeof ownerRaidCapt
   return <section aria-labelledby="current-lockouts" data-section="raids" data-state={capture ? "shown" : "empty"} className="space-y-2">
     <SectionHeading id="current-lockouts">Current lockouts</SectionHeading>
     {capture ? <>
-      <p className="text-sm text-fg-2">From your addon · <time dateTime={capture.capturedAt}>{capture.capturedAt.slice(0, 10)}</time></p>
+      <p className="text-sm text-fg-2">From your addon · <time dateTime={capture.capturedAt}>{utcDay(capture.capturedAt)}</time></p>
       {capture.rows.length ? <ul className="space-y-2">{capture.rows.map((row) =>
         <li key={JSON.stringify([row.instanceId ?? row.instance, row.difficultyId ?? row.difficulty])}>
           <Disclosure summary={`${row.instance} · ${row.killed}/${row.total} encounters defeated`} wide>
             <div className="space-y-2 text-sm">
-              <p>{row.difficulty && `${row.difficulty} · `}Resets <time dateTime={row.resetAt}>{row.resetAt.slice(0, 16).replace("T", " ")} UTC</time></p>
+              <p>{row.difficulty && `${row.difficulty} · `}Resets <time dateTime={row.resetAt}>{utcStamp(row.resetAt)}</time></p>
               {row.bosses ? <ul className="space-y-1">{row.bosses.map((boss, index) =>
                 <li key={index}>{boss.name} · {boss.killed ? "Defeated" : "Remaining"}</li>,
               )}</ul> : <p className="text-fg-2">Individual encounters were unavailable in this capture.</p>}

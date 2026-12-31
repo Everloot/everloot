@@ -47,7 +47,7 @@ export default function PacksPage() {
                 {pack.source && (<><dt className="text-muted">Source</dt><dd>{pack.source}</dd></>)}
                 {pack.website && (<><dt className="text-muted">Website</dt><dd className="[overflow-wrap:anywhere]"><a className={link} href={pack.website}>{pack.website.replace(/^https?:\/\//, "")}</a></dd></>)}
               </dl>
-              <p className="font-mono text-xs text-muted">Listed {pack.listed} · details checked {pack.checked}</p>
+              <p className="tabular-nums text-xs text-muted">Listed {pack.listed} · details checked {pack.checked}</p>
             </Entry>
           ))}
         </EntryList>

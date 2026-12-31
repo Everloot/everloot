@@ -10,6 +10,13 @@ function recipe(id: number, windows: GuideWindow[], materialCost: number | null,
 }
 
 describe("profession leveling guide", () => {
+  test("a recipe can stay out of the route and still be offered as an alternative", () => {
+    const route = planProfessionGuide([recipe(1, [certain(1, 3)], 10), recipe(2, [certain(1, 3)], 1)],
+      { fromSkill: 1, toSkill: 3, mode: "materials", unroutedRecipeIds: [2] });
+    expect(route.steps.map(step => step.recipeId)).toEqual([1]);
+    expect(route.steps[0]!.alternatives.map(option => option.recipeId)).toEqual([2]);
+  });
+
   test("keeps the smallest unsupported interval when taking a multi-point craft would skip a better unlock", () => {
     const route = planProfessionGuide([
       recipe(1, [{ ...certain(1, 2), points: 2 }], 1),

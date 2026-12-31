@@ -10,6 +10,7 @@ import { attributionHeaders } from "./data-guard";
 import { storedAuctionHistory } from "./auction-history-store";
 import { loadEcosystem } from "./ecosystem";
 import { filesIndex } from "./files-index";
+import { itemFilesFor } from "./item-file-facts";
 import { guildReader, guildsOn, hiddenGuildsForIntake, hiddenOnRealm, hiddenPlayersOrNull, withoutHiddenPlayers } from "./guilds";
 import { loadStoredGuildLadder } from "./guild-ladder-store";
 import { loadStoredProfessions } from "./profession-store";
@@ -150,6 +151,8 @@ export function toolLoaders(): ToolOptions {
       const hidden = await hiddenGuildsForIntake();
       return hidden && hiddenOnRealm(hidden, realm, guildName);
     },
+    // item_page's quality, item level, sell price and the rest, from the files under the item page's tooltip rule.
+    itemFiles: (itemId) => itemFilesFor(itemId),
     // The same census /census shows: counts only, under its thresholds.
     census: async () => {
       const loaded = await loadCensus({ storedOnly: true });

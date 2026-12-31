@@ -7,7 +7,7 @@
 export default function CodeBlock({ children, label, title }: { children: string; label: string; title?: string }) {
   return (
     <div data-code-block className="min-w-0 max-w-full overflow-hidden rounded-card border border-line bg-panel">
-      {title && <p className="border-b border-line px-4 py-2 font-mono text-xs text-muted">{title}</p>}
+      {title && <p className="border-b border-line px-4 py-2 tabular-nums text-xs text-muted">{title}</p>}
       <pre aria-label={label} tabIndex={0} className="max-w-full overflow-x-auto whitespace-pre p-4 font-mono text-sm leading-relaxed text-fg [overflow-wrap:normal]">{children}</pre>
     </div>
   );

@@ -40,6 +40,8 @@ test("the leveling guide writes a market link the recipe card reads without erro
   try {
     const horde = [...ui.host.querySelectorAll("fieldset button")].find(button => button.textContent === "Horde") as HTMLButtonElement;
     await act(async () => horde.click());
+    const realm = ui.host.querySelector("select")!;
+    await act(async () => { realm.value = "Forever PvP"; realm.dispatchEvent(new Event("change", { bubbles: true })); });
     const url = new URL(window.location.href);
     expect(replace).not.toHaveBeenCalled();
     const parsed = parseCraftShare(Object.fromEntries(url.searchParams));

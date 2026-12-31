@@ -18,6 +18,7 @@ import { formatGuildPage, formatGuildSearch, formatLadder, guildLadder, guildPag
 import { publicDropRate, publicMeasuredZero, itemFactsFromRecords } from "./drop-rollup.js";
 import { formatItemPage, itemPage } from "./item-page.js";
 import { formatItemNumbers, itemToolFactsFromRecords } from "./item-page-tool.js";
+import { formatItemFiles, readItemFiles, type ItemFilesLoader } from "./item-files.js";
 import { reportedItemFacts } from "./item-facts.js";
 import { formatObjectPage, objectFactsFromRecords, objectPage, type ObjectFacts } from "./object-page.js";
 import {
@@ -949,7 +950,9 @@ export interface ToolOptions { answerSources?: AnswerSourcesLoader; catalog?: Ca
    */
   storedOnly?: true;
   /** Whether a guild asked to be hidden, null when that cannot be told. guild_board asks it after its facts are read. */
-  guildHidden?: (guildName: string, realm: string) => Promise<boolean | null> }
+  guildHidden?: (guildName: string, realm: string) => Promise<boolean | null>;
+  /** The host's game-file facts for item_page, under the item page's tooltip rule (item-files.ts). */
+  itemFiles?: ItemFilesLoader }
 
 /**
  * The protocol's tools this host answers: always every one, so a client that kept the list never finds a tool gone.
@@ -1139,10 +1142,13 @@ export function createToolHandlers(db: ReleaseSource, host: ToolOptions = {}): T
       return notRead(NOT_NOW);
     },
     item_page: async (args) => {
+      // The host's game files, read beside the corpus; a server lending no reader leaves the part out.
+      const files = options.itemFiles ? await readItemFiles(options.itemFiles, args.itemId, CLIENT_TAXONOMY) : undefined;
       const answer = await readPageIn("item_page", (facts: ReturnType<typeof itemToolFactsFromRecords>, dataAsOf) => {
         const reported = reportedItemFacts(facts.numbers.get(args.itemId), new Date(dataAsOf ?? NaN));
-        const page = { ...itemPage(args.itemId, { ...facts, rates: facts.rates.map(publicDropRate) }), reported };
-        return { text: `${formatItemPage(page)}\n${formatItemNumbers(reported, CLIENT_TAXONOMY.items.find((r) => r[0] === args.itemId))}\nItem-number data as of ${dataAsOf ?? "[?]"}.`, page, url: itemPageUrl(page, inGameFiles(page.itemId)) };
+        const page = { ...itemPage(args.itemId, { ...facts, rates: facts.rates.map(publicDropRate) }), reported, ...(files ? { files } : {}) };
+        const fileLines = files ? `\n${formatItemFiles(files)}` : "";
+        return { text: `${formatItemPage(page)}${fileLines}\n${formatItemNumbers(reported, CLIENT_TAXONOMY.items.find((r) => r[0] === args.itemId))}\nItem-number data as of ${dataAsOf ?? "[?]"}.`, page, url: itemPageUrl(page, inGameFiles(page.itemId)) };
       });
       if ("connected" in answer.structured && !answer.structured.connected) answer.text += "\nItem numbers: [?]; no corpus read. Agreeing installs [?], last seen [?], build [?], data as of [?].";
       return answer;

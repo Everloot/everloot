@@ -388,6 +388,21 @@ describe("the guild home", () => {
     expect(await html(pages.guild("eu", "ember-wardens", { class: "druid" }))).toContain("No member matches these filters.");
   });
 
+  test("last login sorts by the day, not by how the day is written, also for a member only the addon saw", async () => {
+    mem.putCharacter(armoryCharacter({ slug: "torvin-ashbrook", name: "Torvin", surname: "Ashbrook", class: "Warrior", classId: 1, level: 44, itemLevel: 50, lastLogin: "2026-10-25T20:00:00.000Z", fetchedAt: "2026-11-09T11:30:00.000Z" }));
+    addon.data = {
+      page: { progression: [], activity: [], summary: { realm: "EU1 Realm 2 Normal" } }, board: null, namesWithheld: false, dataAsOf: null,
+      members: [{ name: "Brannoc", realm: "EU1 Realm 2 Normal", class: "HUNTER", level: 60, rank: null, lastSeen: "2026-11-02", path: null, alts: [] }],
+    };
+    const order = async (dir: string) => {
+      const table = rosterTable(await html(pages.guild("eu", "ember-wardens", { sort: "last-login", dir })));
+      for (const shown of ["Oct 25, 2026", "Nov 2, 2026", "Nov 8, 2026"]) expect(table).toContain(shown);
+      return ["Torvin", "Brannoc", "Velkara"].sort((a, b) => table.indexOf(a) - table.indexOf(b));
+    };
+    expect(await order("desc")).toEqual(["Velkara", "Brannoc", "Torvin"]);
+    expect(await order("asc")).toEqual(["Torvin", "Brannoc", "Velkara"]);
+  });
+
   test("pages a big roster 50 at a time", async () => {
     const many = Array.from({ length: 60 }, (_, i) => ({ characterSlug: `m-${i}`, name: `Member${String(i).padStart(2, "0")}`, surname: "Hold", level: 20, classId: 1, raceId: 2, rank: 5 }));
     mem.putGuild(armoryGuild({ memberCount: 60 }), many);

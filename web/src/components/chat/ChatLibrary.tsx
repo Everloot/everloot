@@ -8,7 +8,7 @@ import { WORKSPACE_LIMITS, type WorkspaceConversationSummary, type WorkspaceProj
 import Container from "@/components/ui/Container";
 import type { LocalChat } from "./WorkspaceRail";
 
-const link = "underline underline-offset-4 hover:text-accent";
+const link = "underline decoration-edge underline-offset-4 hover:decoration-fg";
 const field = "min-h-9 rounded-control border border-line bg-panel px-2 text-sm text-fg focus:border-accent focus:outline-none";
 const UNFILED = "";
 

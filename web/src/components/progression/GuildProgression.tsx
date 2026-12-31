@@ -1,9 +1,10 @@
 import { Disclosure, Facts, SectionHeading } from "@/components/ui";
 import { RAIDS_OPEN_DAY, raidsOpen } from "@/lib/guilds";
+import { shortDay } from "@/lib/time";
 import { loadGuildProgression, type ProgressionMember } from "@/lib/progression";
 import ProgressionMatrix, { shownProgress } from "./ProgressionMatrix";
 
-const LADDER_START = `Ladders start ${new Date(`${RAIDS_OPEN_DAY}T00:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })}`;
+const LADDER_START = `Ladders start ${shortDay(RAIDS_OPEN_DAY)}`;
 
 /** Instances with a counted kill are listed; the ones without fold behind one closed disclosure. */
 /** `progress`: the read when the page started it already (beside its other reads); else this reads it. */

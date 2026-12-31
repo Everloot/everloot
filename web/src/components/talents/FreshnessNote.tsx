@@ -48,7 +48,7 @@ export default function FreshnessNote({ catalog, codes, entries = PUBLISHED_CHAN
         </div>
       ))}
       {/* Points spent after the page opens rewrite the address without an event; the note stays about the opened plan. */}
-      <p className="font-mono text-xs text-muted">On the plan this page opened with · from the game build change records · {LABEL}</p>
+      <p className="tabular-nums text-xs text-muted">On the plan this page opened with · from the game build change records · {LABEL}</p>
     </section>
   );
   return followsAddress ? <WhilePlanShown codes={codes ?? []}>{note}</WhilePlanShown> : note;

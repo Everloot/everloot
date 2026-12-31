@@ -337,8 +337,9 @@ export default async function PlayersPage(props: { searchParams: Promise<PlayerS
               <FilterBar
                 label="Player filters"
                 controls={filterControls(d)}
-                active={active}
-                clearHref={playerDirectoryHref({ ...blank, q }, 1)}
+                // The order and the page size are not filters: "Clear 2 filters" neither counts nor drops them.
+                active={active - Number(d.sort !== "gear_score")}
+                clearHref={playerDirectoryHref({ ...blank, q, sort: d.sort, per: d.per }, 1)}
                 nofollow
                 aside={<ResultStrip total={directory.total} noun={directory.total === 1 ? "Blizzard profile" : "Blizzard profiles"} page={d.page} perPage={d.limit} nofollow
                   href={(page) => playerDirectoryHref(d, page)} sizeHref={(per) => playerDirectoryHref({ ...d, per }, 1)} />}

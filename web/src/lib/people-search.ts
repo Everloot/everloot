@@ -87,7 +87,7 @@ function armoryGuildRow(g: ArmoryGuildHit, q: string): PersonResult {
  * on, 2 to 24 characters), plus, with the armory on, armory guilds. Addon rows have no surname, so a full name finds armory rows only. Characters from both
  * lookups share one group, one row per page. Both character kinds and the armory guilds come from one read
  * (site_people_search); until its migration is applied, or when it fails, the separate reads answer as before, without
- * armory guilds. A lookup that fails leaves its rows out; the others still answer.
+ * armory guilds. A lookup that fails leaves its rows out and marks the answer `incomplete`; the others still answer.
  * `lookup` (the /search page's on-demand armory lookup, armory-lookup.ts) runs only when the armory answered and
  * had nobody for the text; its hit, if any, is the armory's one row. Portraits are opt-in and read only for the
  * visible character matches after capping the result list.
@@ -99,7 +99,12 @@ export async function peopleSearch(raw: string, limit = PEOPLE_LIMIT, lookup?: (
   const fullName = armoryOn() ? armoryNameQuery(text) : null;
   const guild = guildsOn() ? guildSearchPrefix(text) : null;
   const armoryGuild = armoryOn() ? guildSearchPrefix(text) : null;
-  const one = name || fullName || armoryGuild ? await oneRead(text) : null;
+  // Set by any read that failed; an armory guild has no other read to fall back on, so the one read failing counts for it.
+  let failed = false;
+  const orNone = async <T>(read: () => Promise<T[]>): Promise<T[] | null> => {
+    try { return await read(); } catch (err) { console.error("site search: character or guild lookup failed", err); failed = true; return null; }
+  };
+  const one = name || fullName || armoryGuild ? await oneRead(text, () => { if (armoryGuild) failed = true; }) : null;
   const [seenHits, armoryHits, guilds] = await Promise.all([
     name ? (one ? one.players : orNone(() => searchPlayers(name.toLowerCase()))) : null,
     fullName ? orNone<Parameters<typeof armoryRow>[0]>(async () => {
@@ -133,7 +138,7 @@ export async function peopleSearch(raw: string, limit = PEOPLE_LIMIT, lookup?: (
       return avatar && safePortrait(avatar.url) ? { ...row, portrait: { url: avatar.url, asOf: avatar.asOf } } : row;
     }));
   }
-  return { characters, guilds: guildLookups.length ? group(guildLookups, limit) : EMPTY };
+  return { characters, guilds: guildLookups.length ? group(guildLookups, limit) : EMPTY, ...(failed ? { incomplete: true as const } : {}) };
 }
 
 /** Whether an addon guild is one of the armory guilds the search found. */
@@ -142,11 +147,6 @@ function inArmory(g: { realm: string; guildName: string }, armory: readonly Armo
 }
 
 /** The one read, or null before its migration (and in development) or when it fails (logged), for the separate reads to answer. */
-async function oneRead(text: string): Promise<SitePeople | null> {
-  try { return await armoryStore().people(text, LOOKUP_CAP); } catch (err) { console.error("site search: the characters and guilds read failed", err); return null; }
-}
-
-/** A lookup's answer, or null when it failed (logged), so the group is built from the lookups that answered. */
-async function orNone<T>(read: () => Promise<T[]>): Promise<T[] | null> {
-  try { return await read(); } catch (err) { console.error("site search: character or guild lookup failed", err); return null; }
+async function oneRead(text: string, onFail: () => void): Promise<SitePeople | null> {
+  try { return await armoryStore().people(text, LOOKUP_CAP); } catch (err) { console.error("site search: the characters and guilds read failed", err); onFail(); return null; }
 }

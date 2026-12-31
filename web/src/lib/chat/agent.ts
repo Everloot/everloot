@@ -181,6 +181,9 @@ export const RANKING_NOTE =
   "Everloot lists facts, not rankings: here is what its data has to compare. Add a model key on Account, Chat keys and a model weighs it for you.";
 
 const gameFilesLabel = (language: ChatLanguage) => chatLabel(language, "Game files, unconfirmed", "Archivos del juego, sin confirmar", "Fichiers du jeu, non confirmé");
+/** The label of a flight follow-up names the place that was looked up, so it is true whatever else the answer says. */
+const flightLabel = (language: ChatLanguage, place: string) => chatLabel(language, `${place} flight point: game files, unconfirmed`,
+  `Punto de vuelo de ${place}: archivos del juego, sin confirmar`, `Point de vol de ${place} : fichiers du jeu, non confirmé`);
 
 /**
  * A piece's bracketed source tag (kb/src/answer-sources.ts KIND_LABEL, written for a model) as a bold label a visitor
@@ -283,7 +286,12 @@ function missingDropRate(question: string, result: ToolResult): ChatReply | null
   const pair = dropRatePair(question);
   if (!pair && !DROP_RATE_QUESTION.test(question)) return null;
   const language = chatLanguage(question);
-  const text = language === "fr" && pair
+  const text = pair?.observation
+    ? chatLabel(language,
+      `Everloot's public data does not establish whether “${pair.item}” dropped from “${pair.source}”${pair.observation === "current-build" ? " in the current build" : ""}.`,
+      `Los datos públicos de Everloot no permiten confirmar si «${pair.source}» soltó «${pair.item}»${pair.observation === "current-build" ? " en la versión actual" : ""}.`,
+      `Les données publiques d’Everloot ne permettent pas de confirmer si « ${pair.source} » a lâché « ${pair.item} »${pair.observation === "current-build" ? " dans la version actuelle" : ""}.`)
+    : language === "fr" && pair
     ? `Les données publiques d\u2019Everloot n\u2019indiquent aucun taux de butin pour « ${pair.item} » auprès de « ${pair.source} ».`
     : language === "es"
     ? pair ? `Los datos públicos de Everloot no registran la tasa de caída de «${pair.item}» de «${pair.source}».`
@@ -397,7 +405,8 @@ type Found = Pick<ChatReply, "steps" | "sources" | "pages"> & {
   writingCheckedAnswer: boolean;
   language: ChatLanguage;
   contextualLevelQuestion?: string;
-  contextualFlightDestination?: RegExp;
+  /** The flight record a follow-up's lookup found. */
+  contextualFlight?: { place: string; build?: string; checked: ToolResult };
 };
 
 const newFound = (language: ChatLanguage): Found => ({ steps: [], sources: [], pages: [], outputs: [], gameFilesOnly: false, writingCheckedAnswer: false, language });
@@ -406,6 +415,7 @@ const FALLBACK_CHARS = 1500;
 const FLIGHT_WORD = /\b(?:fly|flights?|volar|vuelos?|vols?)\b/i;
 const FLIGHT_REFERENCE = /(?<!\p{L})(?:(?:fly|flights?|get|go|travel) there|all[aá]|all[ií]|ah[ií]|y aller)(?!\p{L})/iu;
 const FLIGHT_QUALIFIER = /(?<!\p{L})(?:factions?|facci[oó]n|side|bando|unlock(?:ed)?|desbloquea(?:r(?:lo|la)?)?|d[ée]bloqu(?:er|[ée]))(?!\p{L})/iu;
+const CLIENT_BUILD = /(?<![\d.])\d+\.\d+\.\d+\.\d+(?!\d|\.\d)/g;
 
 function namesFlight(text: string, destination: RegExp): boolean {
   return text.split(/\n|[.!?;]\s+/).some((sentence) => FLIGHT_WORD.test(sentence) && destination.test(sentence));
@@ -432,7 +442,12 @@ async function runTool(o: AnswerOptions, name: string, input: Record<string, unk
           : FLIGHT_QUALIFIER.test(asked);
         if (followUp && earlier(o).some((turn) => turn.role === "user" && (asksAboutFlight
           ? named.test(turn.content) : namesFlight(turn.content, named)))) {
-          found.contextualFlightDestination = named;
+          // The checked source title carries the client build. The claim and draft can contain other versions.
+          const { title } = flight.source;
+          const build = typeof title === "string"
+            ? /^WoW: Forever game files, build (\d+\.\d+\.\d+\.\d+) \([^\r\n]+\)$/.exec(title)?.[1]
+            : undefined;
+          found.contextualFlight = { place: destination, build, checked: result };
         }
       }
     }
@@ -657,13 +672,26 @@ async function runAnswer(o: AnswerOptions, checked: PublicEvidence | null): Prom
       if (found.outputs.length > 0) return foundSoFar(found, "no answer was returned");
       return { ...result, text: noSourcedAnswer(language) };
     }
-    const destination = found.contextualFlightDestination;
-    const resolvedFlightOnly = found.steps.length === 1 && destination && namesFlight(result.text, destination);
-    if ((found.gameFilesOnly || resolvedFlightOnly) && !result.text.includes(UNSOURCED)) {
+    const flight = found.steps.length === 1 ? found.contextualFlight : undefined;
+    const label = flight ? flightLabel(language, flight.place) : found.gameFilesOnly ? gameFilesLabel(language) : null;
+    if (label && !result.text.includes(UNSOURCED)) {
       const uncertainty = spanish ? /\bsin (?:confirmar|verificar)\b|\bno (?:est[aá]|se ha|ha sido) (?:confirmad|verificad)[oa]s?\b/i
-        : language === "fr" ? /\bnon (?:confirm[ée]|v[ée]rifi[ée])[es]?\b|\bpas (?:encore )?(?:confirm[ée]|v[ée]rifi[ée])[es]?\b/iu
+        : language === "fr" ? /\b(?:non|pas(?: encore)?) (?:confirm[ée]|v[ée]rifi[ée])e?s?(?!\p{L})/iu
         : /\bunconfirmed\b|\bnot (?:yet )?(?:independently )?(?:confirmed|verified)\b/i;
-      if (!uncertainty.test(result.text)) return { ...result, text: `**${gameFilesLabel(language)}.**\n\n${result.text}` };
+      const build = flight?.build;
+      let buildLabel = "";
+      if (flight && build && typed === o.question.trim() && !typed.match(CLIENT_BUILD)?.some((version) => version !== build)) {
+        const versions: string[] = result.text.match(CLIENT_BUILD) ?? [];
+        if (versions.some((version) => version !== build)) {
+          // A different version in the draft cannot describe this checked record. Keep the original evidence and links.
+          return { ...searchReply(typed, flight.checked), steps: result.steps };
+        }
+        if (!versions.includes(build)) {
+          buildLabel = chatLabel(language, `WoW: Forever build ${build}`, `Versión ${build} de WoW: Forever`, `Version ${build} de WoW: Forever`);
+        }
+      }
+      const attribution = [uncertainty.test(result.text) ? "" : label, buildLabel].filter(Boolean).join(" · ");
+      if (attribution) return { ...result, text: `**${attribution}.**\n\n${result.text}` };
     }
     return result;
   } catch (err) {

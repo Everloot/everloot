@@ -189,7 +189,7 @@ export default async function ChangesPage({ searchParams }: Props) {
       : []),
   ];
   const empty = active(q) > 0
-    ? <NoMatches noun="entries" chips={[]} clearHref="/changes" />
+    ? <NoMatches noun="entries" chips={[]} count={active(q)} clearHref="/changes" />
     : <p data-empty-state className="py-4 text-cell text-fg-2">Nothing recorded yet. New entries appear after the next check.</p>;
   const activeFilters = chips.length > 0 && (
     <div data-active-filters className="border-t border-line pt-2 lg:pt-3">

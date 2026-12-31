@@ -35,7 +35,7 @@ test("the home page says what is new, with the kind and the date of each entry",
   expect(html).toContain('id="whats-new"');
   // The newest entries carry their kind and their date.
   expect(html).toMatch(/(Blue post|Hotfix|Build)<\/span>/);
-  expect(text).toMatch(/· (January|February|March|April|May|June|July|August|September|October|November|December) \d+, \d{4}/);
+  expect(text).toMatch(/· (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d+, \d{4}/);
 });
 test("the panel links each blue post to its page on Everloot, in blue, never to Blizzard's site", async () => {
   const start = html.indexOf('id="whats-new"');
@@ -93,6 +93,8 @@ test("the hero searches with the header's field, a GET form to /search, the one 
   expect(wrapper).not.toMatch(/\brelative\b/);
   const chips = hero.slice(hero.indexOf('aria-label="Examples"'));
   expect([...chips.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/database/items", "/database/quests", "/chat"]);
+  // Their pages are off here, so neither players nor guilds are named.
+  expect(input).toContain('placeholder="Item or quest"');
 });
 
 

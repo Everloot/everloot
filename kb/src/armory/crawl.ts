@@ -9,6 +9,7 @@ import {
   type KnownLevels,
 } from "./parse.js";
 import {
+  outage,
   StoreError,
   type CrawlStore,
   type Kind,
@@ -87,7 +88,10 @@ export async function runCrawl(cfg: {
   api: Pick<ForeverApi, "get">;
   store: CrawlStore;
   now?: () => number;
+  /** Lines for the job's log, which anyone can read: what went wrong and why, never counts, limits or names. */
   log?: (line: string) => void;
+  /** The run's counts, also when the run then fails. Not for a public log. */
+  report?: (summary: Summary) => void;
   dryRun?: boolean;
   details?: boolean;
   /**
@@ -180,8 +184,8 @@ export async function runCrawl(cfg: {
     summary.failures[why] = (summary.failures[why] ?? 0) + 1;
     logError(rejected ? "storage row rejected" : "row failure", error);
     if (nonTransientFailures === 10) {
-      fatal = new Error("Stopped after 10 non-transient row failures");
-      cfg.log?.("armory stopped: 10 non-transient row failures");
+      fatal = new Error("Stopped after repeated non-transient row failures");
+      cfg.log?.("armory stopped: repeated non-transient row failures");
     }
     if (!dryRun) await store.retry(region, kind, slug, "7 days");
   }
@@ -213,8 +217,27 @@ export async function runCrawl(cfg: {
     if (!dryRun) await store.retry(region, kind, slug, "1 hour");
     summary[kind === "guild" ? "guilds" : "characters"].retried++;
   }
+  /**
+   * Count one try against a row. When the answer is lost the count may be saved already, so nothing else is written
+   * for the row: if it was not saved, the row is still due and a later run takes it. The read waits for the database
+   * to answer again; when it does not, the run ends.
+   */
+  async function countMissing(kind: Kind, slug: string) {
+    if (dryRun) return;
+    try {
+      await store.missing(region, kind, slug);
+    } catch (error) {
+      if (!outage(error)) throw error;
+      logError("row left as it is", error);
+      try {
+        await store.guild(region, "");
+      } catch (stillDown) {
+        fail(stillDown);
+      }
+    }
+  }
   async function missing(kind: Kind, slug: string) {
-    if (!dryRun) await store.missing(region, kind, slug);
+    await countMissing(kind, slug);
     summary[kind === "guild" ? "guilds" : "characters"].missing++;
   }
   async function skip(
@@ -224,7 +247,7 @@ export async function runCrawl(cfg: {
   ) {
     summary.skipped.rows[reason]++;
     // Age out the original queue row without scheduling a transient retry.
-    if (!dryRun) await store.missing(region, kind, slug);
+    await countMissing(kind, slug);
   }
   const pending: CharacterRow[] = [];
   const touches: Record<Kind, string[]> = { character: [], guild: [] };
@@ -505,25 +528,23 @@ export async function runCrawl(cfg: {
   const rowFailuresFail =
     summary.rejected > 0 || summary.invalid >= rowFailureLimit(rowsRead);
   if (summary.invalid && !rowFailuresFail)
-    // A GitHub Actions warning: shown on the run, not a failed job. Printed before the summary, which stays last.
+    // A GitHub Actions warning: shown on the run, not a failed job.
     cfg.log?.(
-      `::warning::armory ${region}: ${summary.invalid} of ${rowsRead} rows deferred for 7 days, under the alert line of ${rowFailureLimit(rowsRead)} (${Object.keys(summary.failures).join("; ")})`,
+      `::warning::armory ${region}: some rows could not be read and wait for a later run (${Object.keys(summary.failures).join("; ")})`,
     );
-  cfg.log?.(JSON.stringify(summary));
+  cfg.report?.(summary);
   if (fatal) throw fatal;
   if (unmigrated)
     throw Error(`Armory discovery functions are missing: apply ${MIGRATION}`);
   if (rowFailuresFail)
-    throw Error(
-      `${summary.invalid + summary.rejected} armory row failures deferred for 7 days`,
-    );
+    throw Error("Too many armory row failures; those rows wait for a later run");
   const failedTouches =
     summary.touch_failed.character + summary.touch_failed.guild;
   if (failedTouches)
-    throw Error(`${failedTouches} armory touch updates failed`);
+    throw Error("Some armory touch updates failed");
   if (summary.zero_runs !== null && summary.zero_runs >= ZERO_RUN_LIMIT)
     throw Error(
-      `Armory ${region} made no Blizzard calls for ${summary.zero_runs} runs in a row: the queue is empty and nothing is due. Check the discovery seeds.`,
+      `Armory ${region} made no Blizzard calls for several runs in a row: the queue is empty and nothing is due. Check the discovery seeds.`,
     );
   return summary;
 }
