@@ -57,6 +57,7 @@ modules\disenchant.lua
 modules\sellcheck.lua
 modules\disenchant_review.lua
 modules\shopping.lua
+modules\shopping_buy.lua
 modules\auctionmarket.lua
 modules\auction_seen.lua
 modules\sales_history.lua
