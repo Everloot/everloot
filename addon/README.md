@@ -538,6 +538,12 @@ never larger than the screen); right-click the grip for the normal size. The siz
 - **Characters** shows the characters seen on this install. Select one to see their last XP and rested XP,
   zone, hearthstone, equipped item level, gold and professions. Website dungeon clears appear when
   Everloot Desktop has a current public summary for that exact character and realm.
+- **Guilds** shows your characters' guilds and the realm's guild directory. **Member list** opens the members of the
+  guild of the character you are playing: name, rank, level, class and last online. Click a column to sort by it and
+  again to reverse it; hover a member for the full text. Your own row is marked, and last online is in whole days.
+  The list is what the game already holds, and it updates when the game reports a change; opening your guild in the
+  game brings it up to date. Offline members are left out while the game's guild window hides them. The list is only
+  shown: it is not saved, uploaded or shared, and officer and public notes are never shown.
 - **Attunements** opens on a chooser: one card per tracked chain with what it unlocks, your progress and whether this
   character can start it now (level, class, faction or a quest that comes first). Click a card to see the chain as a
   graph of its steps, done ones ticked and the next one lit; click a step for where it is, what to do, its level and
@@ -877,6 +883,7 @@ addon/
 │   ├── openworld.lua   target/mouseover sightings, NPC window places, loot windows, merchant windows
 │   ├── itemfacts.lua   armor, stats and resistances from the item tooltips you see, once per item and build
 │   ├── guild.lua       roster, attendance, saved lockouts (published only through an officer)
+│   ├── guild_members.lua  your own guild's member list, read while the window shows it; nothing saved or uploaded
 │   ├── roster.lua      your own characters for the window's Home: name, realm, class, level, gold, professions; local only
 │   ├── ledger.lua      the gold ledger's local store for the window's Gold tab; never uploaded
 │   ├── auctions.lua    full auction-house scans you start (Forever); listed buyouts on older clients; on in a new install

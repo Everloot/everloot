@@ -27,7 +27,7 @@ rates or synced data when the app is installed, "yes" does nothing useful withou
 | Home | Window tab Home | `window.lua` | 0.3.22 | no | Characters & guilds |
 | Characters | Window tab Characters | `view_characters.lua` | 0.3.35 | for community data (dungeon progress) | Characters & guilds |
 | Character Wealth | Window tab Characters, Wealth with “Your gold” on | `view_characters.lua`, `wealth.lua` | Unreleased | no | Characters & guilds |
-| Guilds | Window tab Guilds | `view_guilds.lua` | 0.3.35 | for community data (public guild search) | Characters & guilds |
+| Guilds | Window tab Guilds; **Member list** for your own guild | `view_guilds.lua`, `guild_members.lua` | 0.3.35 | for community data (public guild search) | Characters & guilds |
 | Attunements | Window tab Attunements: a chooser of the tracked chains (what each unlocks, your progress, whether this character can start it), then a chain as a clickable graph of its steps with a pane for where the chosen step is and what to do, Set waypoint and Open map; the class chains too (Felsteed, Dreadsteed, Charger, Rhok’delar, Benediction, Mage’s Wand) | `attunements.lua`, `attunement_data.lua`, `view_attunements.lua` | 0.3.38 | no | Characters & guilds |
 | Gold Overview | Window tab Gold, Overview | `view_gold.lua`, `ledger.lua`, `gold.lua`; switch "Your gold" | 0.3.22 | no | Gold & farming |
 | Gold ledger | Window tab Gold, Ledger | `ledger.lua`, `gold.lua` | 0.2.2 | no | Gold & farming |

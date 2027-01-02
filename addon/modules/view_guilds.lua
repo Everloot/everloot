@@ -4,6 +4,8 @@ if not U then return end
 
 local COLOR, DASH = U.COLORS, "—"
 local LIST_SIZE, PROGRESS_SIZE = 9, 8
+-- The game's own small arrows, inline after the name of the sorted column.
+local ARROW_UP, ARROW_DOWN = " |TInterface\\Buttons\\Arrow-Up-Up:10:10:0:-2|t", " |TInterface\\Buttons\\Arrow-Down-Up:10:10:0:-2|t"
 
 local function plain(value)
   return type(value) == "string" and (value:gsub("|", "||")) or ""
@@ -170,6 +172,8 @@ local function detail(view, own, guild, snapshot, stale)
   view.detail.prev:SetShown(view.progressOffset > 0)
   view.detail.next:SetShown(view.progressOffset + PROGRESS_SIZE < #entries)
   view.detail.localTab:SetShown(own ~= nil)
+  -- The guild of the character being played, whichever character's guild is open.
+  view.detail.memberList:SetShown(view.mode == "mine" and E.GuildMembers ~= nil)
   for key, tab in pairs(view.detail.sections) do
     if key == view.section then tab:LockHighlight() else tab:UnlockHighlight() end
   end
@@ -182,8 +186,155 @@ local function detail(view, own, guild, snapshot, stale)
     website and snapshot and (source .. " · " .. (snapshot.asOf and snapshot.asOf:sub(1, 10) or "Date unavailable")) or "")
 end
 
+-- Members ------------------------------------------------------------------------------------------------------
+-- The list guild_members.lua reads from the game, drawn here while it is open.
+
+local MEMBER_ROWS, MEMBER_ROW_H = 12, 19
+-- key, caption, x, width, the member field it sorts by, and whether the first click sorts from the top down.
+local COLUMNS = {
+  { "name", "Name", 9, 190, "sortName" }, { "rank", "Rank", 203, 150, "rankIndex" },
+  { "level", "Level", 357, 48, "level", true }, { "class", "Class", 409, 80, "sortClass" },
+  { "last", "Last online", 493, 86, "days" },
+}
+local OFFLINE_HIDDEN = "The game is hiding offline members. Show them in its guild window to see everyone here."
+
+local function memberTip(row)
+  local entry = row.member
+  if type(GameTooltip) ~= "table" then return end
+  if not entry then GameTooltip:Hide(); return end
+  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+  GameTooltip:AddLine(plain(entry.name))
+  if entry.mine then GameTooltip:AddLine("This is you", unpack(COLOR.accent)) end
+  if entry.rank then GameTooltip:AddLine("Rank: " .. plain(entry.rank), 1, 1, 1) end
+  if entry.level then GameTooltip:AddLine("Level: " .. entry.level, 1, 1, 1) end
+  if entry.class then GameTooltip:AddLine("Class: " .. plain(entry.class), 1, 1, 1) end
+  if entry.last then GameTooltip:AddLine("Last online: " .. entry.last, 1, 1, 1) end
+  GameTooltip:Show()
+end
+
+local function drawMembers(m)
+  local G = E.GuildMembers
+  local count = #G.rows
+  m.offset = math.max(0, math.min(m.offset, count - MEMBER_ROWS))
+  m.title:SetText(G.guild and plain(G.guild) or "Guild members")
+  m.status:SetText(count == 0 and "" or
+    ((G.total > count and (count .. " of " .. G.total) or count) .. (G.total == 1 and " member" or " members")
+      .. "  ·  " .. G.online .. " online"))
+  m.note:SetText(G.hidden and OFFLINE_HIDDEN or "")
+  m.empty:SetText(G.message or "")
+  for i, header in ipairs(m.headers) do
+    local on = i == m.column
+    header:SetText(COLUMNS[i][2] .. (on and (m.down and ARROW_DOWN or ARROW_UP) or ""))
+    header:SetShown(count > 0)
+    if on then header:LockHighlight() else header:UnlockHighlight() end
+  end
+  for i, row in ipairs(m.lines) do
+    local entry = G.rows[m.offset + i]
+    row.member = entry or false
+    row:SetShown(entry ~= nil)
+    row.mine:SetShown(entry ~= nil and entry.mine)
+    for _, column in ipairs(COLUMNS) do
+      local value = entry and entry[column[1]]
+      row[column[1]]:SetText(value and plain(tostring(value)) or "")
+    end
+    local tint = entry and entry.classFile and type(RAID_CLASS_COLORS) == "table" and RAID_CLASS_COLORS[entry.classFile]
+    if type(tint) == "table" and type(tint.r) == "number" then row.class:SetTextColor(tint.r, tint.g, tint.b)
+    else row.class:SetTextColor(unpack(COLOR.text)) end
+    row.last:SetTextColor(unpack(entry and entry.days == -1 and COLOR.accent or COLOR.muted))
+    if m.hover == row then memberTip(row) end
+  end
+  m.range:SetText(count > MEMBER_ROWS and
+    ((m.offset + 1) .. " to " .. math.min(count, m.offset + MEMBER_ROWS) .. " of " .. count) or "")
+  m.prev:SetShown(m.offset > 0)
+  m.next:SetShown(m.offset + MEMBER_ROWS < count)
+end
+
+local function sortMembers(m)
+  E.GuildMembers.Sort(COLUMNS[m.column][5], m.down)
+end
+
+local function closeMembers(m)
+  if not m.open then return end
+  if m.hover and type(GameTooltip) == "table" then
+    if GameTooltip.ClearLines then GameTooltip:ClearLines() end
+    GameTooltip:Hide()
+  end
+  m.open, m.hover, m.offset = false, false, 0
+  E.GuildMembers.Close()
+  drawMembers(m) -- with nothing to show, so no name stays in a hidden label
+end
+
+local function buildMembers(v, parent, back)
+  local m = panel(parent, 8, -40, 588, 342)
+  m.headers, m.lines, m.offset, m.open, m.hover = {}, {}, 0, false, false
+  -- Who is online first, as the game's own list opens.
+  m.column, m.down = #COLUMNS, false
+  m.title = caption(m, "", 9, -8, 470, 15, COLOR.gold)
+  m.status = caption(m, "", 9, -28, 470, 10, COLOR.muted)
+  m.note = caption(m, "", 9, -42, 570, 10, COLOR.gold)
+  m.empty = caption(m, "", 9, -66, 570, 12, COLOR.muted)
+  m.empty:SetWordWrap(true)
+  local function move(by) m.offset = m.offset + by; drawMembers(m) end
+  for i, column in ipairs(COLUMNS) do
+    m.headers[i] = button(m, column[2], column[3], -57, column[4], function()
+      if m.column == i then m.down = not m.down else m.column, m.down = i, column[6] == true end
+      m.offset = 0
+      sortMembers(m)
+      drawMembers(m)
+    end)
+  end
+  for i = 1, MEMBER_ROWS do
+    local row = CreateFrame("Frame", nil, m)
+    row:SetPoint("TOPLEFT", 0, -83 - (i - 1) * MEMBER_ROW_H)
+    row:SetSize(588, MEMBER_ROW_H)
+    -- The player's own row.
+    row.mine = row:CreateTexture(nil, "BACKGROUND")
+    row.mine:SetPoint("TOPLEFT", 4, 0)
+    row.mine:SetPoint("BOTTOMRIGHT", -4, 0)
+    row.mine:SetColorTexture(0.612, 0.941, 0.227, 0.12)
+    row.mine:Hide()
+    for _, column in ipairs(COLUMNS) do
+      row[column[1]] = caption(row, "", column[3], -3, column[4], 11, COLOR.text)
+    end
+    row:EnableMouse(true)
+    row:SetScript("OnEnter", function(self) m.hover = self; memberTip(self) end)
+    row:SetScript("OnLeave", function()
+      m.hover = false
+      if type(GameTooltip) == "table" then GameTooltip:Hide() end
+    end)
+    m.lines[i] = row
+  end
+  button(m, "Back", 501, -8, 78, back)
+  m.range = caption(m, "", 9, -319, 300, 10, COLOR.muted)
+  m.prev = button(m, "Previous", 419, -313, 78, function() move(-MEMBER_ROWS) end)
+  m.next = button(m, "Next", 501, -313, 78, function() move(MEMBER_ROWS) end)
+  m:EnableMouseWheel(true)
+  m:SetScript("OnMouseWheel", function(_, delta) move(delta > 0 and -3 or 3) end)
+  m:Hide()
+  v.members = m
+end
+
 local function refresh(frame)
   local v = frame.guilds
+  local listed = v.mode == "members"
+  v.list:SetShown(not listed)
+  v.detail:SetShown(not listed)
+  v.members:SetShown(listed)
+  if listed then
+    v.dated = false
+    v.realm:SetText("")
+    v.hint:SetText("")
+    v.mine:LockHighlight()
+    v.find:UnlockHighlight()
+    if not v.members.open then
+      v.members.open, v.members.offset = true, 0
+      E.GuildMembers.Open()
+      sortMembers(v.members)
+    end
+    drawMembers(v.members)
+    return
+  end
+  closeMembers(v.members)
   v.character = myCharacter(v.characterKey)
   local realm = v.character and v.character.realm or E.CurrentRealm()
   local own = v.character and v.character.guild
@@ -231,6 +382,10 @@ local function build(frame, parent)
   -- While the tab is open, the list's age is redrawn once a minute.
   local elapsed = 0
   parent:SetScript("OnUpdate", function(_, dt)
+    if v.members.open then
+      if E.GuildMembers.Tick(dt) then sortMembers(v.members); drawMembers(v.members) end
+      return
+    end
     if not v.dated then return end
     elapsed = elapsed + dt
     if elapsed < 60 then return end
@@ -248,6 +403,7 @@ local function build(frame, parent)
   v.realm = caption(parent, "", 214, -4, 380, 11, COLOR.muted)
   v.hint = caption(parent, "", 214, -19, 380, 10, COLOR.gold)
   local list = panel(parent, 8, -40, 190, 342)
+  v.list = list
   caption(list, "Search by guild name", 10, -11, 170, 11, COLOR.gold)
   v.search = CreateFrame("EditBox", nil, list, "InputBoxTemplate")
   v.search:SetPoint("TOPLEFT", 13, -29)
@@ -276,7 +432,11 @@ local function build(frame, parent)
   local d = panel(parent, 208, -40, 388, 342)
   v.detail = d
   d.name = caption(d, "", 9, -10, 370, 18, COLOR.gold)
-  d.context = caption(d, "", 9, -34, 370, 11, COLOR.muted)
+  d.context = caption(d, "", 9, -34, 265, 11, COLOR.muted)
+  d.memberList = button(d, "Member list", 283, -29, 96, function()
+    v.mode = "members"
+    refresh(frame)
+  end)
   d.members, d.gear, d.dungeons = metric(d, 9, "Guild members"), metric(d, 134, "Reported avg. iLvl"), metric(d, 259, "Dungeons cleared")
   d.sections = {}
   for i, item in ipairs({ { "local", "Local activity" }, { "dungeon", "Dungeons" }, { "raid", "Raids" }, { "roster", "Roster" } }) do
@@ -305,6 +465,12 @@ local function build(frame, parent)
   d.next = button(d, "Next", 307, -313, 72, function()
     v.progressOffset = v.progressOffset + PROGRESS_SIZE; refresh(frame)
   end)
+  buildMembers(v, parent, function()
+    v.mode = "mine"
+    refresh(frame)
+  end)
+  -- Closing the window or leaving the page drops the names; the next time it opens it asks the game again.
+  parent:SetScript("OnHide", function() closeMembers(v.members) end)
 end
 
 U.Views.guilds = { build = build, refresh = refresh }

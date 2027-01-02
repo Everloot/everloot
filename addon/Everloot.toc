@@ -73,6 +73,7 @@ modules\crafting_sources.lua
 modules\crafting.lua
 modules\view_gold.lua
 modules\view_characters.lua
+modules\guild_members.lua
 modules\view_guilds.lua
 modules\view_collection.lua
 modules\view_attunements.lua
