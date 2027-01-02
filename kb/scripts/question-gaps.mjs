@@ -9,9 +9,13 @@
  *
  * Usage:
  *   node kb/scripts/question-gaps.mjs \
- *     --baseline docs/evals/question-eval-2026-12-15-answerability.json \
- *     --out docs/evals/question-gaps-2026-12-16.md \
- *     --date 2026-12-16
+ *     --baseline docs/evals/question-eval-2026-12-17-answerability.json \
+ *     --out docs/evals/question-gaps-2026-12-17.md \
+ *     --date 2026-12-17
+ *
+ * The headline and the reproduction command are built from the baseline and the arguments, so the
+ * committed report is exactly this command's output. The baseline carries no date (dataAsOf is
+ * null), so the date comes from --date.
  *
  * No network, no model, no environment file. Reads JSON and the committed map.json only.
  */
@@ -359,6 +363,7 @@ if (existsSync(mapPath)) {
   };
   const kindStats = {};
   const outSubjects = { wiki_instance: new Set(), wiki_zone: new Set() };
+  const allSubjects = { wiki_instance: new Set(), wiki_zone: new Set() };
   for (const kind of ["wiki_instance", "wiki_zone"]) {
     kindStats[kind] = { in: blank(), out: blank() };
   }
@@ -377,6 +382,7 @@ if (existsSync(mapPath)) {
       s.causes[causeOf(parsed.shape, cell)] += 1;
     }
     if (side === "out") outSubjects[parsed.kind].add(subject);
+    allSubjects[parsed.kind].add(subject);
   }
   // Recompute the bilingual rate without the instance/zone subjects the files do not name.
   const scoped = { en: blank(), es: blank() };
@@ -392,6 +398,7 @@ if (existsSync(mapPath)) {
   scope = {
     kinds: kindStats,
     outSubjects,
+    allSubjects,
     scopedEn: { q: cBilingualEn.q - scoped.en.q, real: cBilingualEn.real - scoped.en.real },
     scopedEs: { q: cBilingualEs.q - scoped.es.q, real: cBilingualEs.real - scoped.es.real },
     removedEn: scoped.en.q,
@@ -593,20 +600,74 @@ const inScopeRatio = scope
     }`
   : "n/a";
 
+// Headline facts, all from the baseline (nothing here is fixed text from an earlier run).
+const n = (x) => x.toLocaleString("en-US");
+const bilingualQ = cBilingualEn.q + cBilingualEs.q;
+const bilingualReal = cBilingualEn.real + cBilingualEs.real;
+const gapPoints = ((cFilesEn.real / cFilesEn.q - bilingualReal / bilingualQ) * 100).toFixed(1);
+const splitPairs = cPaired.enMissEsReal + cPaired.enRealEsMiss;
+const SHORT_FIX = {
+  "drop-data": "drops",
+  "wiki-facts": "wiki facts",
+  "quest-facts": "quests",
+  "policy-decision": "criteria",
+  "vendor-data": "vendors",
+  "price-data": "prices",
+  "zone-level": "zone levels",
+  "flight-routing": "flight",
+  "encounter-map-names": "boss locations",
+  "profession-facts": "professions",
+  "curated-answer": "topics",
+  "define-best": "categories",
+  "alias-facts": "aliases",
+  "mount-data": "mounts",
+  "entrance-data": "instance levels",
+};
+const filesGaps = fixRows
+  .filter((f) => f.files > 0)
+  .sort((a, b) => b.files - a.files || a.label.localeCompare(b.label))
+  .map((f) => `${SHORT_FIX[f.id] ?? f.label} (${f.files}${f.kind === "policy" ? ", policy" : ""})`);
+const listText = (items) =>
+  items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+const scopeSentence = scope
+  ? (() => {
+      const k = scope.kinds;
+      const subjects = (kind) => scope.allSubjects[kind].size;
+      const inQ = k.wiki_instance.in.q + k.wiki_zone.in.q;
+      const inReal = k.wiki_instance.in.real + k.wiki_zone.in.real;
+      const outMiss = k.wiki_instance.out.miss + k.wiki_zone.out.miss;
+      const allMiss = outMiss + k.wiki_instance.in.miss + k.wiki_zone.in.miss;
+      return ` The bilingual bank's wiki sample is mostly outside the game: ${scope.outSubjects.wiki_instance.size} of ${subjects("wiki_instance")} \`wiki_instance\` ids and ${scope.outSubjects.wiki_zone.size} of ${subjects("wiki_zone")} \`wiki_zone\` ids do not match the committed files, and those subjects account for ${outMiss} of ${allMiss} misses in those shapes. Only ${inScopeRatio} instance/zone questions are in scope, and ${inReal} of those ${inQ} answer.`;
+    })()
+  : "";
+const headline =
+  `**Headline.** The files-only bank answers ${n(cFilesEn.real)} of ${n(cFilesEn.q)} questions (${pct(cFilesEn.real, cFilesEn.q)}). ` +
+  `The bilingual bank answers ${n(bilingualReal)} of ${n(bilingualQ)} (${pct(bilingualReal, bilingualQ)}). ` +
+  `That ${gapPoints}-point gap is not a Spanish gap: of ${n(cPaired.both)} paired questions, **${splitPairs}** answer in one language and miss in the other.` +
+  scopeSentence +
+  ` The real files-only gaps are ${listText(filesGaps)}.`;
+// Wrap prose at 100 columns, like the rest of the report.
+const wrap = (text, width = 100) => {
+  const lines = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    if (line && line.length + 1 + word.length > width) {
+      lines.push(line);
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  return [...lines, line].join("\n");
+};
+const relOutRaw = relative(root, outPath);
+const relOut = relOutRaw.startsWith("..") ? basename(outPath) : relOutRaw.replaceAll("\\", "/");
+
 const md = `# Question gaps, ${date}
 
 This report answers #1997 from the #1996 baseline. It reads one committed eval and assigns every
 miss exactly one cause; it does not call a model, use the network, or read an environment file.
 Baseline: \`${baselineLabel}\` (sha256 \`${sha}\`).
 
-**Headline.** The files-only bank answers 2,053 of 2,792 questions (73.53%). The bilingual bank
-answers 4,302 of 7,460 (57.67%). That 15.9-point gap is not a Spanish gap: of 3,692 paired
-questions, **0** answer in one language and miss in the other. The bilingual bank's wiki sample is
-mostly outside the game: 53 of 60 \`wiki_instance\` ids and 57 of 60 \`wiki_zone\` ids do not match the
-committed files, and those subjects account for 311 of 315 misses in those shapes. Only ${inScopeRatio}
-instance/zone questions are in scope, and 30 of those 34 answer. The real files-only gaps are drops
-(316), criteria (149, policy), boss locations (76), flight (59), zone levels (46), topics (34),
-professions (24), categories (17), aliases (9), mounts (6) and instance levels (3).
+${wrap(headline)}
 
 ## What changed from the frozen bank
 
@@ -749,7 +810,7 @@ proof the subject is absent from Forever.
 Removing the out-of-scope instance/zone questions (${scope?.removedEn ?? 0} English, ${scope?.removedEs ?? 0} Spanish) leaves
 ${scope?.scopedEn.q ?? 0} English questions at ${pct(scope?.scopedEn.real ?? 0, scope?.scopedEn.q ?? 0)} and ${scope?.scopedEs.q ?? 0} Spanish at
 ${pct(scope?.scopedEs.real ?? 0, scope?.scopedEs.q ?? 0)}. That is the floor of the correction: the NPC, item and quest shapes are
-not scope-checked. The headline 57.67% is a bank property, not a player-facing answer rate.
+not scope-checked. The bilingual ${pct(bilingualReal, bilingualQ)} in the headline is a bank property, not a player-facing answer rate.
 
 **Recommendation:** scope the wiki subjects to subjects present in the Forever files (or the
 Classic categories) before using the bank as a training target. Filtering is a bank-quality fix, not
@@ -781,8 +842,8 @@ an answer fix: it removes questions, it does not recover answers.
 
 \`\`\`sh
 node kb/scripts/question-gaps.mjs \\
-  --baseline docs/evals/question-eval-2026-12-15-answerability.json \\
-  --out docs/evals/question-gaps-${date}.md \\
+  --baseline ${baselineLabel} \\
+  --out ${relOut} \\
   --date ${date}
 \`\`\`
 `;
