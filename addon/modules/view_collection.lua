@@ -505,21 +505,31 @@ end
 
 -- What the game itself called the places and bosses this install has already recorded: [map id] = place name and
 -- ["map:encounter"] = boss name, from its encounter, entrance and lockout rows. Nothing new is recorded for this.
+-- maps is the way back, [place name] = its map id, or false for a name recorded for more than one map.
 local function reported()
-  local places, bosses = {}, {}
+  local places, bosses, maps = {}, {}, {}
   local function said(v) return type(v) == "string" and v ~= "" and v or nil end
+  local function at(name, map)
+    if name then maps[name] = (maps[name] == nil or maps[name] == map) and map end
+  end
   for _, r in ipairs(E:Rows("instance_entrance")) do
-    if type(r) == "table" and r.instanceMapId then places[r.instanceMapId] = said(r.name) or places[r.instanceMapId] end
+    if type(r) == "table" and r.instanceMapId then
+      places[r.instanceMapId] = said(r.name) or places[r.instanceMapId]
+      at(said(r.name), r.instanceMapId)
+    end
   end
   for _, r in ipairs(E:Rows("lockout_owned")) do
-    if type(r) == "table" and r.instanceId then places[r.instanceId] = places[r.instanceId] or said(r.instance) end
+    if type(r) == "table" and r.instanceId then
+      places[r.instanceId] = places[r.instanceId] or said(r.instance)
+      at(said(r.instance), r.instanceId)
+    end
   end
   for _, r in ipairs(E:Rows("encounter")) do
     if type(r) == "table" and r.instanceMapId and r.encounterId and said(r.name) then
       bosses[r.instanceMapId .. ":" .. r.encounterId] = r.name
     end
   end
-  return places, bosses
+  return places, bosses, maps
 end
 
 -- A recorded kill of a boss no list names: the name the game gave the fight, else its number, and when.
@@ -536,7 +546,7 @@ end
 -- are in no count: the list is unconfirmed, and two raids have no boss names until players' kills give them. Every other
 -- raid in the game files stays behind the player's own switch: until then one line says so, without a name or a number.
 -- Marks each lockout and kill it shows in `listed`.
-local function raidRows(s, data, keys, kills, now, listed, places, bosses)
+local function raidRows(s, data, keys, kills, now, listed, places, bosses, maps)
   local items = { { name = "Raids", detail = "Released raids, unconfirmed", heading = true, key = "group:Raids", open = true, depth = 0,
     ownCount = true, tip = "Raid sizes and boss numbers are from Blizzard's announcement. Players have not confirmed the raids yet." } }
   local byPlace, byMap, locks, found = {}, {}, {}, {}
@@ -546,8 +556,13 @@ local function raidRows(s, data, keys, kills, now, listed, places, bosses)
   end
   -- By map number first, the same in every game language; the English name is for a map the list does not know.
   local function raidOf(map, place) return map and byMap[map] or place and byPlace[place] or map and byPlace[places[map]] or nil end
+  -- A lockout without a map number takes the one map this install recorded under that name. A name with several maps fits none.
+  local function lockoutRaid(r)
+    local map = r.instanceId or r.instance and maps[r.instance]
+    return map ~= false and raidOf(map, r.instance)
+  end
   for _, r in ipairs(E:Rows("lockout_owned")) do
-    local raid = keys[r.characterKey] and type(r.resetAt) == "string" and r.resetAt > now and raidOf(r.instanceId, r.instance)
+    local raid = keys[r.characterKey] and type(r.resetAt) == "string" and r.resetAt > now and lockoutRaid(r)
     if raid then
       listed[r] = true
       locks[#locks + 1] = { name = raid.name, detail = held(resets(r), s, r.characterKey) }
@@ -627,7 +642,7 @@ local function raids(s)
   for _, key in ipairs(s.keys) do keys[key] = true end
   local items, listed, dropStatus = {}, {}, nil
   local kills, hasHistory = U.DungeonKillHistory(keys)
-  local places, bosses = reported()
+  local places, bosses, maps = reported()
   local cleared, tracked = U.CountTrackedDungeons(data, kills)
   if tracked > 0 then
     items[#items + 1] = { name = "Dungeon progress", color = COLORS.accent,
@@ -637,7 +652,7 @@ local function raids(s)
   end
   for _, group in ipairs({ "Dungeons", "World bosses" }) do
     if group == "World bosses" then
-      for _, item in ipairs(raidRows(s, data, keys, kills, now, listed, places, bosses)) do items[#items + 1] = item end
+      for _, item in ipairs(raidRows(s, data, keys, kills, now, listed, places, bosses, maps)) do items[#items + 1] = item end
     end
     items[#items + 1] = { name = group, detail = group == "World bosses" and FOUND or "Agreed by players",
       heading = true, key = "group:" .. group, open = true, depth = 0 }

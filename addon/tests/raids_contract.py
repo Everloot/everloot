@@ -138,8 +138,9 @@ assert(raids[3].name == "Onyxia's Lair", 'one lockout line')
 
 # --- In every game language the map number puts the player's own kill, lockout and entrance on the raid ---
 # Made-up boss names; the kill without a reported name keeps its number. A French name stays on the player's own page only.
+FRENCH = {3052: "Les profondeurs des Saisons", 2981: "Sommet d'Hyjal"}
 for raid, map_id, size, total in (("The Barrow Deeps", 3052, 10, 8), ("Hyjal Summit", 2981, 20, 13)):
-    for place in (raid, {3052: "Les profondeurs des Saisons", 2981: "Sommet d'Hyjal"}[map_id]):
+    for place in (raid, FRENCH[map_id]):
         for entrance in (True, False):
             lua = world()
             lua.execute(SETUP)
@@ -168,6 +169,67 @@ raidsText = text(raids)
 """)
             for name in hidden:
                 assert name not in lua.eval("raidsText"), f"an own kill shows a raid that is not released: {name}"
+
+# --- A lockout without a map number: on its raid when the player's own records give that place name one known map ---
+# An entrance or an earlier lockout is such a record. Without one only the raid's own English name is known, and a name
+# recorded for more than one map fits none: both stay in sight under Other lockouts this week.
+RECORDS = {
+    "none": "",
+    "entrance": "put('instance_entrance', { { instanceMapId = map, name = place, instanceType = 'raid' } })",
+    "renamed entrance": "put('instance_entrance', { { instanceMapId = map, name = place }, { instanceMapId = map, name = 'Nom plus récent' } })",
+    "earlier lockout": "locks[2] = { characterKey = me, instance = place, instanceId = map, resetAt = '1970-01-01T09:00:00Z' }",
+    "two maps": "put('instance_entrance', { { instanceMapId = map, name = place }, { instanceMapId = 9001, name = place } })",
+    "two known maps": "put('instance_entrance', { { instanceMapId = 249, name = place }, { instanceMapId = map, name = place } })",
+    "three records, two maps": "put('instance_entrance', { { instanceMapId = map, name = place }, { instanceMapId = 9001, name = place }, "
+        "{ instanceMapId = map, name = place } })",
+    "another place": "put('instance_entrance', { { instanceMapId = map, name = 'Un autre lieu' } })",
+}
+ONE_MAP = {"entrance", "renamed entrance", "earlier lockout"}
+for raid, map_id, total in (("The Barrow Deeps", 3052, 8), ("Hyjal Summit", 2981, 13)):
+    for place in (raid, FRENCH[map_id]):
+        for record, rows in RECORDS.items():
+            lua = world()
+            lua.execute(SETUP)
+            g = lua.globals()
+            g.raid, g.map, g.place, g.total = raid, map_id, place, total
+            g.case = f"{raid} as {place}, record: {record}"
+            g.found = record in ONE_MAP or (place == raid and record in ("none", "another place"))
+            lua.execute("locks = { { characterKey = me, instance = place, resetAt = '2030-01-01T09:00:00Z', bossesKilledCount = 2, bossesTotal = total } }\n"
+                + rows + "\nput('lockout_owned', locks)")
+            lua.execute(r"""
+raids, rows, all = raidList()
+local where = case .. '\n' .. text(all)
+local detail = '2 of ' .. total .. ' / resets 2030-01-01 09:00 UTC'
+local times = 0
+for _, r in ipairs(all) do if r.detail == detail then times = times + 1 end end
+assert(times == 1, 'the lockout shows exactly once: ' .. where)
+if found then
+  assert(raids[2].name == "This week's lockout: " .. raid and raids[2].detail == detail, where)
+  assert(not rows['Other lockouts this week'], where)
+else
+  assert(raids[2].name == "Onyxia's Lair", 'no lockout line on the raids: ' .. where)
+  assert(rows['Other lockouts this week'], where)
+  local last = all[#all]
+  assert(last.name == place and last.detail == detail, where)
+end
+assert(rows['Raids'].detail == 'Released raids, unconfirmed' and rows['Other raids are hidden (spoilers)'], where)
+raidsText = text(raids)
+""")
+            for name in hidden:
+                assert name not in lua.eval("raidsText"), f"a lockout shows a raid that is not released: {name}"
+# A lockout without a map number for a raid that is not released names it nowhere but on the player's own lockout row.
+lua = world()
+lua.execute(SETUP)
+lua.execute(r"""
+put('instance_entrance', { { instanceMapId = 409, name = 'Molten Core', instanceType = 'raid' } })
+put('lockout_owned', { { characterKey = me, instance = 'Molten Core', resetAt = '2030-01-01T09:00:00Z', bossesKilledCount = 1, bossesTotal = 10 } })
+raids, rows, all = raidList()
+assert(not text(raids):find('Molten Core', 1, true) and rows['Other lockouts this week'] and rows['Molten Core'].detail:find('1 of 10', 1, true), text(all))
+""")
+# No translated place name ships in the addon.
+for file in (root / "modules").glob("*.lua"):
+    for name in FRENCH.values():
+        assert name not in file.read_text(encoding="utf-8"), f"{file.name} has a translated place name: {name}"
 
 # --- The switch on: the other raids, not released and unconfirmed, closed; off again hides them at once ---
 lua = world()
