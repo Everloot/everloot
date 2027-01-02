@@ -1,8 +1,8 @@
 """Run with: uv run --with lupa --with jsonschema python addon/tests/gph_contract.py
 
 Gold per hour: a session counts the player's own looted items and money, quest money and vendor sales
-while it runs (pauses and logouts left out), values items from the Everloot market value, else the
-player's own scan, else the vendor price (saying which), takes the 5% auction cut from market and scan
+while it runs (pauses and logouts left out), values items from the player's own scan when it is
+from the Everloot market value's day or later, else that market value, else the vendor price (saying which), takes the 5% auction cut from market and scan
 values when asked, and keeps the last 50 finished sessions outside the uploaded records.
 """
 from pathlib import Path
@@ -69,6 +69,9 @@ local G = Everloot.Gph
 -- The player's own last scan: item 765 (thin on the community market) at 40 copper.
 EverlootDB.records.auction_snapshot = { { scanId = 'own-1', realm = 'Forever', capturedAt = '2026-10-20T09:00:00Z', part = 1, parts = 1, items = { { 765, 1, 3, 30, 40 } } } }
 EverlootDB.lastScans = { Forever = { scanId = 'own-1', at = now } }
+assert(select(2, G.Value(765)) == 'vendor', 'a scan whose house was not recorded values nothing')
+EverlootDB.records.auction_snapshot[1].house = 'Alliance'
+Everloot.ownScanCache = nil
 
 -- Nothing counts before a session starts.
 fire('CHAT_MSG_LOOT', 'You receive loot: ' .. link(2589, 'Linen Cloth') .. 'x5.')
@@ -139,11 +142,18 @@ SlashCmdList.EVERLOOT('gph start')
 assert(said('resumed') and s.runningSince == now)
 now = now + 60
 
--- A reload pauses the clock and resumes the session; the time away is not counted.
+-- A reload pauses the clock and resumes the session within 30 minutes; the time away is not counted.
 fire('PLAYER_LOGOUT')
-now = now + 3600
+now = now + G.AWAY_SECONDS
 Everloot:InitModules()
 assert(EverlootDB.gph.current.runningSince == now and G.Elapsed(EverlootDB.gph.current) == 1860, 'logout time is not counted')
+-- Away longer: the session waits, paused, until the player resumes it (farm_contract.py has the rest).
+fire('PLAYER_LOGOUT')
+now = now + G.AWAY_SECONDS + 1
+Everloot:InitModules()
+assert(EverlootDB.gph.current.waiting and EverlootDB.gph.current.runningSince == nil and said('waits, because you were away'))
+SlashCmdList.EVERLOOT('gph start')
+assert(EverlootDB.gph.current.runningSince == now and EverlootDB.gph.current.waiting == nil)
 -- A crash (no logout) leaves the session paused, never counting unknown time.
 EverlootDB.gph.current.runningSince = now - 999
 EverlootDB.gph.current.elapsed = 1860
@@ -233,4 +243,4 @@ source = (root / "modules" / "gph.lua").read_text(encoding="utf-8")
 for forbidden in ["SendAddonMessage", "SendChatMessage", "C_ChatInfo", "UseContainerItem", "PickupContainerItem", "records"]:
     code = "\n".join(line.split("--")[0] for line in source.splitlines())
     assert forbidden not in code, f"gph.lua uses {forbidden}"
-print("Lua 5.1 gold per hour: own loot and money by source, pauses and logouts left out, market > own scan > vendor values with the 5% cut, 50 sessions kept, never a record")
+print("Lua 5.1 gold per hour: own loot and money by source, pauses and logouts left out, own scan from the shared price's day or later > market > vendor values with the 5% cut, 50 sessions kept, never a record")

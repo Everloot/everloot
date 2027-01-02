@@ -1015,6 +1015,36 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: the census adds headline tiles, faction and class colours, race and level bars, a race-by-class heatmap, and a daily chart with hover counts; every table stays, hidden counts stay hidden, and class and race icons load from Blizzard when available.
 - Site: Armory character updates and character and guild submissions move ahead of background discovery. Character pages point to Last read so you can see when Blizzard data was fetched.
 
+## [0.3.48] - 2026-12-29
+
+**Not checked in the game yet.** This version passed the addon's automated tests, but nobody has checked it in the live game. A wrong price or count could cost you gold, so check a number yourself before you act on it.
+
+- **Waylaid Crates**: `/everloot crates` lists the bundles for the crates in your bags: what you hold, what is missing, what each costs at your auction house and which is cheapest. English client only for now.
+- **Shuffles**: `/everloot shuffles` shows what your learned recipes could turn a material into, and the best place to stop and sell. As with Crates, what cannot be priced stays blank with the reason. Crafted weapons and armor get no auction price.
+- **Deals**: a new Vendor list shows items a merchant buys for at least 1s more than the buyout. It leaves out weapons and armor.
+- **Farm helper**: `/everloot gph farm` opens a small window that runs your gold per hour session and lists the ore and herb spots you gathered at. The spots are never uploaded.
+- **Sessions left open**: a gold per hour session left for more than 30 minutes waits, paused, until you continue it or save it as of when you left. It also says when it reaches its limit of 200 kinds of items.
+- **Sell tab warning**: the check under Post warns when your price is at least 40% below this house's normal price. It never changes your price or blocks Post.
+- **Older prices, a fix for 0.3.47**: disenchant values, Sell Check and the auction estimate at a merchant could use your older scan although a newer shared price was there. They now use the newer one.
+- **Prices still being checked**: for a moment after a login or reload, Crates, Shuffles, disenchant values, Sell Check and the merchant estimate show no price or advice, then fill in by themselves. Crafting costs show no profit or ranking until then, and the leveling route and the cheapest shopping plan wait too. A search you make in that moment is kept.
+- **Gold per hour fix**: items count at the newer of your own scan and the shared price; before, an older shared price came first. A session you stop while prices are being checked is saved by itself afterwards, also after a reload, at the prices of the auction house where you stopped it.
+- **Safer scans**: an unclear search result no longer replaces your prices with "none listed". Buy prices, Deals and crafting costs use only this house's scans.
+
+Known limit: in Deals "Under market", Sell Check, tooltips, the Buy page and crafting costs, a weapon or armor price is kept per item, so it can belong to another version of it.
+
+Built for WoW: Forever 1.60.1.
+
+Not confirmed in the game yet:
+
+- **Crates**: that names and counts match the crate's tooltip.
+- **Shuffles**: craft amounts and recipes on cooldown.
+- **Deals**: that a merchant pays what a Vendor row says.
+- **Sell tab warning**: how often it appears, and that it fits in both sell windows.
+- **Farm helper**: that mined ore and picked herbs add a spot, near spots are grouped, a group you switch off stays off, and a session waits after 30 minutes away.
+- **Gold per hour**: that the total follows your newest scan, that a session stopped right after a login is saved, and whether an item you loot and then disenchant is counted twice.
+- **Scans**: which listings the game marks as yours, and auctioneers it does not name.
+- **Speed**: that Deals, Crates and Shuffles open without a pause.
+
 ## [0.3.47] - 2026-12-28
 
 - **Your auctions in Desktop Chat**: Everloot keeps a complete snapshot of your own active auctions on your computer, so Everloot Desktop 0.1.26 can answer what you have listed.

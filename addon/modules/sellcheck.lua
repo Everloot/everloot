@@ -5,6 +5,10 @@
 -- deposit) after Blizzard updates it, through hooksecurefunc. Display only: it never changes a price and never posts,
 -- cancels or blocks Post. Everything Everloot is unsure of (no vendor price, a stale or thin market, an incomplete
 -- disenchant estimate) stays unsaid.
+-- It also warns when the price is far below this house's normal price, as it is after matching one very cheap listing.
+-- The normal price leaves that listing out (S.ListedNormal) or, except for weapons and armor, comes from an earlier day
+-- (earlierNormal). Where the note compares with the lowest competing ask and no normal price is known, it says so
+-- rather than imply the price is fine.
 -- S.BagCandidates applies the same comparison to the bags, at this house's market values, for the Everloot auction
 -- house tab's Vendor these page (modules/auctiontab.lua).
 -- Two helpers need no setup and are on in a new install, each with its own switch:
@@ -27,6 +31,12 @@ E.SellCheck = S
 -- 5% at the faction houses, 15% at the neutral goblin ones. kb/src/disenchant.ts auctionCut uses the same numbers.
 S.CUT = { Alliance = 0.05, Horde = 0.05, Neutral = 0.15 }
 local DEFAULT_CUT = 0.05
+-- How far below the normal price a price is before the check warns: 40% or more, the same distance the Deals page
+-- calls a deal. Chosen from Everloot's own full scans; how often it shows in play is unconfirmed.
+S.FAR_BELOW = 0.40
+-- Listed stock sets the going price when it is more than a thin market's units and at least this share of all units
+-- listed: the cheapest quarter, which also sets the market value (E.ScanSummary).
+S.BULK_SHARE = 0.25
 local RED, AMBER, BODY, MUTED = { 1, 0.4, 0.4 }, { 1, 0.67, 0.2 }, { 0.9, 0.9, 0.9 }, { 0.788, 0.765, 0.69 }
 local SELL_FRAMES = { "ItemSellFrame", "CommoditiesSellFrame" }
 -- Our note and hook state per sell frame, kept here so nothing is written into Blizzard's frames.
@@ -43,11 +53,53 @@ end
 
 local function percent(cut) return string.format("%d%%", math.floor(cut * 100 + 0.5)) end
 
+local function farBelow(unit, normal) return unit <= normal * (1 - S.FAR_BELOW) end
+
+--- What the other listings ({ { unit, quantity, owners } }, the player's own left out) say about a price of `unit` each:
+--- the normal price per unit, and whether the going price is already near `unit`. Listings near or below `unit` are
+--- never part of the normal price, so a cheap listing cannot pull it down. When they are much of the stock the price
+--- here really is that low: `going` is true and there is nothing to warn about. Lone cheap listings above them are left
+--- out the same way. No normal price when too few units remain.
+function S.ListedNormal(rows, unit)
+  local sorted, listed = {}, 0
+  for _, row in ipairs(rows) do
+    sorted[#sorted + 1] = row
+    listed = listed + row.quantity
+  end
+  table.sort(sorted, function(a, b) return a.unit < b.unit end)
+  local function bulk(units) return units > E.THIN_UNITS and units >= listed * S.BULK_SHARE end
+  -- The units from `first` up to the last listing that `price` is not far below, and the index after it.
+  local function near(first, price)
+    local units = 0
+    while sorted[first] and not farBelow(price, sorted[first].unit) do
+      units, first = units + sorted[first].quantity, first + 1
+    end
+    return units, first
+  end
+  local left, first = near(1, unit)
+  -- One seller alone cannot show that the price fell; an earlier price can still be compared. A commodity row
+  -- can group several sellers at the same price, so it counts as one only when the client says so (M.RecordDepth).
+  local alone = #sorted == 1 and sorted[1].owners == 1
+  if bulk(left) and not alone then return nil, true end
+  while sorted[first] do
+    local units, after = near(first, sorted[first].unit)
+    if bulk(left + units) then break end
+    left, first = left + units, after
+  end
+  if listed - left <= E.THIN_UNITS then return nil, false end
+  local kept = {}
+  for i = first, #sorted do kept[#kept + 1] = { sorted[i].unit, sorted[i].quantity } end
+  local _, _, _, value = E.ScanSummary(kept)
+  return value, false
+end
+
 --- What the check says about one listing, from plain numbers: { level = "vendor" | "thin" | "market" | "disenchant" | nil, lines }.
 --- `c`: quantity, total (copper the buyer pays for all of them), deposit, house, vendorUnit (the game's sell price, nil
 --- or 0 when a vendor will not buy it), marketUnit and marketSource (this house's value, only when current) and
---- disenchantUnit (gross material value of one disenchant, only when complete and current). Each line is
---- { text, color }. No lines means nothing worth saying.
+--- disenchantUnit (gross material value of one disenchant, only when complete and current), competitorUnit (the lowest
+--- competing ask), normalUnit and normalSource (this house's normal price and where and when it is from), rows (the other
+--- listings, when known) and noNormal (true when no normal price could be worked out). Each line is { text, color }.
+--- `low` is true when the price is far below the normal one. No lines means nothing worth saying.
 function S.Verdict(c)
   local out = { lines = {} }
   local function say(text, color) out.lines[#out.lines + 1] = { text = text, color = color or BODY } end
@@ -96,6 +148,26 @@ function S.Verdict(c)
     say("Your price " .. relation .. " the lowest competing ask of " .. money(math.ceil(competitor)) .. " each.")
     local risk = deposit > 0 and (" · " .. money(deposit) .. " deposit if unsold") or ""
     say(money(net) .. " after the cut if sold" .. risk)
+    if c.noNormal then say("No normal price to compare.", MUTED) end
+  end
+
+  local normal = c.normalUnit
+  if whole(normal) and normal > 0 and farBelow(total / quantity, normal) then
+    out.low = true
+    say("Everloot: far below this house's normal price", AMBER)
+    say(string.format("Your price is %s each. The normal price here is %s each, from %s.",
+      money(math.floor(total / quantity + 0.5)), money(normal), c.normalSource or "this house's prices"))
+    if c.rows then
+      local low, listed = 0, 0
+      for _, row in ipairs(c.rows) do
+        listed = listed + row.quantity
+        if farBelow(row.unit, normal) then low = low + row.quantity end
+      end
+      if listed > 0 then
+        say(string.format("%s of the %s other units listed here %s priced this far below it.",
+          low == 0 and "None" or E.ListedCount(low), E.ListedCount(listed), low <= 1 and "is" or "are"))
+      end
+    end
   end
   return out
 end
@@ -115,6 +187,104 @@ local function marketUnit(realm, itemId)
   local value, current, source = D.Price(realm, itemId)
   if current and whole(value) and value > 0 then return value, source end
   return nil
+end
+
+--- Whether this house's shared prices are still being checked: no market value, and nothing that rests on one, until then.
+local function checkingPrices(realm)
+  local D = E.Disenchant
+  return D and D.Checking and D.Checking(realm) or false
+end
+
+--- Whether prices kept per item id describe the item in the sell window. Commodities have one version. Weapons and
+--- armor never count: scans and shared prices are kept by item id, so an earlier price can come from another version
+--- even when the player's own copy is the plain one. Anything else counts only as the plain version at its own level.
+local function oneVersion(location, itemId)
+  local id, identity, commodity = E.AuctionMarket.PostingIdentity(location)
+  if id ~= itemId or not identity then return false end
+  if commodity then return true end
+  local D = E.Disenchant
+  if not (D and D.CanBeGear) or D.CanBeGear(itemId) then return false end
+  local level, suffix, species = identity:match("^%d+:(%d+):(%-?%d+):(%d+)$")
+  if suffix ~= "0" or species ~= "0" then return false end
+  if level == "0" then return true end
+  local info = (type(C_Item) == "table" and C_Item.GetItemInfo) or GetItemInfo
+  if type(info) ~= "function" then return false end
+  local ok, _, _, _, base = pcall(info, itemId)
+  return ok and E.Readable(base) == tonumber(level)
+end
+
+-- The last item's retained scans: Blizzard updates the sell window on every keystroke, and the scans are long.
+local scans = {}
+local function scanHistory(realm, house, itemId)
+  local rows = E:Rows("auction_snapshot")
+  if scans.realm ~= realm or scans.house ~= house or scans.itemId ~= itemId or scans.count ~= #rows
+    or scans.last ~= rows[#rows] then
+    scans = { realm = realm, house = house, itemId = itemId, count = #rows, last = rows[#rows],
+      list = E.AuctionMarket.History(realm, house, itemId) }
+  end
+  return scans.list
+end
+
+--- This house's price for one unit from an earlier day, at most E.STALE_DAYS old and not thin, and its source in words:
+--- the newer of the shared price and the player's own full scan. Today's prices can hold the cheap listing itself, so
+--- they are not used. nil without one. While the price file is still being checked neither can be called the newer: no
+--- price then, and the third value is true.
+local function earlierNormal(realm, house, itemId)
+  local today = E.DayNumber(date("!%Y-%m-%d"))
+  if not (realm and house and today) then return nil end
+  local function age(text)
+    local day = E.DayNumber(text)
+    return day and today - day
+  end
+  local value, source, days
+  local function take(price, name, text)
+    value, days = price, age(text)
+    source = string.format("%s of %s (%s)", name, E.ShortDay(text) or text,
+      days == 1 and "yesterday" or days .. " days ago")
+  end
+  local file = E:PriceFile(realm, house)
+  if file.status == "verifying" then return nil, nil, true end
+  local row = E:CommunityPrice(realm, itemId, house)
+  local built = age(file.asOf)
+  if row and built and built >= 0 and built <= E.STALE_DAYS and whole(row.market) and row.market > 0
+    and row.quantity > E.THIN_UNITS then
+    local old = age(row.day)
+    if old and old >= 1 and old <= E.STALE_DAYS then take(row.market, "the shared price", row.day) end
+  end
+  for _, scan in ipairs(scanHistory(realm, house, itemId)) do
+    local old = age(scan.at)
+    -- A scan that already held an ask this far below its own value may have been pulled down by it.
+    if old and old >= 1 and old <= E.STALE_DAYS and (not days or old <= days) and whole(scan.value) and scan.value > 0
+      and scan.quantity and scan.quantity > E.THIN_UNITS and not farBelow(scan.min, scan.value) then
+      take(scan.value, "your scan", scan.at)
+    end
+  end
+  return value, source, false
+end
+
+--- Adds the normal price to a listing read from the sell window: the other listings now, an earlier day's price, or
+--- the lower of the two when both are known, so the warning never rests on the dearer one. Nothing is added when the
+--- going price is already near the player's, or while the earlier price is still being checked: it may be the lower one.
+local function addNormal(listing, realm, location, book)
+  if not (whole(listing.quantity) and listing.quantity >= 1 and whole(listing.total) and listing.total >= 1) then return end
+  local rows = book and book.rows
+  if rows and #rows == 0 then rows = nil end
+  local listed, going
+  if rows then listed, going = S.ListedNormal(rows, listing.total / listing.quantity) end
+  if going then return end
+  local earlier, source, pending
+  if oneVersion(location, listing.itemId) then
+    earlier, source, pending = earlierNormal(realm, listing.house, listing.itemId)
+  end
+  listing.rows = rows
+  if pending then return end
+  if listed and (not earlier or listed <= earlier) then
+    listing.normalUnit, listing.normalSource = listed, "the other listings, read just now"
+  elseif earlier then
+    listing.normalUnit, listing.normalSource = earlier, source
+  else
+    listing.noNormal = true
+  end
 end
 
 --- The gross material value of one disenchant, only when every material is priced and current.
@@ -194,13 +364,15 @@ end
 --- The bag items this house pays less for than a vendor: the stacks of each item whose current market value here,
 --- after the cut, is at or below the vendor price ("vendor"), or beats it by no more than the deposit of its shortest
 --- auction ("deposit"). Greys, items a vendor will not buy, items the house will not take (soulbound, quest) and items
---- without a current, not-thin price at this house are left out; `unpriced` counts the last. Returns
---- { rows = { { itemId, count, vendor, auction, deposit, reason } }, vendor, auction, unpriced }, the rows sorted by what
+--- without a current, not-thin price at this house are left out; `unpriced` counts the last. While the shared prices are
+--- still being checked no item has a price yet: `checking` is true, with no rows and nothing counted as unpriced. Returns
+--- { rows = { { itemId, count, vendor, auction, deposit, reason } }, vendor, auction, unpriced, checking }, the rows sorted by what
 --- vendoring gains over posting, and the totals of both. Reads only; sells and posts nothing.
 function S.BagCandidates()
   local out = { rows = {}, vendor = 0, auction = 0, unpriced = 0 }
   if not (C_Container and C_Container.GetContainerItemInfo and C_Container.GetContainerNumSlots) then return out end
   local realm = E.CurrentAuctionMarket()
+  if checkingPrices(realm) then out.checking = true; return out end
   local cut = S.Cut(E:MarketHouse())
   local canCheck = E.auctionHouseOpen and C_AuctionHouse and C_AuctionHouse.IsSellItemValid
   local byItem, unpriced = {}, {}
@@ -439,7 +611,13 @@ function S.Update(frame)
           if note:IsShown() then S.Update(frame) end
         end)
       end
+      -- On its own, so a problem with the normal price never costs the player the other lines.
+      if E.AuctionMarket then pcall(addNormal, listing, realm, location, book) end
       verdict = S.Verdict(listing)
+      if checkingPrices(realm) then
+        verdict.lines[#verdict.lines + 1] = { text = "Everloot: this house's prices are still being checked.", color = MUTED }
+        E.AfterPriceCheck(note, function() if note:IsShown() then S.Update(frame) end end)
+      end
       -- Say where a price Everloot set came from, while it is still the price in the box.
       local priced = S.priced[frame]
       local unit = frame.PriceInput and call(frame.PriceInput, "GetAmount")
@@ -512,7 +690,7 @@ end
 --- minus those on a shopping list. { rows, stacks, vendor }.
 function S.MerchantList()
   local found = S.BagCandidates()
-  local out = { rows = {}, stacks = 0, vendor = 0 }
+  local out = { rows = {}, stacks = 0, vendor = 0, checking = found.checking }
   for _, row in ipairs(found.rows) do
     if row.reason == "vendor" and not wanted(row.itemId) then
       out.rows[#out.rows + 1] = row
@@ -582,11 +760,13 @@ function S.ItemLabel(itemId, link)
   return "Item " .. itemId
 end
 
---- Shows the button with the count and value it would sell, or hides it when there is nothing or it is off.
+--- Shows the button with the count and value it would sell, or hides it when there is nothing or it is off. While the
+--- shared prices are still being checked there is nothing to sell yet: it looks again when that ends.
 function S.RefreshMerchant()
   local button = S.merchantButton
   if not button then return end
   local list = (S.MerchantOn() and merchantOpen()) and S.MerchantList() or { stacks = 0, vendor = 0 }
+  if list.checking then E.AfterPriceCheck(button, S.RefreshMerchant) end
   if list.stacks == 0 then button:Hide(); return end
   local n = math.min(list.stacks, S.SELL_PER_PRESS)
   button:SetText(string.format("Everloot: sell %d low-value stack%s", n, n == 1 and "" or "s"))

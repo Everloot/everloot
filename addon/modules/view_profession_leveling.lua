@@ -60,7 +60,7 @@ local function quotes(catalog, realm, house)
     if source and source.itemId then need(source.itemId) end
     for _, row in ipairs(source and source.requirements or {}) do need(row.itemId) end
   end
-  return rows
+  return rows, context and context:RouteChecking()
 end
 
 function V.Plan(id, target, modeled, goal, routeKey)
@@ -116,7 +116,18 @@ function V.Plan(id, target, modeled, goal, routeKey)
     end
   end
   local bags = E.Inventory and E.Inventory.CurrentBags and E.Inventory.CurrentBags()
-  local prices = quotes(catalog, realm, house)
+  local prices, checking = quotes(catalog, realm, house)
+  if checking then
+    -- Prices choose the route, so none is named until they are checked; what the player asked for waits with it.
+    local previous = V.Current()
+    V.Active = { owner = owner, realm = realm, house = house, place = E.AuctionPlace(), profession = profession, target = target,
+      modeled = modeled, goal = goal, routeKey = routeKey or "recommended", bags = bags, checking = true }
+    E.AfterPriceCheck("leveling", V.Schedule)
+    if E.Shopping and E.Shopping.source == "leveling" and not (previous and previous.checking) then
+      E.Shopping.Invalidate("leveling")
+    end
+    return nil
+  end
   local vendorValues
   if goal == "netVendor" and E.Crafting and E.Crafting.VendorSell then
     vendorValues = {}
@@ -141,8 +152,8 @@ function V.Plan(id, target, modeled, goal, routeKey)
   shoppingKey = table.concat(shoppingKey, "|")
   local version, build = read(GetBuildInfo)
   local previous = V.Current()
-  V.Active = { owner = owner, realm = realm, house = house, profession = profession, target = target, modeled = modeled, goal = goal,
-    plan = plan, choices = choices, routeKey = selected, bags = bags, prices = prices, copper = read(GetMoney),
+  V.Active = { owner = owner, realm = realm, house = house, place = E.AuctionPlace(), profession = profession, target = target,
+    modeled = modeled, goal = goal, plan = plan, choices = choices, routeKey = selected, bags = bags, prices = prices, copper = read(GetMoney),
     characterRealm = E.CurrentRealm(),
     shoppingKey = shoppingKey, newerBuild = type(version) == "string" and build and
       (version .. "." .. build) ~= E.ProfessionLevelingData.build }
@@ -154,17 +165,21 @@ end
 
 function V.ShopPlan(fresh)
   local active = V.Active
-  local owner, realm = identity()
-  if not active or active.owner ~= owner or active.realm ~= realm then return nil end
-  if not V.Current() then fresh = true end
+  if not active or active.owner ~= E.CharacterKey() or active.place ~= E.AuctionPlace() then return nil end
+  if active.checking or not V.Current() then fresh = true end
   if not active then return nil end
   if fresh then
     V.Plan(active.profession.id, active.target, active.modeled, active.goal, active.routeKey)
     active = V.Current()
     if not active then return nil end
   end
-  local plan = active.plan
-  local rows, unpriced = {}, {}
+  local plan, rows, unpriced = active.plan, {}, {}
+  if active.checking then
+    return { name = active.profession.name .. " leveling", own = true, checking = true, rows = rows, entries = {},
+      coverage = { counted = active.bags ~= nil, reason = "unavailable" }, searchable = false,
+      searchWhy = "Prices are being checked. The list fills in when that is done.",
+      omitted = {}, unresolved = {}, limits = {}, unpriced = unpriced }
+  end
   for _, row in ipairs(plan.cart) do
     if row.auction > 0 then
       local name = E.Shopping.ItemName(row.itemId) or ("Item " .. row.itemId)
@@ -720,7 +735,7 @@ function V.Refresh(view, fresh)
     local active = V.Current()
     if active and active.target ~= target then view.routeKey = nil end
     local routeKey = view.routeKey or "recommended"
-    local same = active and active.profession.id == view.id and active.profession.skill == profession.skill
+    local same = active and not active.checking and active.profession.id == view.id and active.profession.skill == profession.skill
       and active.profession.cap == profession.cap and active.target == target and active.modeled == view.modeled
       and active.goal == view.goal and active.routeKey == routeKey
     local plan = not fresh and same and active.plan or V.Plan(view.id, target, view.modeled, view.goal, routeKey)
@@ -729,8 +744,9 @@ function V.Refresh(view, fresh)
     local recipes = {}
     for _, recipe in ipairs(profession.catalog.recipes) do recipes[recipe.id] = recipe end
     local reach = plan and plan.reachableSkill or profession.skill
-    view.title:SetText("Skill " .. profession.skill .. " / " .. profession.cap .. "   ·   Route " ..
-      profession.skill .. " to " .. reach .. (reach < target and (" of " .. target) or ""))
+    local checking = active and active.checking
+    view.title:SetText("Skill " .. profession.skill .. " / " .. profession.cap .. (checking and "" or ("   ·   Route " ..
+      profession.skill .. " to " .. reach .. (reach < target and (" of " .. target) or ""))))
     for key, choice in pairs(view.goals) do
       if key == view.goal then choice:LockHighlight() else choice:UnlockHighlight() end
     end
@@ -740,6 +756,8 @@ function V.Refresh(view, fresh)
     if target <= profession.skill then
       nextTitle = profession.skill == profession.cap and view.nextTarget and "Skill cap reached" or "Target reached"
       if view.nextTarget then nextMeta = "Choose Plan to " .. view.nextTarget .. " to continue." end
+    elseif checking then
+      nextTitle, nextMeta = "Prices are being checked", "The route shows here when that is done."
     elseif not nextTitle or nextTitle == "" then
       nextTitle = "No route from this skill"
       nextMeta = issue and REASONS[issue.reason] or "Open your profession book to refresh recipes"
@@ -849,8 +867,7 @@ end
 
 function V.Changed()
   local active = V.Active
-  local owner, realm = identity()
-  if active and (active.owner ~= owner or active.realm ~= realm) then active = nil end
+  if active and (active.owner ~= E.CharacterKey() or active.place ~= E.AuctionPlace()) then active = nil end
   if E.Shopping and E.Shopping.source == "leveling" then E.Shopping.Invalidate("leveling") end
   local frame = E.Window and E.Window.frame
   local page = frame and frame.professions

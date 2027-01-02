@@ -180,6 +180,7 @@ local function signedMoney(copper) return (copper > 0 and "+" or "") .. U.Money(
 -- Why a material has no break-even, after "No break-even for <item>: ".
 local NO_BREAK_EVEN = {
   unpriced = "another material has no price",
+  checking = "prices are being checked",
   ["no sale price"] = "the finished item has no price",
   ["no yield"] = "the recipe's yield is unknown",
   loss = "the other materials already cost more than the sale",
@@ -284,9 +285,11 @@ local function showDetails(panel)
   GameTooltip:AddLine("Everloot Crafting Costs")
   if E.ProfessionLevelingView then GameTooltip:AddLine("Right-click to open the Leveling planner.", 0.8, 0.8, 0.8, true) end
   if not panel.expanded then
-    GameTooltip:AddLine("Materials per craft: " .. (row.cost and U.Money(row.cost) or "unpriced"), 1, 1, 1, true)
+    GameTooltip:AddLine("Materials per craft: " .. (row.cost and U.Money(row.cost)
+      or (row.costChecking and "prices are being checked") or "unpriced"), 1, 1, 1, true)
     local ah = row.ahProfit
-    GameTooltip:AddLine("Est. AH profit after cut: " .. (ah and signedMoney(ah) or "unavailable"), 1, 1, 1, true)
+    GameTooltip:AddLine("Est. AH profit after cut: " .. (ah and signedMoney(ah)
+      or ((row.costChecking or row.valueChecking) and "prices are being checked") or "unavailable"), 1, 1, 1, true)
     if row.vendorProfit and (row.destination == "vendor" or not ah or row.vendorProfit > ah) then
       GameTooltip:AddLine("Est. vendor profit: " .. signedMoney(row.vendorProfit), 1, 1, 1, true)
     end
@@ -429,7 +432,10 @@ local function previewLines(recipe, count, plan)
   end
   if needed > 8 then lines[#lines + 1] = "And " .. (needed - 8) .. " more" end
   if not plan.coverage.counted then lines[#lines + 1] = "Bag contents unavailable. Showing full quantities." end
-  if needed > 0 then
+  if plan.checking then
+    lines[#lines + 1] = needed > 0 and "Est. cost to buy: prices are being checked"
+      or "Prices are being checked. What to buy shows here when that is done."
+  elseif needed > 0 then
     lines[#lines + 1] = "Est. cost to buy: " .. (plan.cashCost and U.Money(plan.cashCost) or "unknown")
   end
   if #plan.unresolved > 0 then
@@ -452,6 +458,26 @@ local function showShopping(panel)
   if receipt then GameTooltip:AddLine(receipt, 1, 1, 1, true) end
   GameTooltip:AddLine("Auction House > Shopping list > Planned reagents > Recipe reagents", 0.8, 0.8, 0.8, true)
   GameTooltip:Show()
+end
+
+-- Works out the preview for the chosen count. One made while prices are being checked is worked out again when that ends,
+-- as long as it is still the one waiting for Confirm.
+local function previewMaterials(panel, key)
+  local CP, recipe = E.CraftingPlan, panel.planning.recipe
+  local context = U.CraftContext(E.CurrentAuctionMarket(), E:MarketHouse())
+  local plan = CP.Preview(key, context, { with = { recipeId = recipe.id, crafts = panel.planning.count,
+    unresolved = unresolvedOf(recipe) } })
+  local confirm = { recipeId = recipe.id, count = panel.planning.count, revision = CP.revision, plan = plan,
+    ok = plan.with and plan.with.ok, lines = previewLines(recipe, panel.planning.count, plan) }
+  panel.planning.confirm = confirm
+  if plan.checking then
+    E.AfterPriceCheck("materials", function()
+      if panel.planning.confirm ~= confirm or panel.planning.recipe ~= recipe or confirm.revision ~= CP.revision then return end
+      previewMaterials(panel, key)
+      drawControls(panel)
+      if GameTooltip and GameTooltip:IsOwned(panel.add) then showShopping(panel) end
+    end)
+  end
 end
 
 -- The first press previews. The second saves only if the recipe, count and saved plans still match.
@@ -483,11 +509,7 @@ local function addMaterials(panel)
       end
     end
   else
-    local context = U.CraftContext(E.CurrentAuctionMarket(), E:MarketHouse())
-    local plan = CP.Preview(key, context, { with = { recipeId = recipe.id, crafts = panel.planning.count,
-      unresolved = unresolvedOf(recipe) } })
-    panel.planning.confirm = { recipeId = recipe.id, count = panel.planning.count, revision = CP.revision, plan = plan,
-      ok = plan.with and plan.with.ok, lines = previewLines(recipe, panel.planning.count, plan) }
+    previewMaterials(panel, key)
   end
   drawControls(panel)
   showShopping(panel)

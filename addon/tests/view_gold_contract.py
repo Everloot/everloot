@@ -590,3 +590,37 @@ assert(g.receipts[3].label.text == 'Linen Cloth × 4  |cffc9c3b0Auction purchase
 assert(not U.failed, U.failed)
 """)
 print("Lua 5.1 Gold view: purchases against the lowest buyout now")
+
+# A receipt looks at the player's own scans of the day of the sale, kept under the realm. The market prices come from
+# today does not decide where it looks: with the realm's name hidden and the regional price file checked, the realm's
+# scan of that day still answers, alone or beside a regional scan of the same day.
+PRICE_ROWS = "2589,700,650,700,400,2026-11-07,5"
+HIDDEN = API + f"""
+GetRealmName = function() return '' end
+WOW_PROJECT_ID, WOW_PROJECT_CAMELOT = 30, 30
+GetCurrentRegion = function() return 1 end
+Enum.GameRule = {{ PvPRuleset = 10, RPRuleset = 20, HardcoreRuleset = 30 }}
+C_GameRules = {{ IsGameRuleActive = function(rule) return rule == 10 end }}
+EverlootPricesDB = {{ realms = {{ ['forever us pvp|alliance'] = {{ data = '{PRICE_ROWS}', sum = {zlib.adler32(PRICE_ROWS.encode())}, dataAsOf = '2026-11-07T06:00:00Z' }} }} }}
+"""
+REGIONAL_SCAN = """
+table.insert(EverlootDB.records.auction_snapshot, { scanId = 'regional', part = 1, parts = 1, realm = 'Forever US PvP',
+  house = 'Alliance', capturedAt = '2026-11-07T10:00:00Z', items = { { 2589, 3, 50, 900, 910 } } })
+EverlootDB.scanNames['Forever US PvP'] = { [2589] = 'Linen Cloth' }
+"""
+for scans, before in (("only the realm's scan of that day", ""), ("a regional scan of that day too", REGIONAL_SCAN)):
+    lua = fresh(SAVED, HIDDEN, extra=("modules/sales_history.lua",))
+    lua.execute(before + f"""
+local E, U = Everloot, Everloot.Window
+E:PriceFile('Forever US PvP', 'Alliance'); drain()
+assert(E.LiveRealm() == nil and E.CurrentRealm() == 'Forever', 'the realm is known from the saved character only')
+assert(E.CurrentAuctionMarket() == 'Forever US PvP' and E:PriceFile('Forever US PvP', 'Alliance').status == 'ready', 'the regional file is in use')
+local function click(b) b.scripts.OnClick(b) end
+assert(U.Open('gold'))
+local g = EverlootWindow.gold
+click(g.tabs.sales); click(g.sales[2])
+assert(g.receiptDetail.title.text == 'Linen Cloth × 20', g.receiptDetail.title.text)
+assert(g.receiptDetail.lines[2].text == 'Market low that day  ' .. U.Money(150) .. ' · your scans', [[{scans}: ]] .. tostring(g.receiptDetail.lines[2].text))
+assert(not U.failed, U.failed)
+""")
+print("Lua 5.1 Gold view: a receipt keeps the realm's own scan of that day when the realm is hidden")

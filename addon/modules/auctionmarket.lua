@@ -41,7 +41,9 @@ function M.History(realm, house, itemId)
       if group.at ~= row.capturedAt or row.parts ~= group.expected or group.seen[row.part] then group.invalid = true end
       group.count, group.seen[row.part] = group.count + 1, true
       for _, item in ipairs(row.items) do
-        if type(item) == "table" and item[1] == itemId and number(item[4]) and item[4] > 0 then group.min = item[4] end
+        if type(item) == "table" and item[1] == itemId and number(item[4]) and item[4] > 0 then
+          group.min, group.quantity, group.value = item[4], number(item[3]), number(item[5])
+        end
       end
     end
   end
@@ -279,8 +281,8 @@ end
 -- Observe only the complete results for the current native Buy selection. No new search is sent.
 function M.RecordDepth(house, commodity, resultKey)
   if not E.auctionHouseOpen or E:Scanning() or not C_AuctionHouse then return end
-  local realm, marketHouse = E.CurrentAuctionMarket(), E:MarketHouse()
-  if not realm or not marketHouse then return end
+  local place, marketHouse = E.AuctionPlace(), E:MarketHouse()
+  if not place or not marketHouse then return end
   local id, currentCommodity, key = M.NativeSelection(house)
   if not id or currentCommodity ~= commodity then return end
   local identity = commodity and tostring(id) or variant(key)
@@ -326,7 +328,10 @@ function M.RecordDepth(house, commodity, resultKey)
       local owned = E.Readable(row.containsAccountItem)
       local owner = E.Readable(row.containsOwnerItem)
       if owned == false and owner == false then
-        rows[#rows + 1] = { unit = unit, quantity = quantity }
+        -- How many sellers this row holds, never who they are. An item row is one auction with its own ID, so one
+        -- seller when the client does not say; a commodity row can group several, so nil then.
+        local owners = number(row.totalNumberOfOwners) or (not commodity and 1 or nil)
+        rows[#rows + 1] = { unit = unit, quantity = quantity, owners = owners }
         minimum = math.min(minimum or unit, unit)
       elseif not (owned == true and number(row.totalNumberOfOwners) == 1) then
         -- The client can group a player's stock with other sellers at the same price.
@@ -334,13 +339,13 @@ function M.RecordDepth(house, commodity, resultKey)
       end
     end
   end
-  depth[identity] = { id = id, at = now, realm = realm, house = marketHouse, rows = rows, minimum = minimum,
+  depth[identity] = { id = id, at = now, place = place, house = marketHouse, rows = rows, minimum = minimum,
     listingMinimum = listingMinimum, commodity = commodity }
 end
 
 function M.Depth(id, identity)
   local book = depth[identity or selected[id]]
-  if book and book.id == id and E.auctionHouseOpen and book.realm == E.CurrentAuctionMarket() and book.house == E:MarketHouse()
+  if book and book.id == id and E.auctionHouseOpen and book.place == E.AuctionPlace() and book.house == E:MarketHouse()
       and time() >= book.at and time() - book.at <= DEPTH_TTL then return book end
 end
 

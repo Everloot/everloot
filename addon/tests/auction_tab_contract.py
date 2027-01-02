@@ -972,7 +972,8 @@ shop.backButton.scripts.OnClick()
 assert(S.source == 'manual' and shop.itemBox.shown and shop.newButton.shown and shop.searchButton.shown and not shop.needButton.shown)
 """)
 
-workspace = fresh(BASE + ["modules/drops.lua", "modules/shopping.lua", "modules/auctionmarket.lua", "modules/sales_history.lua", "modules/ledger.lua"], """
+workspace = fresh(BASE + ["modules/drops.lua", "modules/shopping.lua", "modules/auctionmarket.lua", "modules/sales_history.lua", "modules/ledger.lua",
+    "modules/disenchant_data.lua", "modules/disenchant.lua", "modules/sellcheck.lua", "modules/deallists.lua"], """
 UnitGUID = function(unit) if unit == 'player' then return 'Player-1-0000000A' end end
 UnitClass = function() return 'Mage', 'MAGE' end
 UnitLevel = function() return 30 end
@@ -1387,17 +1388,111 @@ for i = 1, p.used do
 end
 assert(ammo and open and open.text:find('4001', 1, true), 'categories to pick and the deepest deal offers Buy first')
 ammo.scripts.OnClick()
-assert(p.item.text == 'Deals · Ammo' and p.rows[1].action.text == 'All categories', 'a picked category, with the way back')
+assert(p.item.text == 'Deals · Ammo' and p.rows[2].action.text == 'All categories', 'a picked category, with the way back')
 local said
 for i = 1, p.used do if p.rows[i].note.shown and p.rows[i].note.text:find('50%% under') then said = p.rows[i].note.text end end
 assert(said and said:find('you save', 1, true), 'a deal row says the discount and the saving')
+
+-- The page's other list, Vendor: picked at the top, redrawn when its reading ends, with the same Buy handoff. A
+-- Disenchant list is not offered, and a name the page does not know opens the first list.
+local function press(label)
+  for i = 1, p.used do
+    if p.rows[i].clickable and p.rows[i].action.text == label then p.rows[i].action.scripts.OnClick(); return true end
+  end
+end
+local function shows(words)
+  for i = 1, p.used do if p.rows[i].note.shown and p.rows[i].note.text:find(words, 1, true) then return true end end
+end
+local info, loaded = C_Item.GetItemInfo, false
+C_Item.GetItemInfo = function(id) if not loaded then return end return 'Item ' .. id, 'item:' .. id, 1, 1, 1, '', '', 1, '', 1, id == 4002 and 300 or 0, 7 end
+assert(press('Show list: Vendor') and p.item.text == 'Deals · Vendor · Horde' and shows('the game is loading their details'), p.item.text)
+loaded = true
+local shown = p.shown
+p.shown = true
+drain(); T.Refresh()
+p.shown = shown
+assert(shows('a vendor pays 3s 0c · gain 2s 0c') and not press('Show list: Vendor'), 'the finished list shows by itself')
+local function offered()
+  local lists = {}
+  for i = 1, p.used do
+    local list = p.rows[i].clickable and p.rows[i].action.text:match('^Show list: (.+)')
+    if list then lists[#lists + 1] = list end
+  end
+  return table.concat(lists, ',')
+end
+assert(offered() == 'Under market', offered())
+assert(press('Show list: Under market') and p.item.text == 'Deals · Ammo', 'back where the first list was')
+assert(offered() == 'Vendor' and not press('Show list: Disenchant'), offered())
+p.dealsList = 'disenchant'
+p.workspace[4].scripts.OnClick()
+assert(p.item.text == 'Deals · Ammo' and not shows('isenchant'), p.item.text)
+p.dealsList = 'market'
+C_Item.GetItemInfo = info
+
+-- A newer scan whose house was not recorded (#1980): the Buy card and Deals keep this house's own scan, and are blank
+-- without one. Only a tooltip shows it, and even the compact line says its house is unknown.
+table.insert(EverlootDB.records.auction_snapshot, { scanId = 'no-house', part = 1, parts = 1, realm = market,
+  capturedAt = '2026-10-20T11:00:00Z', items = { { 3001, 1, 5, 7, 7 }, { 4001, 1, 5, 7, 7 }, { 3002, 1, 5, 7, 7 }, { 4002, 1, 5, 7, 7 } } })
+local savedLast = EverlootDB.lastScans
+EverlootDB.lastScans = { [market] = { scanId = 'no-house', at = time() + 60 } }
+E.ownScanCache = nil
+local function compactQuote()
+  for _, line in ipairs((E.PriceLines(market, 4002))) do
+    if line.buyout then return line.buyout.value, tostring(line.buyout.source) end
+  end
+end
+local card = E.AuctionMarket.BuySummary(4002)
+assert(card.lowLabel == 'AH low (scan)' and card.lowest == E.PriceCoinIcons(100), 'the Buy card keeps the Horde scan: ' .. tostring(card.lowest))
+local value, source = compactQuote()
+assert(value == 7 and source:find('house not recorded', 1, true), 'the tooltip has the newer scan and says its house is unknown: ' .. tostring(source))
+rows, own = E.AuctionMarket.Deals()
+assert(own.house == 'Horde' and #rows == 2 and rows[1].min == 8000 and rows[2].min == 5000, 'Deals compares the Horde scan only')
+card = E.AuctionMarket.BuySummary(4002)
+assert(card.lowest == E.PriceCoinIcons(100), 'reading the tooltip first changes no Buy price')
+EverlootDB.houseScans = nil
+E.ownScanCache = nil
+card = E.AuctionMarket.BuySummary(4002)
+assert(card.lowest == nil and card.lowLabel == nil, 'no scan of this house: the Buy card gives no scan price')
+assert(E.AuctionMarket.Deals() == nil, 'and Deals has nothing to compare')
+local kept = E.LocalAuctionScan
+E.LocalAuctionScan = function(_, _, display)
+  return display and { at = time() + 120, partial = true, items = { [4002] = { 4002, 1, 5, 9, 9 } } } or nil
+end
+assert(E.AuctionMarket.BuySummary(4002).lowest == nil and E.AuctionMarket.Deals() == nil, 'nor does a partial sample of an unknown house')
+-- The current house is unread too: neither the saved scan nor the sample prices the Buy card, the labelled tooltip
+-- still says where its price comes from, and a live result still counts.
+local readHouse, readLocal = E.MarketHouse, E.LocalAuctionScan
+E.MarketHouse = function() return nil end
+assert(E.AuctionMarket.BuySummary(4002).lowest == nil, 'an unread house takes no price from an unknown sample')
+E.LocalAuctionScan = function() return nil end
+card = E.AuctionMarket.BuySummary(4002)
+assert(card.lowest == nil and card.lowLabel == nil, 'an unread house takes no price from a scan with no house: ' .. tostring(card.lowest))
+assert(E.AuctionMarket.Deals() == nil, 'and lists no deals')
+local unread
+for _, line in ipairs((E.PriceLines(market, 4002))) do
+  if line.text:find('house not recorded', 1, true) then unread = true end
+end
+assert(unread, 'the tooltip keeps the scan and says its house was not recorded')
+local readSelection, readDepth = E.AuctionMarket.NativeSelection, E.AuctionMarket.Depth
+E.AuctionMarket.NativeSelection = function() return 4002, true end
+E.AuctionMarket.Depth = function(id) return id == 4002 and { listingMinimum = 11 } or nil end
+card = E.AuctionMarket.BuySummary(4002)
+assert(card.lowLabel == 'AH low (live)' and card.lowest == E.PriceCoinIcons(11), 'a live result still shows')
+E.AuctionMarket.NativeSelection, E.AuctionMarket.Depth = readSelection, readDepth
+E.MarketHouse, E.LocalAuctionScan = readHouse, readLocal
+E.LocalAuctionScan = kept
+table.remove(EverlootDB.records.auction_snapshot)
+EverlootDB.lastScans = savedLast
 
 -- No scan of this house: the page says to scan first.
 EverlootDB.houseScans = nil
 E.ownScanCache = nil
 assert(E.AuctionMarket.Deals() == nil)
 p.workspace[4].scripts.OnClick()
-assert(p.rows[1].note.text:find('Scan this auction house first', 1, true), 'no scan says what to do')
+assert(shows('Scan this auction house first'), 'no scan says what to do')
+-- Both lists stay in reach with nothing scanned, and each says the same.
+assert(press('Show list: Vendor') and p.item.text == 'Deals · Vendor' and shows('Scan this auction house first'))
+assert(press('Show list: Under market') and p.item.text == 'Deals' and shows('Scan this auction house first'))
 E.LocalAuctionScan = localScan
 
 -- The command: /everloot deals opens the page at the house; off says how to turn it back on.

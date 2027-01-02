@@ -64,6 +64,7 @@ local SHOP_EMPTY = "No items yet. Type one above or add a recipe's reagents from
 local LISTS_EMPTY = "No lists yet. Add to list makes one, or type a name and press New list."
 local PLAN_EMPTY = "No recipes planned. In your profession window, pick a recipe, choose a count and press Add to shopping list."
 local PLAN_UNKNOWN = "Nothing to list: the game has not named the reagents of your planned recipes yet."
+local PLAN_CHECKING = "Prices are being checked. The list fills in when that is done."
 local LEVELING_EMPTY = "Create a route in Everloot Professions first."
 local PLANNED_HOVER = "What the recipes you planned in your profession window still need, and your leveling materials."
 local RESULT_STATUS = { waiting = "waiting", searching = "searching...", none = "none", failed = "not searched" }
@@ -82,6 +83,7 @@ local VENDOR_COLUMNS = { { "name", 0, 230 }, { "count", 236, 44 }, { "vendor", 2
 local VENDOR_HELP = "Bag items whose market value at this house, after its cut, is no more than a vendor pays, "
   .. "or beats it by no more than the shortest auction's deposit. Greys, soulbound items and items without a current price here are left out."
 local VENDOR_EMPTY = "Nothing in your bags is worth more to a vendor than to this house, by this house's current prices."
+local VENDOR_CHECKING = "This house's prices are still being checked. The list fills in when that is done."
 local FALLBACK_COLORS = { text = { 1, 1, 1, 1 }, muted = { 0.788, 0.765, 0.69, 1 }, accent = { 0.612, 0.941, 0.227, 1 } }
 local WARN = { 1, 0.4, 0.4, 1 }  -- the tooltip's warning red (prices.lua)
 local SURFACE = { 0.15, 0.135, 0.11, 1 }
@@ -98,9 +100,9 @@ function T.StatusLines()
     if refresh then return rest and (refresh .. " " .. rest) or refresh end
     return rest
   end
-  local own = E:OwnScan(E.CurrentAuctionMarket(), nil, true)
+  local own = E:OwnScan(E.CurrentAuctionMarket(), nil, true, true)
   if not own then
-    lines[1] = E.lastAuctionScanIssue or "No scan on this realm yet."
+    lines[1] = E.lastAuctionScanIssue or (E.MarketChecking() and "Prices are being checked." or "No scan on this realm yet.")
     lines[2] = footer(sampleFooter)
     return lines
   end
@@ -137,14 +139,16 @@ local function named(realm, text)
   local matches = {}
   if E.ScanItemsNamed then matches = select(2, E.ScanItemsNamed(realm, text)) end
   if #matches == 0 then
+    if E.MarketChecking() then return { message = E.PriceMissingNote(realm, { status = "verifying" }) } end
     return { message = string.format('No item named "%s" in your scans of this realm, and the game has not loaded one by that name. Type the full name, the item\'s id, or shift-click the item here.', text) }
   end
-  local own = E:OwnScan(realm, nil, true)
+  local own = E:OwnScan(realm, nil, true, true)
   local lines = { { text = string.format('%d items in your scans match "%s". Type one full name:', #matches, text) } }
   for k = 1, math.min(#matches, MATCHES) do
     local id, name = matches[k][1], matches[k][2]
     local item = own and own.items[id]
-    local priced = item and ("  ·  min " .. E.Coins(item[4]) .. "  ·  " .. item[3] .. " listed") or ""
+    local priced = item and ("  ·  min " .. E.Coins(item[4]) .. "  ·  " .. item[3] .. " listed"
+      .. ((own.house or item[6]) and "" or "  ·  house not recorded")) or ""
     lines[#lines + 1] = { text = "  " .. name .. priced, itemId = id }
   end
   if #matches > MATCHES then
@@ -1070,6 +1074,7 @@ local function coverageLine(plan)
     said = "Bags could not be read (" .. tostring(plan.coverage.reason) .. "): full amounts shown."
   end
   local notes = {}
+  if plan.checking then notes[#notes + 1] = "Prices are being checked." end
   if #plan.omitted > 0 then notes[#notes + 1] = "Only the first 50 reagents can be searched." end
   if #plan.unresolved > 0 then
     notes[#notes + 1] = #plan.unresolved .. (#plan.unresolved == 1 and " recipe has" or " recipes have")
@@ -1197,7 +1202,7 @@ local function refreshPlan(shop, opensBuy)
   shop.help:SetText(coverageLine(plan))
   shop.routeButton:SetText(plan.strategy == "cheapest" and "Buying plan: cheapest" or "Buying plan: buy all")
   local rows = plan.rows
-  local realm, house, now = E.CurrentRealm(), E:MarketHouse(), time()
+  local realm, house, now = E.CurrentAuctionMarket(), E:MarketHouse(), time()
   shop.offset = math.min(shop.offset, math.floor(math.max(#rows - 1, 0) / SHOP_ROWS) * SHOP_ROWS)
   local selected
   for i, line in ipairs(shop.rows) do
@@ -1215,7 +1220,7 @@ local function refreshPlan(shop, opensBuy)
       line:Show()
     else line.item = nil; line:Hide() end
   end
-  shop.empty:SetText(leveling and "No Auction House materials needed." or (#plan.entries == 0 and PLAN_EMPTY or PLAN_UNKNOWN))
+  shop.empty:SetText(plan.checking and PLAN_CHECKING or leveling and "No Auction House materials needed." or (#plan.entries == 0 and PLAN_EMPTY or PLAN_UNKNOWN))
   if #rows == 0 then shop.empty:Show() else shop.empty:Hide() end
   if shop.offset > 0 then shop.up:Show() else shop.up:Hide() end
   if shop.offset + SHOP_ROWS < #rows then shop.down:Show() else shop.down:Hide() end
@@ -1647,6 +1652,7 @@ function T.RefreshVendor()
       line:Hide()
     end
   end
+  page.empty:SetText(found.checking and VENDOR_CHECKING or VENDOR_EMPTY)
   if #found.rows == 0 then page.empty:Show() else page.empty:Hide() end
   if page.offset > 0 then page.up:Show() else page.up:Hide() end
   if page.offset + SHOP_ROWS < #found.rows then page.down:Show() else page.down:Hide() end
@@ -1936,22 +1942,57 @@ end
 -- Deals: the scan's items well under this house's market value, the deepest discount first, with the Market
 -- treemap's categories to narrow them. At most DEALS_SHOWN rows; each offers the same Buy handoff as Sniper.
 local DEALS_SHOWN = 30
+-- The page's two lists; Vendor is deallists.lua's.
+local DEAL_LISTS = { { "market", "Under market" }, { "vendor", "Vendor" } }
+local showDeals
 
-local function showDeals()
+local function dealSwitches(lines)
+  local panel = T.panel
+  for _, list in ipairs(DEAL_LISTS) do
+    if list[1] ~= (panel.dealsList or "market") then
+      lines[#lines + 1] = action("Show list: " .. list[2], function() panel.dealsList = list[1]; showDeals() end)
+    end
+  end
+end
+
+local function showDealList()
+  local panel, S = T.panel, E.Shopping
+  local page = E.DealLists.Page({
+    action = action,
+    buy = function(row)
+      if not openInBuy({ itemId = row.id, name = E.AuctionMarket.Name(row.id), want = 1 }) then
+        panel.workspaceNotice = S.message or "Buy is unavailable."
+        T.Refresh()
+      end
+    end,
+    redraw = function() showDeals() end,
+  })
+  panel.dealsStamp = page.stamp
+  local lines = {}
+  dealSwitches(lines)
+  for _, line in ipairs(page.lines) do lines[#lines + 1] = line end
+  page.lines = lines
+  showWorkspace(page)
+end
+
+function showDeals()
   local panel, M, S = T.panel, E.AuctionMarket, E.Shopping
+  if panel.dealsList == "vendor" then return showDealList() end
   local filter = panel.dealsCategory
   local rows, own, cut, categories = M.Deals(filter)
   if rows and filter and #rows == 0 then
     panel.dealsCategory, filter = nil, nil
     rows, own, cut, categories = M.Deals()
   end
+  local lines = {}
+  dealSwitches(lines)
   if not own then
-    return showWorkspace({ item = "Deals", lines = { { text = "Scan this auction house first. Deals compares the buyouts in your latest scan with Everloot's market value for this house." } } })
+    lines[#lines + 1] = { text = "Scan this auction house first. Deals compares the buyouts in your latest scan with Everloot's market value for this house." }
+    return showWorkspace({ item = "Deals", lines = lines })
   end
   local guide = string.format("%d%% or more under market value · %s or more saved after the %d%% cut · %s %s",
     math.floor(M.DEALS_UNDER * 100 + 0.5), E.Coins(M.DEALS_FLOOR), math.floor(cut * 100 + 0.5),
     own.partial and "partial sample, not a full scan," or "your scan", date("%H:%M", own.at))
-  local lines = {}
   if filter then
     lines[#lines + 1] = action("All categories", function() panel.dealsCategory = nil; showDeals() end)
   elseif #categories > 1 then
@@ -2063,7 +2104,7 @@ function T.Refresh()
     T.panel.status:SetText(E:IsEnabled("auctions") and lines[1]
       or "Auction scans are off. Turn them on in Settings, Auction scans, or with /everloot auctions on.")
     T.panel.footer:SetText(lines[2] or T.panel.workspaceNotice or "Prices from scans appear in your tooltips.")
-    local own = E:OwnScan(E.CurrentAuctionMarket(), nil, true)
+    local own = E:OwnScan(E.CurrentAuctionMarket(), nil, true, true)
     T.panel.shareButton:SetEnabled(E.auctionSamplePending == true or (own ~= nil and own.at >= sessionStart))
     local label, enabled = E:ScanAction()
     T.panel.scanButton:SetText(label)
@@ -2086,6 +2127,9 @@ function T.Refresh()
     local panel = T.panel
     if panel.workspaceView == "market" and panel.marketVerifying then showMarket() end
     if panel.workspaceView == "details" and panel.detailPending then T.ShowDetails(panel.detailPending) end
+    -- The Vendor list is read a few items per frame while it is open, and redrawn when it changes.
+    if panel.workspaceView == "deals" and panel.dealsList == "vendor"
+        and E.DealLists.State().stamp ~= panel.dealsStamp then showDeals() end
     if panel.workspaceView == "owned" and time() > panel.ownedExpires then showOwned() end
     if panel.workspaceView == "sniper" and (panel.sniperMessage ~= E.Shopping.message
         or panel.sniperWatchRevision ~= E.Shopping.watchRevision or time() > panel.sniperExpires) then showSniper() end
@@ -2259,6 +2303,7 @@ local function buildPanel(house)
   if E.AuctionMarket and E.Shopping then
     panel.workspace = {}
     panel.workspaceView = "market"
+    panel.dealsList = "market"
     panel.marketGuide = words(content, "GameFontDisable")
     panel.marketGuide:Hide()
     panel.marketBack = workspaceButton(content)

@@ -196,6 +196,7 @@ for case in main:
             # #1128 adds local inventory consent independently of pull recording.
             assert actual.count("inventoryCapture") == 1
             assert actual.count("worldpvp") == 1
+            assert actual.count("farm") == 1
             # The disenchant display switch is independent of pull recording too.
             assert actual.count("tooltipDisenchant") == 1
             # And the paid-against-lowest-now tooltip line.
@@ -216,7 +217,7 @@ for case in main:
             assert actual.count("tooltipLikelySales") == 1
             # And class training after a level-up (#1937).
             assert actual.count("class_training") == 1
-            actual = [key for key in actual if key not in {"tooltip", "inventoryCapture", "worldpvp", "tooltipDisenchant", "tooltipPaidNow", "deals", "sellCheck", "flight",
+            actual = [key for key in actual if key not in {"tooltip", "inventoryCapture", "worldpvp", "farm", "tooltipDisenchant", "tooltipPaidNow", "deals", "sellCheck", "flight",
                                                            "nativeCrafting", "sellPrice", "merchantSell", "tooltipVendor", "tooltipLikelySales",
                                                            "class_training"}]
         if part == "printed":
@@ -271,7 +272,8 @@ for case in main:
             actual = {k: v for k, v in actual.items() if k != "playersNotice"}
             assert actual["toggles"]["flight"] is True
             assert actual["toggles"]["worldpvp"] is True
-            actual["toggles"] = {k: v for k, v in actual["toggles"].items() if k not in {"players", "flight", "worldpvp"}}
+            assert actual["toggles"]["farm"] is True
+            actual["toggles"] = {k: v for k, v in actual["toggles"].items() if k not in {"players", "flight", "worldpvp", "farm"}}
             # The realm name remembered for the server id (core.lua E.RealmIdentity) is independent of pull recording.
             assert actual.get("realmNames") == {"4242": "Forever"}, actual.get("realmNames")
             actual = {k: v for k, v in actual.items() if k != "realmNames"}

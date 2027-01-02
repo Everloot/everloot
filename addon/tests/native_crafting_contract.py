@@ -467,6 +467,30 @@ priceStatus = 'ready'
 drain()
 assert(N.TagOf(r1).text == '+' .. short(1510) and p.prices.text ~= 'Checking the price file...', N.TagOf(r1).text)
 
+-- The own scan prices every part by itself: until the check says whether the file is newer, that is no profit to act on.
+do
+  local scanOf = Everloot.OwnScan
+  local scanned = { at = time() - 60, house = 'Alliance', items = {} }
+  for id = 1, 4 do scanned.items[id] = { id, 6, 24, 380, id == 4 and 4000 or 1 } end
+  function Everloot:OwnScan() return scanned end
+  Everloot.RefreshNativeCrafting(); drain()
+  local byScan = N.TagOf(r1).text
+  assert(byScan:sub(1, 1) == '+' and byScan ~= '+' .. short(1510), 'the scan alone gives a profit: ' .. byScan)
+  priceStatus = 'verifying'
+  Everloot.RefreshNativeCrafting()
+  assert(N.TagOf(r1).text == 'checking' and rowOf(p, 7751).tag.text == 'checking', tostring(N.TagOf(r1).text))
+  rowOf(p, 7751).scripts.OnEnter(rowOf(p, 7751))
+  local hover = table.concat(GameTooltip.lines, '|')
+  assert(hover:find('Materials: prices are being checked', 1, true) and not hover:find(byScan, 1, true), hover)
+  p.filter.scripts.OnClick()
+  assert(listed(p) == '' and p.empty.shown and p.empty.text:find('Prices are being checked', 1, true), listed(p) .. p.empty.text)
+  p.filter.scripts.OnClick()
+  priceStatus = 'ready'; drain()
+  assert(N.TagOf(r1).text == byScan, 'and it follows when the check ends')
+  Everloot.OwnScan = scanOf
+  Everloot.RefreshNativeCrafting(); drain()
+end
+
 -- A large file on a slow machine: the check takes over ten seconds and the tags still fill in afterwards.
 local after, waited = C_Timer.After, 0
 local readsBeforeCheck = schematicReads
@@ -945,6 +969,23 @@ assert(text:find('not proven', 1, true) and p.add.text == 'Add to shopping list'
 click(p.add)
 assert(EverlootDB.craftingPlans[ME].recipes[17187] == nil, 'nothing saved for an unproven recipe')
 assert(EverlootDB.inventory == nil, 'previews never save bag counts')
+-- While shared prices are being checked the preview names no cost, and fills it in by itself when the check ends.
+form:Init(fish, schematic)
+drain()
+local file = E.PriceFile
+E.PriceFile = function() return { status = 'verifying', house = 'Alliance' } end
+E:ResetPrices()
+click(p.plus); click(p.plus)
+click(p.add)
+text = said()
+assert(text:find('being checked', 1, true) and not text:find(money(400), 1, true), text)
+E.PriceFile = file
+E:ResetPrices()
+drain()
+GameTooltip.lines = {}
+p.add.scripts.OnEnter(p.add)
+assert(p.add.text == 'Confirm' and said():find('Est. cost to buy: ' .. money(400), 1, true), said())
+assert(not said():find('being checked', 1, true), said())
 assert(not Everloot.Window.failed)
 """)
 

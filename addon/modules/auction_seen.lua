@@ -74,8 +74,8 @@ local function evict(items)
 end
 
 --- The listings of one complete search result, { {unit, count}, ... }, or nil when the result is not complete, not
---- readable or not the item asked for. Rows this account or character sells are left out; a row the client will not
---- say that about is left out too.
+--- readable or not the item asked for. Rows this account or character sells are left out. A row the client will not say
+--- that about makes the whole result unreadable: leaving it out could turn a full result into "none listed".
 local function listings(commodity, id, key)
   local full, size, result, searchKey
   if commodity then
@@ -106,33 +106,34 @@ local function listings(commodity, id, key)
       if variant(row.itemKey) ~= identity or not auctionId or auctionId == 0 or seen[auctionId] then return nil end
       seen[auctionId] = true
     end
+    local owned, owner = readable(row.containsAccountItem), readable(row.containsOwnerItem)
+    if type(owned) ~= "boolean" or type(owner) ~= "boolean" then return nil end
     local quantity = number(row.quantity)
     local price = number(commodity and row.unitPrice or row.buyoutAmount)
     if quantity and quantity >= 1 and quantity == math.floor(quantity) and price and price > 0 then
       local unit = math.floor(commodity and price or price / quantity)
-      local owned, owner = readable(row.containsAccountItem), readable(row.containsOwnerItem)
-      if unit >= 1 and owned == false and owner == false then rows[#rows + 1] = { unit, quantity } end
+      if unit >= 1 and not owned and not owner then rows[#rows + 1] = { unit, quantity } end
     end
   end
   return rows
 end
 
 -- The realm and house a result may be stored under now, or nil and why not: the house must be open, no scan running,
--- the Auction scans switch on and the market known.
+-- the Auction scans switch on and the market known. The last value is the realm it is stored under as well while the
+-- price file's check has yet to say which of the two counts (E.AuctionMarketsToSave).
 local function allowed()
   if not (E.auctionHouseOpen and C_AuctionHouse) then return nil, nil, "closed" end
   if E.Scanning and E:Scanning() then return nil, nil, "scanning" end
   if not E:IsEnabled("auctions") then return nil, nil, "off" end
-  local realm, house = E.CurrentAuctionMarket(), E:MarketHouse()
+  local house, realm, also = E:MarketHouse(), E.AuctionMarketsToSave()
   if not realm or not house then return nil, nil, "no market" end
-  return realm, house
+  return realm, house, nil, also
 end
 
 -- Keeps one item's summary of `rows` ({ {unit, count}, ... }; none listed when empty) as this house's newest fact,
 -- then tells the profession window, whose cost and profit read it. The seventh slot is the searching character's name
 -- for the tooltip, nil when the client gives none; rows kept before it have none.
-local function store(realm, house, id, rows)
-  local items = S.Store(realm, house, true)
+local function store(realm, house, id, rows, also)
   local row
   if #rows == 0 then
     row = { id, 0, 0, 0, 0, time(), E.CharacterName() }
@@ -140,8 +141,11 @@ local function store(realm, house, id, rows)
     local auctions, quantity, minUnit, marketUnit = E.ScanSummary(rows)
     row = { id, auctions, quantity, minUnit, marketUnit, time(), E.CharacterName() }
   end
-  items[id] = row
-  evict(items)
+  for _, market in ipairs({ realm, also }) do
+    local items = S.Store(market, house, true)
+    items[id] = row
+    evict(items)
+  end
   S.revision = S.revision + 1
   S.cache = nil
   if E.RefreshNativeCrafting then pcall(E.RefreshNativeCrafting) end
@@ -151,7 +155,7 @@ end
 --- Folds one complete search result into the store. `resultKey` is the event's argument: an item key for an item
 --- search, the item id for a commodity search. Returns the stored row, or nil and why.
 function S.Fold(commodity, resultKey)
-  local realm, house, why = allowed()
+  local realm, house, why, also = allowed()
   if not realm then return nil, why end
   local id, key
   if commodity then
@@ -164,7 +168,7 @@ function S.Fold(commodity, resultKey)
   if not id or id < 1 then return nil, "no item" end
   local rows = listings(commodity, id, key)
   if not rows then return nil, "incomplete" end
-  return store(realm, house, id, rows)
+  return store(realm, house, id, rows, also)
 end
 
 --- Folds the first page of a browse reply for one item (shopping.lua's one-item search) into the store, under the
@@ -173,7 +177,7 @@ end
 --- variant's lowest buyout and its units, not each listing, so the value is the unit-weighted summary of those.
 --- Returns the stored row, or nil and why.
 function S.FoldBrowse(itemId, variants)
-  local realm, house, why = allowed()
+  local realm, house, why, also = allowed()
   if not realm then return nil, why end
   local id = number(itemId)
   if not id or id < 1 then return nil, "no item" end
@@ -182,7 +186,7 @@ function S.FoldBrowse(itemId, variants)
     local unit, units = number(type(v) == "table" and v[1]), number(type(v) == "table" and v[2])
     if unit and unit >= 1 and units and units >= 1 then rows[#rows + 1] = { math.floor(unit), math.floor(units) } end
   end
-  return store(realm, house, id, rows)
+  return store(realm, house, id, rows, also)
 end
 
 --- The seen rows laid over a full scan, item by item: a seen row newer than the scan replaces the scan's row for that

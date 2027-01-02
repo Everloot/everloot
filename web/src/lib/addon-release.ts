@@ -11,7 +11,7 @@ export interface AddonRelease {
  * Whether the addon has been checked in the live Forever client. Only a person who ran it there can say so, so this
  * is flipped by hand, never by date; the home page and the addon page both read it.
  */
-// Release 0.3.47 awaits an in-game check of its exact archive.
+// Release 0.3.48 awaits an in-game check of its exact archive.
 export const ADDON_LIVE_VERIFIED = false;
 
 /**
@@ -20,8 +20,8 @@ export const ADDON_LIVE_VERIFIED = false;
  * on without it, so a summary of an older release never sits under a newer version.
  */
 export const RELEASE_SUMMARY = {
-  version: "0.3.47",
-  text: "Everloot now keeps a snapshot of your own active auctions, and /everloot live-gold on writes your gold to the game's local log every 10 seconds for the session, so Everloot Desktop 0.1.26 can answer about your listings and your current gold. New farming sessions belong to the character who started them, the roster records a dated fire-resistance value for Onyxia prep, and built-in data follows game build 71619.",
+  version: "0.3.48",
+  text: "Everloot now prices the material bundles of the Waylaid Crates in your bags with /everloot crates, and /everloot shuffles shows what your learned recipes could turn a material into and where selling pays most. The Deals page adds a list of items a merchant buys for more than their buyout, and the Sell tab warns when your price is at least 40% below this house's normal price. A small farm helper, /everloot gph farm, runs your gold per hour session and lists the ore and herb spots you gathered at. Searches no longer save a wrong none listed result, and a scan whose auction house was not recorded no longer prices anything except a tooltip or item lookup that says so.",
 };
 
 const NAME = /^Everloot-(\d+)\.(\d+)\.(\d+)\.zip$/;

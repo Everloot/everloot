@@ -110,7 +110,7 @@ for _, hook in ipairs(E.frame.hooks) do hook(nil, 'REPLICATE_ITEM_LIST_UPDATE') 
 assert(not E:Scanning(), 'the local scan finished')
 assert(craftingRefreshes == 2, 'a completed character-only scan also refreshes the recipe estimate')
 assert(#E:Rows('auction_snapshot') == before, 'unidentified prices never go into the outbox')
-assert(E:OwnScan(nil).items[2589][4] == 100, 'the price is readable on its own character')
+assert(E:OwnScan(nil, nil, nil, true).items[2589][4] == 100, 'the price is readable on its own character')
 assert(E.AuctionTab.Lookup('2589'):find('Your scan', 1, true), 'the auction lookup displays the local price')
 assert(E.ItemIdFrom('Item') == 2589, 'the local scan can be searched by item name')
 assert(not E:OwnScan(nil, 'Alliance'), 'the scan is isolated to its auction house')
@@ -119,7 +119,7 @@ EverlootDB.roster = { [player] = { realm = 'Forever' } }
 assert(E.CurrentRealm() == 'Forever', 'an existing character can still look up their historical realm')
 assert(not E.LiveRealm(), 'the historical value is separate from the live identity used for uploads')
 UnitGUID = function() return 'Player-123-5678' end
-assert(not E:OwnScan(nil), 'an alt cannot read another character’s unidentified market')
+assert(not E:OwnScan(nil, nil, nil, true), 'an alt cannot read another character’s unidentified market')
 assert(not E.CurrentRealm(), 'an alt does not inherit another character’s historical realm')
 GetRealmName = function() return 'New Realm' end
 assert(E.CurrentRealm() == 'New Realm', 'a readable live realm wins')
@@ -221,7 +221,7 @@ before = #rows
 UnitExists = function() return false end
 scan()
 assert(#rows == before, 'an unidentifiable auctioneer does not publish to the character faction')
-assert(E:OwnScan(E.CurrentAuctionMarket()).items[2589][4] == 100, 'the unknown house scan is still available locally')
+assert(E:OwnScan(E.CurrentAuctionMarket(), nil, nil, true).items[2589][4] == 100, 'the unknown house scan is still available locally')
 UnitExists = function() return true end
 flags[10] = nil
 scan()

@@ -6,7 +6,7 @@
 ## Category: Auction & Economy
 ## X-Website: https://everloot.app
 ## X-Curse-Project-ID: 1762765
-## Version: 0.3.47
+## Version: 0.3.48
 ## X-License: AGPL-3.0
 ## SavedVariables: EverlootDB
 ## OptionalDeps: EverlootAnswers, EverlootPrices, EverlootBuilds, EverlootProgress, EverlootQuestCatalog, EverlootGuildDirectory
@@ -59,10 +59,12 @@ modules\disenchant_review.lua
 modules\shopping.lua
 modules\auctionmarket.lua
 modules\auction_seen.lua
+modules\deallists.lua
 modules\sales_history.lua
 modules\sell_presets.lua
 modules\auctiontab.lua
 modules\gph.lua
+modules\farm.lua
 modules\conveniences.lua
 modules\target_range.lua
 modules\dungeon_recording.lua
@@ -71,6 +73,10 @@ modules\planner.lua
 modules\window.lua
 modules\crafting_sources.lua
 modules\crafting.lua
+modules\crates.lua
+modules\crates_window.lua
+modules\shuffles.lua
+modules\shuffles_window.lua
 modules\view_gold.lua
 modules\view_characters.lua
 modules\view_guilds.lua
