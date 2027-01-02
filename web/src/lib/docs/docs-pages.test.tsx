@@ -87,7 +87,6 @@ test("the tool list is exactly the tools the protocol declares, in order", () =>
   expect(MCP_TOOLS.map((tool) => tool.name)).toEqual(MCP_TOOL_NAMES);
   // The page lists the tools the server lists: the guild ladder's two only while EVERLOOT_GUILDS is on.
   for (const name of liveToolNames()) expect(page).toContain(`>${name}</code>`);
-  expect(page).not.toContain(">guild_search</code>");
 });
 
 test("the resource and prompt lists are exactly what the protocol declares, in order, with their schema files", () => {
@@ -128,7 +127,6 @@ test("the resources page gives each prompt a heading named after it, its argumen
 
 test("the reference lists every tool with its arguments, every endpoint, the OpenAPI file and the schema index", () => {
   for (const name of liveToolNames()) expect(page).toContain(`/schema/mcp/${name}.json`);
-  expect(page).not.toContain("/schema/mcp/guild_rankings.json");
   for (const text of ["connected", "dataAsOf", "an absent page is not a measured zero"]) expect(decoded).toContain(text);
   for (const text of ["query", "itemId", "ownerInstallId", "required", "player data"]) expect(decoded).toContain(text);
   for (const route of API_ROUTES) expect(decoded).toContain(route.path);
@@ -177,6 +175,12 @@ test("the stated limit is the limit the public MCP quota enforces", async () => 
   expect(refused.allowed).toBe(false);
   expect(refused.retryAfter).toBeGreaterThan(0);
   expect(page).toContain(`${REQUESTS_PER_HOUR} requests per hour`);
+  // The two recipes for the public tools state the same number.
+  const { default: AskClaude } = await import("@/app/docs/cookbook/ask-claude/page");
+  const { default: OverHttp } = await import("@/app/docs/cookbook/tools-over-http/page");
+  for (const Recipe of [AskClaude, OverHttp]) {
+    expect(renderToStaticMarkup(<Recipe />).replaceAll("<!-- -->", "")).toContain(`${REQUESTS_PER_HOUR} requests an hour for each IP address`);
+  }
 });
 
 test("without EVERLOOT_MCP_QUOTA_SCOPE the MCP shares the intake bucket, as the page says", () => {

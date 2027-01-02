@@ -30,7 +30,7 @@ test.each([{ authorization: "Bearer private" }, { authorization: "" }, { cookie:
   expect(store.match).not.toHaveBeenCalled(); expect(store.put).not.toHaveBeenCalled(); expect(version).not.toHaveBeenCalled();
 });
 
-test.each(["my_builds", "guild_rankings", "guild_search", "gold_ledger", "completion_progress", "collection_gap", "unknown"])("private, hide-sensitive and unknown tools bypass shared storage: %s", async (name) => {
+test.each(["my_builds", "guild_rankings", "guild_search", "gold_ledger", "completion_progress", "collection_gap", "guild_board", "profession_path", "world_map_near", "unknown"])("private, hide-sensitive and unknown tools bypass shared storage: %s", async (name) => {
   const store = cache(); await publicMcpCache(async () => ({ release: "sha", dataAsOf: "date" }), store)(req(), body(1, undefined, name), async () => response());
   expect(store.match).not.toHaveBeenCalled(); expect(store.put).not.toHaveBeenCalled();
 });

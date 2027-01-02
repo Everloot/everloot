@@ -150,6 +150,13 @@ export async function loadPopularAddons(): Promise<AddonRollup & { unreachable: 
   return { ...agg.addons, unreachable: false, dataAsOf: agg.dataAsOf };
 }
 
+/** The leaderboard from the stored set alone: unreachable without one, never a replay of the uploads. */
+export async function loadStoredPopularAddons(): ReturnType<typeof loadPopularAddons> {
+  const set = await loadStoredAggregates();
+  if (!set) return { addons: [], reportingInstalls: 0, unreachable: true, dataAsOf: null };
+  return { ...set.addons, unreachable: false, dataAsOf: set.dataAsOf };
+}
+
 /** The leaderboard and each listed addon's weekly history, for /addons/popular only. */
 export async function loadAddonLeaderboard(): Promise<AddonRollup & { trends: Record<string, AddonTrend>; unreachable: boolean; dataAsOf: string | null }> {
   const agg = await loadAggregates();
@@ -162,10 +169,10 @@ let censusMemo: { read: CensusRead; view: CensusView } | null = null;
 /**
  * The census: aggregate counts under the 10-characters, 3-installs, 3-addresses rule, never a character key,
  * install id or address hash. Rows come from the store's private census read (census rows are not in the
- * corpus); an unreadable store is unavailable, never zero.
+ * corpus); an unreadable store is unavailable, never zero. `storedOnly` (the tools) never folds every upload for it.
  */
-export async function loadCensus(): Promise<{ view: CensusView | null; unreachable: boolean; dataAsOf: string | null }> {
-  const read = await uploadStore.loadCensus();
+export async function loadCensus(opts: { storedOnly?: boolean } = {}): Promise<{ view: CensusView | null; unreachable: boolean; dataAsOf: string | null }> {
+  const read = await uploadStore.loadCensus(opts);
   if (read.unreachable) return { view: null, unreachable: true, dataAsOf: null };
   // The store hands back the same read object while its cache holds, so the rollup runs once per read.
   if (censusMemo?.read !== read) censusMemo = { read, view: censusFromRows(read.rows, read.dataAsOf ?? new Date()) };

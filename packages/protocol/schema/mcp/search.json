@@ -51,6 +51,10 @@
           ],
           "additionalProperties": false
         }
+      },
+      "note": {
+        "description": "Present when part of the names could not be searched, so an empty or short list is not proof that nothing exists.",
+        "type": "string"
       }
     },
     "required": [

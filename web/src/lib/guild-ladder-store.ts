@@ -9,20 +9,20 @@ import { keep } from "./kept";
 import { reviveMapsAndSets } from "./revive-json";
 
 export const GUILD_LADDER_KEY = "snapshots/guild-ladder.json";
-const AUTHORITY = "x-amz-meta-authority";
+export const AUTHORITY = "x-amz-meta-authority";
 const KEEP_MS = 5 * 60_000;
 interface StoredGuildLadder { dataAsOf: string | null; authority: string; rollup: GuildRollup }
 type StorageDeps = { cloud?: R2Config | null; fetch?: typeof fetch };
 
-function r2FromEnv(): R2Config | null {
+export function r2FromEnv(): R2Config | null {
   const c = { r2AccountId: process.env.R2_ACCOUNT_ID?.trim(), r2AccessKeyId: process.env.R2_ACCESS_KEY_ID?.trim(), r2SecretAccessKey: process.env.R2_SECRET_ACCESS_KEY?.trim(), r2Bucket: process.env.R2_BUCKET?.trim() };
   return Object.values(c).every(Boolean) ? c as R2Config : null;
 }
 const url = (c: R2Config) => `https://${c.r2AccountId}.r2.cloudflarestorage.com/${c.r2Bucket}/${GUILD_LADDER_KEY}`;
-const client = (c: R2Config) => new AwsClient({ accessKeyId: c.r2AccessKeyId, secretAccessKey: c.r2SecretAccessKey, service: "s3", region: "auto" });
+export const client = (c: R2Config) => new AwsClient({ accessKeyId: c.r2AccessKeyId, secretAccessKey: c.r2SecretAccessKey, service: "s3", region: "auto" });
 
 /** No evidence or grant tokens are stored in the view. Expiry changes the fingerprint even without a database write. */
-function authorityKey(state: PublicationState): string {
+export function authorityKey(state: PublicationState): string {
   const now = Date.now();
   return createHash("sha256").update(canonicalJson({
     grants: state.grants.filter((g) => !g.revokedAt && Date.parse(g.expiresAt) > now).sort((a, b) => a.tokenHash.localeCompare(b.tokenHash)),

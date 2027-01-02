@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Callout, C, H2, List, P, Step, Steps, Table, docLink } from "@/components/docs/blocks";
 import { CodeGroup } from "@/components/docs/DocsClient";
 import DocPage from "@/components/docs/DocPage";
+import { REQUESTS_PER_HOUR } from "@/lib/docs/connect-data";
 import { pageMetadata } from "@/lib/seo";
 import Link from "@/components/Link";
 
@@ -133,7 +134,7 @@ export default function Page() {
       <List>
         <li>curl, Node 18 or newer, or Python 3 with only its standard library. The curl examples also use <C>jq</C> to pick fields; leave it off to see the whole answer.</li>
         <li>No account. Every MCP tool answers <C>GET /api/tools/&#123;tool&#125;</C>, with the tool&apos;s arguments as query parameters.</li>
-        <li>Without a key, this endpoint allows 200 requests an hour for each IP address, shared with the MCP server. <Link href="/docs/api/keys" className={docLink}>Limits and keys</Link> covers the free key.</li>
+        <li>Without a key, this endpoint allows {REQUESTS_PER_HOUR} requests an hour for each IP address, shared with the MCP server. <Link href="/docs/api/keys" className={docLink}>Limits and keys</Link> covers the free key.</li>
       </List>
 
       <H2 id="steps">Steps</H2>

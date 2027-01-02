@@ -34,7 +34,7 @@ import { readResource } from "./resources.js";
 import { handleTalentPlan, handleTalentTree } from "./talent-tools.js";
 import { handleRecipeThresholds, pathFactsFromRecords, recipeFactsFromRecords, recipeThresholdsStructured } from "./recipe-thresholds.js";
 import { formatNpcPage, formatQuestPage, formatVendorPage, npcFactsFromRecords, npcPage, questPage, vendorPage, worldFactsFromRecords } from "./world-pages.js";
-import { handleWorldMapNear, mapFactsFromRecords, nearResult, nearZoneSpot } from "./world-map-near.js";
+import { handleWorldMapNear, mapFactsFromRecords, nearResult, nearZoneSpot, type NearFacts } from "./world-map-near.js";
 import { WORLD_MAP_DATA } from "./world-map-file.js";
 import { CLIENT_EDGES, CLIENT_LAYER, CLIENT_SKILLS, CLIENT_TAXONOMY } from "./client-layer-file.js";
 import { RACE_TABLE } from "./client-races-file.js";
@@ -209,6 +209,10 @@ export type AnswerSourcesLoader = () => Promise<{ facts: AnswerSourcesFacts; dat
 export type CorpusLoader = () => Promise<{ records: unknown[]; dataAsOf?: string | null } | null>;
 
 const UNAVAILABLE = "Public corpus unavailable. These figures are unrecorded, not zero.";
+/** Said by a host that answers from stored facts only (ToolOptions.storedOnly) while a tool's facts cannot be read. */
+const NOT_NOW = "Not available right now. Try again later. These figures are unrecorded, not zero.";
+/** Added to a lookup's answer while the names players reported cannot be read, so a miss never reads as "no such thing". */
+const NAMES_NOT_NOW = "Names reported by players are not available right now, so an item, NPC, object or quest may be missing from this answer. Try again later.";
 
 /**
  * The site's stored auction history (web/src/lib/auction-history-store.ts): one realm and item's public days, read
@@ -863,11 +867,11 @@ function uploadsConfigured(loader?: CorpusLoader): boolean {
 export async function readPage<T>(
   tool: ToolName, loader: CorpusLoader | undefined,
   page: (facts: T, dataAsOf: string | null) => { text: string; page: object; url?: string },
-  recheck: readonly RecheckScope[] = [], stored?: StoredFactsLoader,
+  recheck: readonly RecheckScope[] = [], stored?: StoredFactsLoader, unread: string = UNAVAILABLE,
 ): Promise<StructuredAnswer> {
   const read = await readTooledFacts<T>(tool, loader, recheck, stored);
   if (!read) {
-    const reason = uploadsConfigured(loader) ? UNAVAILABLE : UPLOADS_UNSET;
+    const reason = uploadsConfigured(loader) ? unread : UPLOADS_UNSET;
     return { text: reason, structured: { connected: false, dataAsOf: null, reason } };
   }
   return pageAnswer(page(read.facts, read.dataAsOf), read.dataAsOf);
@@ -940,19 +944,26 @@ export interface ToolOptions { answerSources?: AnswerSourcesLoader; catalog?: Ca
   trusted?: ReadonlySet<string>;
   /** Per-tool facts the host worked out ahead of time (StoredFactsLoader): read before `corpus` by the page tools. */
   storedFacts?: StoredFactsLoader;
+  /**
+   * This host answers from stored facts and nothing else: a tool whose facts are missing says it is not available
+   * right now. The uploads are never read for an answer, whatever `corpus` holds.
+   */
+  storedOnly?: true;
+  /** Whether a guild asked to be hidden, null when that cannot be told. guild_board asks it after its facts are read. */
+  guildHidden?: (guildName: string, realm: string) => Promise<boolean | null>;
   /** The host's game-file facts for item_page, under the item page's tooltip rule (item-files.ts). */
   itemFiles?: ItemFilesLoader }
 
-/** The guild ladder's tools: registered only when the host lends a guild reader (EVERLOOT_GUILDS on the site). */
-export const GUILD_TOOLS: readonly McpToolName[] = ["guild_search", "guild_rankings"];
-
-/** The protocol's tools this host answers: every one, less the guild ladder's without a guild reader. */
-export function registeredToolNames(options: Pick<ToolOptions, "guilds"> = {}): McpToolName[] {
-  return MCP_TOOL_NAMES.filter((name) => options.guilds || !GUILD_TOOLS.includes(name));
+/**
+ * The protocol's tools this host answers: always every one, so a client that kept the list never finds a tool gone.
+ * A tool whose data is off or missing says so in its answer.
+ */
+export function registeredToolNames(): McpToolName[] {
+  return [...MCP_TOOL_NAMES];
 }
 
-const GUILDS_OFF = "Guild pages are not on for this server.";
-const GUILDS_UNREAD = "Guild data unavailable. It is unrecorded, not zero.";
+/** The guild ladder's answer without a guild reader (EVERLOOT_GUILDS off on the site) and when the reader cannot tell. */
+const GUILDS_UNREAD = "Guild data is not available right now. It is unrecorded, not zero.";
 const GUILD_HIDDEN = "This guild asked to be hidden. Nothing about it is shown.";
 
 /** A tool's answer: the text every client gets, and the structured content of the tool's output schema. */
@@ -973,7 +984,10 @@ const NO_DISCOVERY_SCOPES: readonly RecheckScope[] = [];
  * createKnowledgeServer and the site's GET /api/tools/{tool} are both thin wrappers over these, so
  * a tool answers the same over MCP and over plain HTTP.
  */
-export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {}): ToolHandlers {
+export function createToolHandlers(db: ReleaseSource, host: ToolOptions = {}): ToolHandlers {
+  // A stored-only host reads no uploads: an absent corpus here also keeps the public URL and local files out.
+  const options: ToolOptions = host.storedOnly ? { ...host, corpus: async () => null } : host;
+  const unread = host.storedOnly ? NOT_NOW : UNAVAILABLE;
   const recheck = options.recheck ?? NO_DISCOVERY_SCOPES;
   // A catalog that cannot be read leaves the release's answer, never an error. The failure is kept, so the loader is
   // not run again for every request, and said once.
@@ -986,7 +1000,7 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
       return null;
     }
   };
-  const catalogOf = async (includeGameplay = true): Promise<CatalogIndex> => {
+  const catalogOf = async (includeGameplay = true, read: { namesMissing?: boolean } = {}): Promise<CatalogIndex> => {
     const catalog = await filesCatalogOf();
     // The host's stored facts first (the site's aggregates file, built by the cron with the same scopes), so a
     // discovery call never replays the corpus on the site Worker (#1354). Without them, the corpus as before.
@@ -1008,6 +1022,7 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
       }
       gameplay = gameplayMemo.index;
     }
+    if (includeGameplay && !gameplay && options.storedOnly) read.namesMissing = true;
     // No gameplay index: the files catalog answers as it is, so a lore or release-only call between two gameplay
     // calls never evicts the merged index.
     if (!gameplay && catalog) return catalog;
@@ -1021,19 +1036,22 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
   const confirmedOf = (hits: readonly { id: number; kind: string }[]): Promise<ConfirmedIds | null> =>
     hits.some(isConfirmable) ? confirmedCatalog(options.completion) : Promise.resolve(null);
   const readPageIn = <T>(tool: ToolName, page: (facts: T, dataAsOf: string | null) => { text: string; page: object; url?: string }) =>
-    readPage<T>(tool, options.corpus, page, recheck, options.storedFacts);
+    readPage<T>(tool, options.corpus, page, recheck, options.storedFacts, unread);
   const readFacts = <T>(tool: ToolName, render: (facts: T) => string) => fromTooledUploads(tool, render, options.corpus, recheck, options.storedFacts);
+  const withNames = (text: string, read: { namesMissing?: boolean }): string => read.namesMissing ? `${text}\n${NAMES_NOT_NOW}` : text;
   const handlers: ToolHandlers = {
     search_knowledge: async (args) => {
-      const result = await searchResult(db, args, await catalogOf((!args.version || args.version === "forever") && gameplayKind(args.kind)));
+      const read = {};
+      const result = await searchResult(db, args, await catalogOf((!args.version || args.version === "forever") && gameplayKind(args.kind), read));
       const ids = await confirmedOf(result.hits);
-      return { text: await textOfSearch(db, result, ids), structured: { hits: annotate(await withPages(db, result.hits), ids) } };
+      return { text: withNames(await textOfSearch(db, result, ids), read), structured: { hits: annotate(await withPages(db, result.hits), ids) } };
     },
     get_entity: async (args) => {
-      const catalog = await catalogOf(gameplayId(args.id));
+      const names = {};
+      const catalog = await catalogOf(gameplayId(args.id), names);
       const hit = await entityOf(db, args.id, catalog);
       const ids = await confirmedOf(hit ? [hit] : []);
-      if (args.field === undefined || !hit) return { text: await handleGetEntity(db, args, catalog, ids), structured: { hit: hit ? annotate(await withPages(db, [hit]), ids)[0]! : null } };
+      if (args.field === undefined || !hit) return { text: hit ? await handleGetEntity(db, args, catalog, ids) : withNames(await handleGetEntity(db, args, catalog, ids), names), structured: { hit: hit ? annotate(await withPages(db, [hit]), ids)[0]! : null } };
       const data = await dataOf(db, args.id, catalog);
       const read = readFieldOf(data, args.field, args);
       const shown = annotate(await withPages(db, [hit]), ids)[0]!;
@@ -1043,18 +1061,25 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
       return { text: hitText(shown, `${label}${rowsText(read)}`, ids), structured: { hit: shown, field: fieldOut(read) } };
     },
     get_by_name: async (args) => {
-      const catalog = await catalogOf(gameplayKind(args.kind));
+      const names = {};
+      const catalog = await catalogOf(gameplayKind(args.kind), names);
       const hits = await namedHits(db, args.name, args.kind, catalog);
       const ids = await confirmedOf(hits);
-      return { text: await handleGetByName(db, args, catalog, ids), structured: { hits: annotate(await withPages(db, hits), ids) } };
+      return { text: withNames(await handleGetByName(db, args, catalog, ids), names), structured: { hits: annotate(await withPages(db, hits), ids) } };
     },
-    search: async (args) => jsonAnswer({
-      results: (await searchHits(db, { query: args.query, limit: 10 }, await catalogOf())).map((h) => ({ id: String(h.id), title: h.name, url: recordUrl(h, SITE) })),
-    }),
+    search: async (args) => {
+      const names: { namesMissing?: boolean } = {};
+      const hits = await searchHits(db, { query: args.query, limit: 10 }, await catalogOf(true, names));
+      return jsonAnswer({
+        results: hits.map((h) => ({ id: String(h.id), title: h.name, url: recordUrl(h, SITE) })),
+        ...(names.namesMissing ? { note: NAMES_NOT_NOW } : {}),
+      });
+    },
     fetch: async (args) => {
       const numeric = /^\d{1,15}$/.test(args.id) ? Number(args.id) : undefined;
+      const names: { namesMissing?: boolean } = {};
       if (numeric !== undefined && isCatalogId(numeric)) {
-        const catalog = await catalogOf(gameplayId(numeric));
+        const catalog = await catalogOf(gameplayId(numeric), names);
         const record = catalog ? getCatalogEntity(catalog, numeric) : undefined;
         if (record) {
           const ids = await confirmedOf([record]);
@@ -1072,7 +1097,7 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
         }
       }
       const doc = numeric !== undefined && !isCatalogId(numeric) ? await getDocument(db, numeric) : undefined;
-      if (!doc) throw new ToolArgumentError(`No record with id "${args.id}". Ids come from search results.`);
+      if (!doc) throw new ToolArgumentError(names.namesMissing ? NAMES_NOT_NOW : `No record with id "${args.id}". Ids come from search results.`);
       const { text, ...read } = fetchedText(args, doc.data, () => doc.body);
       return jsonAnswer({
         id: String(doc.id), title: doc.name, text, url: recordUrl(doc, SITE),
@@ -1114,8 +1139,7 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
       if (!options.recipeThresholds) return readPageIn("recipe_thresholds", render);
       const read = await options.recipeThresholds().catch(() => null);
       if (read) return pageAnswer(render(read.facts), read.dataAsOf);
-      const reason = "Recipe observations are temporarily unavailable.";
-      return { text: reason, structured: { connected: false, dataAsOf: null, reason } };
+      return notRead(NOT_NOW);
     },
     item_page: async (args) => {
       // The host's game files, read beside the corpus; a server lending no reader leaves the part out.
@@ -1145,7 +1169,7 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
       const page = vendorPage(args.vendorNpcId, facts);
       return { text: formatVendorPage(page), page, url: vendorPageUrl(page) };
     }),
-    world_map_near: (args) => readPageIn("world_map_near", (facts: ReturnType<typeof mapFactsFromRecords>) => {
+    world_map_near: (args) => readPageIn("world_map_near", (facts: NearFacts) => {
       const page = nearResult(args, WORLD_MAP_DATA, facts);
       // An answer from an NPC links that NPC's page (it has an agreed pin); one from a spot, the map there.
       const spot = page.ok && args.npcId === undefined ? nearZoneSpot(args, WORLD_MAP_DATA) : null;
@@ -1189,7 +1213,7 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
         if (ladder.hidden) return { text: GUILD_HIDDEN, structured: { connected: true, dataAsOf: ladder.dataAsOf } };
       }
       const guildPage = ladder?.page ?? null;
-      return readPageIn("guild_board", (facts: ReturnType<typeof guildFactsFromRecords>) => {
+      const answer = await readPageIn("guild_board", (facts: ReturnType<typeof guildFactsFromRecords>) => {
         const page = guildBoard(args.guildName, args.realm, facts);
         const published = page.roster.length || page.progression.length || page.loot.length;
         const text = handleGuildBoard(args, facts);
@@ -1202,9 +1226,15 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
           url: guildPageUrl(guildPage.summary.realm, guildPage.summary.guildName),
         };
       });
+      // Asked last, so a guild hidden while the facts were on their way is left out too, with or without a guild reader.
+      if (!options.guildHidden) return answer;
+      let hidden: boolean | null;
+      try { hidden = await options.guildHidden(args.guildName, args.realm); } catch { hidden = null; }
+      if (hidden === null) return notRead(GUILDS_UNREAD);
+      return hidden ? { text: GUILD_HIDDEN, structured: { connected: true, dataAsOf: null } } : answer;
     },
     guild_search: async (args) => {
-      if (!options.guilds) return notRead(GUILDS_OFF);
+      if (!options.guilds) return notRead(GUILDS_UNREAD);
       let read: Awaited<ReturnType<GuildReader["search"]>>;
       try { read = await options.guilds.search(args.query, args.limit ?? 10); } catch { read = null; }
       if (!read) return notRead(GUILDS_UNREAD);
@@ -1215,7 +1245,7 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
       };
     },
     guild_rankings: async (args) => {
-      if (!options.guilds) return notRead(GUILDS_OFF);
+      if (!options.guilds) return notRead(GUILDS_UNREAD);
       let read: Awaited<ReturnType<GuildReader["ladder"]>>;
       try { read = await options.guilds.ladder(); } catch { read = null; }
       if (!read) return notRead(GUILDS_UNREAD);
@@ -1259,7 +1289,7 @@ export function createToolHandlers(db: ReleaseSource, options: ToolOptions = {})
         if (read) browse = { points: auctionHistory(realm, args.itemId, read.facts, options.trusted).points, dataAsOf: read.dataAsOf };
       }
       if (!browse && !market) {
-        const reason = uploadsConfigured(options.corpus) ? UNAVAILABLE : UPLOADS_UNSET;
+        const reason = uploadsConfigured(options.corpus) ? unread : UPLOADS_UNSET;
         return { text: reason, structured: { connected: false, dataAsOf: null, reason } };
       }
       return pageAnswer(auctionHistoryPage(args, lookup, scanDays, browse?.points ?? null, busiest?.house ?? null), browse?.dataAsOf ?? market?.dataAsOf ?? null);
@@ -1320,7 +1350,7 @@ export function createKnowledgeServer(db: ReleaseSource, options: ToolOptions = 
       return { content: [{ type: "text" as const, text }], ...(structuredContent ? { structuredContent } : {}) };
     },
   );
-  for (const name of registeredToolNames(options)) register(name, MCP_TOOLS[name], handlers[name] as (a: unknown) => Answer | Promise<Answer>);
+  for (const name of registeredToolNames()) register(name, MCP_TOOLS[name], handlers[name] as (a: unknown) => Answer | Promise<Answer>);
   // After the public tools, so a clash with one of their names throws instead of replacing it.
   for (const extra of extraTools) register(extra.name, extra.def, extra.handler, extra.strict);
   for (const uri of MCP_RESOURCE_URIS) {

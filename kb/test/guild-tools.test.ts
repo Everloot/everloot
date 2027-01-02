@@ -69,17 +69,19 @@ async function client(options: ToolOptions) {
 }
 const corpus = async () => ({ records: officers, dataAsOf: AS_OF });
 
-test("without a guild reader the two ladder tools are not listed, and guild_board answers as before", async () => {
+test("without a guild reader the two ladder tools are listed and say they are not available right now, and guild_board answers as before", async () => {
   const c = await client({ corpus });
   const names = (await c.listTools()).tools.map((t) => t.name);
-  expect(names).not.toContain("guild_search");
-  expect(names).not.toContain("guild_rankings");
+  expect(names).toEqual(expect.arrayContaining(["guild_search", "guild_rankings"]));
   const board = await c.callTool({ name: "guild_board", arguments: { guildName: "Night Watch", realm: "Forever Pioneer" } });
   const parsed = OUT.guild_board.parse(board.structuredContent);
   expect(parsed.page).toEqual(guildBoard("Night Watch", "Forever Pioneer", guildFactsFromRecords(officers)));
   expect(parsed.page).not.toHaveProperty("ladderProgression");
-  const unknown = await c.callTool({ name: "guild_rankings", arguments: {} });
-  expect(unknown.isError).toBe(true);
+  for (const call of [{ name: "guild_rankings", arguments: {} }, { name: "guild_search", arguments: { query: "night" } }]) {
+    const off = await c.callTool(call);
+    expect(off.isError).not.toBe(true);
+    expect(off.structuredContent).toEqual({ connected: false, dataAsOf: null, reason: expect.stringContaining("not available right now") });
+  }
 });
 
 test("guild_board drops a character the publication check removed, though the corpus time and record count stay the same", async () => {
@@ -149,7 +151,7 @@ test("a reader that fails is unrecorded, not zero", async () => {
   expect(search.structuredContent).toMatchObject({ connected: false });
   const board = await c.callTool({ name: "guild_board", arguments: { guildName: "Night Watch", realm: "Forever Pioneer" } });
   // The officers' board is withheld too: an unreadable hide list cannot vouch that the guild is not hidden.
-  expect(board.structuredContent).toEqual({ connected: false, dataAsOf: null, reason: expect.stringContaining("Guild data unavailable") });
+  expect(board.structuredContent).toEqual({ connected: false, dataAsOf: null, reason: expect.stringContaining("Guild data is not available right now") });
   expect(JSON.stringify(board.content)).not.toContain("Ada");
 });
 

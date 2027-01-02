@@ -60,12 +60,11 @@ test("warm discovery still applies authentication, body limits and transport val
   expect((await handle(invalid)).status).toBe(406);
 });
 
-test("separate mounts retain their own public tool availability", async () => {
+test("a mount lists the same tools with a guild reader and without one", async () => {
   const { config, handle } = setup();
   const guilds = { search: async () => null, ladder: async () => null, page: async () => null };
   const withGuilds = createMcpHttpHandler({ ...config, guilds });
   const names = async (h: typeof handle) => (await (await h(request("tools/list", 1))).json()).result.tools.map((t: { name: string }) => t.name);
-  expect(await names(handle)).not.toContain("guild_search");
-  expect(await names(withGuilds)).toContain("guild_search");
-  expect(await names(handle)).not.toContain("guild_search");
+  expect(await names(handle)).toEqual(expect.arrayContaining(["guild_search", "guild_rankings"]));
+  expect(await names(withGuilds)).toEqual(await names(handle));
 });

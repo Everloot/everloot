@@ -36,7 +36,7 @@ export async function GET(req: Request, context: { params: Promise<{ tool: strin
   if (tool === MY_BUILDS && savedBuildsOn()) return myBuildsRoute(req);
   // The tools this deployment answers: the guild ladder's two only while EVERLOOT_GUILDS is on.
   const loaders = toolLoaders();
-  const names = registeredToolNames(loaders);
+  const names = registeredToolNames();
   if (!(names as string[]).includes(tool)) return refuse(404, `No tool named ${tool}. Tools: ${names.join(", ")}.`);
   const name = tool as McpToolName;
   // A key is counted on the same surface as the other per-row JSON endpoints (/api/edges, /api/items). Without

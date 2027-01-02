@@ -1665,6 +1665,7 @@ export declare const MCP_TOOLS: {
                 title: z.ZodString;
                 url: z.ZodString;
             }, z.core.$strip>>;
+            readonly note: z.ZodOptional<z.ZodString>;
         };
         readonly annotations: {
             readonly readOnlyHint: true;
@@ -3731,6 +3732,7 @@ export declare const MCP_TOOL_LIST: ({
             title: z.ZodString;
             url: z.ZodString;
         }, z.core.$strip>>;
+        readonly note: z.ZodOptional<z.ZodString>;
     };
     annotations: {
         readonly readOnlyHint: true;

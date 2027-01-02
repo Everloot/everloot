@@ -156,7 +156,7 @@ export function createSharingStore(opts: { cloud: CloudConfig | null; localDir: 
 }
 
 /** The mark of one authority at one moment: its rows, the grants live then, and the first live grant's expiry. */
-function markAt(authority: PublicationState, at: number): { key: string; until: number } {
+export function markAt(authority: PublicationState, at: number): { key: string; until: number } {
   const live = authority.grants.filter((g) => !g.revokedAt && Date.parse(g.expiresAt) > at).map((g) => g.tokenHash).sort();
   const until = authority.grants.reduce((first, g) => { const t = Date.parse(g.expiresAt); return t > at && t < first ? t : first; }, Infinity);
   return { key: hash(JSON.stringify([authority, live])), until };

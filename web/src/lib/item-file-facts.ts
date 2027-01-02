@@ -1,6 +1,7 @@
 import type { ItemFilesRead } from "@kb/item-files";
+import type { ItemFacts } from "@kb/item-page";
 import { loadSiteAssets, readItemTips, type ItemTip, type SiteAssets } from "@/lib/game-assets";
-import { loadShownNames } from "@/lib/shown-item-names";
+import { loadShownNames, shownNamesFromFacts } from "@/lib/shown-item-names";
 
 const UNSHOWN = { label: null, itemLevel: null, requiredLevel: null, binding: null, sellPriceCopper: null, stackSize: null } as const;
 const STACKS_TO = "Stacks to ";
@@ -44,4 +45,12 @@ export async function itemFilesFor(itemId: number, readers: Readers = SITE): Pro
   if (tip) return itemFilesFromTip(tip);
   const whole = assets && read.indexed && !read.unreachable && !read.degraded && !read.malformed;
   return { status: whole ? "not_in_files" : "unread", ...UNSHOWN };
+}
+
+/**
+ * `itemFilesFor` for the tools: the same rule on the item facts of the stored set they already read. The set is not read
+ * again, so one that disappears during the call cannot send it to the uploads (#2267).
+ */
+export function itemFilesFromFacts(itemId: number, facts: ItemFacts): Promise<ItemFilesRead> {
+  return itemFilesFor(itemId, { ...SITE, showsTip: async (id) => (await shownNamesFromFacts(facts)).showsTip(id) });
 }

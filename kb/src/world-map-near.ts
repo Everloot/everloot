@@ -20,7 +20,7 @@ import { agreedObjectNames, objectSightingRowsFromRecords, objectSpawns, type Ob
 import type { RecheckScope } from "./coverage.js";
 
 /** What the tool reads: NPC positions, vendor offers, the entrances players zoned in from, and objects seen on the minimap. */
-export type NearFacts = Pick<WorldFacts, "npcs" | "vendors" | "recheck"> & { entrances?: InstanceEntranceRow[]; sightings?: ObjectSpawnRow[] };
+export type NearFacts = Pick<WorldFacts, "npcs" | "vendors" | "recheck" | "agreedNpcs"> & { entrances?: InstanceEntranceRow[]; sightings?: ObjectSpawnRow[] };
 
 export type ObservedKind = "npc" | "vendor";
 
@@ -223,7 +223,7 @@ export function handleWorldMapNear(args: NearArgs, data: WorldMapData, facts: Ne
 }
 
 /** The facts this tool reads: NPC positions, vendor offers, entrances and minimap objects. Quests are left out. */
-export function mapFactsFromRecords(records: unknown[], recheck: readonly RecheckScope[] = []): Required<NearFacts> {
+export function mapFactsFromRecords(records: unknown[], recheck: readonly RecheckScope[] = []): Required<Omit<NearFacts, "agreedNpcs">> {
   const { npcs, vendors } = worldFactsFromRecords(records, recheck);
   return { npcs, vendors, recheck, entrances: instanceFactsFromRecords(records).entrances, sightings: objectSightingRowsFromRecords(records) };
 }

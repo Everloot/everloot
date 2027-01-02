@@ -480,6 +480,7 @@ Pull requests merged to `main` are listed in the nightly pre-releases until the 
 - Site: Glint shows the checked game build on flight follow-ups and returns the sourced flight facts if the AI answer names a conflicting build.
 - Site: Glint's label on a flight follow-up names the place it looked up, for example "Lakeshire flight point: game files, unconfirmed."
 - Site: when Blizzard leaves out the level of a worn item, the armory refresh now takes it from the game files, so item level and Gear Score can still be shown. An item the files do not know stays without a level.
+- Site: the public AI tools for profession routes, places near a spot, missing collection items, guild boards and gold ledgers answer from small stored files instead of failing. When a file cannot be read, the tool says "Not available right now" and the others keep answering. The tool list is the same whether or not guild pages are on. A hidden character or guild, or a share you end, is gone from the next answer (#2267).
 - Site: Glint preserves the game-file uncertainty label when a follow-up resolves a flight destination from an earlier turn.
 - Site: Glint keeps the faction and unlock details when a standalone flight question has a sourced answer.
 - Site: when the knowledge archive does not open on the first try, Everloot's AI tools and the lore pages try again at once instead of saying it is unavailable for up to a minute.

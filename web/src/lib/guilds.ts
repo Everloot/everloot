@@ -168,7 +168,7 @@ function shownBoards(r: GuildRollup, hiddenPlayers: ReadonlySet<string> | null):
 const hiddenKey = (g: { realm: string; guildName: string }) => guildHideKey(g.realm, g.guildName);
 
 /** The hidden characters, read once per request: null when the store could not answer. */
-async function hiddenPlayersOrNull(): Promise<Set<string> | null> {
+export async function hiddenPlayersOrNull(): Promise<Set<string> | null> {
   try {
     return await playerStore().hiddenPlayers();
   } catch {
@@ -182,14 +182,17 @@ async function hiddenPlayersOrNull(): Promise<Set<string> | null> {
  * supplies it until the cron catches up. The hidden set is read each time, so a
  * hide takes effect at once. A hide list that cannot be read makes the whole answer unreachable: guilds are withheld,
  * never shown unfiltered (pages show the unavailable state, the tools answer unavailable, the export skips its files).
+ * `storedOnly` (the tools) never falls back to the live corpus: without a current rollup the data is unreachable.
  */
-export async function loadGuildData(): Promise<GuildData> {
+export async function loadGuildData({ storedOnly = false }: { storedOnly?: boolean } = {}): Promise<GuildData> {
   const stored = await loadStoredGuildLadder();
   let dataAsOf: string | null;
   let rolled: GuildRollup;
   if (stored) {
     dataAsOf = stored.dataAsOf;
     rolled = stored.rollup;
+  } else if (storedOnly) {
+    return UNREAD;
   } else {
     const corpus = await uploadStore.loadCorpus();
     if (corpus.unreachable) return UNREAD;
@@ -620,19 +623,19 @@ export async function loadGuildPage(realmSegment: string, guildSegment_: string,
 /**
  * The guild tools' reader (kb/src/guilds.ts GuildReader): the same data the pages show, hidden guilds left out. The
  * MCP mounts and GET /api/tools/{tool} lend it only while EVERLOOT_GUILDS=1, so with the switch off the two ladder
- * tools are not listed and guild_board answers from the officer board alone.
+ * tools say they are not available and guild_board answers from the officer board alone. Stored facts only.
  */
 export const guildReader: GuildReader = {
   async ladder() {
-    const data = await loadGuildData();
+    const data = await loadGuildData({ storedOnly: true });
     return data.unreachable ? null : { instances: data.instances, progress: data.progress, dataAsOf: data.dataAsOf };
   },
   async search(prefix, limit) {
-    const found = await loadGuildSearch(prefix);
+    const found = await loadGuildSearch(prefix, await loadGuildData({ storedOnly: true }));
     return found.unreachable ? null : { guilds: found.results.slice(0, limit), dataAsOf: found.dataAsOf };
   },
   async page(guildName, realm) {
-    const data = await loadGuildData();
+    const data = await loadGuildData({ storedOnly: true });
     if (data.unreachable) return null;
     if (data.hidden.has(guildHideKey(realm, guildName))) return { page: null, hidden: true, dataAsOf: data.dataAsOf };
     const loaded = await loadGuildPage(guildSegment(realm), guildSegment(guildName), data);

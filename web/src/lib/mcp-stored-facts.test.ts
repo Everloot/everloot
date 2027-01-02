@@ -65,6 +65,7 @@ const CALLS: Record<string, (h: ReturnType<typeof createToolHandlers>) => unknow
   vendor_page: (h) => h.vendor_page({ vendorNpcId: 200 }),
   object_page: (h) => h.object_page({ objectId: 500 }),
   "object_page (seen)": (h) => h.object_page({ objectId: 600 }),
+  world_map_near: (h) => h.world_map_near({ zone: "1429", x: 40, y: 50, radius: 100, limit: 10 }),
 };
 
 let db: DB;
@@ -76,7 +77,7 @@ beforeEach(() => {
 afterEach(() => db.close());
 
 test.each(Object.keys(CALLS))("%s answers from the stored set exactly as from the corpus", async (name) => {
-  const fromCorpus = await CALLS[name]!(createToolHandlers(db, { ...toolLoaders(), storedFacts: undefined }));
+  const fromCorpus = await CALLS[name]!(createToolHandlers(db, { ...toolLoaders(), storedFacts: undefined, storedOnly: undefined, answerSources: undefined, corpus: hoisted.loadCorpus }));
   expect(hoisted.loadCorpus).toHaveBeenCalled();
   hoisted.loadCorpus.mockClear();
   const fromStore = await CALLS[name]!(createToolHandlers(db, toolLoaders()));
@@ -85,29 +86,28 @@ test.each(Object.keys(CALLS))("%s answers from the stored set exactly as from th
   expect(hoisted.loadCorpus).not.toHaveBeenCalled();
 });
 
-test("with the stored set, the switched tools never open the corpus; the tools the set has no table for still do", async () => {
+test("with the stored set, the switched tools never open the corpus", async () => {
   hoisted.loadCorpus.mockRejectedValue(new Error("the corpus must not be read"));
   const h = createToolHandlers(db, toolLoaders());
   for (const call of Object.values(CALLS)) expect(await call(h)).toMatchObject({ structured: { connected: true } });
   expect(hoisted.loadCorpus).not.toHaveBeenCalled();
-  expect(await h.world_map_near({ zone: "1429", x: 40, y: 50, radius: 100, limit: 10 })).toMatchObject({ structured: { connected: false } });
-  expect(hoisted.loadCorpus).toHaveBeenCalledTimes(1);
 });
 
-test("a set built under other recheck scopes, or no set at all, leaves every tool on the corpus", async () => {
+test("a set built under other recheck scopes, or no set at all, leaves every tool not available right now, never on the corpus", async () => {
   const scoped = { ...set, world: { ...set.world, recheck: [{ since: "2026-11-01T00:00:00.000Z", source: "test", ids: [100] }] } };
-  hoisted.stored.mockResolvedValue(scoped);
-  expect(await createToolHandlers(db, toolLoaders()).npc_page({ npcId: 100 })).toMatchObject({ structured: { connected: true } });
-  expect(hoisted.loadCorpus).toHaveBeenCalled();
-  hoisted.loadCorpus.mockClear();
-  hoisted.stored.mockResolvedValue(null);
-  expect(await createToolHandlers(db, toolLoaders()).entity_relations({ kind: "item", id: 1001, direction: "both", limit: 25 })).toMatchObject({ structured: { connected: true } });
-  expect(hoisted.loadCorpus).toHaveBeenCalled();
+  for (const unusable of [scoped, null]) {
+    hoisted.stored.mockResolvedValue(unusable);
+    const h = createToolHandlers(db, toolLoaders());
+    for (const [name, call] of Object.entries(CALLS)) {
+      expect(await call(h), name).toMatchObject({ text: expect.stringContaining("Not available right now"), structured: { connected: false, dataAsOf: null } });
+    }
+  }
+  expect(hoisted.loadCorpus).not.toHaveBeenCalled();
 });
 
 test("the set covers the page tools and nothing else; what it hands over is the set's own table", () => {
-  const covered: ToolName[] = ["entity_relations", "item_page", "npc_page", "quest_page", "vendor_page", "object_page"];
-  const others: ToolName[] = ["answer_sources", "profession_path", "recipe_thresholds", "world_map_near", "collection_gap", "guild_board", "auction_history", "gold_ledger"];
+  const covered: ToolName[] = ["entity_relations", "item_page", "npc_page", "quest_page", "vendor_page", "object_page", "world_map_near"];
+  const others: ToolName[] = ["answer_sources", "profession_path", "recipe_thresholds", "collection_gap", "guild_board", "auction_history", "gold_ledger"];
   for (const tool of covered) expect(storedToolFacts(set, tool), tool).not.toBeNull();
   for (const tool of others) expect(storedToolFacts(set, tool), tool).toBeNull();
   expect(storedToolFacts(set, "entity_relations")).toBe(set.edges);
