@@ -114,7 +114,7 @@ lua.execute((ROOT / "modules/prices.lua").read_text(encoding="utf-8"))
 lua.execute("""
 local E = Everloot
 assert(E.PriceLines(nil, 2589)[1].text:find('Your partial sample: min 1s 0c', 1, true))
-assert(E:OwnScan(nil) == nil, 'a sample does not become a full scan for valuations')
+assert(E:OwnScan(nil, nil, nil, true) == nil, 'a sample does not become a full scan for valuations')
 """)
 
 for replicate in ["function() call('replicate') end", "function() error('unsupported') end"]:

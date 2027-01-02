@@ -96,6 +96,36 @@ assert(not S.Fold(true, 1) and EverlootDB.seenAuctions.Forever.Alliance[1] == li
 fullCommodity = true
 commodityRows[1].unitPrice = 150
 
+-- 3b. Ownership the client does not give (#1980) makes the whole result unreadable: nothing is stored, so a full result
+-- can never read as "none listed". One such row is enough, whether the field is missing or a secret value.
+local function changesNothing(commodity, resultKey, id, rows, label)
+  local savedItems, savedCommodities, kept, revision = itemRows, commodityRows, EverlootDB.seenAuctions.Forever.Alliance[id], S.revision
+  if commodity then commodityRows = rows else itemRows = rows end
+  local stored, reason = S.Fold(commodity, resultKey)
+  assert(stored == nil and reason == 'incomplete', label .. ': ' .. tostring(reason))
+  assert(EverlootDB.seenAuctions.Forever.Alliance[id] == kept and S.revision == revision, label .. ' leaves the kept row in place')
+  itemRows, commodityRows = savedItems, savedCommodities
+end
+local function listing(n, account, owner, buyout)
+  return { itemKey = exact, quantity = 1, buyoutAmount = buyout or 500, auctionID = n, containsAccountItem = account, containsOwnerItem = owner }
+end
+local function stack(account, owner)
+  return { itemID = 1, quantity = 5, unitPrice = 150, containsAccountItem = account, containsOwnerItem = owner }
+end
+local secret = {}
+local oldSecret = issecretvalue
+issecretvalue = function(v) return v == secret end
+changesNothing(false, exact, 4, { listing(1), listing(2) }, 'item rows without both owner fields')
+changesNothing(true, 1, 1, { stack(), stack() }, 'commodity rows without both owner fields')
+changesNothing(false, exact, 4, { listing(1, false, false), listing(2) }, 'one known and one unknown item row')
+changesNothing(true, 1, 1, { stack(false, false), stack() }, 'one known and one unknown commodity row')
+changesNothing(false, exact, 4, { listing(1, false, nil) }, 'an item row missing one owner field')
+changesNothing(true, 1, 1, { stack(nil, false) }, 'a commodity row missing one owner field')
+changesNothing(false, exact, 4, { listing(1, secret, false) }, 'an item row with an unreadable owner field')
+changesNothing(true, 1, 1, { stack(false, secret) }, 'a commodity row with an unreadable owner field')
+changesNothing(false, exact, 4, { listing(1, false, false), listing(2, nil, nil, 0) }, 'a bid-only row of unknown ownership')
+issecretvalue = oldSecret
+
 -- 4. The tooltip and the Buy summary read the seen row with its own label.
 local lines = Everloot.PriceLines('Forever', 4)
 local tip = {}
@@ -127,6 +157,19 @@ assert(Everloot.Window.CraftScanInfo(C.Context('Forever', 'Alliance', { scan = t
   Everloot.Window.CraftScanInfo(C.Context('Forever', 'Alliance', { scan = true })))
 assert(own.scanAt == now - 60 and own.at == now, 'at is the newest fact, scanAt the full scan')
 assert(C.Context('Forever', 'Alliance', { scan = true }):Market(4) == again[5], 'the estimate follows the newer search')
+
+-- 5b. Over a scan with no search since, a result of unknown ownership leaves the scan's own row answering (#1980).
+do
+  local seenRows, rows = EverlootDB.seenAuctions, itemRows
+  EverlootDB.seenAuctions = nil
+  S.revision = S.revision + 1; S.cache = nil
+  itemRows = { listing(1), listing(2) }
+  assert(S.Fold(false, exact) == nil and EverlootDB.seenAuctions == nil, 'nothing is stored')
+  own = Everloot:OwnScan('Forever', 'Alliance')
+  assert(own.items[4][5] == 400 and not own.items[4][6] and not own.seen, 'the scan row stays in place')
+  EverlootDB.seenAuctions, itemRows = seenRows, rows
+  S.revision = S.revision + 1; S.cache = nil
+end
 
 -- 6. A search that finds nothing listed is a fact too: the item reads as none listed, and the estimate falls back.
 itemRows = {}
