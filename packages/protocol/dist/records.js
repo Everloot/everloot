@@ -746,6 +746,27 @@ export const characterLink = base.extend({
 });
 /** The link kind. Not a public corpus kind and never kept in a stored upload. */
 export const LINK_KINDS = ["character_link"];
+// --- Bug reports: a player's report written in the game ---
+// `/everloot report` keeps a report in the addon's saved file; the uploader sends it with the next upload once an
+// intake receipt says the site reads them (`bugReports`). The site keeps it privately until the team triages it.
+// Never stored in an upload and never public. No character name: the addon leaves it out of the status block.
+/** Where a bug report says the problem happened: the same areas as the site's report form. */
+export const BUG_REPORT_AREAS = ["addon", "site", "desktop", "data"];
+/** One report a player wrote in game. */
+export const bugReport = base.extend({
+    kind: z.literal("bug_report"),
+    reportId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/)
+        .describe("A random id the addon gave the report, so a copy sent twice is kept once."),
+    area: z.enum(BUG_REPORT_AREAS).describe("Where it happened, as on the site's report form."),
+    tool: z.string().min(1).max(80).regex(/^[a-z0-9-]+$/)
+        .describe("The slug of the tool the player chose from the report form's list for the area; `something-else` when none fits."),
+    what: z.string().min(20).max(4000).describe("What happened, in the player's words."),
+    steps: z.string().max(4000).optional().describe("How to make it happen again, when the player wrote it."),
+    block: z.string().max(8000).optional()
+        .describe("The addon's status lines and its last errors: versions, settings and error text, never the character's name."),
+});
+/** The bug report kind. Not a public corpus kind and never kept in a stored upload. */
+export const BUG_REPORT_KINDS = ["bug_report"];
 /** Every record kind and its schema, in the order the contract lists them. */
 export const recordSchemas = {
     npc_sighting: npcSighting,
@@ -790,6 +811,7 @@ export const recordSchemas = {
     character_link: characterLink,
     guild_kill: guildKill,
     pull_summary: pullSummary,
+    bug_report: bugReport,
 };
 export const ALL_RECORD_KINDS = Object.keys(recordSchemas);
 /**
@@ -815,6 +837,7 @@ const PUBLIC_KIND_LIST = [
     // So is guild_kill (GUILD_KILL_KINDS): one install's row is not yet a fact, and a hidden guild's rows must not
     // leave. Kills reach the public only through the guild pages, the guild tools and the guild export files, which
     // count the 2-install bar, leave hidden guilds out and answer only while EVERLOOT_GUILDS is on.
+    // So is bug_report: a player's own report, kept privately for triage and never stored in an upload.
     // So are instance_run and pull_summary (PULL_KINDS): runs wait for a rollup with its own agreement rule, and pull
     // summaries name other players, so nothing shows them until the owner's public-character policy says how.
 ];
@@ -825,7 +848,7 @@ export const anyRecord = z.discriminatedUnion("kind", [
     collectionCatalog, collectionOwned, achievementCatalog, reputationCatalog, titleCatalog, questChainCatalog,
     achievementOwned, reputationOwned, titleOwned, questOwned, auctionScan, auctionSnapshot, recipeSeen, priceSeen, recipeObserved, trainerSeen,
     goldSnapshot, moneyEvent, addonSeen, mapBounds, talentSnapshot, censusSelf, censusSeen, playerSeen, characterLink, guildKill,
-    instanceRun, pullSummary,
+    instanceRun, pullSummary, bugReport,
 ]);
 /** Where an upload's rows came from when the Everloot addon did not write them. */
 export const UPLOAD_SOURCES = ["polestar_recorder"];

@@ -1004,6 +1004,28 @@ export declare const characterLink: z.ZodObject<{
 }, z.core.$strip>;
 /** The link kind. Not a public corpus kind and never kept in a stored upload. */
 export declare const LINK_KINDS: readonly string[];
+/** Where a bug report says the problem happened: the same areas as the site's report form. */
+export declare const BUG_REPORT_AREAS: readonly ["addon", "site", "desktop", "data"];
+/** One report a player wrote in game. */
+export declare const bugReport: z.ZodObject<{
+    installId: z.ZodString;
+    eventId: z.ZodOptional<z.ZodString>;
+    capturedAt: z.ZodString;
+    kind: z.ZodLiteral<"bug_report">;
+    reportId: z.ZodString;
+    area: z.ZodEnum<{
+        addon: "addon";
+        data: "data";
+        desktop: "desktop";
+        site: "site";
+    }>;
+    tool: z.ZodString;
+    what: z.ZodString;
+    steps: z.ZodOptional<z.ZodString>;
+    block: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+/** The bug report kind. Not a public corpus kind and never kept in a stored upload. */
+export declare const BUG_REPORT_KINDS: readonly string[];
 /** Every record kind and its schema, in the order the contract lists them. */
 export declare const recordSchemas: {
     readonly npc_sighting: z.ZodObject<{
@@ -1762,6 +1784,23 @@ export declare const recordSchemas: {
             deaths: z.ZodOptional<z.ZodNumber>;
         }, z.core.$strip>>;
     }, z.core.$strip>;
+    readonly bug_report: z.ZodObject<{
+        installId: z.ZodString;
+        eventId: z.ZodOptional<z.ZodString>;
+        capturedAt: z.ZodString;
+        kind: z.ZodLiteral<"bug_report">;
+        reportId: z.ZodString;
+        area: z.ZodEnum<{
+            addon: "addon";
+            data: "data";
+            desktop: "desktop";
+            site: "site";
+        }>;
+        tool: z.ZodString;
+        what: z.ZodString;
+        steps: z.ZodOptional<z.ZodString>;
+        block: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>;
 };
 export type RecordKind = keyof typeof recordSchemas;
 export declare const ALL_RECORD_KINDS: RecordKind[];
@@ -2480,14 +2519,31 @@ export declare const anyRecord: z.ZodDiscriminatedUnion<[z.ZodObject<{
         damageTaken: z.ZodOptional<z.ZodNumber>;
         deaths: z.ZodOptional<z.ZodNumber>;
     }, z.core.$strip>>;
+}, z.core.$strip>, z.ZodObject<{
+    installId: z.ZodString;
+    eventId: z.ZodOptional<z.ZodString>;
+    capturedAt: z.ZodString;
+    kind: z.ZodLiteral<"bug_report">;
+    reportId: z.ZodString;
+    area: z.ZodEnum<{
+        addon: "addon";
+        data: "data";
+        desktop: "desktop";
+        site: "site";
+    }>;
+    tool: z.ZodString;
+    what: z.ZodString;
+    steps: z.ZodOptional<z.ZodString>;
+    block: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>], "kind">;
 export type IntakeRecord = z.infer<typeof anyRecord>;
 /**
  * A record as intake stores it in an upload: census rows have their GUID swapped for a key, player rows are
- * not in the upload at all (they go to the players table), link rows are never stored, every other kind is as parsed.
+ * not in the upload at all (they go to the players table), link rows are never stored, bug reports go to the reports
+ * table, every other kind is as parsed.
  */
 export type StoredRecord = Exclude<IntakeRecord, {
-    kind: "census_self" | "census_seen" | "player_seen" | "character_link";
+    kind: "census_self" | "census_seen" | "player_seen" | "character_link" | "bug_report";
 }> | StoredCensusRecord;
 /** Where an upload's rows came from when the Everloot addon did not write them. */
 export declare const UPLOAD_SOURCES: readonly ["polestar_recorder"];

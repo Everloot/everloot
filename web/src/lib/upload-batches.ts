@@ -1,4 +1,4 @@
-import { CLIENT_BUILD, LINK_KINDS, parseRecords, PROTOCOL_VERSION, sharingCategory, UPLOAD_LIMITS, UPLOAD_SOURCES, type ParseOptions, type SharingCategory } from "@everloot/protocol";
+import { BUG_REPORT_KINDS, CLIENT_BUILD, LINK_KINDS, parseRecords, PROTOCOL_VERSION, sharingCategory, UPLOAD_LIMITS, UPLOAD_SOURCES, type ParseOptions, type SharingCategory } from "@everloot/protocol";
 import { recorderSession } from "./polestar-recorder";
 
 export type SharingChoices = Partial<Record<SharingCategory, boolean>>;
@@ -8,8 +8,9 @@ export interface UploadSession {
   /**
    * `links`: character_link rows, which go only to the account's own link endpoint, never in an upload.
    * `local`: rows of `LOCAL_ONLY_KINDS`, which never leave the computer.
+   * `reports`: in-game reports (`BUG_REPORT_KINDS`), held unless the caller opted in with `{ bugReports: true }`.
    */
-  counts: Record<string, number>; held: { legacy: number; named: number; invalid: number; links: number; local: number };
+  counts: Record<string, number>; held: { legacy: number; named: number; invalid: number; links: number; local: number; reports: number };
   /** The installed addons this upload sends, one "Title (FolderName)" per folder, for the preview. */
   addons: string[];
   /** Distinct characters in the census rows this upload sends: players seen, and your own. */
@@ -50,16 +51,20 @@ export function censusSummary(census: UploadSession["census"]): string | null {
  * `parse` reads the rows the way the site will: `{ runRecords: true }` only where the site collects pull timing, runs
  * and pull summaries (its `EVERLOOT_PULL_SUMMARIES` switch). Left out, the rows are read as intake read them before
  * those, so the preview and the batches match what a site with the switch off keeps.
+ * `bugReports: true` sends in-game reports; only a caller that saw a receipt with `bugReports: true` and keeps its own
+ * ledger of sent reports opts in. Left out, they are held and never reach a batch.
  */
 export function prepareUpload(payload: unknown, sharing: SharingChoices, grantTokens: string[], maxBytes: number = UPLOAD_LIMITS.batchBytes,
-  skip?: (record: Readonly<Record<string, unknown>>) => boolean, parse: ParseOptions = { runRecords: false }): UploadSession {
+  skip?: (record: Readonly<Record<string, unknown>>) => boolean, parse: ParseOptions & { bugReports?: boolean } = { runRecords: false }): UploadSession {
   const envelope = payload as { addonVersion?: unknown; clientBuild?: unknown; source?: unknown; records?: unknown };
   if (!envelope || typeof envelope.addonVersion !== "string" || envelope.addonVersion.length > UPLOAD_LIMITS.addonVersionMax || !Array.isArray(envelope.records)) throw new Error("Choose an Everloot file with a version and records array.");
   if (envelope.records.length > UPLOAD_LIMITS.recordsPerFile) throw new Error(`This file is too large. Keep the original and split it into files of at most ${UPLOAD_LIMITS.recordsPerFile.toLocaleString("en-US")} records.`);
   if (grantTokens.length > UPLOAD_LIMITS.grantTokensMax || grantTokens.some((token) => !/^[a-f0-9]{64}$/.test(token))) throw new Error("Verification grants must be 64 lowercase hexadecimal characters, one per line (at most four).");
   const local = (r: unknown) => LOCAL_ONLY_KINDS.includes(String((r as { kind?: unknown } | null)?.kind));
-  const parsed = parseRecords(envelope.records.filter((r) => !local(r)), parse);
-  const held = { legacy: 0, named: 0, invalid: parsed.receipt.rejected.length, links: 0, local: envelope.records.filter(local).length };
+  const report = (r: unknown) => parse.bugReports !== true && BUG_REPORT_KINDS.includes(String((r as { kind?: unknown } | null)?.kind));
+  const { bugReports: _bugReports, ...parseOptions } = parse;
+  const parsed = parseRecords(envelope.records.filter((r) => !local(r) && !report(r)), parseOptions);
+  const held = { legacy: 0, named: 0, invalid: parsed.receipt.rejected.length, links: 0, local: envelope.records.filter(local).length, reports: envelope.records.filter(report).length };
   const counts: Record<string, number> = {};
   const addons = new Map<string, string>();
   const census: { kind: string; guid?: unknown }[] = [];

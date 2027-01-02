@@ -111,7 +111,7 @@ test("splits a full file by records and bytes, withholds legacy and unselected n
   const gold = { kind: "gold_snapshot", installId: "install-batches", eventId: "epoch:gold", capturedAt: row(1).capturedAt, character: "Thrall", realm: "Moon Guard", currentCopper: 1, peakCopper: 1 };
   const session = prepareUpload({ addonVersion: "0.2.0", records: [...Array.from({ length: 4500 }, (_, i) => row(i)), legacy, gold, { kind: "bogus" }] }, {}, []);
   expect(session.batches.map((b) => JSON.parse(b).records.length)).toEqual([2000, 2000, 500]);
-  expect(session.held).toEqual({ legacy: 1, named: 1, invalid: 1, links: 0, local: 0 });
+  expect(session.held).toEqual({ legacy: 1, named: 1, invalid: 1, links: 0, local: 0, reports: 0 });
   expect(session.batches.every((b) => new TextEncoder().encode(b).length <= 600_000)).toBe(true);
 });
 test("character link rows never go in an upload, whatever is shared: their GUID and code stay out of every batch", () => {
@@ -255,7 +255,7 @@ test("with the pull switch off, the preview reads a file as main does: same rows
     prepareUpload({ addonVersion: "0.3.15", records: inputs }, {}, [], undefined, undefined, { runRecords: false })]) {
     expect(session.batches.flatMap((b) => JSON.parse(b).records)).toEqual(main.records.records);
     expect(session.counts).toEqual({ encounter: 4, loot: 1 });
-    expect(session.held).toEqual({ legacy: 0, named: 0, invalid: main.records.receipt.rejected.length, links: 0, local: 0 });
+    expect(session.held).toEqual({ legacy: 0, named: 0, invalid: main.records.receipt.rejected.length, links: 0, local: 0, reports: 0 });
   }
   // On, the timing fields are read and checked, and the new kinds counted.
   const on = prepareUpload({ addonVersion: "0.3.15", records: inputs }, {}, [], undefined, undefined, { runRecords: true });
@@ -279,4 +279,18 @@ test("local inventory stays out of public upload parsing and every prepared batc
   // Even a misplaced inventory row cannot enter public intake.
   expect(Object.hasOwn(recordSchemas, "inventory")).toBe(false);
   expect(parseRecords([{ kind: "inventory", characterKey: "privateCharacter", items: { 2589: 17 } }]).receipt.rejected).toHaveLength(1);
+});
+
+test("in-game reports stay out of every batch unless the caller opts in after a receipt said the site reads them", () => {
+  const report = { kind: "bug_report", installId: "install-batches", eventId: "epoch:rep", capturedAt: row(1).capturedAt, reportId: "report-0001",
+    area: "addon", tool: "everloot-window", what: "The window closed by itself after a scan." };
+  // The default path, as the upload page and the companion call it today.
+  const held = prepareUpload({ addonVersion: "0.2.0", records: [report, row(1)] }, {}, []);
+  expect(held.held).toMatchObject({ reports: 1, invalid: 0 });
+  expect(held.counts).toEqual({ loot: 1 });
+  expect(held.batches.join("")).not.toContain("bug_report");
+  const kept = prepareUpload({ addonVersion: "0.2.0", records: [report, row(1)] }, {}, [], undefined, undefined, { runRecords: false, bugReports: true });
+  expect(kept.held.reports).toBe(0);
+  expect(kept.counts).toEqual({ bug_report: 1, loot: 1 });
+  expect(JSON.parse(kept.batches[0]!).records.map((r: { kind: string }) => r.kind)).toEqual(["bug_report", "loot"]);
 });

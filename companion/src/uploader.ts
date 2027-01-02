@@ -27,7 +27,8 @@ export interface UploadOptions {
    * What each site last said about reading pull timing, runs and pull summaries (`RUN_RECORD_KINDS`). Every receipt from a
    * site with them on says `runRecords: true`, so the answer is learnt from the other rows' batches: the rows go only
    * once a site's last receipt said so, and until then stay unsent here, not marked sent, and the file is read as that
-   * site reads it, as before them. Without it they are never sent.
+   * site reads it, as before them. Without it they are never sent. In-game reports (`BUG_REPORT_KINDS`) work the same
+   * way: they go only once the site's last receipt said `bugReports: true`; every receipt is read for it.
    */
   collects?: SiteCollects;
   /**
@@ -179,7 +180,7 @@ function bounded(send: typeof fetch, site: string, timeoutMs: number): typeof fe
  * `rejected` counts the rows the site did not accept this run: they stay unsent and go again next run. `heldRuns`
  * counts the runs and pull summaries kept here because the site does not read them yet.
  */
-export interface UploadResult { sent: number; batches: number; skipped: number; heldNamed: number; heldLegacy: number; heldAddons: number; heldCensus: number; heldPlayers: number; heldRuns: number; invalid: number; rejected: number }
+export interface UploadResult { sent: number; batches: number; skipped: number; heldNamed: number; heldLegacy: number; heldAddons: number; heldCensus: number; heldPlayers: number; heldRuns: number; heldReports: number; invalid: number; rejected: number }
 
 /**
  * Send one SavedVariables file's unsent events, the same way the upload page does: named categories
@@ -214,22 +215,30 @@ export async function uploadFile(file: string, options: UploadOptions): Promise<
   const isRun = (r: Record<string, unknown>) => RUN_RECORD_KINDS.includes(String(r.kind));
   const heldRun = (r: Record<string, unknown>) => !reads && isRun(r) && !heldPull(r);
   const heldRuns = unsent.filter(heldRun).length;
+  // In-game reports go only to a site whose last receipt said it reads them; the batch builder holds them otherwise.
+  // A file whose only unsent rows are reports, before any receipt from the site, keeps them for the next upload that
+  // has other rows: nothing is sent just to ask (no request without records).
+  const readsReports = options.collects?.get(origin)?.reports === true;
   const records = unsent.filter((r) => r.kind !== ADDON_LIST && !heldPull(r) && !heldRun(r) && !heldPlayer(r) && !held(r));
   const list = typeof options.settled === "function" ? await options.settled(parsed.clientBuild) : options.settled;
   const session = prepareUpload({ addonVersion: parsed.version, clientBuild: parsed.clientBuild, records }, {}, [], undefined, settledSkip(list, parsed.clientBuild),
-    { runRecords: reads });
+    { runRecords: reads, bugReports: readsReports });
   // A settled row is handled: it is not weighed again next time, whether or not the rest is sent.
   if (session.skipped.length) options.state.add(receiptKey, session.skipped);
   const result = { sent: 0, batches: session.batches.length, skipped: session.skipped.length, heldNamed: session.held.named + heldPulls, heldLegacy: session.held.legacy,
-    heldAddons: unsent.length - records.length - heldCensus - heldPlayers - heldPulls - heldRuns, heldCensus, heldPlayers, heldRuns, invalid: session.held.invalid, rejected: 0 };
+    heldAddons: unsent.length - records.length - heldCensus - heldPlayers - heldPulls - heldRuns, heldCensus, heldPlayers, heldRuns, heldReports: session.held.reports, invalid: session.held.invalid, rejected: 0 };
   if (session.batches.length === 0) return result;
   const send = bounded(options.fetch ?? fetch, new URL(options.endpoint).host, options.timeoutMs ?? 60_000);
   // Every receipt says whether the site reads runs and pull summaries; the last one is kept, but only for a file that
   // has them, so an install whose addon never writes them never gets the file.
   const learning = unsent.some(isRun);
+  // In-game reports are learnt from every valid receipt, a file without reports included, so a report written later
+  // goes with the first upload after it, even when it is the only row left to send.
   let said: boolean | undefined;
+  let saidReports: boolean | undefined;
   const learn = (receipt: BatchReceipt) => {
     if (learning) said = (receipt as { runRecords?: unknown }).runRecords === true;
+    saidReports = (receipt as { bugReports?: unknown }).bugReports === true;
   };
   const progress = () => {
     // Only the rows the receipt names as accepted are sent. A rejected row, or an index that names no row, stays
@@ -261,7 +270,11 @@ export async function uploadFile(file: string, options: UploadOptions): Promise<
       }
     }
   } finally {
-    if (said !== undefined) options.collects?.set(origin, { collects: said, at: Date.now() });
+    if (said !== undefined || saidReports !== undefined) {
+      const before = options.collects?.get(origin);
+      const reports = saidReports ?? before?.reports;
+      options.collects?.set(origin, { collects: said ?? before?.collects ?? false, at: Date.now(), ...(reports === undefined ? {} : { reports }) });
+    }
   }
   return result;
 }

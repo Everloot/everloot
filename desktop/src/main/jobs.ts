@@ -106,6 +106,7 @@ export function companionJobs(dataFolder: string, current: () => Settings): { de
       };
       // The save reader parses the file off the main thread and hands over only the rows still unsent.
       const r = await uploadFile(file, { endpoint, state, census: current().census, players: current().players, pulls: true, collects, settled, read: readForUpload, sharesInstall });
+      const reports = r.heldReports ? `; kept ${r.heldReports} ${r.heldReports === 1 ? "problem report" : "problem reports"} here until the site reads them` : "";
       const runs = r.heldRuns ? `; kept ${r.heldRuns} ${r.heldRuns === 1 ? "run or boss pull" : "runs and boss pulls"} here until the site reads them` : "";
       // A list for a build the game has moved on from is never read again.
       pruneSettledLists(dataFolder);
@@ -181,7 +182,7 @@ export function companionJobs(dataFolder: string, current: () => Settings): { de
           combat = "; private PvP history will retry on the next upload";
         }
       }
-      return `sent ${r.sent} new events in ${r.batches} batch(es)${rejected}; skipped ${r.skipped} already settled; kept ${r.heldNamed} named, ${r.heldAddons} installed-addon, ${r.heldCensus} census and ${r.heldLegacy} legacy rows here${runs}${linked}${sync}${inventory}${combat}${backup}`;
+      return `sent ${r.sent} new events in ${r.batches} batch(es)${rejected}; skipped ${r.skipped} already settled; kept ${r.heldNamed} named, ${r.heldAddons} installed-addon, ${r.heldCensus} census and ${r.heldLegacy} legacy rows here${runs}${reports}${linked}${sync}${inventory}${combat}${backup}`;
     },
     async prices(files) {
       const s = current();
