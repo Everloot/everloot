@@ -330,6 +330,11 @@ between the player's own characters, the addon reads the trade partner's name, t
 sender of a letter with money, compares each with the player's own characters on the same realm, and drops it: none of
 these names is ever kept. The completion tracker's rows are unchanged.
 
+`EverlootDB.todo` holds one to-do list per character, under the opaque character key: the bosses, quests and lines of
+text the player added, and which are ticked. It is outside the upload records, and neither an upload nor the private
+sync sends it. The addon compares it with the kills the completion tracker already keeps and with the game's
+completed quests, which are read and not saved. Forgetting a character deletes its list.
+
 The optional Auction House Activity tool lets a player open their SavedVariables file in an ad- and analytics-free
 document. It reads the sale and reset facts in browser memory, without sending the file, identifiers or sales to a
 server or storing them in browser storage. When the file contains the original sale notice timestamp and the
