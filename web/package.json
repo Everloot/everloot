@@ -19,6 +19,8 @@
     "armory-crawl": "tsx --tsconfig tsconfig.scripts.json scripts/armory-crawl.ts",
     "stored-views": "tsx --tsconfig tsconfig.scripts.json scripts/stored-views.ts",
     "cf:build": "opennextjs-cloudflare build && node scripts/cf-bundle-files.mjs",
+    "cf:cron-bundle": "node --no-warnings scripts/cf-cron-bundle.mjs",
+    "report:cron-idle": "node --no-warnings scripts/report-cron-idle.mjs",
     "cf:preview": "npm run cf:build && opennextjs-cloudflare preview",
     "cf:deploy": "node scripts/cf-deploy.mjs"
   },

@@ -159,6 +159,21 @@ pseudonym in the summary. The var is left out of the edge cache's versions
 The cron routes on the site stay where they are, behind `CRON_SECRET`, so a job can still be called
 by hand on `https://everloot.app/api/cron/...`. Those calls run in the site's isolates.
 
+### Its own server bundle
+
+A Worker's isolate holds its script, so with the site's whole build about half of the 128 MB is taken
+before a job starts. After `npm run cf:build`, `npm run cf:cron-bundle` writes `.open-next/cron-entry.mjs`:
+the same entry and routes over a server file without the pages and chunks no cron route reaches. It
+stops with an error when a job's route or a chunk it needs is not there, so a bundle is never short.
+
+It is not deployed: `wrangler.cron.jsonc` still names the site's `.open-next/cf-entry.mjs`. Using it is
+one change to three files: `npm run cf:cron-bundle` at the end of `cf:build`, `.open-next/cron-entry.mjs`
+as `main` in `wrangler.cron.jsonc`, and `main` in the list of lines that may differ in `cf-crons.test.ts`.
+
+`npm run report:cron-idle` measures both bundles on this machine: the heap before a job, what the
+bundle is made of, and every job's answers and writes on each, which must be equal. It uses
+synthetic storage and reads no credential.
+
 ### Both Workers running the jobs for a while
 
 Between the cron Worker's first run and the switch, both Workers run every job but `/api/cron/ops`
