@@ -242,6 +242,7 @@ it("guild summary", async () => {
       rows: { no_surname: 0, invalid_slug: 0, slug_mismatch: 0 },
       members: { no_surname: 1, invalid_slug: 0 },
     },
+    no_gear: 0,
     invalid: 0,
     rejected: 0,
     failures: {},
@@ -535,7 +536,7 @@ it("names the field a schema failure broke, with indices folded, and no value", 
   }));
   const s = await runCrawl({ region: "eu", budget: 3, store, api, log });
   expect(Object.keys(s.failures)).toEqual([
-    "row failure: Armory response schema validation failure at honorable_kills (invalid_type)",
+    "row failure: Armory response schema validation failure at honorable_kills (invalid_type, received string)",
   ]);
   expect(log.mock.calls.map((c) => String(c[0])).join("\n")).not.toContain("Ember Vale");
 });
@@ -1043,4 +1044,106 @@ it("prints no count, limit or name to the job log, in a run with every kind of f
   expect(lines.some((line) => line.startsWith("::warning::armory eu: some rows"))).toBe(true);
   // The only numbers are HTTP statuses.
   expect(lines.join("\n").replaceAll(/HTTP \d{3}/g, "HTTP")).not.toMatch(/\d|ember-vale/);
+});
+
+/** The equipment answer for the first `bad` characters is `answer`; every other call answers as usual. */
+function gearAnswer(api: ReturnType<typeof setup>["api"], bad: number, answer: unknown) {
+  api.get.mockImplementation(async (path) => {
+    const n = Number(/vale-(\d+)\/equipment$/.exec(path)?.[1] ?? Infinity);
+    return { status: 200, body: n < bad ? answer : bodyFor(path), lastModified: "new" };
+  });
+}
+const NO_GEAR_LINE = (n: number) =>
+  `::warning::armory eu: Blizzard gave no gear list for ${n} character(s); they stay as stored and are asked again in a day`;
+
+it.each([["missing", {}], ["null", { equipped_items: null }]])(
+  "a %s gear list leaves the character as stored and asks again in a day, outside every failure count", async (_, answer) => {
+  const { store, api } = setup();
+  gearAnswer(api, 1, answer);
+  const log = vi.fn();
+  const s = await runCrawl({ region: "eu", budget: 3, store, api, log });
+  expect(s).toMatchObject({
+    no_gear: 1, invalid: 0, rejected: 0, failures: {},
+    characters: { fetched: 0, unchanged: 0, missing: 0, retried: 0 },
+    skipped: { rows: { no_surname: 0, invalid_slug: 0, slug_mismatch: 0 } },
+  });
+  expect(store.upsertCharacters.mock.calls.flatMap(([, rows]) => rows)).toEqual([]);
+  expect(store.touch.mock.calls.flatMap((call) => call[2] ?? [])).toEqual([]);
+  expect(store.missing).not.toHaveBeenCalled();
+  expect(store.retry.mock.calls).toEqual([["eu", "character", "ember-vale-0", "1 day"]]);
+  expect(log.mock.calls).toEqual([[NO_GEAR_LINE(1)]]);
+});
+
+it("a character without a gear list stays stored when its PvP summary would answer 404", async () => {
+  const { store, api } = setup();
+  api.get.mockImplementation(async (path) => path.endsWith("pvp-summary")
+    ? { status: 404, body: null, lastModified: null }
+    : { status: 200, body: path.endsWith("equipment") ? {} : bodyFor(path), lastModified: null });
+  expect((await runCrawl({ region: "eu", budget: 3, store, api })).no_gear).toBe(1);
+  expect(store.missing).not.toHaveBeenCalled();
+});
+
+it("a dry run counts a character without a gear list and writes nothing", async () => {
+  const { store, api } = setup();
+  gearAnswer(api, 1, {});
+  expect((await runCrawl({ region: "eu", budget: 3, store, api, dryRun: true })).no_gear).toBe(1);
+  expect(store.retry).not.toHaveBeenCalled();
+});
+
+it("twelve characters without a gear list among 100 good ones: the run passes and saves all 100", async () => {
+  const { store, api } = setup(112);
+  gearAnswer(api, 12, {});
+  const log = vi.fn();
+  vi.useFakeTimers();
+  try {
+    const run = runCrawl({ region: "eu", budget: 400, store, api, log });
+    await vi.runAllTimersAsync();
+    const s = await run;
+    expect(s).toMatchObject({ no_gear: 12, invalid: 0, characters: { fetched: 100 } });
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(store.upsertCharacters.mock.calls.flatMap(([, rows]) => rows)).toHaveLength(100);
+  // One line for the region, with the count and no name or slug.
+  expect(log.mock.calls).toEqual([[NO_GEAR_LINE(12)]]);
+});
+
+it.each([
+  [20, 11, true],
+  [20, 10, false],
+  [19, 19, false],
+])("of %i characters read, %i without a gear list: the job fails %s", async (count, bad, fails) => {
+  const { store, api } = setup(count);
+  gearAnswer(api, bad, { equipped_items: null });
+  const report = vi.fn();
+  const run = runCrawl({ region: "eu", budget: count * 3, store, api, report });
+  if (fails) await expect(run).rejects.toThrow(/^Armory eu: more than half of the characters read had no gear list;/);
+  else await run;
+  // The good characters are saved and the counts reported either way.
+  expect(report.mock.calls[0][0]).toMatchObject({ no_gear: bad, characters: { fetched: count - bad } });
+});
+
+it.each([
+  ["text", { equipped_items: "Ember Helm" }, "equipped_items", "string"],
+  ["a number", { equipped_items: 8128 }, "equipped_items", "number"],
+  ["an object", { equipped_items: { HEAD: "Ember Helm" } }, "equipped_items", "object"],
+  ["a wrong item field", { equipped_items: [{ ...equipment.equipped_items[0], name: 8128 }] }, "equipped_items.#.name", "number"],
+])("a gear list that is %s stays a row failure, and the log names the type and not the value", async (_, answer, path, type) => {
+  const { store, api } = setup();
+  gearAnswer(api, 1, answer);
+  const log = vi.fn();
+  const s = await runCrawl({ region: "eu", budget: 3, store, api, log });
+  expect(s).toMatchObject({ no_gear: 0, invalid: 1 });
+  expect(store.retry.mock.calls).toEqual([["eu", "character", "ember-vale-0", "7 days"]]);
+  const lines = log.mock.calls.map(([line]) => String(line)).join("\n");
+  expect(lines).toContain(`${path} (invalid_type, received ${type})`);
+  expect(lines).not.toMatch(/Ember Helm|8128|ember-vale/);
+});
+
+it("an empty gear list is saved as a character wearing nothing", async () => {
+  const { store, api } = setup();
+  gearAnswer(api, 1, { equipped_items: [] });
+  const s = await runCrawl({ region: "eu", budget: 3, store, api });
+  expect(s).toMatchObject({ no_gear: 0, invalid: 0, characters: { fetched: 1 } });
+  expect(store.upsertCharacters.mock.calls[0]?.[1][0]).toMatchObject({ equipment: [] });
 });

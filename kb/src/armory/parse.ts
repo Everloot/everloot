@@ -45,6 +45,15 @@ const equipmentSchema = z
     ),
   })
   .passthrough();
+/**
+ * False when Blizzard answered for a character's equipment without a gear list (`equipped_items` missing or null). That
+ * is gear not given: not an empty set (`[]`, a character wearing nothing), and not a broken answer, which any other
+ * shape is and `parseCharacter` refuses.
+ */
+export function gearGiven(equipment: unknown): boolean {
+  if (typeof equipment !== "object" || equipment === null || Array.isArray(equipment)) return true;
+  return (equipment as { equipped_items?: unknown }).equipped_items != null;
+}
 // The tooltip lines Blizzard sends with each equipped item, read one field at a time: a field missing or in another
 // shape is left out (`.catch`), never failing the character the way the six fields above do.
 const named = z.object({ name: z.string() }).passthrough();

@@ -222,3 +222,22 @@ test("an equipped item Blizzard sends without a level takes the game files' leve
   await lookupCharacter("Volvik Morningstar", deps(blizzard({ us: true }, { equipment }), { fileLevels: async () => { throw new Error("bucket down"); } }));
   expect((await store.character("us", "volvik-morningstar"))?.equipment[0]?.level).toBeNull();
 });
+
+test.each([["missing", {}], ["null", { equipped_items: null }]])("with a %s gear list nothing is found, stored or logged", async (_, equipment) => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const b = blizzard({ us: true }, { equipment });
+  expect(await lookupCharacter("Volvik Morningstar", deps(b))).toBeNull();
+  expect(await store.character("us", "volvik-morningstar")).toBeNull();
+  expect(store.queued()).toEqual([]);
+  // Not kept as a miss: Blizzard does know this character.
+  expect(await store.lookupRegions("volvik-morningstar")).toEqual(["us", "eu"]);
+  expect(error).not.toHaveBeenCalled();
+});
+
+test("a gear list of another wrong shape still finds nothing, and is logged without the value", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(await lookupCharacter("Volvik Morningstar", deps(blizzard({ us: true }, { equipment: { equipped_items: "Ember Helm" } })))).toBeNull();
+  expect(await store.character("us", "volvik-morningstar")).toBeNull();
+  expect(error).toHaveBeenCalledTimes(1);
+  expect(String(error.mock.calls[0]?.[0])).not.toContain("Ember Helm");
+});
