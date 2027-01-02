@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { classContextParams } from "./class-context";
-import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, edgeKeyForLog, edgeOutcomeLine, edgePathClass, edgeStoreLine, shortHash, type EdgeStoreOutcome, itemListMoveResponse, type EdgeOutcome, canonicalArmoryRequest, canonicalDatabaseRequest, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
+import { ARMORY_SESSION_COOKIES } from "./armory-cache-key";
+import { AUCTION_PARAMS, DEGRADED_TTL, ITEM_LIST_PARAMS, cacheCopy, cacheVersionFor, cachedResponse, edgeKeyForLog, edgeOutcomeLine, edgePathClass, edgeStoreLine, shortHash, type EdgeStoreOutcome, itemListMoveResponse, type EdgeOutcome, canonicalArmoryRequest, canonicalListRequest, canonicalDatabaseRequest, edgeCacheKey, edgeCacheable, edgeDegraded, edgeTtl, forCache, fromCache, isPrivatePath, lightHead, versionsComplete, withoutCredentials } from "./cf-edge-cache";
 import { itemIdParam, slugParam } from "./auction-house";
 import { ahHref } from "../app/tools/auctions/browse";
 import { BINDINGS, ITEM_SORTS, QUALITY_SLUGS, SLOT_SLUGS, SOURCES, UNRECORDED, itemFacets, itemsHref } from "./items";
@@ -890,7 +891,7 @@ test("a route that reads a session, one install or a rate-limited lookup keeps i
     "https://everloot.app/tools/collections", "https://everloot.app/tools/gold-ledger", "https://everloot.app/tools/alts",
     // A protected page inside the public catalog or auction tree keeps its credentials even though its siblings drop theirs.
     "https://everloot.app/tools/bags/value", "https://everloot.app/tools/auctions/activity",
-    "https://everloot.app/blizzard-auctions", "https://everloot.app/rankings", "https://everloot.app/players",
+    "https://everloot.app/blizzard-auctions", "https://everloot.app/players/opt-out", "https://everloot.app/guilds/hide",
     "https://everloot.app/card/item/2589/extra", "https://everloot.app/%63ard/item/2589", "https://everloot.app/card/item/02589",
   ]) {
     const req = new Request(url, { headers: cookie });
@@ -1410,7 +1411,7 @@ test("#1832 AC-4: a response that sets a cookie or is not 200 still follows the 
   }
 });
 
-test("#1832 AC-5: only the two Armory page shapes leave the private list; every other ad-free path is still refused", () => {
+test("#1832 AC-5: only the Armory page shapes and the public rankings and players lists leave the private list; every other ad-free path is still refused", () => {
   for (const path of [GUILD, CHARACTER, "/armory/eu/guilds/st%C3%A4r-watch", "/armory/eu/v%C3%A9lkara-duskmantle"]) {
     expect(isPrivatePath(path), path).toBe(false);
     expect(edgeCacheable(new Request(`${ARMORY}${path}`)), path).toBe(true);
@@ -1420,7 +1421,7 @@ test("#1832 AC-5: only the two Armory page shapes leave the private list; every 
     "/armory/us/Ember-Vale", "/armory/us/ember--vale", "/armory/us/ember-vale/", "/armory/us/ember-vale/refresh",
     "/armory/us/guilds/star-watch/", "/armory/us/guilds/star-watch/edit", "/armory/us/guilds/Star-Watch", "/armory/rankings/item-level",
     "/armory/clears/molten-core", "/armory/compare", "/armory/hide", "/armory/submit", "/armory/guilds/submit",
-    "/players", "/players/x", "/guilds", "/guilds/x", "/rankings", "/rankings/classes", "/characters", "/characters/pvp/x",
+    "/players/", "/players/x", "/players/opt-out", "/guilds", "/guilds/x", "/guilds/hide", "/rankings/", "/rankings/gear-score", "/rankings/item-level", "/rankings/classes/x", "/characters", "/characters/pvp/x",
     "/blizzard-auctions", "/blizzard-auctions/2589", "/me/characters/links", "/me/characters/lifetime",
   ]) {
     expect(isPrivatePath(path), path).toBe(true);
@@ -1701,4 +1702,233 @@ test("the path classes are a fixed set of names, never the path", () => {
   expect(edgePathClass("/account")).toBe("private");
   expect(edgePathClass("/wiki/anything")).toBe("knowledge");
   expect(edgePathClass("/whatever-a-bot-typed")).toBe("other");
+});
+
+/* ---------- #1833: the lore browse lists, /rankings and the player directory ---------- */
+
+const listKey = (path: string) => edgeCacheKey(canonicalListRequest(new Request(`${ARMORY}${path}`)), "v1").url;
+
+test("#1833 AC-1: a repeated anonymous view of each list is a HIT without calling the page", async () => {
+  for (const path of ["/lore/npcs", "/lore/zones?expansion=Legion&letter=z&page=2", "/rankings", "/rankings?region=eu", "/rankings/classes", "/rankings/races?faction=horde&class=mage", "/rankings/factions", "/players", "/players?class=MAGE&min=20&max=60&sort=level&page=2"]) {
+    const h = armoryHarness();
+    expect(hit(await h.get(path)), path).toBe(false);
+    expect(hit(await h.get(path)), path).toBe(true);
+    expect(h.seen, path).toHaveLength(1);
+  }
+});
+
+test("#1833 AC-2: junk, order, case and the default view written out share one key; other views do not", () => {
+  const same: [string, string[]][] = [
+    ["/lore/npcs", ["?letter=a", "?letter=A", "?page=1", "?page=abc", "?expansion=", "?utm_source=x&zz=1", "?letter=a&letter=b"]],
+    ["/lore/zones?expansion=Legion&letter=z&page=2", ["?page=2&letter=Z&expansion=Legion", "?letter=z&zz=1&expansion=Legion&page=2&fbclid=1"]],
+    ["/lore/items?letter=other", ["?letter=%23", "?letter=OTHER"]],
+    ["/rankings", ["?region=", "?region=kr", "?utm_source=x&zz=1", "?guild=", "?realm=%20"]],
+    ["/rankings?region=eu", ["?region=EU", "?zz=1&region=eu"]],
+    ["/rankings/classes", ["?faction=horde", "?class=mage", "?week=nope", "?week=2026-13-40", "?zz=1"]],
+    ["/rankings/races?faction=horde&class=mage", ["?class=MAGE&faction=Horde", "?utm_source=x&class=mage&faction=HORDE", "?class=mage&faction=horde&week="]],
+    ["/players", ["?q=", "?guild=%20", "?page=1", "?page=0", "?sort=gear-nope", "?class=nope", "?min=99", "?utm_source=x&zz=1"]],
+    ["/players?class=MAGE&region=eu&min=20&max=60", ["?max=60&min=20&region=EU&class=mage", "?class=Mage&zz=1&region=eu&max=60&min=20&page=1"]],
+  ];
+  for (const [path, variants] of same) {
+    const bare = path.split("?")[0]!;
+    for (const q of variants) expect(listKey(`${bare}${q}`), `${bare}${q}`).toBe(listKey(path));
+  }
+  const views = [
+    "/lore/npcs", "/lore/items", "/lore/npcs?letter=b", "/lore/npcs?letter=other", "/lore/npcs?page=2", "/lore/npcs?race=Orc", "/lore/npcs?race=Orc&letter=a", "/lore/npcs?faction=Orc",
+    "/rankings", "/rankings?region=us", "/rankings?region=eu", "/rankings/classes", "/rankings/factions", "/rankings/races", "/rankings/races?faction=horde",
+    "/rankings/races?faction=alliance", "/rankings/races?class=mage", "/rankings/races?week=2026-12-08", "/rankings/classes?week=2026-12-08",
+    "/players", "/players?page=2", "/players?class=MAGE", "/players?class=PRIEST", "/players?race=Orc", "/players?faction=Horde", "/players?region=us", "/players?min=20", "/players?max=20", "/players?sort=level", "/players?per=100",
+  ];
+  expect(new Set(views.map(listKey)).size).toBe(views.length);
+});
+
+test("#1833 AC-2: each list renders from the canonical query, so stored HTML never echoes junk", async () => {
+  const h = armoryHarness();
+  await h.get("/lore/zones?zz=%3Cscript%3E&page=2&letter=Z&expansion=Legion&utm_source=x");
+  await h.get("/rankings/races?zz=1&class=MAGE&faction=Horde");
+  await h.get("/players?zz=1&class=mage&page=1");
+  expect(h.seen.map((r) => new URL(r.url).search)).toEqual(["?expansion=Legion&letter=z&page=2", "?faction=horde&class=mage", "?class=MAGE"]);
+  for (const stored of h.store.entries.values()) expect(await stored.clone().text()).not.toContain("zz");
+});
+
+test("#1833 AC-2: a letter the lore list answers 404, a page past the last and a junk-length facet are never stored", async () => {
+  for (const path of ["/lore/npcs?letter=zz", "/lore/npcs?letter=", "/lore/npcs?page=201", "/lore/npcs?page=99999999999999999999", `/lore/npcs?race=${"x".repeat(81)}`]) {
+    const h = armoryHarness();
+    await h.get(path);
+    expect(hit(await h.get(path)), path).toBe(false);
+    expect(h.seen, path).toHaveLength(2);
+    // It is rendered as sent, so the page can answer it itself.
+    expect(`${new URL(h.seen[0]!.url).pathname}${new URL(h.seen[0]!.url).search}`, path).toBe(path);
+    expect(h.store.entries.size, path).toBe(0);
+  }
+});
+
+test("#1833 AC-2: a 404 or a redirect from a list is never stored", async () => {
+  for (const path of ["/lore/npcs", "/rankings", "/rankings/classes", "/players"]) {
+    for (const answer of [() => new Response("missing", { status: 404, headers: { "cdn-cache-control": "max-age=600" } }), () => new Response(null, { status: 308, headers: { location: "/x", "cdn-cache-control": "max-age=600" } })]) {
+      const store = fakeStore();
+      const ctx = fakeContext();
+      await cachedResponse(new Request(`${ARMORY}${path}`), VERSIONS, async () => answer(), store, ctx, { hideRevision: async () => "41" });
+      await Promise.all(ctx.waits);
+      expect(store.entries.size, path).toBe(0);
+    }
+  }
+});
+
+test("#1833 AC-3: a name, guild or realm search bypasses the cache and keeps what it was sent with", async () => {
+  for (const path of ["/players?q=vel", "/players?guild=ember", "/players?class=mage&q=vel", "/players?q=&q=vel", "/rankings?guild=ember", "/rankings?realm=whitemane", "/rankings?region=eu&guild=ember"]) {
+    const h = armoryHarness();
+    await h.get(path, { headers: { cookie: "a=b" } });
+    expect(hit(await h.get(path)), path).toBe(false);
+    expect(h.seen, path).toHaveLength(2);
+    expect(h.seen[0]!.headers.get("cookie"), path).toBe("a=b");
+    expect(h.store.entries.size, path).toBe(0);
+  }
+});
+
+test("#1833 AC-4: only the exact list addresses leave the ad-free trees", () => {
+  for (const path of ["/players", "/rankings", "/rankings/classes", "/rankings/races", "/rankings/factions", "/lore/npcs"]) {
+    expect(isPrivatePath(path), path).toBe(false);
+    expect(edgeCacheable(new Request(`${ARMORY}${path}`)), path).toBe(true);
+  }
+  for (const path of [
+    "/players/opt-out", "/players/", "/%70layers", "/Players/x", "/players/pve/some-realm/velkara", "/characters/us/some-realm/velkara", "/guilds", "/guilds/hide", "/guilds/some-realm",
+    "/guilds/some-realm/ember", "/blizzard-auctions", "/me", "/me/collection", "/rankings/", "/rankings/gear-score", "/rankings/item-level", "/rankings/classes/x", "/%72ankings",
+  ]) {
+    expect(edgeCacheable(new Request(`${ARMORY}${path}`)), path).toBe(false);
+    const sent = new Request(`${ARMORY}${path}`, { headers: { cookie: "a=b" } });
+    expect(withoutCredentials(sent).headers.get("cookie"), path).toBe("a=b");
+  }
+  // A player's own page sends no shared lifetime (next-config.test.ts holds the list), so it is never stored either.
+  const owner = new Request(`${ARMORY}/u/somebody`, { headers: { cookie: "a=b" } });
+  expect(withoutCredentials(owner).headers.get("cookie")).toBe("a=b");
+});
+
+test("#1833 AC-4: a data fetch or a prefetch from an open page reaches middleware, never the cache", async () => {
+  for (const path of ["/players", "/rankings", "/rankings/classes"]) {
+    const h = armoryHarness();
+    await h.get(path);
+    for (const headers of [{ "sec-fetch-dest": "empty" }, { "sec-purpose": "prefetch" }, { rsc: "1" }] as Record<string, string>[]) {
+      expect(hit(await h.get(path, { headers })), `${path} ${JSON.stringify(headers)}`).toBe(false);
+    }
+    expect(h.store.entries.size, path).toBe(1);
+    expect(hit(await h.get(path, { headers: { "sec-fetch-dest": "document" } })), path).toBe(true);
+  }
+});
+
+test("#1833 AC-5: a visitor with only a clearance cookie shares the same copy, and the page never sees the cookie", async () => {
+  for (const path of ["/lore/npcs", "/rankings", "/rankings/classes", "/players"]) {
+    const h = armoryHarness();
+    await h.get(path, { headers: { cookie: "cf_clearance=abc" } });
+    expect(h.seen[0]!.headers.has("cookie"), path).toBe(false);
+    expect(hit(await h.get(path)), path).toBe(true);
+    expect(hit(await h.get(path, { headers: { cookie: "cf_clearance=abc" } })), path).toBe(true);
+  }
+});
+
+test("#1833 AC-5: a signed-in visitor is never answered from the shared copy and never leaves one", async () => {
+  const signedIn: Record<string, string>[] = [
+    ...ARMORY_SESSION_COOKIES.map((name) => ({ cookie: `cf_clearance=abc; ${name}=x` })), { authorization: "Bearer x" },
+  ];
+  for (const path of ["/lore/npcs", "/rankings", "/rankings/classes", "/players"]) for (const headers of signedIn) {
+    const label = `${path} ${JSON.stringify(headers)}`;
+    const h = armoryHarness();
+    expect(hit(await h.get(path, { headers })), `cold ${label}`).toBe(false);
+    expect(h.store.entries.size, label).toBe(0);
+    await h.get(path);
+    expect(h.store.entries.size, label).toBe(1);
+    expect(hit(await h.get(path, { headers })), `warm ${label}`).toBe(false);
+    expect(h.seen, label).toHaveLength(3);
+    expect(hit(await h.get(path, { headers: { cookie: "cf_clearance=abc" } })), label).toBe(true);
+  }
+});
+
+test("#1833 AC-5: a list that could not be read is shown and never stored, not even for a minute", async () => {
+  for (const path of ["/lore/npcs", "/rankings", "/rankings/classes", "/players"]) {
+    const h = armoryHarness();
+    h.setBody(() => '<html><meta name="everloot-degraded" content="1"/>could not be read</html>');
+    expect(await (await h.get(path)).text(), path).toContain("could not be read");
+    expect(hit(await h.get(path)), path).toBe(false);
+    expect(h.store.entries.size, path).toBe(0);
+  }
+});
+
+test("#1833 AC-5: a hide shows on the next request to the directory and the hub, and an unhide shows again", async () => {
+  for (const path of ["/players", "/players?class=MAGE", "/rankings", "/rankings?region=eu"]) {
+    const h = armoryHarness();
+    let hidden = false;
+    h.setBody(() => `<html>${hidden ? "" : "Velkara"}</html>`);
+    await h.get(path);
+    expect(hit(await h.get(path)), path).toBe(true);
+    hidden = true;
+    h.revision.value = "42";
+    const after = await h.get(path);
+    expect(hit(after), path).toBe(false);
+    expect(await after.text(), path).not.toContain("Velkara");
+    hidden = false;
+    h.revision.value = "43";
+    const shown = await h.get(path);
+    expect(hit(shown), path).toBe(false);
+    expect(await shown.text(), path).toContain("Velkara");
+  }
+});
+
+test("#1833 AC-5: a hide while a list renders never leaves the old list for a later request", async () => {
+  for (const path of ["/players", "/rankings"]) {
+    const h = armoryHarness();
+    let hidden = false;
+    h.setBody(() => {
+      const html = `<html>${hidden ? "" : "Velkara"}</html>`;
+      // The hide lands after this render read its list and before its copy is saved.
+      hidden = true;
+      h.revision.value = "42";
+      return html;
+    });
+    expect(await (await h.get(path)).text(), path).toContain("Velkara");
+    for (let i = 0; i < 3; i++) expect(await (await h.get(path)).text(), path).not.toContain("Velkara");
+    // The old list was saved under the number read before it rendered, which no request asks for again.
+    const withName = (await Promise.all([...h.store.entries].map(async ([key, copy]) => ((await copy.clone().text()).includes("Velkara") ? key : null)))).filter((k) => k !== null);
+    expect(withName, path).toHaveLength(1);
+    expect(withName[0], path).toContain(".h41");
+  }
+});
+
+test("#1833 AC-5: without a readable hide counter the page renders and nothing is stored or served", async () => {
+  for (const path of ["/players", "/rankings"]) {
+    for (const value of [null, new Error("storage down")]) {
+      const h = armoryHarness();
+      await h.get(path);
+      expect(h.store.entries.size, path).toBe(1);
+      h.revision.value = value;
+      const res = await h.get(path);
+      expect(res.status, path).toBe(200);
+      expect(hit(res), path).toBe(false);
+      expect(h.seen, path).toHaveLength(2);
+      expect(h.store.entries.size, path).toBe(1);
+    }
+    // An entry wired without the lookup keeps nothing either.
+    const store = fakeStore();
+    const ctx = fakeContext();
+    await cachedResponse(new Request(`${ARMORY}${path}`), VERSIONS, async () => cachedPage("<html></html>"), store, ctx);
+    await Promise.all(ctx.waits);
+    expect(store.entries.size, path).toBe(0);
+  }
+});
+
+test("#1833: lists that name nobody never wait for the hide counter", async () => {
+  const h = armoryHarness(undefined, { value: new Error("storage down") });
+  for (const path of ["/lore/npcs", "/rankings/classes", "/rankings/races", "/rankings/factions"]) {
+    await h.get(path);
+    expect(hit(await h.get(path)), path).toBe(true);
+  }
+  expect(h.lookups.hideRevision).not.toHaveBeenCalled();
+});
+
+test("#1833: a new corpus starts new lore copies; the log names each group", () => {
+  expect(version("/lore/npcs", { knowledge: "k2" })).not.toBe(version("/lore/npcs"));
+  expect(edgePathClass("/lore/npcs")).toBe("lore-browse");
+  expect(edgePathClass("/rankings")).toBe("rankings");
+  expect(edgePathClass("/rankings/races")).toBe("rankings");
+  expect(edgePathClass("/players")).toBe("players");
+  expect(edgePathClass("/players/opt-out")).toBe("private");
 });

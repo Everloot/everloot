@@ -30,6 +30,7 @@ async function html(type: string, query: Record<string, string> = {}, path = rel
 
 test("the default letter lists the type's pages alphabetically with letter tabs", async () => {
   const out = await html("zones", { letter: "z" });
+  expect(out).not.toContain('name="everloot-degraded"');
   expect(out).toContain("Zones and locations");
   expect(out).toContain('href="/lore/zones?letter=b"');
   expect(out).toContain('href="/lore/zones"');
@@ -117,7 +118,9 @@ test("a release without type data explains itself and links to search", async ()
 test("an unavailable release renders the unavailable copy and is not indexed", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const missing = join(tmpdir(), "missing.sqlite");
-  expect(await html("npcs", {}, missing)).toContain("Lore archive unavailable");
+  const out = await html("npcs", {}, missing);
+  expect(out).toContain("Lore archive unavailable");
+  expect(out).toContain('name="everloot-degraded"');
   const { generateMetadata } = await page(missing);
   expect((await generateMetadata(props("npcs"))).robots).toMatchObject({ index: false });
 });

@@ -92,9 +92,8 @@ export async function loadGuildProgression(members: readonly ProgressionMember[]
 
 export interface GuildProgressionRank { region: string; slug: string; name: string; score: number }
 
-/** Cache the bounded board too, so ordinary requests do not regroup the regional histories. */
-const cachedRanking = unstable_cache(async (region: string | null): Promise<GuildProgressionRank[]> => {
-  const [{ catalogue }, rows] = await Promise.all([catalogueData(), progressionStore().region(region)]);
+async function buildRanking(region: string | null, revision?: string | null): Promise<GuildProgressionRank[]> {
+  const [{ catalogue }, rows] = await Promise.all([catalogueData(), progressionStore().region(region, revision)]);
   const guilds = new Map<string, { region: string; slug: string; name: string; members: Map<string, PublicHistory> }>();
   for (const r of rows) {
     const id = `${r.region}/${r.guild_slug}`;
@@ -106,16 +105,29 @@ const cachedRanking = unstable_cache(async (region: string | null): Promise<Guil
     score: guildProgressionScore(catalogue, [...g.members.values()]) }))
     .filter((g) => g.score > 0)
     .sort((a, b) => b.score - a.score || a.region.localeCompare(b.region) || a.slug.localeCompare(b.slug)).slice(0, 100);
-}, ["public-guild-progression-ranking"], { revalidate: 300, tags: ["players", "guilds"] });
+}
+
+/** Cache the bounded board too, so ordinary requests do not regroup the regional histories. The revision is part of its key. */
+const cachedRanking = unstable_cache((region: string | null, ...revision: string[]) => buildRanking(region, revision[0]),
+  ["public-guild-progression-ranking"], { revalidate: 300, tags: ["players", "guilds"] });
 
 /**
  * The public guild progression board. Guild hides (/guilds/hide) apply to each guild's one identity on every read,
  * outside the five-minute cache, so a hide takes effect at once; without a readable hide list no guild is listed.
  */
 export async function loadGuildProgressionRanking(region: string | null): Promise<GuildProgressionRank[]> {
+  return await readGuildProgressionRanking(region) ?? [];
+}
+
+/**
+ * The same board, null when it could not be read. `revision` is the site's hide counter, read before this call: the
+ * kept lists carry it in their keys, and a null one (the counter could not be read) skips them.
+ */
+export async function readGuildProgressionRanking(region: string | null, revision?: string | null): Promise<GuildProgressionRank[] | null> {
   if (region !== null && !isArmoryRegion(region)) return [];
   try {
-    const [ranking, hidden] = await Promise.all([cachedRanking(region), playerStore().hiddenGuilds()]);
-    return ranking.filter((g) => !armoryGuildHidden(hidden, g.region, g.name, g.slug));
-  } catch { return []; }
+    const ranking = revision === null ? buildRanking(region, null) : cachedRanking(region, ...(revision === undefined ? [] : [revision]));
+    const [ranked, hidden] = await Promise.all([ranking, playerStore().hiddenGuilds()]);
+    return ranked.filter((g) => !armoryGuildHidden(hidden, g.region, g.name, g.slug));
+  } catch { return null; }
 }

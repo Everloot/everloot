@@ -11,7 +11,7 @@ import adFree from "@/data/ad-free-paths.json";
 
 // The hub reads the census for its week-by-week rankings; here it has no weeks, so only the leaderboards are under test.
 const publicProgression = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/progression", () => ({ loadGuildProgressionRanking: publicProgression }));
+vi.mock("@/lib/progression", () => ({ readGuildProgressionRanking: publicProgression }));
 const warriorIcon = "https://render.worldofwarcraft.com/icons/56/classicon_warrior.jpg";
 vi.mock("@/lib/census-media", () => ({ censusIcons: async () => ({ WARRIOR: warriorIcon }) }));
 const census = vi.hoisted(() => ({ loadCensus: vi.fn() }));
@@ -298,7 +298,7 @@ test("hub shows public progression while the armory is on even when legacy guild
   vi.stubEnv("EVERLOOT_GUILDS", "");
   publicProgression.mockResolvedValue([{ region: "eu", slug: "invented-watch", name: "Invented Watch", score: 60 }]);
   const result = await hub({ region: "eu" });
-  expect(publicProgression).toHaveBeenCalledWith("eu");
+  expect(publicProgression).toHaveBeenCalledWith("eu", null);
   expect(result).toContain('aria-labelledby="board-guild-progression"');
   expect(result).toContain("Invented Watch");
   expect(result).toContain("Public guild progression");

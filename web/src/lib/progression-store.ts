@@ -16,7 +16,11 @@ export type PublicInstanceHistory = z.infer<typeof InstanceHistory>;
 type CharacterIdentity = { region: string; slug: string } | { ruleset: string; realm: string; name: string };
 export interface ProgressionStore {
   characters(characters: readonly CharacterIdentity[]): Promise<PublicHistory[]>;
-  region(region: string | null): Promise<PublicGuildHistory[]>;
+  /**
+   * Public histories by guild. The site's store keeps them five minutes; `revision` (the hide counter) becomes part of
+   * that copy's key, and null, a counter that could not be read, reads them afresh.
+   */
+  region(region: string | null, revision?: string | null): Promise<PublicGuildHistory[]>;
   /** Up to 500 public histories with a kill in one instance, newest kill first, holding only that instance's kills. */
   instance(mapId: number): Promise<PublicInstanceHistory[]>;
 }
@@ -41,7 +45,8 @@ export function createUnavailableProgressionStore(): ProgressionStore {
 // Five minutes, like the armory boards. Character and guild hides invalidate these same tags.
 const cachedCharacters = unstable_cache(async (characters: CharacterIdentity[]) =>
   createCloudProgressionStore().characters(characters), ["public-boss-kills"], { revalidate: 300, tags: ["players", "guilds"] });
-const cachedRegion = unstable_cache(async (region: string | null) =>
+// The revision is an argument only so it is part of the key: a list saved under one counter is never read under another.
+const cachedRegion = unstable_cache(async (region: string | null, ..._revision: string[]) =>
   createCloudProgressionStore().region(region), ["public-boss-kill-region"], { revalidate: 300, tags: ["players", "guilds"] });
 const cachedInstance = unstable_cache(async (mapId: number) =>
   createCloudProgressionStore().instance(mapId), ["public-instance-clears"], { revalidate: 300, tags: ["players", "guilds"] });
@@ -55,5 +60,6 @@ export async function progressionByLink(identity: { ruleset: string; realm: stri
 
 export function progressionStore(env: Record<string, string | undefined> = process.env): ProgressionStore {
   if (!env.SUPABASE_URL?.trim() || !env.SUPABASE_SERVICE_ROLE_KEY?.trim()) return createUnavailableProgressionStore();
-  return { characters: (characters) => cachedCharacters([...characters]), region: cachedRegion, instance: cachedInstance };
+  return { characters: (characters) => cachedCharacters([...characters]), region: (region, revision) =>
+    revision === null ? createCloudProgressionStore().region(region) : cachedRegion(region, ...(revision === undefined ? [] : [revision])), instance: cachedInstance };
 }

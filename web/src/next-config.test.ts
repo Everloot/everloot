@@ -131,9 +131,9 @@ test("the public pages rendered on every request are kept at the CDN; the pages 
   for (const type of ["npcs", "quests", "objects", "vendors", "spells", "achievements", "titles", "factions", "quest-chains", "zones", "instances", "coverage"]) {
     expect((await headersFor(`/database/${type}/123`))["CDN-Cache-Control"], type).toBe(hour);
   }
-  // /rankings shows Blizzard's boards, so its tree is ad-free and never shared, its census pages included.
+  // The boards that moved to /armory are permanent redirects, and the player and guild pages beside the shared lists stay private.
   // The public corpus feed sends its own no-store: every call is admitted and answered under that moment's authority (#1919).
-  for (const path of ["/chat", "/account", "/settings", "/sign-in", "/api/tools/search_knowledge", "/api/corpus/public", "/changes/feed.xml", "/tools/profession-planner", "/tools/collections", "/rankings", "/rankings/classes"]) {
+  for (const path of ["/chat", "/account", "/settings", "/sign-in", "/api/tools/search_knowledge", "/api/corpus/public", "/changes/feed.xml", "/tools/profession-planner", "/tools/collections", "/rankings/gear-score", "/rankings/item-level", "/players/opt-out", "/players/pvp/x/y", "/guilds"]) {
     expect(await headersFor(path), path).not.toHaveProperty("CDN-Cache-Control");
   }
 });
@@ -148,7 +148,7 @@ test("only the Armory guild and character pages carry the armory row's hour, wit
   for (const path of [
     "/armory", "/armory/us/ember-vale/refresh", "/armory/us/guilds/star-watch/edit", "/armory/submit", "/armory/submit/send",
     "/armory/guilds/submit", "/armory/guilds/submit/send", "/armory/hide", "/armory/hide/send", "/armory/compare",
-    "/armory/rankings/item-level", "/armory/clears/molten-core", "/armory/kr/ember-vale", "/players", "/guilds", "/characters",
+    "/armory/rankings/item-level", "/armory/clears/molten-core", "/armory/kr/ember-vale", "/guilds", "/characters",
   ]) {
     expect(await headersFor(path), path).not.toHaveProperty("CDN-Cache-Control");
   }
@@ -188,8 +188,13 @@ test("only the public pages rendered per request are marked for the shared CDN c
     "/database/titles/:path*",
     "/database/vendors/:path*",
     "/database/zones/:path*",
+    "/lore/:type(npcs|items|quests|zones|spells)",
     "/map",
     "/map/:path*",
+    // Lists that name players (#1833): the Worker's key for these two carries the hide counter, so a hide shows at once.
+    "/players",
+    "/rankings",
+    "/rankings/:slug(classes|races|factions)",
     "/search",
     "/tools/auctions",
     "/tools/auctions/:realm",
@@ -201,12 +206,14 @@ test("only the public pages rendered per request are marked for the shared CDN c
   ].sort());
   // The pages that hold a session, the account or a collection never join that list, whatever a future edit adds.
   // The Armory sources are patterns; they are checked on the pages they match.
-  const sample = (source: string) => source.replace("/:region(us|eu)/", "/us/").replace(/:slug$/, "ember-vale");
+  const sample = (source: string) => source.replace("/:region(us|eu)/", "/us/").replace(/:slug$/, "ember-vale")
+    .replace(/:(?:type|slug)\((\w+)[^)]*\)$/, "$1");
   for (const source of marked) {
     expect(isProtectedPath(sample(source).replace(/:path\*$/, "")), source).toBe(false);
     // Nor a session route the edge cache refuses by route: the two lists must never overlap.
     expect(isPrivatePath(sample(source).replace(/\/:path\*$/, "") || "/"), source).toBe(false);
-    expect(source, source).not.toMatch(/^\/(?:guilds?|players?|u|account|settings|chat|tools\/collections)(?:\/|$)/);
+    // The directory's own address is the one page of the player tree on the list.
+    if (source !== "/players") expect(source, source).not.toMatch(/^\/(?:guilds?|players?|u|account|settings|chat|tools\/collections)(?:\/|$)/);
   }
 });
 
@@ -330,4 +337,13 @@ test("auction browse and item pages are shared for five minutes, deeper paths ar
   for (const path of ["/tools/auctions/report/2026-11-17/card.png", "/tools/auctions/forever/2589/extra"]) {
     expect(await headersFor(path), path).not.toHaveProperty("CDN-Cache-Control");
   }
+});
+
+test("the lore lists, the rankings and the player directory are kept no longer than their rows say (#1833)", () => {
+  expect(CACHE_POLICY.loreBrowse.sources).toEqual(["/lore/:type(npcs|items|quests|zones|spells)"]);
+  expect(CACHE_POLICY.rankings.sources).toEqual(["/rankings", "/rankings/:slug(classes|races|factions)"]);
+  expect(CACHE_POLICY.players.sources).toEqual(["/players"]);
+  expect(cdnCacheControl(CACHE_POLICY.loreBrowse)).toBe("max-age=3600");
+  expect(cdnCacheControl(CACHE_POLICY.rankings)).toBe("max-age=900");
+  expect(cdnCacheControl(CACHE_POLICY.players)).toBe("max-age=600");
 });

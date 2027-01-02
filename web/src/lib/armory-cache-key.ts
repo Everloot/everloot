@@ -66,7 +66,7 @@ export function rosterHref(path: string, v: RosterView): string {
 }
 
 /** URLSearchParams read the way Next hands a page its searchParams: a repeated name is an array. */
-function searchOf(params: URLSearchParams): Search {
+export function searchOf(params: URLSearchParams): Search {
   const out: Search = {};
   for (const name of new Set(params.keys())) {
     const all = params.getAll(name);

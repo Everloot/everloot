@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { trailFor } from "@/lib/breadcrumbs";
+import EdgeDegraded from "@/components/EdgeDegraded";
 import JsonLd from "@/components/JsonLd";
 import { Card, Container, EmptyState, FilterBar, PageHeader, type FilterControl } from "@/components/ui";
 import { dataAgeLabel } from "@/lib/data-age";
@@ -65,7 +66,8 @@ export default async function RankingPage({ params, searchParams }: Props) {
   const def = rankingDef((await params).slug);
   if (!def) notFound();
   const { weeks, unreachable, dataAsOf } = await loadRankingWeeks();
-  const view = rankingView(def, weeks, (await searchParams) ?? {});
+  const search = (await searchParams) ?? {};
+  const view = rankingView(def, weeks, search);
   const q = view.query;
   const path = rankingPath(def.slug);
   const active = [q.faction, q.class, q.week].filter(Boolean).length;
@@ -74,6 +76,8 @@ export default async function RankingPage({ params, searchParams }: Props) {
   return (
     <Container width="data">
       <article>
+        {/* A date that is no stored week shows the default view, which must not be kept again under that date's own key. */}
+        <EdgeDegraded when={unreachable || Boolean(search.week && !q.week)} />
         <PageHeader
           trail={[...trailFor("/rankings")!, { name: def.title, path }]}
           title={def.title}

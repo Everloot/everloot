@@ -69,7 +69,7 @@ const CACHE_POLICY = {
       ...["npcs", "quests", "objects", "vendors", "spells", "achievements", "titles", "factions", "quest-chains", "drops", "zones", "instances", "coverage"]
         .map((type) => `/database/${type}/:path*`),
       "/census",
-      // /rankings is not here: its hub shows Blizzard's boards, so the tree is ad-free (data/ad-free-paths.json) and never shared.
+      // /rankings has its own row below: its hub shows Blizzard's boards, so the tree is ad-free (data/ad-free-paths.json).
     ],
     // Its one read is the public bulk bucket's manifest, which the page's fetch already keeps five minutes.
     pages: ["database/download"],
@@ -78,6 +78,21 @@ const CACHE_POLICY = {
     maxAge: 3600,
     reason: "Armory guild and character pages render from Blizzard API reads and cost up to seconds of CPU; scrapers request every roster filter. An hour (approved), no stale-while-revalidate, well inside the 30 days Blizzard data may be kept. Only these two page shapes: the Worker keys a guild page on its roster view and the site's hide revision, and a character page on its stored checked_at, so a hide applies to the next request, and drops a guild page's credentials only when it carries no session (src/lib/armory-cache-key.ts). The rest of /armory stays private.",
     sources: ["/armory/:region(us|eu)/guilds/:slug", "/armory/:region(us|eu)/:slug"],
+  },
+  loreBrowse: {
+    maxAge: 3600,
+    reason: "The lore browse lists (/lore/<type>, which next.config.js rewrites to app/lore/browse/[type]) render from the whole corpus on every request. An hour; the Worker keys each on the letter, facets and page the page reads (src/lib/lore-cache-key.ts) and on the corpus version, and never keeps a list drawn while storage was unreachable.",
+    sources: ["/lore/:type(npcs|items|quests|zones|spells)"],
+  },
+  rankings: {
+    maxAge: 900,
+    reason: "The rankings hub and the three population rankings. Fifteen minutes, no stale-while-revalidate. The hub names characters and guilds, so the Worker keys it on the site's hide counter as well as the region: a hide applies to the next request. A guild or realm search is never shared (src/lib/rankings-cache-key.ts).",
+    sources: ["/rankings", "/rankings/:slug(classes|races|factions)"],
+  },
+  players: {
+    maxAge: 600,
+    reason: "The player directory without a name or guild search. Ten minutes, no stale-while-revalidate; the Worker keys it on the site's hide counter, so a hide applies to the next request (src/lib/people-cache-key.ts). A player's page and the opt-out form stay private.",
+    sources: ["/players"],
   },
   // Last: for the same header the later rule wins, and the detail sources sit inside the lists' `:path*` sources.
   entity: {

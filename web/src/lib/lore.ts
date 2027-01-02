@@ -20,24 +20,14 @@ export const UNAVAILABLE_COPY = "The knowledge release could not be opened. Noth
 export const CONVERSION_NOTE = "Converted from wikitext with templates, tables and images removed, so some sentences may be missing values.";
 export const PRE_CLASSIFICATION_COPY = "This release predates classification.";
 
-/** URL slug -> stored type, for the browse pages. */
-export const BROWSE_TYPES = { npcs: "npc", items: "item", quests: "quest", zones: "zone", spells: "spell" } as const;
-export type BrowseSlug = keyof typeof BROWSE_TYPES;
+// What a browse address means lives in a file the Worker's cache key reads too (lib/lore-cache-key.ts).
+import { BROWSE_MAX_PAGE, FACET_KEYS, type BrowseSlug, type FacetKey } from "./lore-cache-key";
+export { BROWSE_MAX_PAGE, BROWSE_TYPES, FACET_KEYS, parseLetter, type BrowseSlug, type FacetKey } from "./lore-cache-key";
 export const BROWSE_HEADINGS: Record<BrowseSlug, string> = {
   npcs: "NPCs and characters", items: "Items", quests: "Quests", zones: "Zones and locations", spells: "Spells and abilities",
 };
-export const FACET_KEYS = ["expansion", "profession", "class", "race", "zone", "faction"] as const;
-export type FacetKey = (typeof FACET_KEYS)[number];
 export const BROWSE_PAGE_SIZE = 50;
 export const LETTERS = [..."abcdefghijklmnopqrstuvwxyz", "#"];
-
-/** `undefined` -> "a"; a-z (any case) -> lower; "#" or "other" -> "#"; anything else -> null. */
-export function parseLetter(raw: string | undefined): string | null {
-  if (raw === undefined) return "a";
-  const l = raw.toLowerCase();
-  if (l === "#" || l === "other") return "#";
-  return /^[a-z]$/.test(l) ? l : null;
-}
 
 // The slug helpers and the indexing rule live with the knowledge base, so the MCP server names the same
 // pages and links only the ones the site indexes.
@@ -374,7 +364,6 @@ export async function browseCount(type: LoreType): Promise<number | Unavailable>
 }
 
 /** Deepest browse page served (50 rows each); beyond it the answer is "no more results", never a 64-bit OFFSET. */
-export const BROWSE_MAX_PAGE = 200;
 
 function letterClause(letter: string | null): { sql: string; params: unknown[] } {
   if (letter === null) return { sql: "1 = 1", params: [] };

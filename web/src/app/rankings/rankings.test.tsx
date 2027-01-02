@@ -19,6 +19,7 @@ import RankingsHub, { generateMetadata as hubMetadata } from "./page";
 import RankingPage, { generateMetadata as rankingMetadata } from "./[slug]/page";
 import { ONE_WEEK_LINE } from "./parts";
 import { COLLECTING_LINE, START_LINE } from "@/lib/rankings";
+import { cachedResponse } from "@/lib/cf-edge-cache";
 import { STORAGE_UNREACHABLE } from "@/lib/upload-store";
 
 let n = 0;
@@ -188,6 +189,9 @@ test("unreachable storage says so, never empty rankings", async () => {
   store.loadCensus.mockResolvedValue({ rows: [], dataAsOf: null, unreachable: true });
   expect(text(await hub())).toContain(STORAGE_UNREACHABLE);
   expect(text(await ranking("races"))).toContain(STORAGE_UNREACHABLE);
+  // Neither page is kept as a shared copy (#1833).
+  expect(await hub()).toContain('name="everloot-degraded"');
+  expect(await ranking("races")).toContain('name="everloot-degraded"');
 });
 
 test("the rail is plain links beside the ranking; a phone gets every ranking in one closed menu that names the open one", async () => {
@@ -253,4 +257,34 @@ test("QA round 13: each census ranking says counts are rounded, as /census does"
     expect(card.slice(0, card.indexOf("</section>"))).toContain(footnote);
     expect(await ranking(slug)).toContain(footnote);
   }
+});
+
+// #1833 AC-2: the Worker cannot know which weeks are stored, so the page says when it ignored the date it was sent.
+test("a date that is no stored week leaves no shared copy of the default view; a stored week keeps its own", async () => {
+  store.loadCensus.mockResolvedValue(read([...week(WEEK1, "w"), ...week(WEEK2, "x", 60)], "2026-11-25T12:00:00.000Z"));
+  const entries = new Map<string, Response>();
+  const cache = {
+    match: async (key: Request) => entries.get(key.url)?.clone(),
+    put: async (key: Request, value: Response) => { entries.set(key.url, value); },
+  };
+  const versions = { template: "t1", data: "d1", knowledge: "k1", addon: "a1" };
+  const get = async (query: string) => {
+    const waits: Promise<unknown>[] = [];
+    const res = await cachedResponse(new Request(`https://everloot.app/rankings/classes${query}`), versions, async (req) =>
+      new Response(await ranking("classes", Object.fromEntries(new URL(req.url).searchParams)), { headers: { "content-type": "text/html", "cdn-cache-control": "max-age=3600" } }),
+    cache, { waitUntil: (p: Promise<unknown>) => { waits.push(p); } });
+    await Promise.all(waits);
+    return { hit: res.headers.get("x-everloot-edge-cache") === "HIT", body: text(await res.text()) };
+  };
+  const plain = await get("");
+  expect(entries.size).toBe(1);
+  for (const day of ["2026-11-10", "2026-11-12", "2025-01-01"]) {
+    const ignored = await get(`?week=${day}`);
+    expect(ignored.body, day).toBe(plain.body);
+    expect(entries.size, day).toBe(1);
+  }
+  expect((await get("?week=2026-11-09")).body).not.toBe(plain.body);
+  expect(entries.size).toBe(2);
+  expect((await get("?week=2026-11-09")).hit).toBe(true);
+  expect((await get("")).hit).toBe(true);
 });
