@@ -46,6 +46,11 @@ export interface PublicDropRate {
 /** Internal stack total; never serialized into a public rate. */
 export interface DropRate extends PublicDropRate {
   units: number;
+  /**
+   * Installs that saw this item in this source's loot windows. `reporters` counts every install that opened the
+   * source's windows (the rate's denominator); agreement on the drop itself needs this count. Not in public rates.
+   */
+  itemReporters: number;
 }
 
 /** Explicit allow-list shared by public answers and bulk exports. */
@@ -161,6 +166,7 @@ export function rollupDrops(windows: LootRow[]): RollupResult {
       units: d.units,
       rate: k.n > 0 ? d.n / k.n : 0,
       reporters,
+      itemReporters: d.reporters.size,
       tier: dropTier(reporters),
       public: reporters >= INDEPENDENT_INSTALLS,
     });
