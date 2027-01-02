@@ -61,6 +61,8 @@ export async function armoryCrawl(
       serviceKey: required("SUPABASE_SERVICE_ROLE_KEY"),
     });
   }
+  // Chosen before the run, so a rank copy that is repeated after midnight UTC is still the copy of the same day.
+  const day = new Date().toISOString().slice(0, 10);
   const summary = await runCrawl({
     region, budget, api, store, dryRun, details: true, log: console.log, fileLevels: sources.fileLevels,
     // The workflow's log is public, so the run's counts are printed only on a developer's own machine.
@@ -69,7 +71,7 @@ export async function armoryCrawl(
   if (store instanceof ArmoryStore && summary.calls > 0) {
     // An optional history snapshot should never fail a finished profile refresh, whose rows are already saved. A
     // GitHub Actions warning, as for a failed purge: shown on the run, so a missing day is not hidden in a green job.
-    await store.snapshotRanks(region).catch((error: unknown) =>
+    await store.snapshotRanks(region, day).catch((error: unknown) =>
       console.log(
         `::warning::armory ${region}: rank snapshot failed (${error instanceof StoreError ? error.message : "unexpected failure"}); the profiles of this run are saved`,
       ),

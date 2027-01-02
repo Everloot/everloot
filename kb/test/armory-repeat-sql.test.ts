@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 const read = (name: string) => readFileSync(new URL(`../../supabase/migrations/${name}.sql`, import.meta.url), "utf8");
 const TABLES = [
   "armory_characters", "armory_guilds", "armory_members", "armory_queue", "armory_runs", "armory_rank_snapshots",
+  "armory_rank_days",
 ];
 let db: PGlite;
 
@@ -36,6 +37,8 @@ beforeAll(async () => {
   // PGlite runs a script in a transaction, where a concurrent index build cannot run.
   await db.exec(read("20261216090000_armory_purge_indexes").replaceAll(/\bconcurrently /g, ""));
   await db.exec(read("20261216090100_armory_purge_batched"));
+  await db.exec(read("20261228090000_armory_take_indexes").replaceAll(/\bconcurrently /g, ""));
+  await db.exec(read("20261228090100_armory_rank_day_and_light_take"));
 }, 60_000);
 afterAll(() => db.close());
 
@@ -101,11 +104,59 @@ test.each([
   expect(twice).not.toEqual(once);
 });
 
-test("armory_snapshot_ranks does nothing twice in one day, and saves a second day when the day has changed", async () => {
-  const { once, twice } = await onceAndTwice("select public.armory_snapshot_ranks('us')");
-  expect(once.armory_rank_snapshots).not.toEqual([]);
-  expect(twice).toEqual(once);
-  // The first call's day becomes yesterday, as it does for a second call after midnight.
-  await db.exec("update public.armory_rank_snapshots set captured_on = captured_on - 1; select public.armory_snapshot_ranks('us')");
-  expect((await rows()).armory_rank_snapshots).toHaveLength(2 * once.armory_rank_snapshots.length);
+test("armory_snapshot_ranks leaves the same rows when it runs twice for one day, also on the next UTC day", async () => {
+  // A run that started yesterday (UTC) sends yesterday's day, so both calls below run on the day after it.
+  const copy = "select public.armory_snapshot_ranks('us', (now() at time zone 'UTC')::date - 1)";
+  const { once } = await onceAndTwice(copy);
+  expect(once.armory_rank_snapshots).toHaveLength(1);
+  // The board has moved on since the first call, and the day's copy stays as it was.
+  await db.exec(`${upsertCharacter("newcomer")}; update public.armory_characters set item_level = 1 where slug = 'stored'; ${copy}`);
+  expect((await rows()).armory_rank_snapshots).toEqual(once.armory_rank_snapshots);
+  // Today is a day of its own, and the call without a day means today.
+  await db.exec("select public.armory_snapshot_ranks('us', (now() at time zone 'UTC')::date)");
+  const both = (await rows()).armory_rank_snapshots;
+  expect(both).toHaveLength(3);
+  await db.exec("select public.armory_snapshot_ranks('us')");
+  expect((await rows()).armory_rank_snapshots).toEqual(both);
+});
+
+test("a rank copy that found nobody to rank stays empty when it runs again, also on the next UTC day", async () => {
+  await db.exec("delete from public.armory_characters");
+  for (const day of ["(now() at time zone 'UTC')::date - 1", "(now() at time zone 'UTC')::date"]) {
+    const copy = `select public.armory_snapshot_ranks('us', ${day})`;
+    await db.exec(`delete from public.armory_characters; ${copy}`);
+    // The first profile to rank arrives between the call and its repeat.
+    await db.exec(`${upsertCharacter("newcomer")}; ${copy}`);
+    expect((await rows()).armory_rank_snapshots).toEqual([]);
+  }
+  // The other region has a day of its own.
+  await db.exec(`${upsertCharacter("newcomer").replace("'us'", "'eu'")};
+    select public.armory_snapshot_ranks('eu', (now() at time zone 'UTC')::date)`);
+  expect((await rows()).armory_rank_snapshots).toHaveLength(1);
+});
+
+test("a day that was copied before finished days were noted stays as it was", async () => {
+  await db.exec("select public.armory_snapshot_ranks('us'); delete from public.armory_rank_days;");
+  const before = (await rows()).armory_rank_snapshots;
+  await db.exec(`${upsertCharacter("newcomer")}; select public.armory_snapshot_ranks('us')`);
+  expect((await rows()).armory_rank_snapshots).toEqual(before);
+});
+
+test("a rank copy that fails part way saves nothing, and its retry saves the whole day", async () => {
+  const today = "(now() at time zone 'UTC')::date";
+  await db.exec(`${upsertCharacter("zulu")};
+    create function public.stop_zulu() returns trigger language plpgsql as
+      $$ begin if new.slug = 'zulu' then raise exception 'cut off'; end if; return new; end $$;
+    create trigger stop_zulu after insert on public.armory_rank_snapshots for each row execute function public.stop_zulu();`);
+  await expect(db.exec(`select public.armory_snapshot_ranks('us', ${today})`)).rejects.toThrow("cut off");
+  expect(await rows()).toMatchObject({ armory_rank_snapshots: [], armory_rank_days: [] });
+  await db.exec("drop trigger stop_zulu on public.armory_rank_snapshots; drop function public.stop_zulu();");
+  await db.exec(`select public.armory_snapshot_ranks('us', ${today})`);
+  expect((await rows()).armory_rank_snapshots).toHaveLength(2);
+});
+
+test.each(["- 2", "+ 1", "+ null::integer"])("armory_snapshot_ranks refuses the day today %s", async (offset) => {
+  await expect(
+    db.exec(`select public.armory_snapshot_ranks('us', (now() at time zone 'UTC')::date ${offset})`),
+  ).rejects.toThrow("Invalid armory rank day");
 });
