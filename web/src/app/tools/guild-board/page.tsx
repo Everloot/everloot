@@ -4,11 +4,12 @@ import JsonLd from "@/components/JsonLd";
 import { webApplicationJsonLd } from "@/lib/jsonld";
 import { pageMetadata } from "@/lib/seo";
 import Link from "@/components/Link";
-import { guildFactsFromRecords, handleGuildBoard } from "@kb/guild-board";
-import { STORAGE_UNREACHABLE, STORAGE_UNREACHABLE_SHORT, uploadStore } from "@/lib/upload-store";
+import { handleGuildBoard } from "@kb/guild-board";
+import { STORAGE_UNREACHABLE_SHORT, uploadStore } from "@/lib/upload-store";
 import { armoryOn } from "@/lib/armory";
 import { guildSearchHref } from "@/lib/armory-guilds";
-import { guildsOn, officerBoardState } from "@/lib/guilds";
+import { guildsOn } from "@/lib/guilds";
+import { guildBoardFacts, isGuildHidden, NOT_AVAILABLE_NOW } from "@/lib/stored-tool-facts";
 import { dataAgeLabel } from "@/lib/data-age";
 import { trailFor } from "@/lib/breadcrumbs";
 import { Card, Container, Disclosure, EmptyState, Field, PageHeader } from "@/components/ui";
@@ -44,15 +45,15 @@ export default async function GuildBoardPage(
   let pending = false;
   let hidden = false;
   if (guild.trim() && realm.trim()) {
-    const corpus = await uploadStore.loadCorpus();
-    const facts = corpus.unreachable ? null : guildFactsFromRecords(corpus.records);
-    // A guild hidden through the guild hide form keeps its board off this page too (the hide is authoritative).
-    const state = await officerBoardState(guild, realm);
-    hidden = state === "hidden";
-    answer = hidden ? HIDDEN_BOARD : state === "unreachable" || !facts ? STORAGE_UNREACHABLE : handleGuildBoard({ guildName: guild, realm }, facts);
+    const stored = await guildBoardFacts();
+    // Asked after the file is read, and always, so a guild hidden meanwhile is not shown and a hidden one is named as such
+    // even when its file cannot be read.
+    const asked = await isGuildHidden(guild, realm);
+    hidden = asked === true;
+    answer = hidden ? HIDDEN_BOARD : asked === null || !stored ? NOT_AVAILABLE_NOW : handleGuildBoard({ guildName: guild, realm }, stored.facts);
     // No officer upload of any kind yet: every board would read "no agreed" line by line.
-    pending = facts !== null && Object.values(facts).every((rows) => rows.length === 0);
-    meta = corpus.unreachable ? STORAGE_UNREACHABLE_SHORT : dataAgeLabel(corpus.dataAsOf);
+    pending = asked === false && stored !== null && Object.values(stored.facts).every((rows) => rows.length === 0);
+    meta = stored ? dataAgeLabel(stored.dataAsOf) : "Data not available right now";
   } else {
     // Without both names the header only needs the snapshot's time: no corpus, no guild facts are read.
     const mark = await uploadStore.loadCorpusMark();

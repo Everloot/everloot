@@ -25,7 +25,6 @@ import { uploadStore } from "./upload-store";
  * the seen roster from the players table. A guild hidden through the hide form leaves all three.
  */
 
-import { guildsOn } from "./guild-switch";
 import { forgetWithKept } from "./kept";
 export { guildIndexingOn, guildsOn } from "./guild-switch";
 
@@ -660,16 +659,4 @@ export function guildExportRows(data: GuildData): { kills: Record<string, unknow
     kills: g.kills, latestKillAt: g.latestKillAt, lastSeen: null, sources: g.sources,
   }));
   return { kills, guilds };
-}
-
-/**
- * Whether the officers' board of a guild may be shown on /tools/guild-board: with the guild pages on, a hidden guild's
- * board is withheld too, and an unreadable hide list withholds every board. With the switch off there is no hide form
- * and no hide list to read, so the board answers as it always has.
- */
-export async function officerBoardState(guildName: string, realm: string): Promise<"shown" | "hidden" | "unreachable"> {
-  if (!guildsOn()) return "shown";
-  const hidden = await hiddenGuildsForIntake();
-  if (hidden === null) return "unreachable";
-  return hidden.has(guildHideKey(realm, guildName)) ? "hidden" : "shown";
 }

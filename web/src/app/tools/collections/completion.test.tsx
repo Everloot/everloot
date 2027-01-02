@@ -2,12 +2,13 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 
-const store = vi.hoisted(() => ({ loadCorpus: vi.fn(), loadCompletion: vi.fn(), loadState: vi.fn() }));
+const store = vi.hoisted(() => ({ loadCorpus: vi.fn(), loadSharedFacts: vi.fn(), loadCompletion: vi.fn(), loadState: vi.fn() }));
 vi.mock("@/lib/upload-store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/upload-store")>()),
   uploadStore: { loadCorpus: store.loadCorpus, loadCompletion: store.loadCompletion },
   sharingStore: { loadState: store.loadState },
 }));
+vi.mock("@/lib/shared-facts-store", () => ({ loadSharedFacts: store.loadSharedFacts }));
 const art = vi.hoisted(() => ({ loadSiteAssets: vi.fn() }));
 vi.mock("@/lib/game-assets", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/game-assets")>()),
@@ -19,6 +20,7 @@ vi.mock("next/link", () => ({
 
 import CollectionsPage from "./page";
 import { loadCompletion } from "@/lib/completion-store";
+import { collectionFactsFromRecords } from "@kb/collection-gap";
 import { emptyCompletion, foldCompletion } from "@kb/completion-rollup";
 import type { PublicationGrant } from "@kb/publication";
 
@@ -48,9 +50,13 @@ const grant: PublicationGrant = { tokenHash: hash, installId: "owner-install", r
 /** The cron's completion rollup of these rows, uploaded with the owner's sharing token. */
 const rollup = (rows: Record<string, unknown>[]) => foldCompletion(emptyCompletion(), [{ records: rows, grants: [hash] }]);
 
+/** The stored shared facts of these rows, as the gap view reads them. */
+const shared = (rows: Record<string, unknown>[], dataAsOf: string | null = null) => ({ collection: collectionFactsFromRecords(rows as never), dataAsOf });
+
 beforeEach(() => {
   art.loadSiteAssets.mockReset().mockResolvedValue(null);
-  store.loadCorpus.mockReset().mockResolvedValue({ uploads: 1, records: [], dataAsOf: "2026-10-19T06:30:00.000Z" });
+  store.loadCorpus.mockReset().mockRejectedValue(new Error("the page read every upload"));
+  store.loadSharedFacts.mockReset().mockResolvedValue(shared([], "2026-10-19T06:30:00.000Z"));
   store.loadCompletion.mockReset().mockResolvedValue({ state: rollup(records), dataAsOf: "2026-10-19T06:30:00.000Z" });
   store.loadState.mockReset().mockResolvedValue({ grants: [grant], suppressions: [] });
 });
@@ -124,10 +130,7 @@ test("with no collection upload yet, the gap view is the empty state", async () 
 });
 
 test("once collection lists exist, the gap box asks for a collection", async () => {
-  store.loadCorpus.mockResolvedValue({
-    uploads: 3, dataAsOf: null,
-    records: three({ kind: "collection_catalog", collection: "Mounts", itemId: 1, source: "Vendor" }),
-  });
+  store.loadSharedFacts.mockResolvedValue(shared(three({ kind: "collection_catalog", collection: "Mounts", itemId: 1, source: "Vendor" })));
   const html = await render({ view: "gap" });
   expect(html).toContain("Name a collection, such as Mounts");
   expect(html).toContain("/everloot status");
@@ -135,14 +138,11 @@ test("once collection lists exist, the gap box asks for a collection", async () 
 });
 
 test("a submitted gap shows the owned and missing items from that collection", async () => {
-  store.loadCorpus.mockResolvedValue({
-    uploads: 3, dataAsOf: null,
-    records: [
-      ...three({ kind: "collection_catalog", collection: "Mounts", itemId: 1, source: "Vendor" }),
-      ...three({ kind: "collection_catalog", collection: "Mounts", itemId: 2, source: "Vendor" }),
-      row("owner-install", { kind: "collection_owned", collection: "Mounts", itemId: 1 }),
-    ],
-  });
+  store.loadSharedFacts.mockResolvedValue(shared([
+    ...three({ kind: "collection_catalog", collection: "Mounts", itemId: 1, source: "Vendor" }),
+    ...three({ kind: "collection_catalog", collection: "Mounts", itemId: 2, source: "Vendor" }),
+    row("owner-install", { kind: "collection_owned", collection: "Mounts", itemId: 1 }),
+  ]));
   const html = await render({ collection: "Mounts", install: "owner-install" });
   expect(html).toContain("Owned: 1");
   expect(html).toContain("Missing: 2");
@@ -193,14 +193,13 @@ test("a character key that is not in the upload is named, and the collection box
 
 test("when the lists are not public yet the page says so instead of showing a measured zero", async () => {
   store.loadCompletion.mockResolvedValue({ state: rollup(records.filter((r) => String(r.kind).endsWith("_owned"))), dataAsOf: null });
-  store.loadCorpus.mockResolvedValue({ uploads: 1, records: [], dataAsOf: null });
   const html = await render({ install: "owner-install" });
   expect(html).toContain("No list is public yet");
   expect(html).toContain("Data age unrecorded");
 });
 
 test("an unreachable store is said to be unreachable", async () => {
-  store.loadCorpus.mockResolvedValue({ unreachable: true, uploads: 0, records: [] });
+  store.loadSharedFacts.mockResolvedValue(null);
   store.loadCompletion.mockResolvedValue({ state: null, dataAsOf: null, unreachable: true });
   const html = await render({ install: "owner-install" });
   expect(html).not.toContain('role="progressbar"');
@@ -208,7 +207,7 @@ test("an unreachable store is said to be unreachable", async () => {
   expect(html).toContain("Show progress");
   expect(html).not.toContain("entries reported by players");
   const gap = await render({ view: "gap" });
-  expect(gap).toContain("Storage unreachable");
+  expect(gap).toContain("Not available right now.");
   expect(gap).not.toContain("No collection list yet");
 });
 

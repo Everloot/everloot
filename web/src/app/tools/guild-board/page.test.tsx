@@ -9,12 +9,12 @@ vi.mock("@/lib/upload-store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/upload-store")>()),
   uploadStore: { loadCorpus: store.loadCorpus, loadCorpusMark: store.loadCorpusMark },
 }));
-const kb = vi.hoisted(() => ({ guildFactsFromRecords: vi.fn() }));
-vi.mock("@kb/guild-board", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@kb/guild-board")>()),
-  guildFactsFromRecords: kb.guildFactsFromRecords,
+const stored = vi.hoisted(() => ({ guildBoardFacts: vi.fn(), isGuildHidden: vi.fn() }));
+vi.mock("@/lib/stored-tool-facts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/stored-tool-facts")>()),
+  ...stored,
 }));
-const guilds = vi.hoisted(() => ({ officerBoardState: vi.fn(), loadGuildData: vi.fn(), loadGuildSearch: vi.fn(), loadGuildRealms: vi.fn(), loadRealmPage: vi.fn() }));
+const guilds = vi.hoisted(() => ({ loadGuildData: vi.fn(), loadGuildSearch: vi.fn(), loadGuildRealms: vi.fn(), loadRealmPage: vi.fn() }));
 vi.mock("@/lib/guilds", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/guilds")>()),
   ...guilds,
@@ -41,8 +41,8 @@ beforeEach(() => {
   for (const read of [guilds.loadGuildData, guilds.loadGuildSearch, guilds.loadGuildRealms, guilds.loadRealmPage]) read.mockReset().mockRejectedValue(new Error("not read here"));
   store.loadCorpus.mockReset();
   store.loadCorpusMark.mockReset().mockResolvedValue({ dataAsOf: "2026-10-27T00:00:00.000Z", unreachable: false });
-  kb.guildFactsFromRecords.mockReset().mockReturnValue(EMPTY_GUILD_FACTS);
-  guilds.officerBoardState.mockReset().mockResolvedValue("shown");
+  stored.guildBoardFacts.mockReset().mockResolvedValue({ facts: EMPTY_GUILD_FACTS, dataAsOf: "2026-10-27T00:00:00.000Z" });
+  stored.isGuildHidden.mockReset().mockResolvedValue(false);
 });
 
 test("with no guild and realm the page reads only the snapshot mark, never the corpus or guild facts", async () => {
@@ -54,8 +54,8 @@ test("with no guild and realm the page reads only the snapshot mark, never the c
   expect(html).not.toContain("No guild board yet");
   expect(store.loadCorpusMark).toHaveBeenCalledTimes(1);
   expect(store.loadCorpus).not.toHaveBeenCalled();
-  expect(kb.guildFactsFromRecords).not.toHaveBeenCalled();
-  expect(guilds.officerBoardState).not.toHaveBeenCalled();
+  expect(stored.guildBoardFacts).not.toHaveBeenCalled();
+  expect(stored.isGuildHidden).not.toHaveBeenCalled();
 });
 
 test("a guild without a realm reads only the light mark too", async () => {
@@ -65,8 +65,8 @@ test("a guild without a realm reads only the light mark too", async () => {
   expect(html.match(/ required=""/g)).toHaveLength(2);
   expect(html).not.toContain("No guild board yet");
   expect(store.loadCorpus).not.toHaveBeenCalled();
-  expect(kb.guildFactsFromRecords).not.toHaveBeenCalled();
-  expect(guilds.officerBoardState).not.toHaveBeenCalled();
+  expect(stored.guildBoardFacts).not.toHaveBeenCalled();
+  expect(stored.isGuildHidden).not.toHaveBeenCalled();
 });
 
 test("an unreachable mark keeps the short header notice while the form and the guide still show", async () => {
@@ -76,15 +76,14 @@ test("an unreachable mark keeps the short header notice while the form and the g
   expect(html).toContain("What a guild board shows");
   expect(html).not.toContain("Name a guild.");
   expect(store.loadCorpus).not.toHaveBeenCalled();
-  expect(guilds.officerBoardState).not.toHaveBeenCalled();
+  expect(stored.isGuildHidden).not.toHaveBeenCalled();
 });
 
-test("with both guild and realm set the board still reads the corpus and guild facts", async () => {
-  store.loadCorpus.mockResolvedValue({ uploads: 0, records: [], dataAsOf: "2026-10-27T00:00:00.000Z" });
+test("with both guild and realm set the board reads the stored facts, never the corpus", async () => {
   const html = await page({ guild: "Olympus", realm: "Forever" });
-  expect(store.loadCorpus).toHaveBeenCalledTimes(1);
-  expect(kb.guildFactsFromRecords).toHaveBeenCalledTimes(1);
-  expect(guilds.officerBoardState).toHaveBeenCalledTimes(1);
+  expect(store.loadCorpus).not.toHaveBeenCalled();
+  expect(stored.guildBoardFacts).toHaveBeenCalledTimes(1);
+  expect(stored.isGuildHidden).toHaveBeenCalledTimes(1);
   expect(store.loadCorpusMark).not.toHaveBeenCalled();
   // No officer uploads yet, so the board's pending empty-state is unchanged for the filtered view.
   expect(html).toContain("No guild board yet");
@@ -134,10 +133,13 @@ test("with no board published it says what one holds and invents no figure", asy
 
 test("a name alone finds the guild on every realm; a realm alone lists that realm", async () => {
   vi.stubEnv("EVERLOOT_GUILDS", "1");
+  guilds.loadGuildData.mockResolvedValue(data());
   guilds.loadGuildSearch.mockResolvedValue({ results: [summary("Ash Pact", PVE), summary("Ash Pact", PVP, null)], unreachable: false, partial: false, dataAsOf: null });
   const found = await whole({ guild: "ash" });
   expect(found).toContain(boardLink("Ash Pact", PVE));
   expect(found).toContain(boardLink("Ash Pact", PVP));
+  // Only the stored ladder: a name search never falls back to reading every upload.
+  expect(guilds.loadGuildData.mock.calls).toEqual([[{ storedOnly: true }]]);
   expect(store.loadCorpus).not.toHaveBeenCalled();
 
   guilds.loadGuildData.mockResolvedValue(data(board("Elsewhere", PVE)));
@@ -150,6 +152,7 @@ test("a name alone finds the guild on every realm; a realm alone lists that real
 
 test("realms that share a short name are told apart, in the search, the lists and the headings", async () => {
   vi.stubEnv("EVERLOOT_GUILDS", "1");
+  guilds.loadGuildData.mockResolvedValue(data());
   const [us1, us2] = ["CAMWOW US1 Realm 4 PvP", "CAMWOW US2 Realm 4 PvP"];
   const links = (html: string) => [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("a")]
     .filter((a) => a.getAttribute("href")!.startsWith("/tools/guild-board?guild=")).map((a) => a.textContent);
@@ -167,6 +170,7 @@ test("realms that share a short name are told apart, in the search, the lists an
 
 test("a search that finds nothing, cannot run or is no guild name says which", async () => {
   vi.stubEnv("EVERLOOT_GUILDS", "1");
+  guilds.loadGuildData.mockResolvedValue(data());
   guilds.loadGuildSearch.mockResolvedValue({ results: [], unreachable: false, partial: true, dataAsOf: null });
   const none = await whole({ guild: "Nobody" });
   expect(none).toContain("No guild found for");
@@ -178,14 +182,14 @@ test("a search that finds nothing, cannot run or is no guild name says which", a
 
 test("a chosen guild links its own page, only when known and never when hidden; the board does not wait for it", async () => {
   vi.stubEnv("EVERLOOT_GUILDS", "1");
-  store.loadCorpus.mockResolvedValue({ uploads: 0, records: [], dataAsOf: "2026-10-27T00:00:00.000Z" });
+  guilds.loadGuildData.mockResolvedValue(data());
   guilds.loadGuildSearch.mockResolvedValue({ results: [summary("Ash Pact", PVP)], unreachable: false, partial: false, dataAsOf: null });
   expect(await whole({ guild: "ash pact", realm: PVP })).toContain('href="/guilds/forever-us1-pvp/ash-pact"');
   expect(await whole({ guild: "Ash Pact", realm: PVE })).not.toContain("guild page");
   // A search that never answers leaves the board itself in the first HTML.
   guilds.loadGuildSearch.mockReturnValue(new Promise(() => {}));
   expect(await page({ guild: "Ash Pact", realm: PVP })).toContain("No guild board yet");
-  guilds.officerBoardState.mockResolvedValue("hidden");
+  stored.isGuildHidden.mockResolvedValue(true);
   guilds.loadGuildSearch.mockClear();
   const hidden = await whole({ guild: "Ash Pact", realm: PVP });
   expect(hidden).toContain("asked to be hidden");

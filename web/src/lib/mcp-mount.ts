@@ -11,8 +11,7 @@ import { storedAuctionHistory } from "./auction-history-store";
 import { loadEcosystem } from "./ecosystem";
 import { filesIndex } from "./files-index";
 import { itemFilesFromFacts } from "./item-file-facts";
-import { guildReader, guildsOn, hiddenGuildsForIntake, hiddenOnRealm, hiddenPlayersOrNull, withoutHiddenPlayers } from "./guilds";
-import { loadStoredGuildLadder } from "./guild-ladder-store";
+import { guildReader, guildsOn } from "./guilds";
 import { loadStoredProfessions } from "./profession-store";
 import { accountMcpTools } from "./my-builds-tool";
 import { ownerCharacterMcpTools } from "./owner-character-tool";
@@ -20,8 +19,8 @@ import { getRelease } from "./release";
 import { publicMcpCache } from "./mcp-response-cache";
 import { RECHECK_SCOPES } from "./recheck-scopes";
 import { loadCensus, loadStoredPopularAddons } from "./rollup-compute";
-import { loadSharedFacts } from "./shared-facts-store";
 import { readSettledList } from "./settled-store";
+import { collectionGapFacts, goldLedgerFacts, guildBoardFacts, isGuildHidden } from "./stored-tool-facts";
 import { settledKeys } from "@kb/settled-list";
 import { uploadStore } from "./upload-store";
 import { mcpLedgerMetrics } from "./question-ledger";
@@ -82,19 +81,10 @@ async function toolFacts(tool: ToolName): Promise<{ facts: unknown; dataAsOf: st
       const view = await loadStoredProfessions();
       return view ? { facts: view.facts, dataAsOf: view.dataAsOf } : null;
     }
-    case "guild_board": {
-      const stored = await loadStoredGuildLadder();
-      if (!stored) return null;
-      // Read after the file, on every call, so a character hidden since the job ran is left out. With an unreadable list
-      // nothing is shown, and an empty board would read as "nothing found", so the tool says it is not available right now.
-      // A hidden guild is refused by guildHidden below, after this file is read (mcp-server.ts guild_board).
-      const hidden = await hiddenPlayersOrNull();
-      return hidden ? { facts: withoutHiddenPlayers(stored.rollup.facts, hidden), dataAsOf: stored.dataAsOf } : null;
-    }
-    case "collection_gap": case "gold_ledger": {
-      const shared = await loadSharedFacts();
-      return shared ? { facts: tool === "gold_ledger" ? shared.gold : shared.collection, dataAsOf: shared.dataAsOf } : null;
-    }
+    // A hidden guild is refused by guildHidden below, after this file is read (mcp-server.ts guild_board).
+    case "guild_board": return guildBoardFacts();
+    case "collection_gap": return collectionGapFacts();
+    case "gold_ledger": return goldLedgerFacts();
     default: {
       const set = await storedSet();
       const facts = set ? storedToolFacts(set, tool) : null;
@@ -147,10 +137,7 @@ export function toolLoaders(): ToolOptions {
     // The guild ladder, only while its switch is on: off, guild_search and guild_rankings are listed and say they are not available right now.
     ...(guildsOn() ? { guilds: guildReader } : {}),
     // Whether a guild asked to be hidden, whatever the switch says: the officers' board is answered with it off too.
-    guildHidden: async (guildName, realm) => {
-      const hidden = await hiddenGuildsForIntake();
-      return hidden && hiddenOnRealm(hidden, realm, guildName);
-    },
+    guildHidden: isGuildHidden,
     // item_page's quality, item level, sell price and the rest, from the files under the item page's tooltip rule.
     // Its tooltip rule uses the one stored set read here; without one it says unread, never a replay of the uploads.
     itemFiles: async (itemId) => {

@@ -11,7 +11,8 @@ import { realmChoice } from "@/lib/realms";
 
 // What the guild board shows before a board is chosen: guilds to pick, and one published board as the example. Every
 // read here goes through lib/guilds.ts, so a hidden guild or character is already out. The page holds the form back
-// for none of it: these stream in after it, and a read that fails leaves its part out.
+// for none of it: these stream in after it, and a read that fails leaves its part out. All of it is from the stored
+// ladder: without that file there is nothing to pick, and the uploads are never read for it (#2399).
 
 const LINK = "underline decoration-edge underline-offset-4 hover:decoration-fg";
 const PICKS = 8;
@@ -38,12 +39,14 @@ function PickList({ label, guilds, realms }: { label: string; realms?: readonly 
 
 const seen = (g: GuildSummary) => (g.membersSeen ? `${plural(g.membersSeen, "member")} seen` : undefined);
 
+const storedSearch = async (prefix: string) => loadGuildSearch(prefix, await loadGuildData({ storedOnly: true }));
+
 /** The guilds a name finds, on every realm, each a link to its board. */
 export async function GuildMatches({ name }: { name: string }) {
   const prefix = guildSearchPrefix(name);
   if (!prefix) return <Card><p className="text-sm text-fg-2">A guild name has 2 to 24 letters. Check the spelling and try again.</p></Card>;
-  const { results, unreachable, partial } = await loadGuildSearch(prefix).catch(() => ({ results: [], unreachable: true, partial: false }));
-  if (unreachable) return <Card><p className="text-sm text-fg-2">Guilds cannot be searched right now. With the realm filled in too, the board still opens.</p></Card>;
+  const { results, unreachable, partial } = await storedSearch(prefix).catch(() => ({ results: [], unreachable: true, partial: false }));
+  if (unreachable) return <Card><p className="text-sm text-fg-2">Guilds cannot be searched right now. Try again later.</p></Card>;
   return (
     <section aria-labelledby="guild-matches" className="space-y-3">
       <SectionHeading id="guild-matches">{results.length > 0 ? "Pick the guild" : `No guild found for “${prefix}”`}</SectionHeading>
@@ -72,7 +75,7 @@ const weight = (b: GuildBoard) => b.roster.length * 1000 + b.progression.length 
 
 /** The view with no guild named: guilds to pick and an example board, or what a board will hold while none is out. */
 export async function GuildPicks({ realm }: { realm: string }) {
-  const data = await loadGuildData().catch(() => null);
+  const data = await loadGuildData({ storedOnly: true }).catch(() => null);
   if (!data || data.unreachable) return <BoardGuide />;
   const boards = [...data.boards.values()].sort((a, b) => weight(b) - weight(a) || a.guildName.localeCompare(b.guildName));
   const onRealm = realm ? boards.filter((b) => realmSlugOf(b.realm) === realmSlugOf(realm)) : boards;
@@ -152,7 +155,7 @@ export function BoardGuide() {
 export async function GuildPageLink({ guild, realm }: { guild: string; realm: string }) {
   const prefix = guildSearchPrefix(guild);
   if (!prefix) return null;
-  const { results } = await loadGuildSearch(prefix).catch(() => ({ results: [] as GuildSummary[] }));
+  const { results } = await storedSearch(prefix).catch(() => ({ results: [] as GuildSummary[] }));
   const known = results.find((g) => guildKey(g.realm, g.guildName) === guildKey(realm, guild));
   return known ? (
     <p className="text-sm text-fg-2">
