@@ -3,7 +3,7 @@ import JsonLd from "@/components/JsonLd";
 import { webApplicationJsonLd } from "@/lib/jsonld";
 import { pageMetadata } from "@/lib/seo";
 import Link from "@/components/Link";
-import { collectionFactsFromRecords, handleCollectionGap } from "@kb/collection-gap";
+import { handleCollectionGap } from "@kb/collection-gap";
 import {
   ANOTHER_CHARACTER_NOTE, COMPLETION_AGREEMENT, completionEmptyState, completionProgress, droppedCharactersNote, overviewOf,
 } from "@kb/completion";
@@ -11,7 +11,7 @@ import { loadAgreedMounts, MOUNT_REPORTS_UNREAD } from "@/lib/collectibles";
 import { loadCompletion } from "@/lib/completion-store";
 import { withFilesNames } from "@/lib/files-names";
 import { loadSiteAssets } from "@/lib/game-assets";
-import { STORAGE_UNREACHABLE, uploadStore } from "@/lib/upload-store";
+import { collectionGapFacts, NOT_AVAILABLE_NOW } from "@/lib/stored-tool-facts";
 import { dataAgeLabel } from "@/lib/data-age";
 import CompletionView, { CharacterClosest } from "./CompletionView";
 import { CategoryDetail, OverviewTiles, TotalBar } from "./OverviewView";
@@ -109,8 +109,8 @@ function ConnectAddon({ install, character, view, show }: { install: string; cha
 }
 
 async function gapView({ collection, install }: { collection: string; install: string }) {
-  const corpus = await uploadStore.loadCorpus();
-  const facts = corpus.unreachable ? null : collectionFactsFromRecords(corpus.records);
+  const stored = await collectionGapFacts();
+  const facts = stored?.facts ?? null;
   const hasRecords = facts !== null && facts.catalog.length + facts.owned.length > 0;
   const answer = facts && hasRecords && collection.trim() && install.trim() ? handleCollectionGap({ collection, ownerInstallId: install }, facts) : null;
   const mountsAction = { href: viewHref({ view: MOUNTS_VIEW }), label: "Browse mounts" };
@@ -132,14 +132,14 @@ async function gapView({ collection, install }: { collection: string; install: s
         <EmptyState message="No collection list yet. An item joins a list once 3 installs agree on it and its source." action={mountsAction} />
       ) : (
         <Card padding="sm" className="space-y-2">
-          <p className="text-sm text-fg-2" role="status">{STORAGE_UNREACHABLE}</p>
+          <p className="text-sm text-fg-2" role="status">{NOT_AVAILABLE_NOW}</p>
           <Link href={mountsAction.href} className="btn text-sm">{mountsAction.label}</Link>
         </Card>
       )}
       {answer && (
         <Card padding="sm" className="mt-3 space-y-2">
           <pre className="whitespace-pre-wrap text-sm text-fg [overflow-wrap:anywhere]">{answer}</pre>
-          <p className="text-meta text-muted">{dataAgeLabel(corpus.dataAsOf)}</p>
+          <p className="text-meta text-muted">{dataAgeLabel(stored?.dataAsOf)}</p>
         </Card>
       )}
     </section>

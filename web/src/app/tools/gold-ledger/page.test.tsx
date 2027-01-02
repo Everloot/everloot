@@ -2,14 +2,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import GoldLedgerPage from "./page";
 
-const { getUser, listLinks, ownCharacterFacts, loadCorpus } = vi.hoisted(() => ({
-  getUser: vi.fn(), listLinks: vi.fn(), ownCharacterFacts: vi.fn(), loadCorpus: vi.fn(),
+const { getUser, listLinks, ownCharacterFacts, loadCorpus, loadSharedFacts } = vi.hoisted(() => ({
+  getUser: vi.fn(), listLinks: vi.fn(), ownCharacterFacts: vi.fn(), loadCorpus: vi.fn(), loadSharedFacts: vi.fn(),
 }));
 vi.mock("@/lib/supabase/server", () => ({ getUser }));
 vi.mock("@/lib/character-links-store", () => ({ listLinks }));
 vi.mock("@/lib/private-sync", () => ({ privateSyncOn: () => true }));
 vi.mock("@/lib/private-sync-store", () => ({ ownCharacterFacts }));
-vi.mock("@/lib/upload-store", () => ({ STORAGE_UNREACHABLE: "Unavailable", uploadStore: { loadCorpus } }));
+vi.mock("@/lib/upload-store", async (actual) => ({ ...(await actual<typeof import("@/lib/upload-store")>()), uploadStore: { loadCorpus } }));
+vi.mock("@/lib/shared-facts-store", async (actual) => ({ ...(await actual<typeof import("@/lib/shared-facts-store")>()), loadSharedFacts }));
 vi.mock("./LocalLedger", () => ({ default: () => <div>Browser file reader</div> }));
 
 const render = async (search: Record<string, string> = {}) => renderToStaticMarkup(
@@ -20,7 +21,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   getUser.mockResolvedValue(null);
   listLinks.mockResolvedValue([]);
-  loadCorpus.mockResolvedValue({ records: [], unreachable: false });
+  loadSharedFacts.mockResolvedValue({ dataAsOf: null, authority: "", collection: { catalog: [], owned: [] }, gold: { snapshots: [], events: [] } });
 });
 
 test("guests can sign in or open a local file without fetching either ledger", async () => {
@@ -30,6 +31,7 @@ test("guests can sign in or open a local file without fetching either ledger", a
   expect(listLinks).not.toHaveBeenCalled();
   expect(ownCharacterFacts).not.toHaveBeenCalled();
   expect(loadCorpus).not.toHaveBeenCalled();
+  expect(loadSharedFacts).not.toHaveBeenCalled();
 });
 
 test("the linked ledger reads consented gold for the signed-in account and reports sync coverage", async () => {
@@ -55,6 +57,7 @@ test("the linked ledger reads consented gold for the signed-in account and repor
   expect(html).toContain("Link frozen");
   expect(html).not.toContain("99,999");
   expect(loadCorpus).not.toHaveBeenCalled();
+  expect(loadSharedFacts).not.toHaveBeenCalled();
 });
 
 test("lifetime earnings add across characters while peak gold belongs to one character", async () => {
@@ -76,6 +79,7 @@ test("a shared ledger bookmark still loads its public lookup directly", async ()
   const html = await render({ character: "Bramble", realm: "Forever" });
   expect(html).toContain("Look up a published ledger");
   expect(html).toContain('value="Bramble"');
-  expect(loadCorpus).toHaveBeenCalledOnce();
+  expect(loadSharedFacts).toHaveBeenCalledOnce();
+  expect(loadCorpus).not.toHaveBeenCalled();
   expect(ownCharacterFacts).not.toHaveBeenCalled();
 });

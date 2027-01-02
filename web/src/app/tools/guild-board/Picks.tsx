@@ -3,15 +3,16 @@ import Link from "@/components/Link";
 import { Card, EmptyState, SectionHeading } from "@/components/ui";
 import { guildKey, type GuildSummary } from "@kb/guilds";
 import type { GuildBoard } from "@kb/guild-board";
-import {
-  guildPath, guildSearchPrefix, loadGuildData, loadGuildRealms, loadGuildSearch, loadRealmPage, type GuildData,
-} from "@/lib/guilds";
+import { guildPath, guildSearchPrefix, loadGuildRealms, loadGuildSearch, loadRealmPage, type GuildData } from "@/lib/guilds";
 import { realmSlugOf } from "@/lib/player-store";
 import { realmChoice } from "@/lib/realms";
+import { guildPickFacts, NOT_AVAILABLE_NOW, notHidden } from "@/lib/stored-tool-facts";
 
-// What the guild board shows before a board is chosen: guilds to pick, and one published board as the example. Every
-// read here goes through lib/guilds.ts, so a hidden guild or character is already out. The page holds the form back
-// for none of it: these stream in after it, and a read that fails leaves its part out.
+// What the guild board shows before a board is chosen: guilds to pick, and one published board as the example. All of
+// it starts from guildPickFacts, the stored ladder under the same hide rules as a chosen board; the uploads are never
+// read for it (#2399). The page holds the form back for none of it: these stream in after it. Without the ladder they
+// say so; a read of the players table that fails only leaves its part out.
+type Picks = Promise<GuildData | null>;
 
 const LINK = "underline decoration-edge underline-offset-4 hover:decoration-fg";
 const PICKS = 8;
@@ -38,12 +39,19 @@ function PickList({ label, guilds, realms }: { label: string; realms?: readonly 
 
 const seen = (g: GuildSummary) => (g.membersSeen ? `${plural(g.membersSeen, "member")} seen` : undefined);
 
+async function storedSearch(prefix: string, picks: Picks) {
+  const data = await picks;
+  if (!data) return { results: [], unreachable: true, partial: false };
+  const found = await loadGuildSearch(prefix, data);
+  return { ...found, results: found.results.filter(notHidden(data)) };
+}
+
 /** The guilds a name finds, on every realm, each a link to its board. */
-export async function GuildMatches({ name }: { name: string }) {
+export async function GuildMatches({ name, picks }: { name: string; picks: Picks }) {
   const prefix = guildSearchPrefix(name);
   if (!prefix) return <Card><p className="text-sm text-fg-2">A guild name has 2 to 24 letters. Check the spelling and try again.</p></Card>;
-  const { results, unreachable, partial } = await loadGuildSearch(prefix).catch(() => ({ results: [], unreachable: true, partial: false }));
-  if (unreachable) return <Card><p className="text-sm text-fg-2">Guilds cannot be searched right now. With the realm filled in too, the board still opens.</p></Card>;
+  const { results, unreachable, partial } = await storedSearch(prefix, picks).catch(() => ({ results: [], unreachable: true, partial: false }));
+  if (unreachable) return <Card><p className="text-sm text-fg-2">Guilds cannot be searched right now. Try again later.</p></Card>;
   return (
     <section aria-labelledby="guild-matches" className="space-y-3">
       <SectionHeading id="guild-matches">{results.length > 0 ? "Pick the guild" : `No guild found for “${prefix}”`}</SectionHeading>
@@ -64,16 +72,19 @@ async function seenGuilds(realm: string, data: GuildData): Promise<{ realm: stri
     wanted = [...realms ?? []].sort((a, b) => b.characters - a.characters)[0]?.realm ?? "";
   }
   const page = wanted ? await loadRealmPage(realmSlugOf(wanted), data) : null;
-  return page && page !== "unreachable" ? { realm: page.realm, guilds: page.guilds.slice(0, PICKS), realms: (realms ?? []).map((r) => r.realm) } : null;
+  return page && page !== "unreachable" ? { realm: page.realm, guilds: page.guilds.filter(notHidden(data)).slice(0, PICKS), realms: (realms ?? []).map((r) => r.realm) } : null;
 }
 
 /** Most to read first: agreed roster, then bosses, then the member count. */
 const weight = (b: GuildBoard) => b.roster.length * 1000 + b.progression.length * 100 + (b.memberCount === null ? 0 : 1);
 
-/** The view with no guild named: guilds to pick and an example board, or what a board will hold while none is out. */
-export async function GuildPicks({ realm }: { realm: string }) {
-  const data = await loadGuildData().catch(() => null);
-  if (!data || data.unreachable) return <BoardGuide />;
+/**
+ * The view with no guild named: guilds to pick and an example board, or what a board will hold while none is out. That
+ * guide reads as "no board yet", so it is not what an unreadable ladder or hide list gets.
+ */
+export async function GuildPicks({ realm, picks }: { realm: string; picks: Picks }) {
+  const data = await picks;
+  if (!data) return <Card><p className="text-sm text-fg-2">{NOT_AVAILABLE_NOW}</p></Card>;
   const boards = [...data.boards.values()].sort((a, b) => weight(b) - weight(a) || a.guildName.localeCompare(b.guildName));
   const onRealm = realm ? boards.filter((b) => realmSlugOf(b.realm) === realmSlugOf(realm)) : boards;
   const popular = await seenGuilds(realm, data).catch(() => null);
@@ -152,7 +163,7 @@ export function BoardGuide() {
 export async function GuildPageLink({ guild, realm }: { guild: string; realm: string }) {
   const prefix = guildSearchPrefix(guild);
   if (!prefix) return null;
-  const { results } = await loadGuildSearch(prefix).catch(() => ({ results: [] as GuildSummary[] }));
+  const { results } = await storedSearch(prefix, guildPickFacts()).catch(() => ({ results: [] as GuildSummary[] }));
   const known = results.find((g) => guildKey(g.realm, g.guildName) === guildKey(realm, guild));
   return known ? (
     <p className="text-sm text-fg-2">

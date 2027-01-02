@@ -4,8 +4,9 @@ import { webApplicationJsonLd } from "@/lib/jsonld";
 import { pageMetadata } from "@/lib/seo";
 import Link from "@/components/Link";
 import { MoneyText } from "@/components/ui/Coins";
-import { goldFactsFromRecords, handleGoldLedger } from "@kb/gold-ledger";
-import { STORAGE_UNREACHABLE, uploadStore } from "@/lib/upload-store";
+import { handleGoldLedger } from "@kb/gold-ledger";
+import { dataAgeLabel } from "@/lib/data-age";
+import { goldLedgerFacts, NOT_AVAILABLE_NOW } from "@/lib/stored-tool-facts";
 import { trailFor } from "@/lib/breadcrumbs";
 import { Card, Container, Disclosure, Field, PageHeader } from "@/components/ui";
 import LocalLedger from "./LocalLedger";
@@ -27,10 +28,9 @@ function one(value: string | string[] | undefined): string {
 
 async function publishedLedger(character: string, realm: string) {
   if (!character || !realm) return null;
-  const corpus = await uploadStore.loadCorpus();
-  if (corpus.unreachable) return STORAGE_UNREACHABLE;
-  const { snapshots, events } = goldFactsFromRecords(corpus.records);
-  return handleGoldLedger({ character, realm }, snapshots, events);
+  const stored = await goldLedgerFacts();
+  if (!stored) return { text: NOT_AVAILABLE_NOW, age: null };
+  return { text: handleGoldLedger({ character, realm }, stored.facts.snapshots, stored.facts.events), age: dataAgeLabel(stored.dataAsOf) };
 }
 
 export default async function GoldLedgerPage(
@@ -72,7 +72,12 @@ export default async function GoldLedgerPage(
               <button type="submit" className="btn btn-primary text-sm">Show the ledger</button>
             </form>
           </Card>
-          {answer && <Card className="mt-3"><pre className="whitespace-pre-wrap text-sm text-fg [overflow-wrap:anywhere]"><MoneyText text={answer} /></pre></Card>}
+          {answer && (
+            <Card className="mt-3 space-y-2">
+              <pre className="whitespace-pre-wrap text-sm text-fg [overflow-wrap:anywhere]"><MoneyText text={answer.text} /></pre>
+              {answer.age && <p className="text-meta text-muted">{answer.age}</p>}
+            </Card>
+          )}
         </Disclosure>
       </div>
     </Container>

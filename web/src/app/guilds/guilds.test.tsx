@@ -364,20 +364,26 @@ test("the reader tells a hidden guild from an unknown one", async () => {
   expect(await guildReader.page("Nobody Here", "Forever Pioneer")).toEqual({ page: null, hidden: false, dataAsOf: AS_OF });
 });
 
-test("the officers' board page withholds a hidden guild's board while the switch is on", async () => {
+test("the officers' board page withholds a hidden guild's board, whatever the switch says", async () => {
   const { default: Board } = await import("../tools/guild-board/page");
   const render = async () => renderToStaticMarkup(await Board({ searchParams: Promise.resolve({ guild: "Iron Oath", realm: "Forever Pioneer" }) }));
-  await holder.store!.suppressGuild("Forever Pioneer", "Iron Oath");
-  // Off: no hide form, no hide list read; the board answers as it always has.
+  const { buildGuildRollup } = await import("@/lib/guild-rollup");
+  holder.stored = { dataAsOf: AS_OF, rollup: buildGuildRollup("stored", holder.records, new Date(AS_OF)) };
   expect(await render()).toContain("Ada");
+  await holder.store!.suppressGuild("Forever Pioneer", "Iron Oath");
+  const withheld = async () => {
+    const hidden = await render();
+    expect(hidden).toContain("This guild asked to be hidden. Its board is not shown.");
+    expect(hidden).not.toContain("Ada");
+  };
+  await withheld();
   on();
-  const hidden = await render();
-  expect(hidden).toContain("This guild asked to be hidden. Its board is not shown.");
-  expect(hidden).not.toContain("Ada");
+  await withheld();
   vi.spyOn(holder.store!, "hiddenGuilds").mockRejectedValue(new Error("down"));
   const unread = await render();
-  expect(unread).toContain("Storage unreachable");
+  expect(unread).toContain("Not available right now.");
   expect(unread).not.toContain("Ada");
+  expect(holder.reads).toBe(0);
 });
 
 const realmPage = async (slug: string, search: Record<string, string> = {}) => {
