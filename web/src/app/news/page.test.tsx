@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -360,9 +360,82 @@ const CORPUS = {
   "wow-forever-mage-buffs-dec-22-hotfix-recap": "de2b6ebdd6ade2de901efc00c199afb8c667280ca2080a6c2009324d37a2a052"
 };
 
-test("the reviewed 29-post corpus retains its source and hero across news surfaces", async () => {
-  vi.setSystemTime(new Date("2026-12-22T16:31:00Z"));
-  const dir = fileURLToPath(new URL("../../../../kb/news/", import.meta.url));
+const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
+const THIS_FILE = relative(REPO, fileURLToPath(import.meta.url)).replaceAll("\\", "/");
+// The floor for the corpus clock: the last review.
+const REVIEWED_AT = Date.parse("2026-12-22T16:31:00Z");
+
+// The hash of a post's source with its hero block left out, as pinned in CORPUS.
+const corpusHash = (dir: string, slug: string) => {
+  const source = readFileSync(join(dir, `${slug}.md`), "utf8").replace(/\r\n/g, "\n");
+  return createHash("sha256").update(source.replace(/^hero:\n(?:  .*\n)+/m, "")).digest("hex");
+};
+
+// What an author must change in CORPUS when the published posts and the pin disagree, or "" when they agree.
+function corpusReminder(published: string[], pinned: Readonly<Record<string, string>>, hash: (slug: string) => string): string {
+  const line = (slug: string) => `  "${slug}": "${hash(slug)}",`;
+  const section = (title: string, lines: string[]) => (lines.length ? [title, ...lines.sort()] : []);
+  const found = [
+    ...section("Add these lines once the post is reviewed:", published.filter((slug) => !Object.hasOwn(pinned, slug)).map(line)),
+    ...section("Replace these lines once the changed post is reviewed again:", published.filter((slug) => Object.hasOwn(pinned, slug) && pinned[slug] !== hash(slug)).map(line)),
+    ...section("Remove these lines (no longer published):", Object.keys(pinned).filter((slug) => !published.includes(slug)).map((slug) => `  "${slug}"`)),
+  ];
+  if (!found.length) return "";
+  return [`The published news posts no longer match CORPUS in ${THIS_FILE}.`, ...found, "The post counts follow CORPUS; nothing else to bump."].join("\n");
+}
+
+// Every post marked published, due or still scheduled, so one dated after the last review cannot slip past the pin.
+async function markedPublished(dir: string) {
+  const { loadNews } = await import("@/lib/news");
+  return [...loadNews(dir).values()].filter((p) => p.status === "published");
+}
+
+// A clock at which all of those posts are due.
+async function corpusClock(posts: { published: string }[]) {
+  const { publishInstant } = await import("@kb/news/post");
+  return new Date(Math.max(REVIEWED_AT, ...posts.map((p) => publishInstant(p.published) + 60_000)));
+}
+
+const reminders: [string, string[], Record<string, string>, string[]][] = [
+  ["nothing when the posts match", ["a"], { a: "hash-a" }, []],
+  ["the exact line to add", ["a", "new"], { a: "hash-a" }, ["Add these lines once the post is reviewed:", '  "new": "hash-new",']],
+  ["the line to remove", ["a"], { a: "hash-a", gone: "hash-gone" }, ["Remove these lines (no longer published):", '  "gone"']],
+  ["the new hash of a changed post", ["a"], { a: "old" }, ["Replace these lines once the changed post is reviewed again:", '  "a": "hash-a",']],
+  ["added, changed and removed posts together", ["new", "a"], { a: "old", gone: "hash-gone" }, [
+    "Add these lines once the post is reviewed:", '  "new": "hash-new",',
+    "Replace these lines once the changed post is reviewed again:", '  "a": "hash-a",',
+    "Remove these lines (no longer published):", '  "gone"',
+  ]],
+];
+test.each(reminders)("the corpus reminder gives %s", (_, published, pinned, lines) => {
+  const message = corpusReminder(published, pinned, (slug) => `hash-${slug}`);
+  expect(message.split("\n").slice(1, -1)).toEqual(lines);
+  if (lines.length) expect(message).toContain("CORPUS in web/src/app/news/page.test.tsx.");
+  else expect(message).toBe("");
+});
+
+test("a published post dated after the last review still needs its CORPUS line", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "news-corpus-"));
+  const post = (slug: string, published: string, status: string) => writeFileSync(join(dir, `${slug}.md`), ["---", `slug: ${slug}`, `title: ${slug}`,
+    "summary: A summary long enough to read as one.", "author: Everloot Team", `published: ${published}`, `status: ${status}`, "---", "", "Body."].join("\n"));
+  post("reviewed", "2026-10-23", "published");
+  post("later", "2027-01-20", "published");
+  post("wip", "2026-10-24", "draft");
+  const { loadNews, publishedPosts } = await import("@/lib/news");
+  const shown = (at: Date) => publishedPosts(loadNews(dir), at).map((p) => p.slug).sort();
+  expect(shown(new Date(REVIEWED_AT))).toEqual(["reviewed"]);
+  const marked = await markedPublished(dir);
+  const reminder = corpusReminder(marked.map((p) => p.slug), { reviewed: corpusHash(dir, "reviewed") }, (slug) => corpusHash(dir, slug));
+  expect(reminder).toContain(`  "later": "${corpusHash(dir, "later")}",`);
+  expect(reminder).not.toContain("wip");
+  expect(shown(await corpusClock(marked))).toEqual(["later", "reviewed"]);
+});
+
+test("the reviewed news corpus retains its source and hero across news surfaces", async () => {
+  const dir = join(REPO, "kb/news/");
+  const marked = await markedPublished(dir);
+  expect(corpusReminder(marked.map((p) => p.slug), CORPUS, (slug) => corpusHash(dir, slug))).toBe("");
+  vi.setSystemTime(await corpusClock(marked));
   vi.stubEnv("NEWS_DIR", dir); vi.stubEnv("WIKI_DIR", WIKI);
   vi.stubEnv("NEXT_PUBLIC_ADSENSE_CLIENT", "ca-pub-test");
   const { loadNews, publishedPosts, newsSitemapPaths, bodyForPage } = await import("@/lib/news");
@@ -370,7 +443,7 @@ test("the reviewed 29-post corpus retains its source and hero across news surfac
   const posts = publishedPosts(news, new Date());
   const slugs = Object.keys(CORPUS).sort();
   expect(posts.map((p) => p.slug).sort()).toEqual(slugs);
-  expect(posts.filter((p) => p.hero)).toHaveLength(29);
+  expect(posts.filter((p) => !p.hero).map((p) => p.slug)).toEqual([]);
   const { default: NewsArticle, generateStaticParams } = await import("./[slug]/page");
   const { default: NewsHub } = await import("./page");
   const { GET } = await import("./feed.xml/route");
@@ -378,14 +451,11 @@ test("the reviewed 29-post corpus retains its source and hero across news surfac
   const hub = renderToStaticMarkup(await NewsHub());
   const rss = await (await GET()).text();
   const sitemap = newsSitemapPaths(news, new Date()).map((p) => p.path);
-  expect(hub.match(/data-news-post=/g)).toHaveLength(29);
-  expect(rss.match(/<item>/g)).toHaveLength(29);
-  expect(sitemap).toHaveLength(30);
+  expect(hub.match(/data-news-post=/g)).toHaveLength(slugs.length);
+  expect(rss.match(/<item>/g)).toHaveLength(slugs.length);
+  expect(sitemap).toHaveLength(slugs.length + 1); // the posts plus /news itself
   expect(hub).not.toContain("data-ad-slot");
   for (const post of posts) {
-    const source = readFileSync(join(dir, `${post.slug}.md`), "utf8").replace(/\r\n/g, "\n");
-    const withoutHero = source.replace(/^hero:\n(?:  .*\n)+/m, "");
-    expect(createHash("sha256").update(withoutHero).digest("hex"), post.slug).toBe(CORPUS[post.slug as keyof typeof CORPUS]);
     const href = `/news/${post.slug}`;
     expect(hub).toContain(`href="${href}"`);
     expect(rss).toContain(`<link>https://everloot.app${href}</link>`);
