@@ -7,8 +7,9 @@ name: Discord bridge
 #   release / discussion / push to main / new pull request   a post in the matching channel
 #   workflow_dispatch with release_tag   posts that release; release.yml and desktop-release.yml call it,
 #   because a release made with the workflow token starts no workflow (the release trigger never fires)
-# pull_request_target runs the base branch's script and only reads the event as text; it never checks
-# out or runs code from the pull request.
+# A new pull request is posted only when its branch is in this repository and Dependabot did not open it: GitHub gives
+# no secrets to the others, so the job is skipped for them. This file is read from the pull request, but the script
+# comes from the default branch and reads the event as text; it never checks out or runs code from the pull request.
 on:
   schedule:
     - cron: '*/10 * * * *'
@@ -21,7 +22,7 @@ on:
     types: [created]
   push:
     branches: [main]
-  pull_request_target:
+  pull_request:
     types: [opened]
   workflow_dispatch:
     inputs:
@@ -38,7 +39,11 @@ permissions:
   issues: write
 jobs:
   bridge:
-    if: github.repository == 'Everloot/everloot'
+    if: >-
+      github.repository == 'Everloot/everloot' &&
+      (github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # Sync runs queue behind each other; posts (releases, commits, pull requests) never wait or get dropped.
