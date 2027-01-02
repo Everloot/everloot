@@ -45,34 +45,32 @@ beforeEach(() => {
   stored.isGuildHidden.mockReset().mockResolvedValue(false);
 });
 
-test("with no guild and realm the page reads only the snapshot mark, never the corpus or guild facts", async () => {
+test("with no guild and realm the page shows the stored ladder's date, never the uploads'", async () => {
   const html = await page();
   expect(html).toContain("What a guild board shows");
   expect(html).not.toContain("Name a guild.");
   expect(html).toContain("Data as of");
-  // The pending empty-state needs guild facts, which this view no longer reads.
+  // The pending empty-state answers a named guild only.
   expect(html).not.toContain("No guild board yet");
-  expect(store.loadCorpusMark).toHaveBeenCalledTimes(1);
+  expect(store.loadCorpusMark).not.toHaveBeenCalled();
   expect(store.loadCorpus).not.toHaveBeenCalled();
-  expect(stored.guildBoardFacts).not.toHaveBeenCalled();
   expect(stored.isGuildHidden).not.toHaveBeenCalled();
 });
 
-test("a guild without a realm reads only the light mark too", async () => {
+test("a guild without a realm asks for both names while there is no guild list", async () => {
   const html = await page({ guild: "Olympus" });
   // With the guild pages off there is no guild list to search: the form asks for both names itself.
   expect(html).toContain('value="Olympus"');
   expect(html.match(/ required=""/g)).toHaveLength(2);
   expect(html).not.toContain("No guild board yet");
   expect(store.loadCorpus).not.toHaveBeenCalled();
-  expect(stored.guildBoardFacts).not.toHaveBeenCalled();
   expect(stored.isGuildHidden).not.toHaveBeenCalled();
 });
 
-test("an unreachable mark keeps the short header notice while the form and the guide still show", async () => {
-  store.loadCorpusMark.mockResolvedValue({ dataAsOf: null, unreachable: true });
+test("an unreadable ladder keeps the short header notice while the form and the guide still show", async () => {
+  stored.guildBoardFacts.mockResolvedValue(null);
   const html = await page();
-  expect(html).toContain("Storage unreachable");
+  expect(html).toContain("Data not available right now");
   expect(html).toContain("What a guild board shows");
   expect(html).not.toContain("Name a guild.");
   expect(store.loadCorpus).not.toHaveBeenCalled();
@@ -97,7 +95,7 @@ const board = (guildName: string, realm: string, over: Partial<GuildBoard> = {})
   guildName, realm, memberCount: 42, roster: [{ member: "Ann", rank: "Officer", level: 60, class: "Mage" }], progression: [{ instance: "Deadmines", bosses: ["Rhahk'Zor", "Sneed"] }],
   loot: [], averageItemLevel: null, gearCoverage: { measured: 0, roster: 1 }, present: [], attendanceWaiting: false, ...over,
 } as GuildBoard);
-const data = (...boards: GuildBoard[]) => ({ unreachable: false, kills: [], boards: new Map(boards.map((b) => [`${b.realm}|${b.guildName}`, b])), hidden: new Set(), dataAsOf: null });
+const data = (...boards: GuildBoard[]) => ({ unreachable: false, namesWithheld: false, kills: [], progress: [], boards: new Map(boards.map((b) => [`${b.realm}|${b.guildName}`, b])), hidden: new Set(), dataAsOf: null });
 const boardLink = (guild: string, realm: string) => `/tools/guild-board?${new URLSearchParams({ guild, realm })}`.replaceAll("&", "&amp;");
 
 test("with the guild pages on it opens on guilds to pick and a published board named as the example", async () => {
@@ -189,6 +187,8 @@ test("a chosen guild links its own page, only when known and never when hidden; 
   // A search that never answers leaves the board itself in the first HTML.
   guilds.loadGuildSearch.mockReturnValue(new Promise(() => {}));
   expect(await page({ guild: "Ash Pact", realm: PVP })).toContain("No guild board yet");
+  // Let the search of that abandoned render start, so only the hidden page's own reads are counted below.
+  await vi.waitFor(() => expect(guilds.loadGuildSearch).toHaveBeenCalledTimes(3));
   stored.isGuildHidden.mockResolvedValue(true);
   guilds.loadGuildSearch.mockClear();
   const hidden = await whole({ guild: "Ash Pact", realm: PVP });

@@ -1,5 +1,5 @@
 import { loadStoredGuildLadder } from "./guild-ladder-store";
-import { hiddenGuildsForIntake, hiddenOnRealm, hiddenPlayersOrNull, withoutHiddenPlayers } from "./guilds";
+import { hiddenGuildsForIntake, hiddenOnRealm, hiddenPlayersOrNull, loadGuildData, withoutHiddenPlayers, type GuildData } from "./guilds";
 import { loadSharedFacts } from "./shared-facts-store";
 
 /**
@@ -29,6 +29,21 @@ export async function isGuildHidden(guildName: string, realm: string): Promise<b
   const hidden = await hiddenGuildsForIntake();
   return hidden && hiddenOnRealm(hidden, realm, guildName);
 }
+
+/**
+ * The guilds the guild board page offers before one is chosen, and the boards behind its example, by the rules a chosen
+ * board follows: every spelling a hide covers is out, and with either hide list unreadable there is nothing to offer.
+ * Guilds the players table adds later are checked against the same `hidden` with notHidden.
+ */
+export async function guildPickFacts(): Promise<GuildData | null> {
+  const data = await loadGuildData({ storedOnly: true }).catch(() => null);
+  if (!data || data.unreachable || data.namesWithheld) return null;
+  const shown = notHidden(data);
+  return { ...data, kills: data.kills.filter(shown), progress: data.progress.filter(shown), boards: new Map([...data.boards].filter(([, b]) => shown(b))) };
+}
+
+/** Whether a guild may be listed, by the hide list read with these facts. */
+export const notHidden = (data: GuildData) => (g: { realm: string; guildName: string }) => !hiddenOnRealm(data.hidden, g.realm, g.guildName);
 
 /** The collection facts players share now: loadSharedFacts checks the current sharing choices on every call. */
 export async function collectionGapFacts() {

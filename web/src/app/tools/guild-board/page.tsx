@@ -1,15 +1,14 @@
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import type { Metadata } from "next";
 import JsonLd from "@/components/JsonLd";
 import { webApplicationJsonLd } from "@/lib/jsonld";
 import { pageMetadata } from "@/lib/seo";
 import Link from "@/components/Link";
 import { handleGuildBoard } from "@kb/guild-board";
-import { STORAGE_UNREACHABLE_SHORT, uploadStore } from "@/lib/upload-store";
 import { armoryOn } from "@/lib/armory";
 import { guildSearchHref } from "@/lib/armory-guilds";
 import { guildsOn } from "@/lib/guilds";
-import { guildBoardFacts, isGuildHidden, NOT_AVAILABLE_NOW } from "@/lib/stored-tool-facts";
+import { guildBoardFacts, guildPickFacts, isGuildHidden, NOT_AVAILABLE_NOW } from "@/lib/stored-tool-facts";
 import { dataAgeLabel } from "@/lib/data-age";
 import { trailFor } from "@/lib/breadcrumbs";
 import { Card, Container, Disclosure, EmptyState, Field, PageHeader } from "@/components/ui";
@@ -26,6 +25,14 @@ export const metadata: Metadata = {
   ...pageMetadata({ title: "WoW Forever Guild Board", description: "Officer-published WoW: Forever guild roster, progression, loot and item level. A figure is public only when two uploads agree.", path: "/tools/guild-board" }),
 };
 
+/** The date of a stored ladder, or that there is none to read. */
+const ladderAge = (stored: { dataAsOf: string | null } | null) => (stored ? dataAgeLabel(stored.dataAsOf) : "Data not available right now");
+
+/** The date beside the picks: the ladder they come from, streamed in like them. */
+async function PicksAge({ picks }: { picks: ReturnType<typeof guildPickFacts> }) {
+  return ladderAge(await picks);
+}
+
 function one(value: string | string[] | undefined): string {
   return Array.isArray(value) ? value[0] ?? "" : value ?? "";
 }
@@ -41,7 +48,9 @@ export default async function GuildBoardPage(
   // Without the guild pages there is no guild list to search or pick from: the form then needs both names.
   const listed = guildsOn();
   let answer: string | null = null;
-  let meta: string;
+  let meta: ReactNode;
+  // Read once for the picks and the date beside them, and never waited for here.
+  let picks: ReturnType<typeof guildPickFacts> | null = null;
   let pending = false;
   let hidden = false;
   if (guild.trim() && realm.trim()) {
@@ -53,11 +62,12 @@ export default async function GuildBoardPage(
     answer = hidden ? HIDDEN_BOARD : asked === null || !stored ? NOT_AVAILABLE_NOW : handleGuildBoard({ guildName: guild, realm }, stored.facts);
     // No officer upload of any kind yet: every board would read "no agreed" line by line.
     pending = asked === false && stored !== null && Object.values(stored.facts).every((rows) => rows.length === 0);
-    meta = stored ? dataAgeLabel(stored.dataAsOf) : "Data not available right now";
+    meta = ladderAge(stored);
+  } else if (listed) {
+    picks = guildPickFacts();
+    meta = <Suspense fallback="Checking the data date…"><PicksAge picks={picks} /></Suspense>;
   } else {
-    // Without both names the header only needs the snapshot's time: no corpus, no guild facts are read.
-    const mark = await uploadStore.loadCorpusMark();
-    meta = mark.unreachable ? STORAGE_UNREACHABLE_SHORT : dataAgeLabel(mark.dataAsOf);
+    meta = ladderAge(await guildBoardFacts());
   }
 
   return (
@@ -89,9 +99,9 @@ export default async function GuildBoardPage(
         {/* Each of these streams in after the form and the board, which never wait for it. */}
         {answer !== null && listed && !hidden && <Suspense fallback={null}><GuildPageLink guild={guild} realm={realm} /></Suspense>}
         {answer === null && !listed && <BoardGuide />}
-        {answer === null && listed && (
+        {picks && (
           <Suspense fallback={<p role="status" className="text-sm text-muted">{guild.trim() ? "Looking for the guild…" : "Looking for guilds to show…"}</p>}>
-            {guild.trim() ? <GuildMatches name={guild} /> : <GuildPicks realm={realm.trim()} />}
+            {guild.trim() ? <GuildMatches name={guild} picks={picks} /> : <GuildPicks realm={realm.trim()} picks={picks} />}
           </Suspense>
         )}
 

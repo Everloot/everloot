@@ -9,14 +9,14 @@ import type { PlayerStore } from "@/lib/player-store";
  * The guild board, the collection gap and the gold ledger against a bucket that holds only the files the stored-views
  * job writes (#2399). Reading all the uploads throws here, so a page that goes back to them during a request fails.
  */
-const hoisted = vi.hoisted(() => ({ corpus: vi.fn(), sharing: vi.fn(), players: null as PlayerStore | null }));
+const hoisted = vi.hoisted(() => ({ corpus: vi.fn(), mark: vi.fn(), sharing: vi.fn(), players: null as PlayerStore | null }));
 vi.mock("next/cache", () => ({ unstable_cache: <T extends (...args: never[]) => unknown>(fn: T) => fn, revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NOT_FOUND"); }, usePathname: () => "/tools" }));
 vi.mock("@/lib/upload-store", async (actual) => ({
   ...(await actual<typeof import("@/lib/upload-store")>()),
   uploadStore: {
     loadCorpus: hoisted.corpus, loadCorpusTagged: hoisted.corpus, forgetReads: () => {},
-    loadCorpusMark: async () => ({ dataAsOf: null, unreachable: true }),
+    loadCorpusMark: hoisted.mark,
   },
   sharingStore: { loadState: hoisted.sharing, authorityMark: async () => markAt(await hoisted.sharing(), Date.now()) },
 }));
@@ -119,6 +119,8 @@ beforeEach(async () => {
     return file ? new Response(input.method === "HEAD" ? null : file.body, { headers: file.headers }) : new Response(null, { status: 404 });
   });
   hoisted.players = createMemoryPlayerStore(() => new Date(AT));
+  // Uploads newer than the stored files: their time must never be given as the date of what a stored file says.
+  hoisted.mark.mockReset().mockResolvedValue({ dataAsOf: "2026-11-12T20:00:00.000Z", unreachable: false });
   hoisted.sharing.mockReset().mockImplementation(async () => structuredClone(sharing));
   // The job may read the uploads; from then on nothing may.
   hoisted.corpus.mockReset().mockResolvedValue(corpus);
@@ -211,6 +213,89 @@ test.each(["hiddenGuilds", "hiddenPlayers"] as const)("with %s unreadable no boa
     expectNotNow(shown, `${list}, switch ${on}`);
     expect(shown.text).not.toContain("Ada");
   }
+});
+
+/** The guild board page before a board is chosen: the picks, a realm's picks, and a search by name. */
+const PICKING = { picks: { guild: "", realm: "" }, realm: { guild: "", realm: REALM }, search: { guild: "Iron", realm: "" } };
+const OFFERED = /Iron Oath|Ada|Bram|Lucifron|Molten Core/;
+/** What each view says when there is nothing it may list, and when it cannot tell. */
+const GUIDE = "What a guild board shows";
+const CANNOT = { picks: "Not available right now.", realm: "Not available right now.", search: "Guilds cannot be searched right now." };
+type Picking = keyof typeof PICKING;
+const PICKING_VIEWS = Object.keys(PICKING) as Picking[];
+/** Members seen in guilds, as the players table lists them: a second source for the picks beside the ladder. */
+function seenInGuilds(...names: string[]) {
+  const hits = names.map((guild) => ({ guild, realm: REALM, members: 5, lastSeen: AT }));
+  vi.stubEnv("EVERLOOT_PLAYER_PAGES", "1");
+  vi.spyOn(hoisted.players!, "searchGuilds").mockResolvedValue(hits);
+  vi.spyOn(hoisted.players!, "realmGuilds").mockResolvedValue(hits);
+  vi.spyOn(hoisted.players!, "guildRealms").mockResolvedValue([{ realm: REALM, guilds: 5, characters: 50 }]);
+}
+
+test("the picks and the example come from the stored ladder and carry its date, not the newer uploads'", async () => {
+  vi.stubEnv("EVERLOOT_GUILDS", "1");
+  for (const view of PICKING_VIEWS) {
+    const { text } = await open("guild", PICKING[view]);
+    expect(text, view).toContain("Iron Oath");
+    if (view !== "search") expect(text, view).toContain("Example: Iron Oath");
+    expect(text, view).toContain(PAGE_AGE);
+    expect(text, view).not.toContain("20:00");
+  }
+  expect(hoisted.corpus).not.toHaveBeenCalled();
+});
+
+test.each(["Iron Oath", "Iron-Oath", " iron  oath "])("a guild hidden as %j is in none of the picks, whichever source lists it", async (spelling) => {
+  vi.stubEnv("EVERLOOT_GUILDS", "1");
+  seenInGuilds("Iron Oath", "Iron Lantern");
+  expect((await open("guild", PICKING.picks)).text).toContain("Example: Iron Oath");
+  await hoisted.players!.suppressGuild(REALM, spelling);
+  for (const view of PICKING_VIEWS) {
+    const { text } = await open("guild", PICKING[view]);
+    expect(text, view).not.toMatch(OFFERED);
+    // The guild nobody hid is still offered.
+    expect(text, view).toContain("Iron Lantern");
+    expect(text, view).toContain(PAGE_AGE);
+  }
+});
+
+test("a character hidden after the job ran is not counted in the example", async () => {
+  vi.stubEnv("EVERLOOT_GUILDS", "1");
+  expect((await open("guild", PICKING.picks)).text).toContain("2 members listed");
+  await hoisted.players!.suppress(REALM, "Ada");
+  const { text } = await open("guild", PICKING.picks);
+  expect(text).toContain("Example: Iron Oath");
+  expect(text).toContain("1 member listed");
+});
+
+test.each(["hiddenGuilds", "hiddenPlayers", "missing file", "broken file"] as const)("with %s unreadable no guild is offered and the page says so", async (down) => {
+  vi.stubEnv("EVERLOOT_GUILDS", "1");
+  seenInGuilds("Iron Oath", "Iron Lantern");
+  if (down === "missing file") files.delete(GUILD_LADDER_KEY);
+  else if (down === "broken file") files.set(GUILD_LADDER_KEY, { ...files.get(GUILD_LADDER_KEY)!, body: "<html>not the file</html>" });
+  else vi.spyOn(hoisted.players!, down).mockRejectedValue(new Error("down"));
+  forget();
+  for (const view of PICKING_VIEWS) {
+    const { text } = await open("guild", PICKING[view]);
+    expect(text, view).toContain(CANNOT[view]);
+    expect(text, view).toContain("Data not available right now");
+    expect(text, view).not.toMatch(OFFERED);
+    expect(text, view).not.toMatch(/Iron Lantern|Data as of|No guild found/);
+    expect(text, view).not.toContain(GUIDE);
+  }
+  expect(hoisted.corpus).not.toHaveBeenCalled();
+});
+
+test("a ladder with no guild in it yet is an answer: the guide shows, with the ladder's date", async () => {
+  vi.stubEnv("EVERLOOT_GUILDS", "1");
+  hoisted.corpus.mockResolvedValue({ ...corpus, records: [] });
+  await writeGuildLadder({ added: 1, dataAsOf: AT });
+  hoisted.corpus.mockReset().mockRejectedValue(new Error("a page read every upload"));
+  forget();
+  const { text } = await open("guild", PICKING.picks);
+  expect(text).toContain(GUIDE);
+  expect(text).toContain(PAGE_AGE);
+  expect(text).not.toMatch(/ot available right now/);
+  expect((await open("guild", PICKING.search)).text).toContain("No guild found for");
 });
 
 test.each(["revoked", "expired", "hidden", "unreadable"])("the gap and the ledger stop at once when a share is %s after the job ran", async (change) => {
