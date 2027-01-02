@@ -4,69 +4,15 @@ A kill saved while its dungeon was not on the shipped list shows once the list h
 complete says so and never counts as cleared. The website's count keeps to the website's own dungeon list.
 """
 from pathlib import Path
-from window_world import fresh
+from dungeon_rows_helpers import world
 
 root = Path(__file__).parents[1]
-API = """
-date = os.date
-UnitGUID = function() return 'Player-1-0001' end
-GetInstanceInfo = function() return 'Dungeon', 'party', 1, nil, nil, nil, nil, 90 end
-IsInInstance = function() return true, 'party' end
-GameTooltip = { lines = {} }
-function GameTooltip:SetOwner() self.lines = {} end
-function GameTooltip:AddLine(t) self.lines[#self.lines + 1] = t end
-function GameTooltip:Show() end
-function GameTooltip:Hide() end
-"""
-HELPERS = r"""
-E, U = Everloot, Everloot.Window
-NOT_READY = 'Interface\\RaidFrame\\ReadyCheck-NotReady'
-function click(b) b.scripts.OnClick(b) end
-function open(scope)
-  assert(U.Open('collection'), U.failed)
-  c = EverlootWindow.collection
-  click(c.sections.raids)
-  click(c.scopes[scope or 'character'])
-end
--- Every row of the list, read by scrolling it, and each dungeon's bosses marked done.
-function list()
-  local wheel, all, byName = c.rows[1].parent.scripts.OnMouseWheel, {}, {}
-  wheel(nil, 1000)
-  local last
-  repeat
-    last = c.rows.offset
-    for i, row in ipairs(c.rows) do
-      if row.shown and not all[last + i] then
-        all[last + i] = { name = row.name.text, detail = row.detail.text, heading = row.toggle.shown,
-          done = row.done.shown and row.done.path ~= NOT_READY, marked = row.done.shown, item = row.item, frame = row }
-        byName[row.name.text] = all[last + i]
-      end
-    end
-    wheel(nil, -1)
-  until c.rows.offset == last
-  return all, byName
-end
-function hover(text)
-  for _, row in ipairs(c.rows) do
-    if row.shown and row.name.text == text then row.scripts.OnEnter(row); return table.concat(GameTooltip.lines, ' | ') end
-  end
-  error('not on screen: ' .. text)
-end
-"""
 SMALL = r"""
 E.InstanceData = { asOf = '2026-12-29', instances = {
   { id = 90, name = 'Gnomeregan', group = 'Dungeons', tracked = true, bosses = { { id = 1, name = 'A' }, { id = 2, name = 'B' }, { id = 3, name = 'C' } } },
   { id = 48, name = 'Blackfathom Deeps', group = 'Dungeons', bosses = { { id = 4, name = 'D' }, { id = 5, name = 'F' } } },
 } }
 """
-
-
-def world():
-    lua = fresh("{ installId = 'abcd-1234', toggles = { completion = true }, records = {} }", API,
-                extra=("modules/instance_data.lua", "modules/completion.lua", "modules/boss_kills.lua"))
-    lua.execute(HELPERS)
-    return lua
-
 
 # --- A kill saved before its dungeon was listed shows on its boss afterwards, without a new kill ---
 lua = world()

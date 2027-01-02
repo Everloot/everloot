@@ -41,7 +41,8 @@ local STANDINGS = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Ho
 local OFF_TEXT = "The completion tracker reads the game's achievement, reputation, title and quest chain lists, and records "
   .. "the titles you hold, this week's raid lockouts and your boss kills, never writing back. This page shows your "
   .. "achievements, reputation and quests from the game as it draws; they are not recorded. The lists and your titles leave "
-  .. "from the upload page; lockouts and boss kills never go in an upload."
+  .. "from the upload page; lockouts and boss kills never go in an upload. Boss kills are not being recorded while this "
+  .. "is off, so dungeons and raids cannot show yours: press Turn on, or type /everloot completion on."
 local TURNED_ON = "Turned on. /reload to start reading."
 local NOTHING_READ = "Nothing read yet. Open the achievements, reputation or titles window, then /reload."
 local NO_CHAINS = "No quest chains read yet. They are read at login and each time you turn in a quest."
@@ -491,6 +492,148 @@ local function dungeonRow(row, instance, kills)
   row.detail = killed .. " of " .. #instance.bosses .. (#instance.bosses == 1 and " boss" or " bosses")
 end
 
+local NOT_AGREED = "No agreed instances yet"
+local NOT_AGREED_DETAIL = "Listed once 3 players' installs agree"
+local FOUND = "Found in game files, unconfirmed"
+
+-- The day and hour a lockout resets, as the lockout rows show it.
+local function resets(r)
+  local day, hour = r.resetAt:match("^(%d+%-%d+%-%d+)T(%d+:%d+)")
+  return (r.bossesKilledCount or "-") .. " of " .. (r.bossesTotal or "-") .. " / resets "
+    .. (day and (day .. " " .. hour .. " UTC") or r.resetAt)
+end
+
+-- What the game itself called the places and bosses this install has already recorded: [map id] = place name and
+-- ["map:encounter"] = boss name, from its encounter, entrance and lockout rows. Nothing new is recorded for this.
+-- maps is the way back, [place name] = its map id, or false for a name recorded for more than one map.
+local function reported()
+  local places, bosses, maps = {}, {}, {}
+  local function said(v) return type(v) == "string" and v ~= "" and v or nil end
+  local function at(name, map)
+    if name then maps[name] = (maps[name] == nil or maps[name] == map) and map end
+  end
+  for _, r in ipairs(E:Rows("instance_entrance")) do
+    if type(r) == "table" and r.instanceMapId then
+      places[r.instanceMapId] = said(r.name) or places[r.instanceMapId]
+      at(said(r.name), r.instanceMapId)
+    end
+  end
+  for _, r in ipairs(E:Rows("lockout_owned")) do
+    if type(r) == "table" and r.instanceId then
+      places[r.instanceId] = places[r.instanceId] or said(r.instance)
+      at(said(r.instance), r.instanceId)
+    end
+  end
+  for _, r in ipairs(E:Rows("encounter")) do
+    if type(r) == "table" and r.instanceMapId and r.encounterId and said(r.name) then
+      bosses[r.instanceMapId .. ":" .. r.encounterId] = r.name
+    end
+  end
+  return places, bosses, maps
+end
+
+-- A recorded kill of a boss no list names: the name the game gave the fight, else its number, and when.
+local function reportedKill(kill, bosses, places, s, depth)
+  local label = bosses[kill.instanceMapId .. ":" .. kill.encounterId]
+  local place = places[kill.instanceMapId]
+  return { name = label or ("Boss (encounter " .. kill.encounterId .. ")"), depth = depth,
+    detail = held("Last killed " .. kill.lastKillAt:sub(1, 10), s, kill.characterKey),
+    tip = (label and "Named as the game reported it" or "The game's number for this fight; no name was recorded")
+      .. ". Encounter " .. kill.encounterId .. ", " .. (place and (place .. ", ") or "") .. "map " .. kill.instanceMapId .. "." }
+end
+
+-- The released raids (data.raids, a list kept by hand) with this player's recorded kills. Their bosses draw a mark and
+-- are in no count: the list is unconfirmed, and two raids have no boss names until players' kills give them. Every other
+-- raid in the game files stays behind the player's own switch: until then one line says so, without a name or a number.
+-- Marks each lockout and kill it shows in `listed`.
+local function raidRows(s, data, keys, kills, now, listed, places, bosses, maps)
+  local items = { { name = "Raids", detail = "Released raids, unconfirmed", heading = true, key = "group:Raids", open = true, depth = 0,
+    ownCount = true, tip = "Raid sizes and boss numbers are from Blizzard's announcement. Players have not confirmed the raids yet." } }
+  local byPlace, byMap, locks, found = {}, {}, {}, {}
+  for _, raid in ipairs(data.raids or {}) do
+    byPlace[raid.name] = raid
+    if raid.id then byMap[raid.id] = raid end
+  end
+  -- By map number first, the same in every game language; the English name is for a map the list does not know.
+  local function raidOf(map, place) return map and byMap[map] or place and byPlace[place] or map and byPlace[places[map]] or nil end
+  -- A lockout without a map number takes the one map this install recorded under that name. A name with several maps fits none.
+  local function lockoutRaid(r)
+    local map = r.instanceId or r.instance and maps[r.instance]
+    return map ~= false and raidOf(map, r.instance)
+  end
+  for _, r in ipairs(E:Rows("lockout_owned")) do
+    local raid = keys[r.characterKey] and type(r.resetAt) == "string" and r.resetAt > now and lockoutRaid(r)
+    if raid then
+      listed[r] = true
+      locks[#locks + 1] = { name = raid.name, detail = held(resets(r), s, r.characterKey) }
+    end
+  end
+  table.sort(locks, function(a, b) if a.name ~= b.name then return a.name < b.name end; return a.detail < b.detail end)
+  if #locks == 1 then
+    items[#items + 1] = { name = "This week's lockout: " .. locks[1].name, detail = locks[1].detail, depth = 1 }
+  elseif #locks > 1 then
+    local lines = {}
+    for i, lock in ipairs(locks) do lines[i] = lock.name .. ": " .. lock.detail end
+    items[#items + 1] = { name = "This week's lockouts", detail = #locks .. " saved, hover to see each", depth = 1,
+      tip = table.concat(lines, "\n") }
+  end
+  for id, kill in pairs(kills) do
+    local raid = raidOf(kill.instanceMapId)
+    if raid then
+      found[raid] = found[raid] or {}
+      found[raid][id] = kill
+    end
+  end
+  for _, raid in ipairs(data.raids or {}) do
+    local mine, named, killed, extra = found[raid] or {}, #raid.bosses > 0, 0, {}
+    local row = { name = raid.name, heading = true, key = "raid:" .. raid.name, open = true, depth = 1, ownCount = true,
+      detail = raid.players .. " players · " .. raid.bossCount .. (raid.bossCount == 1 and " boss" or " bosses"),
+      tip = "Size and boss number from Blizzard's announcement. Raids do not count toward dungeon progress." }
+    items[#items + 1] = row
+    items[#items + 1] = { name = named and FOUND or "Boss names come from players' kills", depth = 2,
+      detail = not named and not next(mine) and "No kill recorded" or "",
+      tip = named and "Boss names here are from the game files. Players have not confirmed them yet."
+        or "Everloot has no confirmed names for these bosses. A boss you kill while the completion tracker is on is listed here, or "
+          .. "under Other recorded kills if the game reports it on a map Everloot does not know." }
+    for _, boss in ipairs(raid.bosses) do
+      local id = raid.id .. ":" .. boss.id
+      local kill = mine[id]
+      if kill then listed[id], killed = true, killed + 1 end
+      items[#items + 1] = { name = boss.name, done = kill ~= nil, uncounted = true, depth = 2,
+        detail = kill and held("Last killed " .. kill.lastKillAt:sub(1, 10), s, kill.characterKey) or "No kill recorded" }
+    end
+    -- Missing only leaves a raid out once every boss it has is named here and killed.
+    if named and #raid.bosses == raid.bossCount then row.left = raid.bossCount - killed end
+    for id, kill in pairs(mine) do
+      if not listed[id] then listed[id] = true; extra[#extra + 1] = reportedKill(kill, bosses, places, s, 2) end
+    end
+    table.sort(extra, byName)
+    for _, item in ipairs(extra) do items[#items + 1] = item end
+  end
+  if #(data.raids or {}) == 0 then
+    items[#items + 1] = { name = "No raids listed yet", detail = "An addon update adds each released raid", depth = 1 }
+  end
+  if #(data.spoilerRaids or {}) > 0 then
+    if EverlootDB.showUnreleasedRaids ~= true then
+      items[#items + 1] = { name = "Other raids are hidden (spoilers)", detail = "Turn on in Settings, General", depth = 1,
+        tip = "Raids that are not released stay hidden. To see what the game files hold, turn on Show unreleased raids in Settings, General." }
+    else
+      for _, raid in ipairs(data.spoilerRaids) do
+        items[#items + 1] = { name = raid.name, detail = "Not released · " .. FOUND, heading = true, key = "raid:" .. raid.name,
+          open = false, depth = 1, ownCount = true }
+        for _, boss in ipairs(raid.bosses) do
+          local id = raid.id .. ":" .. boss.id
+          local kill = kills[id]
+          if kill then listed[id] = true end
+          items[#items + 1] = { name = boss.name, depth = 2,
+            detail = kill and held("Last killed " .. kill.lastKillAt:sub(1, 10), s, kill.characterKey) or "" }
+        end
+      end
+    end
+  end
+  return items
+end
+
 -- The shipped player agreement gates instances; personal kills never change that public catalog.
 local function raids(s)
   local data = E.InstanceData or { instances = {}, asOf = "unknown" }
@@ -499,6 +642,7 @@ local function raids(s)
   for _, key in ipairs(s.keys) do keys[key] = true end
   local items, listed, dropStatus = {}, {}, nil
   local kills, hasHistory = U.DungeonKillHistory(keys)
+  local places, bosses, maps = reported()
   local cleared, tracked = U.CountTrackedDungeons(data, kills)
   if tracked > 0 then
     items[#items + 1] = { name = "Dungeon progress", color = COLORS.accent,
@@ -506,8 +650,11 @@ local function raids(s)
       bar = hasHistory and { 0, tracked, cleared } or nil,
       tip = "A dungeon is cleared when each of its bosses has a recorded kill. Dungeons with an incomplete boss list are not counted." }
   end
-  for _, group in ipairs({ "Dungeons", "Raids", "World bosses" }) do
-    items[#items + 1] = { name = group, detail = group == "World bosses" and "Found in game files, unconfirmed" or "Agreed by players",
+  for _, group in ipairs({ "Dungeons", "World bosses" }) do
+    if group == "World bosses" then
+      for _, item in ipairs(raidRows(s, data, keys, kills, now, listed, places, bosses, maps)) do items[#items + 1] = item end
+    end
+    items[#items + 1] = { name = group, detail = group == "World bosses" and FOUND or "Agreed by players",
       heading = true, key = "group:" .. group, open = true, depth = 0 }
     local instances = {}
     for _, instance in ipairs(data.instances) do
@@ -523,13 +670,12 @@ local function raids(s)
         if keys[r.characterKey] and (r.instanceId == instance.id or r.instance == instance.name)
           and type(r.resetAt) == "string" and r.resetAt > now then
           listed[r] = true
-          local day, hour = r.resetAt:match("^(%d+%-%d+%-%d+)T(%d+:%d+)")
-          items[#items + 1] = { name = "This week's lockout", depth = 2, detail = held((r.bossesKilledCount or "-") .. " of "
-            .. (r.bossesTotal or "-") .. " / resets " .. (day and (day .. " " .. hour .. " UTC") or r.resetAt), s, r.characterKey) }
+          items[#items + 1] = { name = "This week's lockout", depth = 2, detail = held(resets(r), s, r.characterKey) }
         end
       end
       for _, boss in ipairs(instance.bosses) do
         local kill = kills[instance.id .. ":" .. boss.id]
+        if kill then listed[instance.id .. ":" .. boss.id] = true end
         local item = { name = boss.name, done = kill ~= nil, depth = 2,
           detail = kill and held("Last killed " .. kill.lastKillAt:sub(1, 10), s, kill.characterKey) or "No kill recorded" }
         items[#items + 1] = item
@@ -544,17 +690,15 @@ local function raids(s)
         end
       end
     end
-    if #instances == 0 then items[#items + 1] = { name = "No agreed instances yet", detail = "", depth = 1 } end
+    if #instances == 0 then items[#items + 1] = { name = NOT_AGREED, detail = NOT_AGREED_DETAIL, depth = 1 } end
   end
   -- A lockout the game reports for an instance players have not agreed on yet is still this character's: it is
   -- listed on its own, as the Raids section did before, rather than dropped.
   local other = {}
   for _, r in ipairs(E:Rows("lockout_owned")) do
     if keys[r.characterKey] and not listed[r] and type(r.resetAt) == "string" and r.resetAt > now then
-      local day, hour = r.resetAt:match("^(%d+%-%d+%-%d+)T(%d+:%d+)")
       other[#other + 1] = { depth = 1, name = name(r.instance) .. (type(r.difficulty) == "string" and (" / " .. r.difficulty) or ""),
-        detail = held((r.bossesKilledCount or "-") .. " of " .. (r.bossesTotal or "-") .. " / resets "
-          .. (day and (day .. " " .. hour .. " UTC") or r.resetAt), s, r.characterKey),
+        detail = held(resets(r), s, r.characterKey),
         done = number(r.bossesKilledCount) and number(r.bossesTotal) and r.bossesKilledCount >= r.bossesTotal or false }
     end
   end
@@ -563,6 +707,22 @@ local function raids(s)
     items[#items + 1] = { name = "Other lockouts this week", detail = "Not on the agreed list yet", heading = true,
       key = "other", open = true, depth = 0 }
     for _, item in ipairs(other) do items[#items + 1] = item end
+  end
+  -- A recorded kill no list above shows is still this player's: it is listed with what the game reported, in no count.
+  for _, instance in ipairs(data.instances) do places[instance.id] = places[instance.id] or instance.name end
+  local rest = {}
+  for id, kill in pairs(kills) do
+    if not listed[id] then
+      local item = reportedKill(kill, bosses, places, s, 1)
+      item.name = (places[kill.instanceMapId] or ("Map " .. kill.instanceMapId)) .. ": " .. item.name
+      rest[#rest + 1] = item
+    end
+  end
+  if #rest > 0 then
+    table.sort(rest, byName)
+    items[#items + 1] = { name = "Other recorded kills", detail = "Not on a list above yet", heading = true, key = "otherKills",
+      open = true, depth = 0, tip = "Your kills in places or of bosses the lists above do not have. They count toward no total." }
+    for _, item in ipairs(rest) do items[#items + 1] = item end
   end
   local status = dropStatus and DROPS_STATUS[dropStatus]
   return items, "Dungeons & raids / as of " .. data.asOf:sub(1, 10) .. (status and (" · drops: " .. status[1]) or ""),
@@ -857,11 +1017,11 @@ local EMPTY = { quests = NO_CHAINS, mounts = NO_MOUNTS, pets = NO_PETS, toys = N
 -- detail, unless its detail is a count already (`ownCount`). A heading's own mark (a boss's kill) counts for the
 -- headings above it, not its own. An `unfinished` heading (a boss list still incomplete) always leaves something
 -- missing, for the headings above it too. Returns the count over the whole list, done and total, as a heading above
--- everything would show it.
+-- everything would show it. An `uncounted` item draws its mark and is in no count (raid bosses).
 local function count(items)
   local all, got = 0, 0
   for _, item in ipairs(items) do
-    if item.done ~= nil then
+    if item.done ~= nil and not item.uncounted then
       all = all + 1
       if item.done then got = got + 1 end
     end
@@ -883,7 +1043,7 @@ local function count(items)
   for _, item in ipairs(items) do
     local depth = item.depth or 0
     close(depth)
-    if item.done ~= nil then
+    if item.done ~= nil and not item.uncounted then
       for _, h in ipairs(stack) do
         h.total = h.total + 1
         if item.done then h.done_ = h.done_ + 1 end
@@ -1109,7 +1269,7 @@ local function build(f, parent)
   f.collection = c
 
   -- Off: what the tracker reads and where its rows go, and the command that turns it on.
-  c.offPage = box(parent, 0, 0, W, 120)
+  c.offPage = box(parent, 0, 0, W, 160)
   c.offText = text(c.offPage, 12)
   c.offText:SetPoint("TOPLEFT", 10, -10)
   c.offText:SetWidth(W - 20)

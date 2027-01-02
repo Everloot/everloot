@@ -29,6 +29,20 @@ if (process.argv[2] === "--snapshot") {
   writeFileSync(snapshotPath, JSON.stringify(snapshot, null, 2) + "\n");
 }
 
+// The released raids, the only list that decides which raids Collection shows with spoilers off. Each is added by hand
+// once Blizzard has opened it. Players and boss counts are Blizzard's announcement:
+// https://news.blizzard.com/en-us/article/24320506/world-of-warcraft-forever-raids-go-live-december-9
+// (kept in kb/curated/blue-writeups/us-30552119.md). `id` is the raid's map. Onyxia's Lair has it in the game files.
+// The files do not have the other two: their numbers come from Everloot's public player data (instance entrances, read
+// 2026-12-29), where one install reported each, in a French game: 3052 "Les profondeurs des Saisons", 10 players, and
+// 2981 "Sommet d'Hyjal", 20 players. One install is below the three-install rule, so `oneInstall` numbers only match a
+// player's own kills and lockouts to the raid. They confirm nothing and bring no boss names: those come from own kills.
+export const RELEASED_RAIDS: { name: string; players: number; bossCount: number; id: number; oneInstall?: true }[] = [
+  { name: "Onyxia's Lair", players: 40, bossCount: 1, id: 249 },
+  { name: "The Barrow Deeps", players: 10, bossCount: 8, id: 3052, oneInstall: true },
+  { name: "Hyjal Summit", players: 20, bossCount: 13, id: 2981, oneInstall: true },
+];
+
 export function renderInstanceData(snapshot = JSON.parse(readFileSync(snapshotPath, "utf8"))): string {
   const agreement = new Set<string>(snapshot.bosses.map((boss: { instanceMapId: number; encounterId: number }) => `${boss.instanceMapId}/${boss.encounterId}`));
   const client = JSON.parse(readFileSync(resolve(root, "web/src/data/game-data/client-encounters.json"), "utf8"));
@@ -42,6 +56,10 @@ export function renderInstanceData(snapshot = JSON.parse(readFileSync(snapshotPa
     "-- Found in game files / agreed by players. World bosses are found in game files, unconfirmed.",
     "-- tracked: every boss of the dungeon is agreed, so it can count as cleared. progressCatalog: the site's own list,",
     "-- which its dungeon totals (player_progress.lua) are counted on.",
+    "-- raids: the released raids, added by hand (RELEASED_RAIDS in the script), with Blizzard's announced size and boss",
+    "-- count; boss names are found in game files, unconfirmed. A raid without boss names has a map id one install reported,",
+    "-- used only to match the player's own kills and lockouts. spoilerRaids: every other raid in the game files, shown",
+    "-- only while the player has turned that on. Neither counts toward a dungeon total.",
     "", "Everloot = Everloot or {}", "Everloot.InstanceData = {",
     `  build = ${JSON.stringify(client.build.version)},`, `  mapNamesBuild = ${JSON.stringify(names.build)},`, `  asOf = ${JSON.stringify(snapshot.asOf)},`,
     `  progressCatalog = ${JSON.stringify(DUNGEON_PROGRESS_CATALOG)},`, "  instances = {",
@@ -62,7 +80,9 @@ export function renderInstanceData(snapshot = JSON.parse(readFileSync(snapshotPa
     }
     // Boss agreement can precede entrance agreement. Game-file type fills that gap, never inventing reports.
     const raid = entrance ? entrance.instanceType === "raid" : place?.raid;
-    const group = world[id] ? "World bosses" : raid ? "Raids" : "Dungeons";
+    // Raids have their own lists below, so agreement on a raid that is not released cannot show it.
+    if (raid && !world[id]) continue;
+    const group = world[id] ? "World bosses" : "Dungeons";
     // Complete by the site's rule (kb/src/progression.ts): every boss of the first difficulty is agreed, not the copies
     // the files keep for other difficulties. A listed copy would make it impossible to clear, so it blocks the mark.
     const playable = playableEncounters(knownBosses, place?.difficultyIds);
@@ -70,6 +90,24 @@ export function renderInstanceData(snapshot = JSON.parse(readFileSync(snapshotPa
     lines.push(`    { id = ${id}, name = ${JSON.stringify(name)}, group = ${JSON.stringify(group)}, unconfirmed = ${Boolean(world[id])},${tracked ? " tracked = true," : ""} bosses = {`);
     for (const b of bosses) lines.push(`      { id = ${b.id}, name = ${JSON.stringify(b.name)} },`);
     lines.push("    } },");
+  }
+  const raidBosses = (id: number) => {
+    const list = ((client.instances ?? client.encounters)[id] ?? []) as { id: number; name: string; difficultyId?: number }[];
+    const place = map.entrances.find((e: { mapId: number }) => e.mapId === id);
+    const normal = playableEncounters([...new Map(list.map((boss) => [boss.id, boss])).values()], place?.difficultyIds);
+    return normal.map((b) => `      { id = ${b.id}, name = ${JSON.stringify(b.name)} },`);
+  };
+  lines.push("  },", "  raids = {");
+  for (const { id, name, players, bossCount, oneInstall } of RELEASED_RAIDS) {
+    const bosses = oneInstall ? [] : raidBosses(id);
+    lines.push(`    { id = ${id}, name = ${JSON.stringify(name)}, players = ${players}, bossCount = ${bossCount}, bosses = {`,
+      ...bosses, "    } },");
+  }
+  lines.push("  },", "  spoilerRaids = {");
+  const released = new Set<string | number>(RELEASED_RAIDS.flatMap((raid) => [raid.name, raid.id]));
+  for (const place of names.instances as { id: number; name: string; raid: boolean }[]) {
+    if (!place.raid || world[place.id] || released.has(place.name) || released.has(place.id)) continue;
+    lines.push(`    { id = ${place.id}, name = ${JSON.stringify(place.name)}, bosses = {`, ...raidBosses(place.id), "    } },");
   }
   return [...lines, "  },", "}", ""].join("\n");
 }

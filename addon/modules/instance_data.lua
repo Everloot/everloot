@@ -4,6 +4,10 @@
 -- Found in game files / agreed by players. World bosses are found in game files, unconfirmed.
 -- tracked: every boss of the dungeon is agreed, so it can count as cleared. progressCatalog: the site's own list,
 -- which its dungeon totals (player_progress.lua) are counted on.
+-- raids: the released raids, added by hand (RELEASED_RAIDS in the script), with Blizzard's announced size and boss
+-- count; boss names are found in game files, unconfirmed. A raid without boss names has a map id one install reported,
+-- used only to match the player's own kills and lockouts. spoilerRaids: every other raid in the game files, shown
+-- only while the player has turned that on. Neither counts toward a dungeon total.
 
 Everloot = Everloot or {}
 Everloot.InstanceData = {
@@ -243,6 +247,98 @@ Everloot.InstanceData = {
       { id = 3411, name = "Viktor the Vile" },
       { id = 3412, name = "Bjork" },
       { id = 3354, name = "Rath'mael" },
+    } },
+  },
+  raids = {
+    { id = 249, name = "Onyxia's Lair", players = 40, bossCount = 1, bosses = {
+      { id = 1084, name = "Onyxia" },
+    } },
+    { id = 3052, name = "The Barrow Deeps", players = 10, bossCount = 8, bosses = {
+    } },
+    { id = 2981, name = "Hyjal Summit", players = 20, bossCount = 13, bosses = {
+    } },
+  },
+  spoilerRaids = {
+    { id = 309, name = "Zul'Gurub", bosses = {
+      { id = 785, name = "High Priestess Jeklik" },
+      { id = 784, name = "High Priest Venoxis" },
+      { id = 786, name = "High Priestess Mar'li" },
+      { id = 787, name = "Bloodlord Mandokir" },
+      { id = 788, name = "Edge of Madness" },
+      { id = 789, name = "High Priest Thekal" },
+      { id = 790, name = "Gahz'ranka" },
+      { id = 791, name = "High Priestess Arlokk" },
+      { id = 792, name = "Jin'do the Hexxer" },
+      { id = 793, name = "Hakkar" },
+    } },
+    { id = 409, name = "Molten Core", bosses = {
+      { id = 663, name = "Lucifron" },
+      { id = 664, name = "Magmadar" },
+      { id = 665, name = "Gehennas" },
+      { id = 666, name = "Garr" },
+      { id = 667, name = "Shazzrah" },
+      { id = 668, name = "Baron Geddon" },
+      { id = 669, name = "Sulfuron Harbinger" },
+      { id = 670, name = "Golemagg the Incinerator" },
+      { id = 671, name = "Majordomo Executus" },
+      { id = 672, name = "Ragnaros" },
+      { id = 3018, name = "The Molten Core" },
+    } },
+    { id = 469, name = "Blackwing Lair", bosses = {
+      { id = 610, name = "Razorgore the Untamed" },
+      { id = 611, name = "Vaelastrasz the Corrupt" },
+      { id = 612, name = "Broodlord Lashlayer" },
+      { id = 613, name = "Firemaw" },
+      { id = 614, name = "Ebonroc" },
+      { id = 615, name = "Flamegor" },
+      { id = 616, name = "Chromaggus" },
+      { id = 617, name = "Nefarian" },
+    } },
+    { id = 509, name = "Ruins of Ahn'Qiraj", bosses = {
+      { id = 718, name = "Kurinnaxx" },
+      { id = 719, name = "General Rajaxx" },
+      { id = 720, name = "Moam" },
+      { id = 721, name = "Buru the Gorger" },
+      { id = 722, name = "Ayamiss the Hunter" },
+      { id = 723, name = "Ossirian the Unscarred" },
+    } },
+    { id = 531, name = "Ahn'Qiraj Temple", bosses = {
+      { id = 709, name = "The Prophet Skeram" },
+      { id = 710, name = "Silithid Royalty" },
+      { id = 711, name = "Battleguard Sartura" },
+      { id = 712, name = "Fankriss the Unyielding" },
+      { id = 713, name = "Viscidus" },
+      { id = 714, name = "Princess Huhuran" },
+      { id = 715, name = "Twin Emperors" },
+      { id = 716, name = "Ouro" },
+      { id = 717, name = "C'thun" },
+    } },
+    { id = 533, name = "Naxxramas", bosses = {
+      { id = 1107, name = "Anub'Rekhan" },
+      { id = 1110, name = "Grand Widow Faerlina" },
+      { id = 1116, name = "Maexxna" },
+      { id = 1117, name = "Noth the Plaguebringer" },
+      { id = 1112, name = "Heigan the Unclean" },
+      { id = 1115, name = "Loatheb" },
+      { id = 1113, name = "Instructor Razuvious" },
+      { id = 1109, name = "Gothik the Harvester" },
+      { id = 1121, name = "The Four Horsemen" },
+      { id = 1118, name = "Patchwerk" },
+      { id = 1111, name = "Grobbulus" },
+      { id = 1108, name = "Gluth" },
+      { id = 1120, name = "Thaddius" },
+      { id = 1119, name = "Sapphiron" },
+      { id = 1114, name = "Kel'Thuzad" },
+    } },
+    { id = 2856, name = "Scarlet Enclave", bosses = {
+      { id = 3185, name = "Balnazzar" },
+      { id = 3187, name = "Beatrix" },
+      { id = 3196, name = "Beastmaster" },
+      { id = 3186, name = "Solistrasza" },
+      { id = 3197, name = "Mason" },
+      { id = 3188, name = "Reborn Council" },
+      { id = 3190, name = "Lillian Voss" },
+      { id = 3189, name = "Caldoran" },
     } },
   },
 }
