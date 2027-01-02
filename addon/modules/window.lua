@@ -662,6 +662,7 @@ local function build()
   local function setScale(scale)
     local left, top, old = f:GetLeft(), f:GetTop(), f:GetScale()
     f:SetScale(scale)
+    if U.Look then U.Look.Refit() end
     if EverlootDB then EverlootDB.windowScale = scale end
     if not (left and top and old) then return end
     f:ClearAllPoints()
@@ -1078,6 +1079,7 @@ function U.Open(key)
     return false
   end
   pcall(U.frame.SetScale, U.frame, scaleFor(EverlootDB and EverlootDB.windowScale))
+  if U.Look then U.Look.Refit() end
   pcall(restorePosition, U.frame)
   U.frame:Show()
   local shown, why = pcall(U.Select, key or U.view or "home")

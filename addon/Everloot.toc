@@ -69,6 +69,7 @@ modules\dungeon_recording.lua
 modules\options.lua
 modules\planner.lua
 modules\window.lua
+modules\look.lua
 modules\crafting_sources.lua
 modules\crafting.lua
 modules\view_gold.lua
