@@ -1,6 +1,7 @@
 """File the player reports from everloot.app/report as GitHub issues (.github/workflows/player-reports.yml).
 
-Reads the unfiled rows through Supabase's REST RPC (`unfiled_player_reports`, at most 20 a run), opens one issue
+Game reports (sent from inside the game with an upload) reach this job only after someone chose "file" on
+/ops/reports; the RPC holds the rest back. Reads the unfiled rows through Supabase's REST RPC (`unfiled_player_reports`, at most 20 a run), opens one issue
 per row in the bug template's shape, labelled bug, player-report and tool:<slug>, then marks the row filed
 (`mark_player_report_filed`). A row another run filed first closes the duplicate issue it just made, so two runs
 never leave two open issues. The email, the address hash and the user agent never reach this script: the RPC
@@ -56,8 +57,13 @@ def issue_body(row: dict[str, Any]) -> str:
         return f"```text\n{text}\n```" if text else "_(none)_"
 
     area = AREA_NAMES.get(str(row.get("area")), str(row.get("area")))
+    intro = (
+        "Sent from inside the game with the player's next upload, and reviewed by the team before filing."
+        if row.get("source") == "game"
+        else "Filed from the report form on everloot.app (no account). The reporter's email, if any, stays private with the team."
+    )
     parts = [
-        "Filed from the report form on everloot.app (no account). The reporter's email, if any, stays private with the team.",
+        intro,
         "",
         f"### Where\n{area}",
         f"### Tool\n{tool_label(str(row.get('tool') or ''))}",

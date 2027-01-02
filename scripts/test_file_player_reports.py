@@ -65,6 +65,13 @@ assert job.Filer(ENV, fake, lambda *_: None).run() == 0
 assert issue[3]["title"] == "Search: Search finds nothing for Arcanite Bar."
 assert "### Addon status" not in issue[3]["body"] and "### Page or version\nhttps://everloot.app/search?q=arcanite" in issue[3]["body"]
 
+# A game report says it came from inside the game and keeps its status block; a row without a source is a form row.
+fake = Fake([dict(ROW, source="game")])
+assert job.Filer(ENV, fake, lambda *_: None).run() == 0
+(issue,) = issue_calls(fake)
+assert issue[3]["body"].startswith("Sent from inside the game") and "### Addon status" in issue[3]["body"]
+assert job.issue_body(ROW).startswith("Filed from the report form")
+
 # Filed by another run first: the copy is closed as not planned and the run still succeeds.
 fake = Fake([ROW], marked=(False,))
 assert job.Filer(ENV, fake, lambda *_: None).run() == 0
