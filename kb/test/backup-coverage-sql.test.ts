@@ -18,23 +18,24 @@ const EXCLUDED: Record<string, string> = {
   settled_fact_voters: "privacy: who voted on which fact",
   blizzard_auction_houses: "Blizzard terms: auction data may not be kept past 30 days, and backups outlive that",
   blizzard_auction_prices: "Blizzard terms: auction data may not be kept past 30 days, and backups outlive that",
+  assistant_oauth_clients: "sign-in secrets/tokens, owner decision 2026-12-18",
+  assistant_oauth_grants: "sign-in secrets/tokens, owner decision 2026-12-18",
 };
 
-// Not covered by any migration today. Each one needs the owner to choose: grant + policy, or a permanent exclusion.
-const PENDING_OWNER_DECISION: Record<string, string> = {
-  armory_lookup_misses: "pending owner decision",
-  assistant_oauth_clients: "pending owner decision",
-  assistant_oauth_grants: "pending owner decision",
-  character_combat_history: "pending owner decision",
-  character_combat_history_settings: "pending owner decision",
-  data_revisions: "pending owner decision",
-  guild_editors: "pending owner decision",
-  guild_profiles: "pending owner decision",
-  ops_daily_totals: "pending owner decision",
-  ops_install_days: "pending owner decision",
-  ops_state: "pending owner decision",
-  ops_upload_attributions: "pending owner decision",
-  player_reports: "pending owner decision",
+// Not covered by any migration and not yet decided. Each one needs the owner to choose: grant + policy, or a permanent
+// exclusion. Empty since the owner decision of 2026-12-18 (20261218130000_remaining_tables_backup_grant.sql).
+const PENDING_OWNER_DECISION: Record<string, string> = {};
+
+// Decided (back them up), but not in production yet on 2026-12-19. Owner decision 2026-12-19: each gets its grant and
+// read-all policy in its own later change, not in 20261218130000_remaining_tables_backup_grant.sql. Remove a table
+// from here in the same PR that grants it.
+const AWAITING_OWN_GRANT: Record<string, string> = {
+  ops_upload_attributions: "created by 20261112184615_operations_attribution.sql; grant ships with its own change",
+  ops_daily_totals: "created by 20261112185248_operations_activity.sql; grant ships with its own change",
+  ops_install_days: "created by 20261112185248_operations_activity.sql; grant ships with its own change",
+  ops_state: "created by 20261112185248_operations_activity.sql; grant ships with its own change",
+  character_combat_history: "created by 20261208120000_owner_combat_history.sql; grant ships with its own change",
+  character_combat_history_settings: "created by 20261208120000_owner_combat_history.sql; grant ships with its own change",
 };
 
 const MIGRATIONS = new URL("../../supabase/migrations/", import.meta.url);
@@ -88,7 +89,7 @@ async function coverage(skip: string[] = [], after = ""): Promise<Coverage[]> {
 
 /** One line per problem; empty when every table is covered or listed. */
 function problems(tables: Coverage[]): string[] {
-  const listed = { ...EXCLUDED, ...PENDING_OWNER_DECISION };
+  const listed = { ...EXCLUDED, ...PENDING_OWNER_DECISION, ...AWAITING_OWN_GRANT };
   const names = new Set(tables.map((t) => t.table));
   const out: string[] = [];
   for (const t of tables) {
@@ -102,6 +103,9 @@ function problems(tables: Coverage[]): string[] {
         `${t.table}: pending owner decision, but backup_exporter can now read it. Record the decision: move it out of ` +
           `PENDING_OWNER_DECISION (backed up with the read-all policy) or into EXCLUDED with a reason, in the same PR.`,
       );
+    } else if (t.table in AWAITING_OWN_GRANT && t.reads) {
+      out.push(`${t.table}: awaiting its own grant, but backup_exporter can now read it. Remove it from ` +
+        `AWAITING_OWN_GRANT in the same PR.`);
     } else if (!covered && !(t.table in listed)) {
       out.push(
         `${t.table}: not in the nightly backup` + (t.reads ? " (SELECT is granted but the read-all policy is missing, " +
@@ -170,8 +174,54 @@ test("a table without row level security still needs the read-all policy, not SE
   expect(problems(await coverage([], withPolicy))).toEqual([]);
 }, 120_000);
 
-test("a pending table fails on any new SELECT grant, naming the table", async () => {
-  expect(problems(await coverage([], "grant select on public.guild_profiles to backup_exporter;"))).toEqual([
-    expect.stringMatching(/^guild_profiles: pending owner decision, but backup_exporter can now read it\./),
+test("an excluded sign-in table fails on any new SELECT grant, naming the table", async () => {
+  expect(problems(await coverage([], "grant select on public.assistant_oauth_grants to backup_exporter;"))).toEqual([
+    expect.stringMatching(/^assistant_oauth_grants: excluded \(sign-in secrets\/tokens, owner decision 2026-12-18\) but/),
+  ]);
+}, 120_000);
+
+const REMAINING = "20261218130000_remaining_tables_backup_grant.sql";
+
+test("the remaining-tables backup grant applies twice and stays covered", async () => {
+  const again = readFileSync(new URL(REMAINING, MIGRATIONS), "utf8");
+  expect(problems(await coverage([], again))).toEqual([]);
+}, 120_000);
+
+const FIVE = ["armory_lookup_misses", "data_revisions", "guild_editors", "guild_profiles", "player_reports"];
+
+test("with all eleven tables present, the remaining-tables grant opens only the five live ones", async () => {
+  const tables = await coverage();
+  const byName = new Map(tables.map((t) => [t.table, t]));
+  for (const t of [...FIVE, ...Object.keys(AWAITING_OWN_GRANT)]) expect(byName.has(t), t).toBe(true);
+  for (const t of FIVE) expect({ t, reads: byName.get(t)?.reads, policy: byName.get(t)?.policy }).toEqual({ t, reads: true, policy: true });
+  for (const t of Object.keys(AWAITING_OWN_GRANT)) {
+    expect({ t, reads: byName.get(t)?.reads, policy: byName.get(t)?.policy }).toEqual({ t, reads: false, policy: false });
+  }
+  for (const t of ["assistant_oauth_clients", "assistant_oauth_grants"]) expect(byName.get(t)?.reads, t).toBe(false);
+}, 120_000);
+
+test("the remaining-tables grant applies on a database without the six later tables", async () => {
+  // Production on 2026-12-19: the migrations that create these six were not applied there.
+  const drop = Object.keys(AWAITING_OWN_GRANT).map((t) => `drop table if exists public.${t} cascade;`).join("\n");
+  const grant = readFileSync(new URL(REMAINING, MIGRATIONS), "utf8");
+  const tables = await coverage([REMAINING], `${drop}\n${grant}`);
+  const names = tables.map((t) => t.table);
+  for (const t of Object.keys(AWAITING_OWN_GRANT)) expect(names, t).not.toContain(t);
+  expect(problems(tables)).toEqual(
+    Object.keys(AWAITING_OWN_GRANT).map((t) => `${t}: on an exclusion list but no such table; remove it from the list`),
+  );
+}, 120_000);
+
+test("the guard names the five decided tables when their backup grant is missing", async () => {
+  const missing = (table: string) =>
+    expect.stringMatching(new RegExp(`^${table}: not in the nightly backup\\. Add a migration that grants SELECT`));
+  expect(problems(await coverage([REMAINING]))).toEqual(FIVE.map(missing));
+}, 120_000);
+
+test("a table awaiting its own grant fails the guard once it is granted, until it leaves the list", async () => {
+  const granted = `grant select on public.ops_state to backup_exporter;
+    create policy backup_exporter_select on public.ops_state for select to backup_exporter using (true);`;
+  expect(problems(await coverage([], granted))).toEqual([
+    expect.stringMatching(/^ops_state: awaiting its own grant, but backup_exporter can now read it/),
   ]);
 }, 120_000);

@@ -11,7 +11,9 @@ declare
     'armory_characters', 'armory_guilds', 'armory_hides', 'armory_members', 'armory_queue'
   ];
   -- Blizzard auction prices: backups outlive the 30 days Blizzard's terms allow (20261113120000_blizzard_auctions.sql).
-  excluded constant text[] := array['players', 'link_codes', 'settled_fact_voters', 'blizzard_auction_houses', 'blizzard_auction_prices'];
+  -- assistant_oauth_*: sign-in secrets/tokens, owner decision 2026-12-18 (20261218130000_remaining_tables_backup_grant.sql).
+  excluded constant text[] := array['players', 'link_codes', 'settled_fact_voters', 'blizzard_auction_houses', 'blizzard_auction_prices',
+    'assistant_oauth_clients', 'assistant_oauth_grants'];
   tbl text;
   role_name text;
 begin
