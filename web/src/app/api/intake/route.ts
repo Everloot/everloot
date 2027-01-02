@@ -12,6 +12,7 @@ import { playerStore } from "@/lib/player-store";
 import { isLinkRow } from "@/lib/character-links";
 import { isPullRow, pullProblem, pullSummariesOn, pullUpsert, type PullUpsert } from "@/lib/pull-summaries";
 import { pullStore } from "@/lib/pull-store";
+import { gameReportProblem, storeGameReport, type GameReport } from "@/lib/player-reports";
 import { guildKillProblem, guildsOn, hiddenGuildsForIntake, isGuildKillRow } from "@/lib/guilds";
 import { censusDailyCap } from "@kb/census-rows";
 import { isRecorderInstall } from "@kb/recorder-installs";
@@ -86,8 +87,10 @@ async function handleIntake(req: Request, telemetry: Omit<IntakeTelemetry, "reas
   // upload gets the answer it got then. On, every receipt says so, which is how an uploader knows to send them.
   const pullsOn = pullSummariesOn();
   const parsed = parseUpload(payload, { runRecords: pullsOn });
-  const receipt: typeof parsed.receipt & { runRecords?: true } = parsed.receipt;
+  const receipt: typeof parsed.receipt & { runRecords?: true; bugReports?: true } = parsed.receipt;
   if (pullsOn) receipt.runRecords = true;
+  // Every receipt says the site reads in-game reports, which is how an uploader knows to send its queued ones.
+  receipt.bugReports = true;
   if (!parsed.ok || parsed.upload.records.length === 0) {
     return NextResponse.json({ ok: false, ...receipt }, { status: 422 });
   }
@@ -134,6 +137,10 @@ async function handleIntake(req: Request, telemetry: Omit<IntakeTelemetry, "reas
   // Pull summaries name the whole group, so they never go into the upload object or the corpus: they are written to
   // the pull tables, where a hidden character is skipped and can later be deleted. They parse only with the switch on.
   const pulls: PullUpsert[] = [];
+  // In-game reports never go into the upload object or the corpus: each is stored through `submit_game_report`,
+  // held for triage on /ops/reports, at most 5 per install a day (the database counts). Its index stays with it so a
+  // report the store refuses moves from accepted to rejected below.
+  const reports: { report: GameReport; entry: (typeof receipt.accepted)[number] }[] = [];
   const grantHashes = new Set<string>();
   const scanRealms = new Set<string>();
   // Past settling (docs/design/specs/2026-10-21-coverage-plateau-design.md, section 4): a row whose every field matches
@@ -204,6 +211,16 @@ async function handleIntake(req: Request, telemetry: Omit<IntakeTelemetry, "reas
       players.push(upsert); playerInstalls.add(row.installId); accepted.push(receipt.accepted[i]);
       continue;
     }
+    if (row.kind === "bug_report") {
+      const problem = reports.length >= UPLOAD_LIMITS.reportsPerUpload
+        ? `An upload may carry at most ${UPLOAD_LIMITS.reportsPerUpload} reports; the rest stay for the next upload.` : gameReportProblem(row);
+      if (problem) {
+        receipt.rejected.push({ index: receipt.accepted[i].index, reason: problem });
+        continue;
+      }
+      reports.push({ report: row, entry: receipt.accepted[i] }); playerInstalls.add(row.installId); accepted.push(receipt.accepted[i]);
+      continue;
+    }
     if (isPullRow(row)) {
       const problem = pullProblem(row, new Date());
       if (problem) {
@@ -259,7 +276,7 @@ async function handleIntake(req: Request, telemetry: Omit<IntakeTelemetry, "reas
     authorized.push(row); accepted.push(receipt.accepted[i]);
   }
   const stored: StoredUpload = { ...upload, records: authorized }; receipt.accepted = accepted;
-  if (!authorized.length && !players.length && !pulls.length && !tallied.length) return NextResponse.json({ ok: false, ...receipt }, { status: 422 });
+  if (!authorized.length && !players.length && !pulls.length && !tallied.length && !reports.length) return NextResponse.json({ ok: false, ...receipt }, { status: 422 });
   // Attribution comes from the accepted records, never from the first raw row.
   const installs = new Set([...stored.records.map((r) => r.installId), ...tallied.map((t) => t.row.installId), ...playerInstalls]);
   if (installs.size !== 1) {
@@ -308,7 +325,19 @@ async function handleIntake(req: Request, telemetry: Omit<IntakeTelemetry, "reas
       return NextResponse.json({ ok: false, persisted: false, uploadId, error: "storage could not be confirmed — keep the file and retry in a moment", ...receipt }, { status: 503 });
     }
   }
-  // Nothing else to keep: player and pull rows live in their tables, and tallied rows are counted.
+  // A report the store did not keep moves to rejected and stays in the uploader's queue; the rest of the upload is
+  // unaffected, so an upload never fails on a report (and stays safe before the reports migration is applied).
+  for (const { report, entry } of reports) {
+    const result = await storeGameReport(report, installId);
+    if (result === "stored" || result === "duplicate") continue;
+    receipt.accepted.splice(receipt.accepted.indexOf(entry), 1);
+    receipt.rejected.push({ index: entry.index, reason: result === "capped"
+      ? "An install may send at most 5 reports a day; this one stays for tomorrow." : "This report could not be stored. It is kept and sent again later." });
+  }
+  // An upload whose every kept row was a report the store refused is refused as a whole, with each row's reason:
+  // nothing was stored, so it must not answer ok with a fresh upload id.
+  if (!receipt.accepted.length) return NextResponse.json({ ok: false, ...receipt }, { status: 422 });
+  // Nothing else to keep: report, player and pull rows live in their tables, and tallied rows are counted.
   if (!authorized.length) return NextResponse.json({ ok: true, uploadId, persisted: true, ...(tallied.length ? { settled: tallied.length } : {}), ...receipt });
   // The market and the completion lists count installs behind one address once; only a keyed hash of the
   // address is kept, in the private upload object, and it is never published. Recorder uploads keep it too, so

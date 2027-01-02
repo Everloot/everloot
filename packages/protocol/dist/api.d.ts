@@ -507,6 +507,7 @@ export declare const intakeReceipt: z.ZodObject<{
         reason: z.ZodOptional<z.ZodString>;
     }, z.core.$strip>>;
     runRecords: z.ZodOptional<z.ZodLiteral<true>>;
+    bugReports: z.ZodOptional<z.ZodLiteral<true>>;
 }, z.core.$loose>;
 /** POST /api/intake, 4xx or 503: refused; `accepted` and `rejected` say why when the envelope parsed. */
 export declare const intakeRefused: z.ZodObject<{
@@ -525,6 +526,7 @@ export declare const intakeRefused: z.ZodObject<{
         reason: z.ZodOptional<z.ZodString>;
     }, z.core.$strip>>>;
     runRecords: z.ZodOptional<z.ZodLiteral<true>>;
+    bugReports: z.ZodOptional<z.ZodLiteral<true>>;
 }, z.core.$strip>;
 /** POST /api/intake request body: the envelope, with the sharing choices and grants the upload page adds. */
 export declare const intakeRequest: z.ZodObject<{
@@ -1245,6 +1247,22 @@ export declare const intakeRequest: z.ZodObject<{
             damageTaken: z.ZodOptional<z.ZodNumber>;
             deaths: z.ZodOptional<z.ZodNumber>;
         }, z.core.$strip>>;
+    }, z.core.$strip>, z.ZodObject<{
+        installId: z.ZodString;
+        eventId: z.ZodOptional<z.ZodString>;
+        capturedAt: z.ZodString;
+        kind: z.ZodLiteral<"bug_report">;
+        reportId: z.ZodString;
+        area: z.ZodEnum<{
+            addon: "addon";
+            data: "data";
+            desktop: "desktop";
+            site: "site";
+        }>;
+        tool: z.ZodString;
+        what: z.ZodString;
+        steps: z.ZodOptional<z.ZodString>;
+        block: z.ZodOptional<z.ZodString>;
     }, z.core.$strip>], "kind">>;
     sharing: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodBoolean>>;
     grantTokens: z.ZodOptional<z.ZodArray<z.ZodString>>;
@@ -2727,6 +2745,22 @@ export declare const API_SCHEMAS: {
                 damageTaken: z.ZodOptional<z.ZodNumber>;
                 deaths: z.ZodOptional<z.ZodNumber>;
             }, z.core.$strip>>;
+        }, z.core.$strip>, z.ZodObject<{
+            installId: z.ZodString;
+            eventId: z.ZodOptional<z.ZodString>;
+            capturedAt: z.ZodString;
+            kind: z.ZodLiteral<"bug_report">;
+            reportId: z.ZodString;
+            area: z.ZodEnum<{
+                addon: "addon";
+                data: "data";
+                desktop: "desktop";
+                site: "site";
+            }>;
+            tool: z.ZodString;
+            what: z.ZodString;
+            steps: z.ZodOptional<z.ZodString>;
+            block: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>], "kind">>;
         sharing: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodBoolean>>;
         grantTokens: z.ZodOptional<z.ZodArray<z.ZodString>>;
@@ -2746,6 +2780,7 @@ export declare const API_SCHEMAS: {
             reason: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>>;
         runRecords: z.ZodOptional<z.ZodLiteral<true>>;
+        bugReports: z.ZodOptional<z.ZodLiteral<true>>;
     }, z.core.$loose>;
     readonly intakeRefused: z.ZodObject<{
         ok: z.ZodLiteral<false>;
@@ -2763,6 +2798,7 @@ export declare const API_SCHEMAS: {
             reason: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>>>;
         runRecords: z.ZodOptional<z.ZodLiteral<true>>;
+        bugReports: z.ZodOptional<z.ZodLiteral<true>>;
     }, z.core.$strip>;
     readonly healthResponse: z.ZodObject<{
         ok: z.ZodBoolean;

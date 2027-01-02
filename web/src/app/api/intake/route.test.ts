@@ -659,7 +659,8 @@ describe("pull timing, runs and pull summaries in an upload", () => {
     const body = await (await POST(request({ addonVersion: "0.3.15", records: inputs }))).json();
     expect(body).toMatchObject({ ok: true, persisted: true });
     expect({ accepted: body.accepted, rejected: body.rejected }).toEqual(main.upload.receipt);
-    expect(Object.keys(body).sort()).toEqual(["accepted", "ok", "persisted", "rejected", "uploadId"]);
+    // The one key main did not send: every receipt now says the site reads in-game reports.
+    expect(Object.keys(body).sort()).toEqual(["accepted", "bugReports", "ok", "persisted", "rejected", "uploadId"]);
     expect(store.putUpload.mock.calls[0]![2].records).toEqual(main.upload.upload.records);
     // On, the expanded contract: a malformed start is refused, the timing survives, the new kinds are read.
     vi.stubEnv("EVERLOOT_PULL_SUMMARIES", "1");

@@ -22,4 +22,6 @@ export const UPLOAD_LIMITS = {
   censusSelfPerDay: 50,
   /** `player_seen` rows one upload may carry; the rest are refused. The addon keeps at most this many. */
   playersPerUpload: 1000,
+  /** `bug_report` rows one upload may carry; the rest are refused and stay in the file for the next upload. */
+  reportsPerUpload: 3,
 } as const;

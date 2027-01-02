@@ -1,0 +1,77 @@
+{
+  "$id": "https://everloot.app/schema/records/bug_report.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "installId": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 64,
+      "description": "Random install id, no account needed."
+    },
+    "eventId": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^[A-Za-z0-9:_-]+$"
+    },
+    "capturedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+      "description": "ISO time the event happened in-game."
+    },
+    "kind": {
+      "type": "string",
+      "const": "bug_report"
+    },
+    "reportId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{8,64}$",
+      "description": "A random id the addon gave the report, so a copy sent twice is kept once."
+    },
+    "area": {
+      "type": "string",
+      "enum": [
+        "addon",
+        "site",
+        "desktop",
+        "data"
+      ],
+      "description": "Where it happened, as on the site's report form."
+    },
+    "tool": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[a-z0-9-]+$",
+      "description": "The slug of the tool the player chose from the report form's list for the area; `something-else` when none fits."
+    },
+    "what": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 4000,
+      "description": "What happened, in the player's words."
+    },
+    "steps": {
+      "description": "How to make it happen again, when the player wrote it.",
+      "type": "string",
+      "maxLength": 4000
+    },
+    "block": {
+      "description": "The addon's status lines and its last errors: versions, settings and error text, never the character's name.",
+      "type": "string",
+      "maxLength": 8000
+    }
+  },
+  "required": [
+    "installId",
+    "capturedAt",
+    "kind",
+    "reportId",
+    "area",
+    "tool",
+    "what"
+  ],
+  "description": "Everloot upload record: bug_report."
+}

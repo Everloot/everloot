@@ -331,6 +331,9 @@ const receiptEntry = z.object({ index: z.number().int(), kind: z.string().option
 /** Present only while the site collects pull timing, runs and pull summaries (`RUN_RECORD_KINDS`); absent, it does not. */
 const RUN_RECORDS_SAID = z.literal(true).optional().describe("The site reads `instance_run`, `pull_summary` and the encounter timing fields. Absent while it does not; an uploader then keeps those rows.");
 
+/** Present on every receipt from a site that reads `bug_report` rows; absent, an uploader keeps its reports and sends them later. */
+const BUG_REPORTS_SAID = z.literal(true).optional().describe("The site reads `bug_report` rows. Absent while it does not; an uploader then keeps its reports.");
+
 /** POST /api/intake, 200: stored. */
 export const intakeReceipt = z.object({
   ok: z.literal(true),
@@ -339,6 +342,7 @@ export const intakeReceipt = z.object({
   accepted: z.array(receiptEntry),
   rejected: z.array(receiptEntry),
   runRecords: RUN_RECORDS_SAID,
+  bugReports: BUG_REPORTS_SAID,
 }).passthrough();
 
 /** POST /api/intake, 4xx or 503: refused; `accepted` and `rejected` say why when the envelope parsed. */
@@ -350,6 +354,7 @@ export const intakeRefused = z.object({
   accepted: z.array(receiptEntry).optional(),
   rejected: z.array(receiptEntry).optional(),
   runRecords: RUN_RECORDS_SAID,
+  bugReports: BUG_REPORTS_SAID,
 });
 
 /** POST /api/intake request body: the envelope, with the sharing choices and grants the upload page adds. */
